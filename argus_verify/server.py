@@ -43,7 +43,7 @@ from typing import Any, Literal
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -180,11 +180,13 @@ from .ui import (
     BundleStoreSecurityError,
     InspectorBundleStore,
     SealedInspectorArtifact,
+    build_revision_diff_view_model,
     estimate_markdown_tokens,
     load_inspector_asset_text,
     negotiate_representation,
     render_canary_workpaper_html,
     render_canary_workpaper_markdown,
+    render_error_workpaper_html,
     render_inspector_html,
     render_inspector_markdown,
     render_inspector_overview_html,
@@ -193,6 +195,8 @@ from .ui import (
     render_openapi_docs_html,
     render_replay_workpaper_html,
     render_replay_workpaper_markdown,
+    render_revision_diff_html,
+    render_revision_diff_markdown,
     validate_inspector_id,
 )
 from .verifier import VERIFIER_VERSION, VerificationPolicy, verify_investigation
@@ -523,14 +527,26 @@ class _HardenedSidecarASGIMiddleware:
         path: str,
         started_monotonic: float,
         extra_headers: Sequence[tuple[str, str]] = (),
+        accept_header: str | None = None,
     ) -> None:
-        body = json.dumps(
-            {"detail": detail, "error_code": error_code, "request_id": request_id},
-            separators=(",", ":"),
-        ).encode("utf-8")
+        if _prefers_browser_html_error(method, path, accept_header):
+            body = render_error_workpaper_html(
+                status_code=status_code,
+                error_code=error_code,
+                detail=detail,
+                request_id=request_id,
+            ).encode("utf-8")
+            content_type = b"text/html; charset=utf-8"
+        else:
+            body = json.dumps(
+                {"detail": detail, "error_code": error_code, "request_id": request_id},
+                separators=(",", ":"),
+            ).encode("utf-8")
+            content_type = b"application/json"
         headers: list[tuple[bytes, bytes]] = [
-            (b"content-type", b"application/json"),
+            (b"content-type", content_type),
             (b"content-length", str(len(body)).encode("ascii")),
+            (b"vary", b"Accept"),
             (b"x-request-id", request_id.encode("ascii")),
         ]
         for k, v in SECURITY_RESPONSE_HEADERS:
@@ -567,6 +583,7 @@ class _HardenedSidecarASGIMiddleware:
         origin_headers: list[str] = []
         host_headers: list[str] = []
         request_id_headers: list[str] = []
+        accept_headers: list[str] = []
         for raw_k, raw_v in raw_headers:
             k_lower = raw_k.decode("latin-1").lower()
             if k_lower == "authorization":
@@ -585,6 +602,9 @@ class _HardenedSidecarASGIMiddleware:
                 host_headers.append(raw_v.decode("latin-1").strip())
             elif k_lower == "x-request-id":
                 request_id_headers.append(raw_v.decode("latin-1").strip())
+            elif k_lower == "accept":
+                accept_headers.append(raw_v.decode("latin-1").strip())
+        primary_accept = accept_headers[0] if accept_headers else None
 
         if len(request_id_headers) == 1 and _REQUEST_ID_RE.fullmatch(request_id_headers[0]):
             request_id = request_id_headers[0]
@@ -610,6 +630,7 @@ class _HardenedSidecarASGIMiddleware:
                         path=path,
                         started_monotonic=started_monotonic,
                         extra_headers=(("www-authenticate", "Bearer"),),
+                        accept_header=primary_accept,
                     )
                     return
                 auth_header = auth_headers[0]
@@ -624,6 +645,7 @@ class _HardenedSidecarASGIMiddleware:
                         path=path,
                         started_monotonic=started_monotonic,
                         extra_headers=(("www-authenticate", "Bearer"),),
+                        accept_header=primary_accept,
                     )
                     return
 
@@ -1902,6 +1924,116 @@ def _load_kms_signer_from_env(env_var: str) -> AnySigner | None:
     )
 
 
+def _prefers_browser_html_error(method: str, path: str, accept_header: str | None) -> bool:
+    """Return True only when a browser UI request explicitly prefers text/html over JSON."""
+    upper_method = method.upper()
+    is_ui_post = upper_method == "POST" and path == "/inspector/verify-zip"
+    if upper_method not in ("GET", "HEAD") and not is_ui_post:
+        return False
+    is_ui_path = path in ("/", "/docs", "/inspector") or (
+        path.startswith("/inspector/")
+        and not path.endswith("/md")
+        and not path.startswith("/inspector/assets/")
+    )
+    if not is_ui_path:
+        return False
+    return (
+        negotiate_representation(
+            accept_header,
+            supported=("application/json", "text/html"),
+            default="application/json",
+        )
+        == "text/html"
+    )
+
+
+_MULTIPART_BOUNDARY_RE: re.Pattern[str] = re.compile(
+    r'boundary=(?:"([^"]{1,128})"|([^\s;]{1,128}))',
+    re.IGNORECASE,
+)
+_MULTIPART_NAME_RE: re.Pattern[str] = re.compile(r'\bname="([^"]{1,128})"', re.IGNORECASE)
+
+
+def _parse_bounded_multipart_form(content_type: str, body: bytes) -> dict[str, bytes]:
+    """Zero-dependency bounded RFC 7578 multipart/form-data parser for No-JS browser .zip intake."""
+    if "multipart/form-data" not in content_type.lower():
+        raise ValueError("Expected Content-Type: multipart/form-data")
+    bm = _MULTIPART_BOUNDARY_RE.search(content_type)
+    if bm is None:
+        raise ValueError("Missing or invalid multipart boundary parameter")
+    boundary_str = bm.group(1) or bm.group(2)
+    if not boundary_str:
+        raise ValueError("Empty multipart boundary")
+    delim = b"--" + boundary_str.encode("latin-1")
+    raw_parts = body.split(delim)
+    if len(raw_parts) < 3:
+        raise ValueError("Malformed multipart/form-data payload")
+    if len(raw_parts) > 18:
+        raise ValueError("Too many multipart form fields (max 16)")
+    fields: dict[str, bytes] = {}
+    for chunk in raw_parts[1:]:
+        if chunk.startswith(b"--"):
+            break
+        if chunk.startswith(b"\r\n"):
+            chunk = chunk[2:]
+        elif chunk.startswith(b"\n"):
+            chunk = chunk[1:]
+        sep_idx = chunk.find(b"\r\n\r\n")
+        sep_len = 4
+        if sep_idx < 0:
+            sep_idx = chunk.find(b"\n\n")
+            sep_len = 2
+        if sep_idx < 0:
+            continue
+        hdr_text = chunk[:sep_idx].decode("latin-1", errors="replace")
+        val_bytes = chunk[sep_idx + sep_len :]
+        if val_bytes.endswith(b"\r\n"):
+            val_bytes = val_bytes[:-2]
+        elif val_bytes.endswith(b"\n"):
+            val_bytes = val_bytes[:-1]
+        name_m = _MULTIPART_NAME_RE.search(hdr_text)
+        if name_m is not None:
+            fields[name_m.group(1)] = val_bytes
+    return fields
+
+
+class InspectorVerifyZipRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    bundle_zip_b64: str = Field(..., min_length=16, max_length=14_000_000)
+    compiler_public_key_pem: str | None = None
+    reviewer_public_key_pem: str | None = None
+    log_public_key_pem: str | None = None
+    sql_public_key_pem: str | None = None
+    settlement_public_key_pem: str | None = None
+    intake_public_key_pem: str | None = None
+    agent_trace_public_key_pem: str | None = None
+
+
+def _build_ui_posture_summary(rt: _SidecarRuntime) -> dict[str, Any]:
+    """Assemble zero-PII Sidecar cryptographic, SCITT STH, SMT, and runtime flight-recorder posture."""
+    health = rt.health_payload()
+    snap = rt.telemetry.snapshot()
+    sth_obj = None
+    try:
+        sth_obj = rt.tlog.current_sth()
+    except Exception:
+        sth_obj = None
+    return {
+        "status": str(health.get("status") or "ok"),
+        "version": str(health.get("version") or __version__),
+        "smt_available": bool(health.get("smt_available")),
+        "compiler_key_id": rt.signer.key_id,
+        "compiler_algorithm": rt.signer.algorithm,
+        "log_id": rt.tlog.log_id,
+        "log_tree_size": int(sth_obj.tree_size) if sth_obj is not None else int(health.get("log_tree_size") or 0),
+        "log_root_hash": sth_obj.root_hash if sth_obj is not None else "EMPTY_TREE",
+        "requests_total": int(snap.get("requests_total") or 0),
+        "backpressure_rejections": int(snap.get("backpressure_rejections") or 0),
+        "uptime_seconds": float(snap.get("uptime_seconds") or 0.0),
+    }
+
+
 def _markdown_response(markdown_text: str) -> Response:
     return Response(
         content=markdown_text,
@@ -2267,13 +2399,32 @@ def create_sidecar_app(
     )
 
     @app.exception_handler(HTTPException)
-    async def _structured_http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
+    async def _structured_http_exception_handler(request: Request, exc: HTTPException) -> Response:
         req_id = str(getattr(request.state, "request_id", "") or uuid.uuid4().hex)
         if isinstance(exc.detail, Mapping) and exc.detail.get("error"):
             err_code = str(exc.detail["error"])
         else:
             err_code = f"HTTP_{exc.status_code}"
         request.state.error_code = err_code
+        if _prefers_browser_html_error(request.method, request.url.path, request.headers.get("accept")):
+            err_headers = dict(exc.headers) if exc.headers else {}
+            err_headers["Vary"] = "Accept"
+            err_headers["X-Request-ID"] = req_id
+            detail_str = (
+                str(exc.detail.get("message") or exc.detail.get("error") or err_code)
+                if isinstance(exc.detail, Mapping)
+                else str(exc.detail)
+            )
+            return HTMLResponse(
+                status_code=exc.status_code,
+                content=render_error_workpaper_html(
+                    status_code=exc.status_code,
+                    error_code=err_code,
+                    detail=detail_str,
+                    request_id=req_id,
+                ),
+                headers=err_headers,
+            )
         return JSONResponse(
             status_code=exc.status_code,
             content={"detail": exc.detail, "error_code": err_code, "request_id": req_id},
@@ -2281,7 +2432,7 @@ def create_sidecar_app(
         )
 
     @app.exception_handler(Exception)
-    async def _structured_unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    async def _structured_unhandled_exception_handler(request: Request, exc: Exception) -> Response:
         req_id = str(getattr(request.state, "request_id", "") or uuid.uuid4().hex)
         if isinstance(exc, KMSError):
             status_code = 503
@@ -2298,6 +2449,18 @@ def create_sidecar_app(
         request.state.error_code = err_code
         err_headers = {k: v for k, v in SECURITY_RESPONSE_HEADERS}
         err_headers["X-Request-ID"] = req_id
+        if _prefers_browser_html_error(request.method, request.url.path, request.headers.get("accept")):
+            err_headers["Vary"] = "Accept"
+            return HTMLResponse(
+                status_code=status_code,
+                content=render_error_workpaper_html(
+                    status_code=status_code,
+                    error_code=err_code,
+                    detail=detail,
+                    request_id=req_id,
+                ),
+                headers=err_headers,
+            )
         return JSONResponse(
             status_code=status_code,
             content={"detail": detail, "error_code": err_code, "request_id": req_id},
@@ -2384,11 +2547,13 @@ def _register_discovery_and_inspector_routes(rt: _SidecarRuntime) -> None:
         )
         if chosen == "text/html":
             entries = inspector_store.list_index_entries()
-            html_body = render_inspector_overview_html(entries)
+            posture = _build_ui_posture_summary(rt)
+            html_body = render_inspector_overview_html(entries, posture=posture)
             return HTMLResponse(content=html_body, headers={"Vary": "Accept"})
         if chosen == "text/markdown":
             entries = inspector_store.list_index_entries()
-            return _markdown_response(render_inspector_overview_markdown(entries))
+            posture = _build_ui_posture_summary(rt)
+            return _markdown_response(render_inspector_overview_markdown(entries, posture=posture))
         return JSONResponse(content=rt.root_json_payload(), headers={"Vary": "Accept"})
 
     @app.get("/docs", response_class=HTMLResponse, include_in_schema=False)
@@ -2420,16 +2585,136 @@ def _register_discovery_and_inspector_routes(rt: _SidecarRuntime) -> None:
     @app.get("/inspector", response_model=None)
     def inspector_overview(request: Request) -> Response:
         entries = inspector_store.list_index_entries()
+        posture = _build_ui_posture_summary(rt)
         chosen = negotiate_representation(
             request.headers.get("accept"),
             supported=("text/html", "text/markdown", "application/json"),
             default="text/html",
         )
         if chosen == "text/markdown":
-            return _markdown_response(render_inspector_overview_markdown(entries))
+            return _markdown_response(render_inspector_overview_markdown(entries, posture=posture))
         if chosen == "application/json":
-            return JSONResponse(content={"entries": entries}, headers={"Vary": "Accept"})
-        return HTMLResponse(content=render_inspector_overview_html(entries), headers={"Vary": "Accept"})
+            return JSONResponse(content={"entries": entries, "posture": posture}, headers={"Vary": "Accept"})
+        return HTMLResponse(
+            content=render_inspector_overview_html(entries, posture=posture),
+            headers={"Vary": "Accept"},
+        )
+
+    @app.post("/inspector/verify-zip", response_model=None, include_in_schema=False)
+    async def inspector_verify_zip_form_endpoint(request: Request) -> Response:
+        """No-JS & progressive HTML form intake for verifying a sealed .zip bundle through the Python kernel."""
+        ct = request.headers.get("content-type", "")
+        raw_body = await request.body()
+        try:
+            fields = _parse_bounded_multipart_form(ct, raw_body)
+            zip_bytes = fields.get("bundle_zip", b"")
+            if not zip_bytes:
+                raise ValueError("Missing bundle_zip file upload")
+
+            def _opt_pem(field_name: str) -> bytes | None:
+                raw_val = fields.get(field_name, b"").strip()
+                return raw_val if raw_val else None
+
+            target_id, _ = await run_in_threadpool(
+                inspector_store.ingest_uploaded_zip_bytes,
+                zip_bytes,
+                compiler_public_key_pem=_opt_pem("compiler_public_key_pem"),
+                reviewer_public_key_pem=_opt_pem("reviewer_public_key_pem"),
+                log_public_key_pem=_opt_pem("log_public_key_pem"),
+            )
+        except (BundleError, BundleStoreSecurityError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=f"Sealed .zip intake rejected: {exc}") from None
+        return RedirectResponse(url=f"/inspector/{target_id}", status_code=303)
+
+    @app.post("/v1/inspector/verify-zip")
+    async def inspector_verify_zip_json_endpoint(req: InspectorVerifyZipRequest) -> dict[str, Any]:
+        """Authoritative zero-split-brain .zip verification intake returning a salt-free Inspector target URL."""
+        try:
+            raw_zip = base64.b64decode(req.bundle_zip_b64, validate=True)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid base64 bundle_zip_b64: {exc}") from None
+        try:
+            target_id, vm = await run_in_threadpool(
+                inspector_store.ingest_uploaded_zip_bytes,
+                raw_zip,
+                compiler_public_key_pem=(
+                    req.compiler_public_key_pem.encode("utf-8") if req.compiler_public_key_pem else None
+                ),
+                reviewer_public_key_pem=(
+                    req.reviewer_public_key_pem.encode("utf-8") if req.reviewer_public_key_pem else None
+                ),
+                log_public_key_pem=req.log_public_key_pem.encode("utf-8") if req.log_public_key_pem else None,
+                sql_public_key_pem=req.sql_public_key_pem.encode("utf-8") if req.sql_public_key_pem else None,
+                settlement_public_key_pem=(
+                    req.settlement_public_key_pem.encode("utf-8") if req.settlement_public_key_pem else None
+                ),
+                intake_public_key_pem=(
+                    req.intake_public_key_pem.encode("utf-8") if req.intake_public_key_pem else None
+                ),
+                agent_trace_public_key_pem=(
+                    req.agent_trace_public_key_pem.encode("utf-8") if req.agent_trace_public_key_pem else None
+                ),
+            )
+        except (BundleError, BundleStoreSecurityError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=f"Sealed .zip intake rejected: {exc}") from None
+        return {
+            "target_id": target_id,
+            "bundle_id": vm.panel_crypto_cose.bundle_id,
+            "case_id": vm.panel_crypto_cose.case_id,
+            "verdict": vm.verdict,
+            "verdict_token": vm.verdict_token,
+            "verified": vm.audit_report.verified,
+            "inspector_url": f"/inspector/{target_id}",
+            "markdown_url": f"/inspector/{target_id}/md",
+            "salts_stripped": True,
+        }
+
+    @app.get("/inspector/diff/{base_id}/{head_id}/md", response_model=None)
+    def inspector_diff_markdown_endpoint(base_id: str, head_id: str) -> Response:
+        try:
+            base_vm = inspector_store.resolve_view_model(base_id)
+            head_vm = inspector_store.resolve_view_model(head_id)
+        except (BundleStoreSecurityError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        if base_vm is None:
+            raise HTTPException(status_code=404, detail=f"Base proof bundle not found: {base_id}")
+        if head_vm is None:
+            raise HTTPException(status_code=404, detail=f"Head proof bundle not found: {head_id}")
+        diff_vm = build_revision_diff_view_model(
+            base_vm, head_vm, base_target_id=base_id, head_target_id=head_id
+        )
+        return _markdown_response(render_revision_diff_markdown(diff_vm))
+
+    @app.get("/inspector/diff/{base_id}/{head_id}", response_model=None)
+    def inspector_diff_html_endpoint(base_id: str, head_id: str, request: Request) -> Response:
+        try:
+            base_vm = inspector_store.resolve_view_model(base_id)
+            head_vm = inspector_store.resolve_view_model(head_id)
+        except (BundleStoreSecurityError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        if base_vm is None:
+            raise HTTPException(status_code=404, detail=f"Base proof bundle not found: {base_id}")
+        if head_vm is None:
+            raise HTTPException(status_code=404, detail=f"Head proof bundle not found: {head_id}")
+        diff_vm = build_revision_diff_view_model(
+            base_vm, head_vm, base_target_id=base_id, head_target_id=head_id
+        )
+        chosen = negotiate_representation(
+            request.headers.get("accept"),
+            supported=("text/html", "text/markdown", "application/json"),
+            default="text/html",
+        )
+        if chosen == "text/markdown":
+            return _markdown_response(render_revision_diff_markdown(diff_vm))
+        if chosen == "application/json":
+            return JSONResponse(content=diff_vm.to_public_dict(), headers={"Vary": "Accept"})
+        return HTMLResponse(
+            content=render_revision_diff_html(
+                diff_vm,
+                md_href=f"/inspector/diff/{base_id}/{head_id}/md",
+            ),
+            headers={"Vary": "Accept"},
+        )
 
     @app.get("/inspector/canary/md", response_model=None)
     def inspector_canary_markdown_endpoint() -> Response:
@@ -3523,6 +3808,16 @@ def _approve_bundle_enclave(
                 rt.idempotency.mark_superseded(src.src_bundle_id, resealed.bundle_id)
                 raw_resealed_case = resealed.manifest.get("case")
                 resealed_case: dict[str, Any] = raw_resealed_case if isinstance(raw_resealed_case, dict) else {}
+                resealed_rev_raw = resealed_case.get("revision_number")
+                rt.inspector_store.mark_superseded(
+                    src.src_bundle_id,
+                    resealed.bundle_id,
+                    new_revision_number=(
+                        int(resealed_rev_raw)
+                        if isinstance(resealed_rev_raw, int) and not isinstance(resealed_rev_raw, bool)
+                        else None
+                    ),
+                )
                 # 31 U.S.C. § 5318(g)(2) tipping-off boundary: NEVER return raw 256-bit salts over HTTP.
                 return {
                     "status": "HOLES_RESOLVED_AND_APPROVED",

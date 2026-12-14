@@ -121,6 +121,61 @@ def _extract_primary_anchor(
     return "panel-1-ledger"
 
 
+def _build_claim_ir_binding_index(
+    claim_ir: Mapping[str, Any] | None,
+) -> dict[str, tuple[tuple[str, ...], str | None, str | None, tuple[str, ...], tuple[str, ...]]]:
+    """Map ClaimIR binding_id / hole_id tokens to (tx_ids, claim_id, hole_id, entity_ids, account_ids)."""
+    if not isinstance(claim_ir, Mapping):
+        return {}
+    out: dict[str, tuple[tuple[str, ...], str | None, str | None, tuple[str, ...], tuple[str, ...]]] = {}
+    for agg in claim_ir.get("aggregates") or ():
+        if isinstance(agg, Mapping) and agg.get("binding_id"):
+            bid = str(agg["binding_id"])
+            txs = tuple(str(e) for e in (agg.get("event_ids") or ()) if isinstance(e, str))
+            cid = str(agg["claim_id"]) if agg.get("claim_id") else None
+            out[bid] = (txs, cid, None, (), ())
+    for leg in claim_ir.get("event_legs") or ():
+        if isinstance(leg, Mapping) and leg.get("binding_id"):
+            bid = str(leg["binding_id"])
+            eid = str(leg["event_id"]) if leg.get("event_id") else ""
+            out[bid] = ((eid,) if eid else (), None, None, (), ())
+    for own in claim_ir.get("ownerships") or ():
+        if isinstance(own, Mapping) and own.get("binding_id"):
+            bid = str(own["binding_id"])
+            eid = str(own["event_id"]) if own.get("event_id") else ""
+            cid = str(own["claim_id"]) if own.get("claim_id") else None
+            ent = (str(own["entity_id"]),) if own.get("entity_id") else ()
+            acct = (str(own["account_id"]),) if own.get("account_id") else ()
+            out[bid] = ((eid,) if eid else (), cid, None, ent, acct)
+    for fc in claim_ir.get("flow_chains") or ():
+        if isinstance(fc, Mapping) and fc.get("binding_id"):
+            bid = str(fc["binding_id"])
+            txs = tuple(str(e) for e in (fc.get("event_ids") or ()) if isinstance(e, str))
+            cid = str(fc["claim_id"]) if fc.get("claim_id") else None
+            out[bid] = (txs, cid, None, (), ())
+    for nb in claim_ir.get("no_threshold_breaches") or ():
+        if isinstance(nb, Mapping) and nb.get("binding_id"):
+            bid = str(nb["binding_id"])
+            txs = tuple(str(e) for e in (nb.get("event_ids") or ()) if isinstance(e, str))
+            cid = str(nb["claim_id"]) if nb.get("claim_id") else None
+            out[bid] = (txs, cid, None, (), ())
+    for rc in claim_ir.get("reversal_clearances") or ():
+        if isinstance(rc, Mapping) and rc.get("binding_id"):
+            bid = str(rc["binding_id"])
+            txs = tuple(str(e) for e in (rc.get("reversed_event_ids") or ()) if isinstance(e, str))
+            cid = str(rc["claim_id"]) if rc.get("claim_id") else None
+            out[bid] = (txs, cid, None, (), ())
+    for ex in claim_ir.get("exclusions") or ():
+        if isinstance(ex, Mapping) and ex.get("event_id"):
+            eid = str(ex["event_id"])
+            out[eid] = ((eid,), None, None, (), ())
+    for hole in claim_ir.get("typed_holes") or ():
+        if isinstance(hole, Mapping) and hole.get("hole_id"):
+            hid = str(hole["hole_id"])
+            out[hid] = ((), None, hid, (), ())
+    return out
+
+
 def resolve_section_proof_spans(
     section_name: str,
     text: str,
@@ -131,6 +186,7 @@ def resolve_section_proof_spans(
     cited_event_ids: Sequence[str],
     triggered_rule_ids: Sequence[str],
     manifest_span_proofs: Sequence[Mapping[str, Any]] = (),
+    claim_ir: Mapping[str, Any] | None = None,
     verified_binding: bool = True,
 ) -> tuple[tuple[ResolvedProofSpan, ...], tuple[SectionSegment, ...]]:
     """Resolve non-overlapping `[span_start, span_end)` proof spans and a total partition of `text`."""
@@ -208,6 +264,7 @@ def resolve_section_proof_spans(
                         txs_by_entity.setdefault(ent_id, []).append(eid)
 
     # Tier 0: Optional explicit manifest grounded_span_proofs (strictly re-verified against text slice)
+    claim_ir_bindings = _build_claim_ir_binding_index(claim_ir)
     for raw_sp in manifest_span_proofs:
         if not isinstance(raw_sp, Mapping):
             continue
@@ -227,12 +284,45 @@ def resolve_section_proof_spans(
         src_kind = str(raw_sp.get("source_kind", "grounded_span"))
         src_id = str(raw_sp.get("source_id", ""))
         src_digest = str(raw_sp.get("source_digest", ""))
-        bound_claim = claims_by_id.get(src_id)
+
+        ir_entry = claim_ir_bindings.get(src_id)
         bound_txs: tuple[str, ...] = ()
-        if bound_claim is not None and bound_claim.get("cited_event_ids"):
-            bound_txs = tuple(str(x) for x in bound_claim["cited_event_ids"])
-        elif src_id in eligible_cited_set:
+        resolved_claim_id: str | None = None
+        resolved_hole_id: str | None = src_id if src_kind in ("typed_hole", "claim_ir_typed_hole") else None
+        resolved_entities: tuple[str, ...] = (src_id,) if ledger is not None and src_id in ledger.entities else ()
+        resolved_accounts: tuple[str, ...] = (src_id,) if ledger is not None and src_id in ledger.accounts else ()
+
+        if ir_entry is not None:
+            ir_txs, ir_cid, ir_hid, ir_ents, ir_accts = ir_entry
+            if ir_txs:
+                bound_txs = ir_txs
+            if ir_cid is not None:
+                resolved_claim_id = ir_cid
+            if ir_hid is not None:
+                resolved_hole_id = ir_hid
+            if ir_ents:
+                resolved_entities = ir_ents
+            if ir_accts:
+                resolved_accounts = ir_accts
+
+        bound_claim = claims_by_id.get(resolved_claim_id or src_id)
+        if bound_claim is not None:
+            resolved_claim_id = str(bound_claim["claim_id"])
+            if not bound_txs and bound_claim.get("cited_event_ids"):
+                bound_txs = tuple(str(x) for x in bound_claim["cited_event_ids"])
+        if not bound_txs and src_id in eligible_cited_set:
             bound_txs = (src_id,)
+        if not bound_txs and resolved_entities:
+            ent_tx_list: list[str] = []
+            for ent_k in resolved_entities:
+                ent_tx_list.extend(txs_by_entity.get(ent_k, ()))
+            if ent_tx_list:
+                bound_txs = tuple(sorted(set(ent_tx_list)))
+        if resolved_claim_id is None and bound_txs:
+            first_rel = tx_to_claims.get(bound_txs[0], [])
+            if first_rel:
+                resolved_claim_id = first_rel[0]
+
         candidates.append((
             0,
             s_start,
@@ -242,11 +332,11 @@ def resolve_section_proof_spans(
             src_id,
             src_digest,
             bound_txs,
-            src_id if bound_claim is not None else None,
+            resolved_claim_id,
             triggered_rules_tuple if bound_txs else (),
-            src_id if src_kind == "typed_hole" else None,
-            (src_id,) if ledger is not None and src_id in ledger.entities else (),
-            (src_id,) if ledger is not None and src_id in ledger.accounts else (),
+            resolved_hole_id,
+            resolved_entities,
+            resolved_accounts,
             f"{src_kind}:{src_id}",
         ))
 

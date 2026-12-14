@@ -142,12 +142,16 @@ def export_static_inspector_bundle(out_dir: Path) -> dict[str, Any]:
         asset_prefix="./inspector/assets",
         inspector_base_path="./inspector",
         static_mode=True,
+        canary_total_cases=canary_report.total_cases,
+        canary_slice_count=len(canary_report.slice_summaries),
     )
     nested_overview = render_inspector_overview_html(
         entries,
         asset_prefix="./assets",
         inspector_base_path=".",
         static_mode=True,
+        canary_total_cases=canary_report.total_cases,
+        canary_slice_count=len(canary_report.slice_summaries),
     )
     _write_lf_text(out_root / "index.html", root_overview)
     _write_lf_text(out_root / "inspector" / "index.html", nested_overview)

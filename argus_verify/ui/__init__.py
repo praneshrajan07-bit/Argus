@@ -4,9 +4,17 @@ Strictly 4-dependency pure-Python compatible: zero `fastapi` or `starlette` impo
 """
 from __future__ import annotations
 
+from .forensic_lens import (
+    RevisionDiffViewModel,
+    build_revision_diff_view_model,
+    render_forensic_topology_and_timeline_svg,
+    render_revision_diff_html,
+    render_revision_diff_markdown,
+)
 from .html_renderer import (
     load_inspector_asset_text,
     render_canary_workpaper_html,
+    render_error_workpaper_html,
     render_inspector_html,
     render_inspector_overview_html,
     render_openapi_docs_html,
@@ -68,6 +76,7 @@ __all__ = [
     "InspectorViewModel",
     "MorphismStepVM",
     "ResolvedProofSpan",
+    "RevisionDiffViewModel",
     "SAFE_INSPECTOR_ID_RE",
     "SECURITY_RESPONSE_HEADERS",
     "SIDECAR_STRICT_CSP",
@@ -78,6 +87,7 @@ __all__ = [
     "WebCryptoEnvelopeVM",
     "build_inspector_view_model",
     "build_inspector_view_model_from_zip",
+    "build_revision_diff_view_model",
     "build_showcase_artifacts",
     "compute_sri_sha384",
     "derive_verdict_lattice",
@@ -94,6 +104,8 @@ __all__ = [
     "neutralize_invisible_and_bidi_controls",
     "render_canary_workpaper_html",
     "render_canary_workpaper_markdown",
+    "render_error_workpaper_html",
+    "render_forensic_topology_and_timeline_svg",
     "render_inspector_html",
     "render_inspector_markdown",
     "render_inspector_overview_html",
@@ -102,6 +114,8 @@ __all__ = [
     "render_openapi_docs_html",
     "render_replay_workpaper_html",
     "render_replay_workpaper_markdown",
+    "render_revision_diff_html",
+    "render_revision_diff_markdown",
     "resolve_section_proof_spans",
     "sanitize_inline_markdown_code",
     "sanitize_untrusted_markdown_text",

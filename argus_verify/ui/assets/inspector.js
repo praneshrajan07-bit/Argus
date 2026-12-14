@@ -592,13 +592,39 @@
       (traceState !== "NOT_ATTACHED" ? " | TRACE_ED25519=" + traceState : "");
   }
 
-  function initDeclarativeFilters() {
+  function initDeclarativeFiltersAndSearch() {
     var filterButtons = Array.prototype.slice.call(document.querySelectorAll(".filter-btn[data-filter-group]"));
-    if (!filterButtons.length) {
+    var searchInputs = Array.prototype.slice.call(document.querySelectorAll(".workpaper-search[data-search-group]"));
+    if (!filterButtons.length && !searchInputs.length) {
       return;
     }
 
-    function applyFilter(group, val) {
+    var activeFilterByGroup = new Map();
+    var activeQueryByGroup = new Map();
+
+    for (var fi = 0; fi < filterButtons.length; fi++) {
+      var fb = filterButtons[fi];
+      var fg = fb.dataset.filterGroup || "";
+      if (fg && !activeFilterByGroup.has(fg)) {
+        activeFilterByGroup.set(fg, "ALL");
+      }
+      if (fg && fb.getAttribute("aria-pressed") === "true") {
+        activeFilterByGroup.set(fg, fb.dataset.filterValue || "ALL");
+      }
+    }
+
+    function matchesQuery(el, q) {
+      if (!q) {
+        return true;
+      }
+      var txt = (el.textContent || "").toLowerCase();
+      return txt.indexOf(q) !== -1;
+    }
+
+    function applyGroup(group) {
+      var val = activeFilterByGroup.get(group) || "ALL";
+      var q = activeQueryByGroup.get(group) || "";
+
       for (var i = 0; i < filterButtons.length; i++) {
         var b = filterButtons[i];
         if (b.dataset.filterGroup === group) {
@@ -625,10 +651,11 @@
         var txShown = 0;
         for (var t = 0; t < txRows.length; t++) {
           var row = txRows[t];
-          var show =
+          var pillOk =
             val === "ALL" ||
             (val === "CITED" && row.dataset.txScope === "CITED") ||
             (val === "INELIGIBLE" && row.dataset.txElig === "INELIGIBLE");
+          var show = pillOk && matchesQuery(row, q);
           row.classList.toggle("row-hidden", !show);
           if (show) {
             txShown += 1;
@@ -643,11 +670,12 @@
         var cShown = 0;
         for (var c = 0; c < cRows.length; c++) {
           var cr = cRows[c];
-          var cShow =
+          var cPill =
             val === "ALL" ||
             (val === "FAILURES" && (cr.dataset.canaryClass === "FP" || cr.dataset.canaryClass === "FN")) ||
             cr.dataset.canaryClass === val ||
             cr.dataset.canaryContract === val;
+          var cShow = cPill && matchesQuery(cr, q);
           cr.classList.toggle("row-hidden", !cShow);
           if (cShow) {
             cShown += 1;
@@ -662,10 +690,11 @@
         var bShown = 0;
         for (var b = 0; b < bRows.length; b++) {
           var br = bRows[b];
-          var bShow =
+          var bPill =
             val === "ALL" ||
             (val === "CRITICAL" && br.dataset.btlRisk === "HISTORICAL_SAR_SUPPRESSED_CRITICAL") ||
             br.dataset.btlTransition === val;
+          var bShow = bPill && matchesQuery(br, q);
           br.classList.toggle("row-hidden", !bShow);
           if (bShow) {
             bShown += 1;
@@ -675,15 +704,125 @@
         if (bCount) {
           bCount.textContent = String(bShown) + "/" + String(bRows.length) + " cases";
         }
+      } else if (group === "overview") {
+        var oRows = document.querySelectorAll("tr[data-overview-verdict]");
+        var oShown = 0;
+        for (var oi = 0; oi < oRows.length; oi++) {
+          var orow = oRows[oi];
+          var oPill = val === "ALL" || orow.dataset.overviewVerdict === val;
+          var oShow = oPill && matchesQuery(orow, q);
+          orow.classList.toggle("row-hidden", !oShow);
+          if (oShow) {
+            oShown += 1;
+          }
+        }
+        var oCount = document.getElementById("overview-filter-count");
+        if (oCount) {
+          oCount.textContent = String(oShown) + "/" + String(oRows.length) + " bundles";
+        }
+      } else if (group === "shadow") {
+        var shRows = document.querySelectorAll("tr[data-shadow-category]");
+        var shShown = 0;
+        for (var si = 0; si < shRows.length; si++) {
+          var srow = shRows[si];
+          var shShow = matchesQuery(srow, q);
+          srow.classList.toggle("row-hidden", !shShow);
+          if (shShow) {
+            shShown += 1;
+          }
+        }
+        var shCount = document.getElementById("shadow-filter-count");
+        if (shCount) {
+          shCount.textContent = String(shShown) + "/" + String(shRows.length) + " cases";
+        }
       }
     }
 
     for (var j = 0; j < filterButtons.length; j++) {
       (function bindBtn(btn) {
         btn.addEventListener("click", function () {
-          applyFilter(btn.dataset.filterGroup || "", btn.dataset.filterValue || "ALL");
+          var grp = btn.dataset.filterGroup || "";
+          activeFilterByGroup.set(grp, btn.dataset.filterValue || "ALL");
+          applyGroup(grp);
         });
       })(filterButtons[j]);
+    }
+
+    for (var k = 0; k < searchInputs.length; k++) {
+      (function bindSearch(inp) {
+        inp.addEventListener("input", function () {
+          var grp = inp.dataset.searchGroup || "";
+          activeQueryByGroup.set(grp, String(inp.value || "").trim().toLowerCase());
+          applyGroup(grp);
+        });
+      })(searchInputs[k]);
+    }
+  }
+
+  function initCopyButtons() {
+    var buttons = Array.prototype.slice.call(document.querySelectorAll(".copy-btn"));
+    if (!buttons.length) {
+      return;
+    }
+    var liveEl = document.getElementById("clipboard-live-status");
+
+    function copyString(text) {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        return navigator.clipboard.writeText(text).then(
+          function () {
+            return true;
+          },
+          function () {
+            return fallbackCopy(text);
+          }
+        );
+      }
+      return Promise.resolve(fallbackCopy(text));
+    }
+
+    function fallbackCopy(text) {
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "readonly");
+        ta.className = "sr-only";
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        return Boolean(ok);
+      } catch (_err) {
+        return false;
+      }
+    }
+
+    for (var i = 0; i < buttons.length; i++) {
+      (function bindCopy(btn) {
+        var originalLabel = btn.textContent || "Copy";
+        btn.addEventListener("click", function () {
+          var textToCopy = "";
+          if (btn.dataset.copyTarget) {
+            var targetEl = document.getElementById(btn.dataset.copyTarget);
+            textToCopy = targetEl && targetEl.textContent ? targetEl.textContent : "";
+          } else if (btn.dataset.copyText) {
+            textToCopy = btn.dataset.copyText;
+          }
+          if (!textToCopy) {
+            return;
+          }
+          copyString(textToCopy).then(function (ok) {
+            btn.dataset.copyState = ok ? "COPIED" : "FAILED";
+            btn.textContent = ok ? "Copied" : "Copy manually";
+            if (liveEl) {
+              liveEl.textContent = ok ? "Copied value to clipboard." : "Clipboard unavailable; select text manually.";
+            }
+            window.setTimeout(function () {
+              btn.removeAttribute("data-copy-state");
+              btn.textContent = originalLabel;
+            }, 1800);
+          });
+        });
+      })(buttons[i]);
     }
   }
 
@@ -694,11 +833,13 @@
     }
     if (!btlModel || !btlModel.signature || !btlModel.signer_public_key_pem) {
       badgeEl.dataset.webcryptoState = "UNSIGNED";
+      badgeEl.className = "state-token state-warn";
       badgeEl.textContent = "WEBCRYPTO BTL: UNSIGNED_REPORT";
       return;
     }
     if (!window.crypto || !window.crypto.subtle) {
       badgeEl.dataset.webcryptoState = "UNAVAILABLE";
+      badgeEl.className = "state-token state-neutral";
       badgeEl.textContent = "WEBCRYPTO BTL: UNAVAILABLE";
       return;
     }
@@ -726,15 +867,18 @@
 
     if (failures.length === 0) {
       badgeEl.dataset.webcryptoState = "VERIFIED";
+      badgeEl.className = "state-token state-ok";
       badgeEl.textContent = "WEBCRYPTO BTL: VERIFIED (argus.replay.btl.sig.v1)";
     } else {
       badgeEl.dataset.webcryptoState = "TAMPER_CAUGHT";
+      badgeEl.className = "state-token state-fail";
       badgeEl.textContent = "WEBCRYPTO BTL: CLIENT_WEBCRYPTO_BTL_TAMPER_CAUGHT (" + failures.join(",") + ")";
       var banner = document.getElementById("verdict-banner");
       var tokenEl = document.getElementById("verdict-token");
       if (banner) {
-        banner.classList.remove("verdict-approved", "verdict-pending", "verdict-hole");
+        banner.classList.remove("verdict-approved", "verdict-pending", "verdict-hole-open");
         banner.classList.add("verdict-tampered");
+        banner.setAttribute("role", "alert");
       }
       if (tokenEl) {
         tokenEl.textContent = "[CRITICAL BREAK // CLIENT_WEBCRYPTO_BTL_TAMPER_CAUGHT]";
@@ -742,8 +886,257 @@
     }
   }
 
+  async function runDossierWebCryptoAudit(dossierModel) {
+    var badgeEl = document.getElementById("dossier-webcrypto-status");
+    if (!badgeEl) {
+      return;
+    }
+    var banner = document.getElementById("verdict-banner");
+    var tokenEl = document.getElementById("verdict-token");
+
+    function failDossier(reasons) {
+      badgeEl.dataset.webcryptoState = "TAMPER_CAUGHT";
+      badgeEl.className = "state-token state-fail";
+      badgeEl.textContent = "WEBCRYPTO DOSSIER: CLIENT_WEBCRYPTO_DOSSIER_TAMPER_CAUGHT (" + reasons.join(",") + ")";
+      if (banner) {
+        banner.classList.remove("verdict-approved", "verdict-pending", "verdict-hole-open");
+        banner.classList.add("verdict-tampered");
+        banner.setAttribute("role", "alert");
+      }
+      if (tokenEl) {
+        tokenEl.textContent = "[CRITICAL BREAK // CLIENT_WEBCRYPTO_DOSSIER_TAMPER_CAUGHT]";
+      }
+    }
+
+    if (!dossierModel || typeof dossierModel !== "object") {
+      failDossier(["MALFORMED_DOSSIER_ENVELOPE"]);
+      return;
+    }
+
+    var claimsSignedBanner = Boolean(banner && banner.classList.contains("verdict-approved"));
+    if (!dossierModel.signature) {
+      if (claimsSignedBanner) {
+        failDossier(["FORGED_DOSSIER_SIGNED_BANNER"]);
+        return;
+      }
+      badgeEl.dataset.webcryptoState = "UNSIGNED";
+      badgeEl.className = "state-token state-warn";
+      badgeEl.textContent = "WEBCRYPTO DOSSIER: UNSIGNED_DOSSIER";
+      return;
+    }
+    if (!dossierModel.signer_public_key_pem) {
+      badgeEl.dataset.webcryptoState = "KEY_NOT_SUPPLIED";
+      badgeEl.className = "state-token state-warn";
+      badgeEl.textContent = "WEBCRYPTO DOSSIER: SIGNED_KEY_NOT_EMBEDDED";
+      return;
+    }
+    if (!window.crypto || !window.crypto.subtle) {
+      badgeEl.dataset.webcryptoState = "UNAVAILABLE";
+      badgeEl.className = "state-token state-neutral";
+      badgeEl.textContent = "WEBCRYPTO DOSSIER: UNAVAILABLE";
+      return;
+    }
+
+    var failures = [];
+    try {
+      if (
+        typeof dossierModel.dossier_digest !== "string" ||
+        !HEX64_RE.test(dossierModel.dossier_digest) ||
+        dossierModel.signature.signed_digest !== dossierModel.dossier_digest
+      ) {
+        failures.push("DOSSIER_DIGEST_MISMATCH");
+      } else {
+        var dRes = await verifyArgusEd25519Signature(
+          dossierModel.signer_public_key_pem,
+          dossierModel.signature,
+          "argus.mrm.dossier.sig.v1"
+        );
+        if (!dRes.ok) {
+          failures.push("DOSSIER_" + dRes.reason);
+        }
+      }
+    } catch (_err) {
+      failures.push("DOSSIER_WEBCRYPTO_EXCEPTION");
+    }
+
+    if (failures.length === 0) {
+      badgeEl.dataset.webcryptoState = "VERIFIED";
+      badgeEl.className = "state-token state-ok";
+      badgeEl.textContent = "WEBCRYPTO DOSSIER: VERIFIED (argus.mrm.dossier.sig.v1)";
+    } else {
+      failDossier(failures);
+    }
+  }
+
+  function arrayBufferToBase64(buf) {
+    var bytes = new Uint8Array(buf);
+    var chunks = [];
+    var step = 8192;
+    for (var i = 0; i < bytes.length; i += step) {
+      var sub = bytes.subarray(i, Math.min(i + step, bytes.length));
+      var bin = "";
+      for (var j = 0; j < sub.length; j++) {
+        bin += String.fromCharCode(sub[j]);
+      }
+      chunks.push(bin);
+    }
+    return window.btoa(chunks.join(""));
+  }
+
+  function initZipIntakeDropzone() {
+    var form = document.getElementById("zip-intake-form");
+    var fileInput = document.getElementById("zip-intake-file");
+    var statusEl = document.getElementById("zip-intake-status");
+    var submitBtn = document.getElementById("zip-intake-submit");
+    if (!form || !fileInput) {
+      return;
+    }
+    var droppedFile = null;
+
+    function setStatus(text, isError) {
+      if (!statusEl) {
+        return;
+      }
+      statusEl.textContent = text;
+      if (isError) {
+        statusEl.setAttribute("role", "alert");
+      } else {
+        statusEl.removeAttribute("role");
+      }
+    }
+
+    form.addEventListener("dragover", function (ev) {
+      ev.preventDefault();
+      form.classList.add("is-dragover");
+    });
+    form.addEventListener("dragleave", function () {
+      form.classList.remove("is-dragover");
+    });
+    form.addEventListener("drop", function (ev) {
+      ev.preventDefault();
+      form.classList.remove("is-dragover");
+      var files = ev.dataTransfer && ev.dataTransfer.files ? ev.dataTransfer.files : null;
+      if (files && files.length > 0) {
+        droppedFile = files[0];
+        try {
+          if (typeof DataTransfer === "function") {
+            var dt = new DataTransfer();
+            dt.items.add(droppedFile);
+            fileInput.files = dt.files;
+          }
+        } catch (_dtErr) {
+          // Keep droppedFile reference if browser disallows synthetic FileList assignment
+        }
+        setStatus("Ready to verify '" + droppedFile.name + "' (" + String(droppedFile.size) + " bytes) via Python kernel.", false);
+      }
+    });
+
+    fileInput.addEventListener("change", function () {
+      droppedFile = null;
+      if (fileInput.files && fileInput.files.length > 0) {
+        var f = fileInput.files[0];
+        setStatus("Selected '" + f.name + "' (" + String(f.size) + " bytes). Submit to verify via Python kernel.", false);
+      }
+    });
+
+    if (typeof window.fetch !== "function" || typeof window.FileReader !== "function") {
+      return;
+    }
+
+    form.addEventListener("submit", function (ev) {
+      var targetFile = (fileInput.files && fileInput.files[0]) || droppedFile;
+      if (!targetFile) {
+        return;
+      }
+      ev.preventDefault();
+      if (targetFile.size <= 0) {
+        setStatus("Rejected: selected .zip file is empty.", true);
+        return;
+      }
+      if (targetFile.size > 10 * 1024 * 1024) {
+        setStatus("Rejected: file exceeds 10 MiB streaming intake limit.", true);
+        return;
+      }
+      if (submitBtn) {
+        submitBtn.disabled = true;
+      }
+      setStatus("Verifying sealed .zip in authoritative Python kernel (stripping salts)...", false);
+
+      var reader = new FileReader();
+      reader.onerror = function () {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+        }
+        setStatus("Failed to read local file bytes.", true);
+      };
+      reader.onload = function () {
+        var compPemEl = document.getElementById("zip-intake-comp-pem");
+        var revPemEl = document.getElementById("zip-intake-rev-pem");
+        var payload = {
+          bundle_zip_b64: arrayBufferToBase64(reader.result),
+        };
+        if (compPemEl && compPemEl.value && compPemEl.value.trim()) {
+          payload.compiler_public_key_pem = compPemEl.value.trim();
+        }
+        if (revPemEl && revPemEl.value && revPemEl.value.trim()) {
+          payload.reviewer_public_key_pem = revPemEl.value.trim();
+        }
+        window
+          .fetch("/v1/inspector/verify-zip", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            },
+            body: JSON.stringify(payload),
+          })
+          .then(function (resp) {
+            return resp.json().then(function (body) {
+              return { ok: resp.ok, status: resp.status, body: body };
+            });
+          })
+          .then(function (res) {
+            if (submitBtn) {
+              submitBtn.disabled = false;
+            }
+            if (!res.ok || !res.body || !res.body.inspector_url) {
+              var msg = (res.body && res.body.detail) ? String(res.body.detail) : ("HTTP " + String(res.status));
+              setStatus("Verification intake rejected: " + msg, true);
+              return;
+            }
+            setStatus("Verified (" + String(res.body.verdict || "DONE") + "). Opening 5-panel workpaper...", false);
+            window.location.assign(String(res.body.inspector_url));
+          })
+          .catch(function (err) {
+            if (submitBtn) {
+              submitBtn.disabled = false;
+            }
+            setStatus("Network/sidecar intake error: " + String(err), true);
+          });
+      };
+      reader.readAsArrayBuffer(targetFile);
+    });
+  }
+
   ready(function initInspector() {
-    initDeclarativeFilters();
+    initDeclarativeFiltersAndSearch();
+    initCopyButtons();
+    initZipIntakeDropzone();
+
+    var dossierDataEl = document.getElementById("argus-dossier-data");
+    if (dossierDataEl && dossierDataEl.textContent) {
+      try {
+        var dossierModel = JSON.parse(dossierDataEl.textContent);
+        runDossierWebCryptoAudit(dossierModel);
+      } catch (_dosErr) {
+        var dosBadge = document.getElementById("dossier-webcrypto-status");
+        if (dosBadge) {
+          dosBadge.dataset.webcryptoState = "TAMPER_CAUGHT";
+          dosBadge.className = "state-token state-fail";
+          dosBadge.textContent = "WEBCRYPTO DOSSIER: CLIENT_WEBCRYPTO_DOSSIER_TAMPER_CAUGHT (JSON_PARSE_ERROR)";
+        }
+      }
+    }
 
     var btlDataEl = document.getElementById("argus-btl-data");
     if (btlDataEl && btlDataEl.textContent) {
@@ -754,6 +1147,7 @@
         var btlBadge = document.getElementById("btl-webcrypto-status");
         if (btlBadge) {
           btlBadge.dataset.webcryptoState = "TAMPER_CAUGHT";
+          btlBadge.className = "state-token state-fail";
           btlBadge.textContent = "WEBCRYPTO BTL: CLIENT_WEBCRYPTO_BTL_TAMPER_CAUGHT (JSON_PARSE_ERROR)";
         }
       }
@@ -820,11 +1214,15 @@
     }
 
     var txRowMap = new Map();
+    var domIdToReverseTarget = new Map();
     var txEls = document.querySelectorAll("[data-tx-id]");
     for (var t = 0; t < txEls.length; t++) {
       var tid = txEls[t].dataset.txId;
       if (tid) {
         txRowMap.set(tid, txEls[t]);
+        if (txEls[t].id) {
+          domIdToReverseTarget.set(txEls[t].id, { kind: "TX", id: tid, node: txEls[t], spanIndex: spansByTx });
+        }
       }
     }
 
@@ -834,6 +1232,9 @@
       var cid = claimEls[c].dataset.claimId;
       if (cid) {
         claimRowMap.set(cid, claimEls[c]);
+        if (claimEls[c].id) {
+          domIdToReverseTarget.set(claimEls[c].id, { kind: "CLAIM", id: cid, node: claimEls[c], spanIndex: spansByClaim });
+        }
       }
     }
 
@@ -843,6 +1244,9 @@
       var rid = ruleEls[r].dataset.ruleId;
       if (rid) {
         ruleRowMap.set(rid, ruleEls[r]);
+        if (ruleEls[r].id) {
+          domIdToReverseTarget.set(ruleEls[r].id, { kind: "RULE", id: rid, node: ruleEls[r], spanIndex: spansByRule });
+        }
       }
     }
 
@@ -852,42 +1256,262 @@
       var hid = holeEls[h].dataset.holeId;
       if (hid) {
         holeCardMap.set(hid, holeEls[h]);
+        if (holeEls[h].id) {
+          domIdToReverseTarget.set(holeEls[h].id, { kind: "TYPED_HOLE", id: hid, node: holeEls[h], spanIndex: spansByHole });
+        }
       }
     }
 
     var spanNodes = Array.prototype.slice.call(document.querySelectorAll(".proof-span[data-span-id]"));
     var spanNodeMap = new Map();
+    var spanIndexById = new Map();
     for (var sn = 0; sn < spanNodes.length; sn++) {
       var snId = spanNodes[sn].dataset.spanId;
       if (snId) {
         spanNodeMap.set(snId, spanNodes[sn]);
+        spanIndexById.set(snId, sn);
       }
     }
 
     var drawerEl = document.getElementById("defractor-drawer");
+    var proofCardEl = document.getElementById("defractor-proof-card");
+    var mainWorkpaperEl = document.getElementById("main-workpaper");
     var prevBtn = document.getElementById("defractor-prev");
     var nextBtn = document.getElementById("defractor-next");
+    var jumpSpanBtn = document.getElementById("defractor-jump-span");
+    var splitToggleBtn = document.getElementById("defractor-split-toggle");
     var clearBtn = document.getElementById("defractor-clear");
+    var coverageEl = document.getElementById("review-coverage-meter");
 
     var activeIndex = -1;
     var highlightedNodes = [];
+    var lastReverseSpanNode = null;
 
-    function clearHighlights(resetDrawer) {
+    var svgByTxMap = new Map();
+    var svgNodes = document.querySelectorAll(".svg-flow-edge[data-tx-id], .svg-tx-glyph[data-tx-id]");
+    for (var sv = 0; sv < svgNodes.length; sv++) {
+      var svEl = svgNodes[sv];
+      var csvIds = svEl.getAttribute("data-tx-ids") || svEl.getAttribute("data-tx-id") || "";
+      var idTokens = csvIds.split(",");
+      for (var tokIdx = 0; tokIdx < idTokens.length; tokIdx++) {
+        var cleanTx = idTokens[tokIdx].trim();
+        if (cleanTx) {
+          pushMulti(svgByTxMap, cleanTx, svEl);
+        }
+      }
+    }
+
+    var inspectedSpanIds = new Set();
+    var inspectedHoleIds = new Set();
+    var totalOpenHoles = 0;
+    if (model.holes && typeof model.holes === "object") {
+      Object.keys(model.holes).forEach(function (hk) {
+        if (model.holes[hk] && !model.holes[hk].is_resolved) {
+          totalOpenHoles += 1;
+        }
+      });
+    }
+
+    function updateCoverageMeter() {
+      if (!coverageEl) {
+        return;
+      }
+      coverageEl.textContent =
+        "Session review coverage: " +
+        String(inspectedSpanIds.size) +
+        "/" +
+        String(spanNodes.length) +
+        " bound span(s) inspected · " +
+        String(inspectedHoleIds.size) +
+        "/" +
+        String(totalOpenHoles) +
+        " open TypedHole(s) examined";
+    }
+
+    function clearProofGoalCard() {
+      if (!proofCardEl) {
+        return;
+      }
+      while (proofCardEl.firstChild) {
+        proofCardEl.removeChild(proofCardEl.firstChild);
+      }
+      proofCardEl.classList.add("is-hidden");
+    }
+
+    function appendGoalSection(parent, headingText, items) {
+      var col = document.createElement("div");
+      col.className = "proof-goal-col";
+      var h = document.createElement("p");
+      h.className = "proof-goal-heading";
+      h.textContent = headingText;
+      col.appendChild(h);
+      var ul = document.createElement("ul");
+      ul.className = "proof-goal-list";
+      for (var i = 0; i < items.length; i++) {
+        var li = document.createElement("li");
+        li.textContent = items[i];
+        ul.appendChild(li);
+      }
+      col.appendChild(ul);
+      parent.appendChild(col);
+    }
+
+    function renderProofGoalCard(span) {
+      if (!proofCardEl || !span) {
+        return;
+      }
+      while (proofCardEl.firstChild) {
+        proofCardEl.removeChild(proofCardEl.firstChild);
+      }
+      var grid = document.createElement("div");
+      grid.className = "proof-goal-grid";
+
+      var txLines = [];
+      var txCatalog = model.transactions && typeof model.transactions === "object" ? model.transactions : {};
+      if (Array.isArray(span.tx_ids) && span.tx_ids.length > 0) {
+        for (var i = 0; i < span.tx_ids.length; i++) {
+          var tid = span.tx_ids[i];
+          var txRec = txCatalog[tid];
+          if (txRec) {
+            txLines.push(
+              tid +
+                " | " +
+                String(txRec.event_at || "").slice(0, 19) +
+                " | " +
+                String(txRec.source_account_id || "EXT") +
+                " -> " +
+                String(txRec.target_account_id || "EXT") +
+                " | " +
+                String(txRec.currency || "") +
+                " " +
+                String(txRec.net_amount || "")
+            );
+          } else {
+            txLines.push(tid);
+          }
+        }
+      } else {
+        txLines.push("No direct transaction rows bound (metadata / structural anchor).");
+      }
+      appendGoalSection(grid, "Γ Hypotheses (Backing Ledger Witnesses)", txLines);
+
+      var propLines = [];
+      var claimCatalog = model.claims && typeof model.claims === "object" ? model.claims : {};
+      var ruleCatalog = model.rules && typeof model.rules === "object" ? model.rules : {};
+      if (span.claim_id) {
+        var clm = claimCatalog[span.claim_id];
+        if (clm) {
+          propLines.push(
+            "Claim " +
+              span.claim_id +
+              " (" +
+              String(clm.operation || "") +
+              "): " +
+              String(clm.summary_value || "")
+          );
+        } else {
+          propLines.push("Claim: " + String(span.claim_id));
+        }
+      }
+      if (Array.isArray(span.rule_ids)) {
+        for (var r = 0; r < span.rule_ids.length; r++) {
+          var rid = span.rule_ids[r];
+          var rRec = ruleCatalog[rid];
+          if (rRec) {
+            propLines.push(
+              rid +
+                " [" +
+                String(rRec.effect || "") +
+                " · " +
+                String(rRec.citation || "") +
+                "]: " +
+                String(rRec.description || "")
+            );
+          } else {
+            propLines.push("Rule: " + rid);
+          }
+        }
+      }
+      if (propLines.length === 0) {
+        propLines.push("Direct ledger / ownership grounding (no triggered policy clause attached to span).");
+      }
+      appendGoalSection(grid, "⊢ Proposition (Verified Claim & Statutory Clause)", propLines);
+
+      var anchorLines = [
+        "Binding: " + (span.verified_binding ? "VERIFIED_BINDING" : "UNTRUSTED_FAILED_BUNDLE"),
+        "Source: " + String(span.source_kind || "") + ":" + String(span.source_id || ""),
+        "Digest: " + String(span.source_digest || "N/A"),
+      ];
+      var holeCatalog = model.holes && typeof model.holes === "object" ? model.holes : {};
+      if (span.hole_id) {
+        var hRec = holeCatalog[span.hole_id];
+        if (hRec) {
+          anchorLines.unshift(
+            "□ " +
+              span.hole_id +
+              " (" +
+              (hRec.is_resolved ? "RESOLVED" : "OPEN:" + String(hRec.required_approver_role || "MLRO")) +
+              "): " +
+              String(hRec.summary || "")
+          );
+        } else {
+          anchorLines.unshift("□ TypedHole: " + String(span.hole_id));
+        }
+      }
+      appendGoalSection(grid, "□ Obligation & Cryptographic Anchor", anchorLines);
+
+      proofCardEl.appendChild(grid);
+      proofCardEl.classList.remove("is-hidden");
+    }
+
+    function highlightSvgForTxId(txId) {
+      var list = svgByTxMap.get(txId);
+      if (!list) {
+        return;
+      }
+      for (var i = 0; i < list.length; i++) {
+        highlightNode(list[i]);
+      }
+    }
+
+    function syncUrlHash(fragmentId) {
+      try {
+        if (!window.history || typeof window.history.replaceState !== "function") {
+          return;
+        }
+        if (fragmentId) {
+          window.history.replaceState(null, "", "#" + fragmentId);
+        } else {
+          window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        }
+      } catch (_histErr) {
+        // Ignore SecurityError under restricted file:// origins
+      }
+    }
+
+    function clearHighlights(resetDrawer, clearHash) {
       for (var k = 0; k < highlightedNodes.length; k++) {
         highlightedNodes[k].classList.remove("is-highlighted");
       }
       highlightedNodes = [];
       for (var s = 0; s < spanNodes.length; s++) {
         spanNodes[s].classList.remove("is-active");
-        spanNodes[s].setAttribute("aria-pressed", "false");
         spanNodes[s].removeAttribute("aria-current");
       }
       activeIndex = -1;
+      lastReverseSpanNode = null;
+      clearProofGoalCard();
+      if (jumpSpanBtn) {
+        jumpSpanBtn.classList.add("is-hidden");
+      }
+      if (clearHash) {
+        syncUrlHash("");
+      }
       if (resetDrawer && drawerEl) {
         drawerEl.textContent =
           "Bidirectional Defractor ready (" +
           String(spanNodes.length) +
-          " bound span(s)). Click or press Enter on any narrative span, ledger row, claim, policy rule, or TypedHole to trace full provenance. Press Escape to clear.";
+          " bound span(s)). Click or press Enter on any narrative span, SVG flow lane, ledger row, claim, policy rule, or TypedHole to trace full provenance. Press Escape to clear.";
       }
     }
 
@@ -898,11 +1522,11 @@
       }
     }
 
-    function activateSpanByIndex(index, shouldScroll) {
+    function activateSpanByIndex(index, shouldScroll, updateHash) {
       if (index < 0 || index >= spanNodes.length) {
         return;
       }
-      clearHighlights(false);
+      clearHighlights(false, false);
       var node = spanNodes[index];
       var sid = node.dataset.spanId || "";
       var span = spanById.get(sid);
@@ -912,13 +1536,22 @@
 
       activeIndex = index;
       node.classList.add("is-active");
-      node.setAttribute("aria-pressed", "true");
       node.setAttribute("aria-current", "true");
+      inspectedSpanIds.add(sid);
+      if (span.hole_id) {
+        inspectedHoleIds.add(span.hole_id);
+      }
+      updateCoverageMeter();
+      if (updateHash !== false && sid) {
+        syncUrlHash(sid);
+      }
 
       var firstTarget = null;
       if (Array.isArray(span.tx_ids)) {
         for (var j = 0; j < span.tx_ids.length; j++) {
-          var txNode = txRowMap.get(span.tx_ids[j]);
+          var txId = span.tx_ids[j];
+          highlightSvgForTxId(txId);
+          var txNode = txRowMap.get(txId);
           if (txNode) {
             highlightNode(txNode);
             if (!firstTarget) {
@@ -957,6 +1590,8 @@
         }
       }
 
+      renderProofGoalCard(span);
+
       if (drawerEl) {
         var spanBounds = Array.isArray(span.span) && span.span.length === 2
           ? "[" + String(span.span[0]) + ".." + String(span.span[1]) + ")"
@@ -988,9 +1623,23 @@
       }
     }
 
-    function activateReverseEntity(kind, id, sourceNode, linkedSpanIds) {
-      clearHighlights(false);
+    function activateReverseEntity(kind, id, sourceNode, linkedSpanIds, shouldScroll, updateHash) {
+      clearHighlights(false, false);
       highlightNode(sourceNode);
+      if (kind === "TX") {
+        highlightSvgForTxId(id);
+        var linkedTxRow = txRowMap.get(id);
+        if (linkedTxRow && linkedTxRow !== sourceNode) {
+          highlightNode(linkedTxRow);
+        }
+      }
+      if (kind === "TYPED_HOLE") {
+        inspectedHoleIds.add(id);
+        updateCoverageMeter();
+      }
+      if (updateHash !== false && sourceNode && sourceNode.id) {
+        syncUrlHash(sourceNode.id);
+      }
       var firstSpanNode = null;
       var summaries = [];
       if (Array.isArray(linkedSpanIds)) {
@@ -1000,7 +1649,8 @@
           var spEl = spanNodeMap.get(sid);
           if (spEl) {
             spEl.classList.add("is-active");
-            spEl.setAttribute("aria-pressed", "true");
+            spEl.setAttribute("aria-current", "true");
+            inspectedSpanIds.add(sid);
             if (!firstSpanNode) {
               firstSpanNode = spEl;
             }
@@ -1013,6 +1663,7 @@
             if (Array.isArray(sp.tx_ids)) {
               for (var txk = 0; txk < sp.tx_ids.length; txk++) {
                 highlightNode(txRowMap.get(sp.tx_ids[txk]));
+                highlightSvgForTxId(sp.tx_ids[txk]);
               }
             }
             if (sp.claim_id) {
@@ -1024,6 +1675,11 @@
           }
         }
       }
+      updateCoverageMeter();
+      lastReverseSpanNode = firstSpanNode;
+      if (jumpSpanBtn) {
+        jumpSpanBtn.classList.toggle("is-hidden", !firstSpanNode);
+      }
       if (drawerEl) {
         drawerEl.textContent =
           "[REVERSE_LINEAGE] " +
@@ -1033,20 +1689,24 @@
           " | cited_in_narrative_spans=" +
           (summaries.length > 0 ? summaries.join(", ") : "NONE (context/uncited record)");
       }
-      if (firstSpanNode && typeof firstSpanNode.scrollIntoView === "function") {
+      if (shouldScroll !== false && firstSpanNode && typeof firstSpanNode.scrollIntoView === "function") {
         firstSpanNode.scrollIntoView({ block: "nearest", behavior: "auto" });
       }
     }
 
     function bindReverseTargets(nodeMap, kind, spanIndexMap) {
       nodeMap.forEach(function (el, id) {
+        el.setAttribute("tabindex", "0");
+        if (!el.getAttribute("aria-label")) {
+          el.setAttribute("aria-label", "Trace narrative provenance for " + kind + " " + id);
+        }
         el.addEventListener("click", function () {
-          activateReverseEntity(kind, id, el, spanIndexMap.get(id) || []);
+          activateReverseEntity(kind, id, el, spanIndexMap.get(id) || [], true, true);
         });
         el.addEventListener("keydown", function (ev) {
           if (ev.key === "Enter" || ev.key === " ") {
             ev.preventDefault();
-            activateReverseEntity(kind, id, el, spanIndexMap.get(id) || []);
+            activateReverseEntity(kind, id, el, spanIndexMap.get(id) || [], true, true);
           }
         });
       });
@@ -1057,27 +1717,158 @@
     bindReverseTargets(ruleRowMap, "RULE", spansByRule);
     bindReverseTargets(holeCardMap, "TYPED_HOLE", spansByHole);
 
+    for (var svb = 0; svb < svgNodes.length; svb++) {
+      (function bindSvgNode(el) {
+        var primaryTx = el.getAttribute("data-tx-id") || "";
+        if (!primaryTx) {
+          return;
+        }
+        el.setAttribute("tabindex", "0");
+        el.setAttribute("aria-label", "Trace narrative provenance for SVG transaction " + primaryTx);
+        el.addEventListener("click", function () {
+          activateReverseEntity("TX", primaryTx, el, spansByTx.get(primaryTx) || [], true, true);
+        });
+        el.addEventListener("keydown", function (ev) {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            activateReverseEntity("TX", primaryTx, el, spansByTx.get(primaryTx) || [], true, true);
+          }
+        });
+      })(svgNodes[svb]);
+    }
+
+    function shellQuoteArg(val) {
+      return "'" + String(val).replace(/'/g, "'\"'\"'") + "'";
+    }
+
+    function initSignoffSynthesizer() {
+      var revInput = document.getElementById("synth-reviewer-id");
+      var keyInput = document.getElementById("synth-key-path");
+      var resetBtn = document.getElementById("synth-reset-btn");
+      var sodBanner = document.getElementById("sod-alert-banner");
+      var cliBox = document.getElementById("mlro-signoff-cli");
+      var noteInputs = document.querySelectorAll(".synth-hole-note");
+      if (!revInput || !cliBox) {
+        return;
+      }
+      var defaultTemplate = String(model.mlro_signoff_cli_template || cliBox.textContent || "");
+      var excludedSet = new Set();
+      if (Array.isArray(model.material_contributors)) {
+        for (var ci = 0; ci < model.material_contributors.length; ci++) {
+          var normC = String(model.material_contributors[ci] || "").trim().toLowerCase();
+          if (normC) {
+            excludedSet.add(normC);
+          }
+        }
+      }
+
+      function rebuildCli() {
+        var revId = revInput.value.trim();
+        var keyPath = (keyInput && keyInput.value.trim()) ? keyInput.value.trim() : "mlro_ed25519.pem";
+        if (sodBanner) {
+          if (revId && excludedSet.has(revId.toLowerCase())) {
+            sodBanner.textContent =
+              "[CRITICAL SOD VIOLATION // SELF-APPROVAL FORBIDDEN] '" +
+              revId +
+              "' appears in material_contributors and will be rejected fail-closed by SR 11-7 / kernel anti-self-approval enforcement.";
+            sodBanner.classList.remove("is-hidden");
+          } else {
+            sodBanner.textContent = "";
+            sodBanner.classList.add("is-hidden");
+          }
+        }
+        var effRev = revId || "<INDEPENDENT_MLRO_ID>";
+        var args = [
+          "argus verify",
+          shellQuoteArg(String(model.case_id || "case") + ".zip"),
+          "--approve",
+          "--reviewer-id",
+          shellQuoteArg(effRev),
+          "--reviewer-key",
+          shellQuoteArg(keyPath),
+          "--out",
+          shellQuoteArg(String(model.case_id || "case") + "_rev" + String((model.revision_number || 1) + 1) + ".zip"),
+        ];
+        for (var ni = 0; ni < noteInputs.length; ni++) {
+          var hid = noteInputs[ni].getAttribute("data-hole-id") || "";
+          var note = noteInputs[ni].value.trim() || "<OFF_LEDGER_VERIFICATION_NOTE>";
+          if (hid) {
+            args.push("--resolve-hole");
+            args.push(shellQuoteArg(hid + "=" + note));
+          }
+        }
+        cliBox.textContent = args.join(" ");
+      }
+
+      revInput.addEventListener("input", rebuildCli);
+      if (keyInput) {
+        keyInput.addEventListener("input", rebuildCli);
+      }
+      for (var nj = 0; nj < noteInputs.length; nj++) {
+        noteInputs[nj].addEventListener("input", rebuildCli);
+      }
+      if (resetBtn) {
+        resetBtn.addEventListener("click", function () {
+          revInput.value = "";
+          if (keyInput) {
+            keyInput.value = "mlro_ed25519.pem";
+          }
+          for (var nk = 0; nk < noteInputs.length; nk++) {
+            noteInputs[nk].value = "";
+          }
+          if (sodBanner) {
+            sodBanner.textContent = "";
+            sodBanner.classList.add("is-hidden");
+          }
+          cliBox.textContent = defaultTemplate;
+        });
+      }
+    }
+
+    initSignoffSynthesizer();
+
+    function toggleSplitLens() {
+      if (!mainWorkpaperEl || !splitToggleBtn) {
+        return;
+      }
+      var nextOn = !mainWorkpaperEl.classList.contains("is-split-lens");
+      mainWorkpaperEl.classList.toggle("is-split-lens", nextOn);
+      splitToggleBtn.setAttribute("aria-pressed", nextOn ? "true" : "false");
+    }
+
+    if (splitToggleBtn) {
+      splitToggleBtn.addEventListener("click", toggleSplitLens);
+    }
+
+    function isEditableTarget(el) {
+      if (!el || !el.tagName) {
+        return false;
+      }
+      var tag = el.tagName.toUpperCase();
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(el.isContentEditable);
+    }
+
     for (var n = 0; n < spanNodes.length; n++) {
       (function bindSpan(idx) {
         var el = spanNodes[idx];
         el.addEventListener("click", function (ev) {
           ev.preventDefault();
-          activateSpanByIndex(idx, true);
+          activateSpanByIndex(idx, true, true);
         });
         el.addEventListener("keydown", function (ev) {
           if (ev.key === "Enter" || ev.key === " ") {
             ev.preventDefault();
-            activateSpanByIndex(idx, true);
+            activateSpanByIndex(idx, true, true);
           } else if (ev.key === "ArrowRight") {
             ev.preventDefault();
             var nextIdx = (idx + 1) % spanNodes.length;
             spanNodes[nextIdx].focus();
-            activateSpanByIndex(nextIdx, false);
+            activateSpanByIndex(nextIdx, false, true);
           } else if (ev.key === "ArrowLeft") {
             ev.preventDefault();
             var prevIdx = (idx - 1 + spanNodes.length) % spanNodes.length;
             spanNodes[prevIdx].focus();
-            activateSpanByIndex(prevIdx, false);
+            activateSpanByIndex(prevIdx, false, true);
           }
         });
       })(n);
@@ -1090,7 +1881,7 @@
         }
         var idx = activeIndex <= 0 ? spanNodes.length - 1 : activeIndex - 1;
         spanNodes[idx].focus();
-        activateSpanByIndex(idx, true);
+        activateSpanByIndex(idx, true, true);
       });
     }
     if (nextBtn) {
@@ -1100,19 +1891,84 @@
         }
         var idx = activeIndex < 0 ? 0 : (activeIndex + 1) % spanNodes.length;
         spanNodes[idx].focus();
-        activateSpanByIndex(idx, true);
+        activateSpanByIndex(idx, true, true);
+      });
+    }
+    if (jumpSpanBtn) {
+      jumpSpanBtn.addEventListener("click", function () {
+        if (lastReverseSpanNode) {
+          lastReverseSpanNode.focus();
+          if (typeof lastReverseSpanNode.scrollIntoView === "function") {
+            lastReverseSpanNode.scrollIntoView({ block: "center", behavior: "auto" });
+          }
+        }
       });
     }
     if (clearBtn) {
       clearBtn.addEventListener("click", function () {
-        clearHighlights(true);
+        clearHighlights(true, true);
       });
     }
 
     document.addEventListener("keydown", function (ev) {
       if (ev.key === "Escape") {
-        clearHighlights(true);
+        clearHighlights(true, true);
+        return;
+      }
+      if (ev.ctrlKey || ev.metaKey || ev.altKey || isEditableTarget(ev.target)) {
+        return;
+      }
+      if (ev.key === "]" && spanNodes.length > 0) {
+        ev.preventDefault();
+        var nextI = activeIndex < 0 ? 0 : (activeIndex + 1) % spanNodes.length;
+        spanNodes[nextI].focus();
+        activateSpanByIndex(nextI, true, true);
+      } else if (ev.key === "[" && spanNodes.length > 0) {
+        ev.preventDefault();
+        var prevI = activeIndex <= 0 ? spanNodes.length - 1 : activeIndex - 1;
+        spanNodes[prevI].focus();
+        activateSpanByIndex(prevI, true, true);
+      } else if (ev.key === "/") {
+        var searchEl = document.querySelector(".workpaper-search");
+        if (searchEl && typeof searchEl.focus === "function") {
+          ev.preventDefault();
+          searchEl.focus();
+        }
+      } else if (ev.key === "d" || ev.key === "D") {
+        ev.preventDefault();
+        toggleSplitLens();
       }
     });
+
+    function restoreFromHash() {
+      var raw = window.location.hash ? window.location.hash.slice(1) : "";
+      if (!raw) {
+        return;
+      }
+      var decoded = raw;
+      try {
+        decoded = decodeURIComponent(raw);
+      } catch (_decErr) {
+        decoded = raw;
+      }
+      if (spanIndexById.has(decoded)) {
+        activateSpanByIndex(spanIndexById.get(decoded), true, false);
+        return;
+      }
+      var revTarget = domIdToReverseTarget.get(decoded);
+      if (revTarget) {
+        activateReverseEntity(
+          revTarget.kind,
+          revTarget.id,
+          revTarget.node,
+          revTarget.spanIndex.get(revTarget.id) || [],
+          false,
+          false
+        );
+      }
+    }
+
+    window.addEventListener("hashchange", restoreFromHash);
+    restoreFromHash();
   });
 })();

@@ -37,6 +37,8 @@ from .canonical import (
 )
 from .confidentiality import (
     FORBIDDEN_PRIVATE_KEY_BYTE_MARKERS,
+    assert_public_pem_has_no_private_key,
+    assert_zero_privileged_text,
     find_restricted_audience_token_violations,
 )
 from .crypto import (
@@ -70,6 +72,7 @@ from .trust_root import InstitutionalTrustRoot, KeyRole, verify_institutional_tr
 from .ui.security import (
     HTML_META_CSP,
     compute_sri_sha384,
+    dumps_html_safe_json,
     escape_html_text,
     generate_spotlighting_nonce,
     spotlight_untrusted_text,
@@ -162,6 +165,7 @@ class MRMExaminationDossier:
     queue_completeness_status: str | None = None
     ps01_status: str | None = None
     _artifact_payloads: dict[str, bytes] = field(default_factory=dict, repr=False, compare=False)
+    _signer_public_key_pem: bytes | None = field(default=None, repr=False, compare=False)
 
     def body_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -706,60 +710,246 @@ def compile_mrm_examination_dossier(
         queue_completeness_status=provisional.queue_completeness_status,
         ps01_status=provisional.ps01_status,
         _artifact_payloads=payloads,
+        _signer_public_key_pem=signer.public_key_pem() if signer is not None else None,
     )
+
+
+def _dossier_pillar_badge(status: str) -> str:
+    upper = status.upper()
+    if upper in ("PASSED", "VERIFIED", "COMPLIANT", "TRUE", "NORMAL", "SIGNED"):
+        cls = "state-token state-ok"
+    elif upper in ("FAILED", "BREACH", "FALSE", "CRITICAL"):
+        cls = "state-token state-fail"
+    elif upper in ("NOT_INCLUDED", "NOT_ATTACHED", "UNSIGNED", "NONE"):
+        cls = "state-token state-neutral"
+    else:
+        cls = "state-token state-warn"
+    return f'<span class="{cls}">{escape_html_text(status)}</span>'
 
 
 def render_dossier_index_html(
     dossier: MRMExaminationDossier,
     *,
+    signer_public_key_pem: bytes | str | None = None,
     css_href: str = "assets/inspector.css",
+    js_href: str = "assets/inspector.js",
     css_sri: str | None = None,
+    js_sri: str | None = None,
 ) -> str:
-    """Render an Archival Swiss-Ledger zero-CDN HTML examination dossier index."""
+    """Render an Archival Swiss-Ledger 12-column zero-CDN HTML MRM Examination Dossier workpaper."""
     esc = escape_html_text
-    sri_attr = f' integrity="{esc(css_sri)}" crossorigin="anonymous"' if css_sri else ""
-    rows = "\n".join(
-        f"        <tr><td><code>{esc(a.artifact_id)}</code></td><td>{esc(a.kind)}</td>"
-        f"<td><code>{esc(a.relative_path)}</code></td><td><code>{esc(a.sha256[:16])}...</code></td>"
-        f"<td>{a.size_bytes}</td></tr>"
+    sri_attr = f' integrity="{esc(css_sri)}"' if css_sri else ""
+    js_sri_attr = f' integrity="{esc(js_sri)}"' if js_sri else ""
+
+    eff_pub_raw = signer_public_key_pem if signer_public_key_pem is not None else dossier._signer_public_key_pem
+    pub_pem_str: str | None = None
+    if eff_pub_raw is not None:
+        pub_pem_str = (
+            eff_pub_raw.decode("utf-8") if isinstance(eff_pub_raw, bytes) else str(eff_pub_raw)
+        ).strip()
+        assert_public_pem_has_no_private_key(pub_pem_str, context="public MRM dossier HTML workpaper")
+
+    is_signed = dossier.signature is not None
+    is_restricted = dossier.audience in RESTRICTED_TIPPING_OFF_AUDIENCES
+    banner_cls = "verdict-approved" if is_signed else "verdict-pending"
+    banner_token = (
+        "[SEALED & SIGNED // MRM_DOSSIER_VERIFIED]"
+        if is_signed
+        else "[UNAPPROVED DRAFT // MRM_DOSSIER_UNSIGNED]"
+    )
+    audience_notice = (
+        "31 U.S.C. § 5318(g)(2) Restricted Audience Isolation: Case entries are redacted to zero-PII audit receipts; "
+        "privileged filing artifacts are withheld by construction."
+        if is_restricted
+        else (
+            "Full Supervisory Examination Posture: Cryptographically cross-bound policy pack, verified case archive, "
+            "and prudential / model-risk attestations ready for offline single-command audit."
+        )
+    )
+    has_trust_root = any(a.kind == "INSTITUTIONAL_TRUST_ROOT" for a in dossier.artifacts)
+
+    pillars: list[tuple[str, str, str]] = [
+        (
+            "Active BankPolicyPack",
+            "VERIFIED",
+            f"{dossier.policy_id} (v{dossier.policy_version}) · {dossier.statutory_floor_rule_count} STATUTORY_FLOOR rule(s)",
+        ),
+        (
+            "InstitutionalTrustRoot (ADR-011)",
+            "VERIFIED" if has_trust_root else "NOT_ATTACHED",
+            "Pinned offline temporal key-authority & SoD" if has_trust_root else "Direct public-key verification mode",
+        ),
+        (
+            "Verified Case Archive",
+            "VERIFIED" if dossier.cases_verified_count == dossier.case_count else "FAILED",
+            f"{dossier.cases_verified_count}/{dossier.case_count} verified ({'redacted receipts' if is_restricted else 'sealed bundles'})",
+        ),
+        (
+            "SR 26-2 Below-the-Line (BTL) Gate",
+            "PASSED" if dossier.btl_gate_passed is True else ("FAILED" if dossier.btl_gate_passed is False else "NOT_INCLUDED"),
+            "Policy candidate digest cross-bound to dossier policy pack",
+        ),
+        (
+            "pi_QUEUE Alert Completeness",
+            dossier.queue_completeness_status or "NOT_INCLUDED",
+            "100% alert population coverage within 30-day statutory SLA",
+        ),
+        (
+            "OCC 12 CFR Part 15 Form PS-01",
+            dossier.ps01_status or "NOT_INCLUDED",
+            "Weekly stablecoin reserve eligibility, >=5% liquidity & <=2 BD redemption",
+        ),
+        (
+            "Operational Canary Gate (FP=0 & FN=0)",
+            "PASSED" if dossier.canary_gate_passed is True else ("FAILED" if dossier.canary_gate_passed is False else "NOT_INCLUDED"),
+            f"{dossier.canary_total_cases} deterministic benign + adversarial cases" if dossier.canary_total_cases is not None else "Optional counterweight",
+        ),
+        (
+            "Operational & Federated Drift",
+            dossier.drift_status or "NOT_INCLUDED",
+            f"Consensus regime: {dossier.federated_consensus_regime or 'NOT_INCLUDED'}",
+        ),
+        (
+            "Longitudinal Continuity & CTR Cash",
+            dossier.longitudinal_status or dossier.ctr_status or "NOT_INCLUDED",
+            f"Longitudinal={dossier.longitudinal_status or 'N/A'} | CTR={dossier.ctr_status or 'N/A'}",
+        ),
+        (
+            "FORECASTS.md Horizon Registry",
+            "PASSED" if dossier.forecasts_valid is True else ("FAILED" if dossier.forecasts_valid is False else "NOT_INCLUDED"),
+            f"Due forecast IDs: {', '.join(dossier.forecasts_due_ids) if dossier.forecasts_due_ids else 'NONE'}",
+        ),
+    ]
+    pillar_rows = "\n".join(
+        "            <tr>"
+        f'<td class="mono">{esc(name)}</td>'
+        f"<td>{_dossier_pillar_badge(status)}</td>"
+        f"<td>{esc(detail)}</td>"
+        "</tr>"
+        for name, status, detail in pillars
+    )
+
+    artifact_rows = "\n".join(
+        "            <tr>"
+        f'<td class="mono">{esc(a.artifact_id)}</td>'
+        f'<td class="mono">{esc(a.kind)}</td>'
+        f'<td class="mono"><a href="{esc(a.relative_path)}">{esc(a.relative_path)}</a></td>'
+        f'<td class="digest" title="{esc(a.sha256)}">{esc(a.sha256)}</td>'
+        f'<td class="num">{a.size_bytes}</td>'
+        "</tr>"
         for a in dossier.artifacts
     )
-    return (
+
+    webcrypto_badge = (
+        '<span id="dossier-webcrypto-status" class="state-token state-neutral" data-webcrypto-state="PENDING">'
+        "WEBCRYPTO DOSSIER: VERIFYING...</span>"
+        if is_signed and pub_pem_str is not None
+        else (
+            '<span id="dossier-webcrypto-status" class="state-token state-warn" data-webcrypto-state="KEY_NOT_SUPPLIED">'
+            "WEBCRYPTO DOSSIER: SIGNED_KEY_NOT_EMBEDDED</span>"
+            if is_signed
+            else '<span id="dossier-webcrypto-status" class="state-token state-warn" data-webcrypto-state="UNSIGNED">'
+            "WEBCRYPTO DOSSIER: UNSIGNED_DOSSIER</span>"
+        )
+    )
+
+    embedded_payload: dict[str, Any] = {
+        "dossier_version": dossier.dossier_version,
+        "dossier_id": dossier.dossier_id,
+        "dossier_digest": dossier.dossier_digest,
+        "audience": dossier.audience,
+        "signature": dict(dossier.signature) if dossier.signature is not None else None,
+        "signer_public_key_pem": pub_pem_str,
+    }
+    embedded_json = dumps_html_safe_json(embedded_payload)
+    scripts_block = (
+        f'<script id="argus-dossier-data" type="application/json">{embedded_json}</script>\n'
+        f'<script src="{esc(js_href)}"{js_sri_attr} defer></script>\n'
+        if js_sri is not None
+        else f'<script id="argus-dossier-data" type="application/json">{embedded_json}</script>\n'
+    )
+
+    html_doc = (
         "<!DOCTYPE html>\n"
         '<html lang="en">\n'
         "<head>\n"
         '  <meta charset="utf-8">\n'
+        '  <meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f'  <meta http-equiv="Content-Security-Policy" content="{esc(HTML_META_CSP)}">\n'
         f"  <title>argus-verify MRM Examination Dossier | {esc(dossier.institution_id)}</title>\n"
         f'  <link rel="stylesheet" href="{esc(css_href)}"{sri_attr}>\n'
         "</head>\n"
         "<body>\n"
-        '  <main class="bento-grid">\n'
-        '    <section class="panel">\n'
-        "      <h1>ARGUS-VERIFY MRM EXAMINATION DOSSIER</h1>\n"
-        f"      <p><strong>{esc(dossier.examination_title)}</strong> — Institution: <code>{esc(dossier.institution_id)}</code> · "
-        f"Audience: <code>{esc(dossier.audience)}</code> · Policy: <code>{esc(dossier.policy_id)}</code> "
-        f"(<code>{esc(dossier.policy_digest[:16])}...</code>)</p>\n"
-        f"      <p>Dossier Digest: <code>{esc(dossier.dossier_digest)}</code> · Cases Verified: "
-        f"<code>{dossier.cases_verified_count}/{dossier.case_count}</code> · "
-        f"BTL Gate: <code>{esc(str(dossier.btl_gate_passed))}</code> · "
-        f"Drift: <code>{esc(str(dossier.drift_status))}</code> · "
-        f"Consensus: <code>{esc(str(dossier.federated_consensus_regime))}</code> · "
-        f"Canary: <code>{esc(str(dossier.canary_gate_passed))}</code></p>\n"
+        '<a class="skip-link" href="#dossier-workpaper">Skip to MRM examination dossier</a>\n'
+        '<div id="clipboard-live-status" class="sr-only" aria-live="polite"></div>\n'
+        '<div class="page-shell">\n'
+        '  <header class="masthead">\n'
+        '    <div class="masthead-top">\n'
+        "      <div>\n"
+        "        <h1>ARGUS-VERIFY MRM EXAMINATION DOSSIER</h1>\n"
+        f'        <p class="masthead-subtitle mono">Institution: {esc(dossier.institution_id)} | Dossier UUIDv7: {esc(dossier.dossier_id)} | Compiled: {esc(dossier.compiled_at_utc)}</p>\n'
+        "      </div>\n"
+        f'      <div class="mono panel-kicker">Audience: {esc(dossier.audience)} · {webcrypto_badge}</div>\n'
+        "    </div>\n"
+        '    <nav class="case-switcher" aria-label="Dossier surfaces">\n'
+        '      <span class="switcher-label">Offline Archive Surfaces:</span>\n'
+        '      <a class="case-tab" href="index.html" aria-current="page">HTML DOSSIER</a>\n'
+        '      <a class="case-tab case-tab-md" href="index.md">AGENT /MD SURFACE</a>\n'
+        '      <a class="case-tab" href="dossier_manifest.json">MANIFEST JSON</a>\n'
+        "    </nav>\n"
+        "  </header>\n"
+        f'  <section id="verdict-banner" class="verdict-banner {banner_cls}" role="status" aria-label="Dossier cryptographic seal status">\n'
+        '    <div class="verdict-header">\n'
+        f'      <span id="verdict-token" class="verdict-token">{esc(banner_token)}</span>\n'
+        f'      <span class="verdict-meta">Audience: {esc(dossier.audience)} | Verified Cases: {dossier.cases_verified_count}/{dossier.case_count} | Sealed Artifacts: {len(dossier.artifacts)}</span>\n'
+        "    </div>\n"
+        f'    <p class="verdict-guidance"><strong>{esc(dossier.examination_title)}</strong> — {esc(audience_notice)}</p>\n'
+        "  </section>\n"
+        '  <main id="dossier-workpaper" class="bento-grid">\n'
+        '    <section class="panel panel-span-12" aria-labelledby="h-dossier-posture">\n'
+        '      <div class="panel-head">\n'
+        '        <h2 id="h-dossier-posture">10-Pillar Supervisory &amp; Statutory Governance Posture</h2>\n'
+        '        <span class="panel-kicker">SR 11-7 / SR 26-2 Fn. 3 / OCC 12 CFR Part 15 / 31 U.S.C. § 5318(g)(2)</span>\n'
+        "      </div>\n"
+        '      <dl class="kv-grid">\n'
+        f'        <div class="kv-item"><dt>Dossier Digest (argus.mrm.dossier.v1)</dt><dd><span class="digest-row"><code class="digest-full">{esc(dossier.dossier_digest)}</code><button type="button" class="copy-btn" data-copy-text="{esc(dossier.dossier_digest)}" aria-label="Copy full dossier digest">Copy</button></span></dd></div>\n'
+        f'        <div class="kv-item"><dt>Pinned Policy Digest</dt><dd><span class="digest-row"><code class="digest-full">{esc(dossier.policy_digest)}</code><button type="button" class="copy-btn" data-copy-text="{esc(dossier.policy_digest)}" aria-label="Copy full policy digest">Copy</button></span></dd></div>\n'
+        f'        <div class="kv-item"><dt>Offline CLI Verification Command</dt><dd>argus verify ./ --expected-audience {esc(dossier.audience)}</dd></div>\n'
+        "      </dl>\n"
+        '      <div class="table-scroll">\n'
+        '        <table class="forensic-table" aria-label="MRM examination dossier governance pillars">\n'
+        '          <thead><tr><th scope="col">Governance Pillar</th><th scope="col">Status</th><th scope="col">Verified Evidence Summary</th></tr></thead>\n'
+        "          <tbody>\n"
+        f"{pillar_rows}\n"
+        "          </tbody>\n"
+        "        </table>\n"
+        "      </div>\n"
         "    </section>\n"
-        '    <section class="panel">\n'
-        "      <h2>Sealed Artifact SHA-256 Inventory</h2>\n"
-        "      <table>\n"
-        "        <thead><tr><th>Artifact</th><th>Kind</th><th>Relative Path</th><th>SHA-256</th><th>Bytes</th></tr></thead>\n"
-        "        <tbody>\n"
-        f"{rows}\n"
-        "        </tbody>\n"
-        "      </table>\n"
+        '    <section class="panel panel-span-12" aria-labelledby="h-dossier-inventory">\n'
+        '      <div class="panel-head">\n'
+        f'        <h2 id="h-dossier-inventory">Sealed Artifact SHA-256 Inventory ({len(dossier.artifacts)} Files)</h2>\n'
+        '        <span class="panel-kicker">Every file hashed &amp; bound into dossier_manifest.json</span>\n'
+        "      </div>\n"
+        '      <div class="table-scroll">\n'
+        '        <table class="forensic-table" aria-label="Sealed dossier artifact SHA-256 inventory">\n'
+        '          <thead><tr><th scope="col">Artifact</th><th scope="col">Kind</th><th scope="col">Relative Path</th><th scope="col">SHA-256</th><th scope="col" class="num">Bytes</th></tr></thead>\n'
+        "          <tbody>\n"
+        f"{artifact_rows}\n"
+        "          </tbody>\n"
+        "        </table>\n"
+        "      </div>\n"
         "    </section>\n"
         "  </main>\n"
+        '  <footer class="workpaper-footer">\n'
+        f'    <p class="mono">Dossier Digest: {esc(dossier.dossier_digest)} | Zero CDNs | Zero Private Keys | Strict CSP3 + Trusted Types</p>\n'
+        "  </footer>\n"
+        "</div>\n"
+        f"{scripts_block}"
         "</body>\n"
         "</html>\n"
     )
+    assert_zero_privileged_text(html_doc, label="dossier index.html")
+    return html_doc
 
 
 def render_dossier_index_markdown(dossier: MRMExaminationDossier) -> str:
@@ -783,6 +973,7 @@ def render_dossier_index_markdown(dossier: MRMExaminationDossier) -> str:
         f"- **Longitudinal Status:** `{dossier.longitudinal_status}`",
         f"- **CTR Cash Status:** `{dossier.ctr_status}`",
         f"- **Alert Queue Completeness (`pi_QUEUE`):** `{dossier.queue_completeness_status}`",
+        f"- **OCC Form PS-01 Prudential Status:** `{dossier.ps01_status}`",
         f"- **Forecasts Registry Valid:** `{dossier.forecasts_valid}` (due: `{list(dossier.forecasts_due_ids)}`)",
         f"- **Dossier Digest (`argus.mrm.dossier.v1`):** `{dossier.dossier_digest}`",
         "",
@@ -801,6 +992,8 @@ def render_dossier_index_markdown(dossier: MRMExaminationDossier) -> str:
 def export_mrm_examination_dossier(
     dossier: MRMExaminationDossier,
     output_dir: Path | str,
+    *,
+    signer_public_key_pem: bytes | str | None = None,
 ) -> dict[str, Any]:
     """Export an air-gapped self-verifying MRM Examination Dossier directory (strict LF)."""
     from .ui.html_renderer import load_inspector_asset_text
@@ -814,6 +1007,11 @@ def export_mrm_examination_dossier(
     atomic_write_bytes(out_root / "assets" / "inspector.css", css_bytes, mode=0o644, fsync=True)
     css_sri = compute_sri_sha384(css_text)
 
+    js_text = load_inspector_asset_text("inspector.js").replace("\r\n", "\n")
+    js_bytes = js_text.encode("utf-8")
+    atomic_write_bytes(out_root / "assets" / "inspector.js", js_bytes, mode=0o644, fsync=True)
+    js_sri = compute_sri_sha384(js_text)
+
     # Validate & persist all artifact files atomically FIRST before publishing manifest/indexes.
     for art in dossier.artifacts:
         safe_rel = _safe_rel_artifact_path(art.relative_path)
@@ -822,7 +1020,14 @@ def export_mrm_examination_dossier(
             raise DossierError(f"Missing in-memory bytes for dossier artifact '{safe_rel}'")
         atomic_write_bytes(out_root / safe_rel, raw, mode=0o644, fsync=True)
 
-    html_doc = render_dossier_index_html(dossier, css_href="assets/inspector.css", css_sri=css_sri)
+    html_doc = render_dossier_index_html(
+        dossier,
+        signer_public_key_pem=signer_public_key_pem,
+        css_href="assets/inspector.css",
+        js_href="assets/inspector.js",
+        css_sri=css_sri,
+        js_sri=js_sri,
+    )
     md_doc = render_dossier_index_markdown(dossier)
     atomic_write_bytes(out_root / "index.html", html_doc.replace("\r\n", "\n").encode("utf-8"), mode=0o644, fsync=True)
     atomic_write_bytes(out_root / "index.md", md_doc.replace("\r\n", "\n").encode("utf-8"), mode=0o644, fsync=True)

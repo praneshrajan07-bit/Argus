@@ -1655,6 +1655,900 @@ def test_real_headless_chromium_executes_webcrypto_ed25519_and_trusted_types_sri
         dom_sri_bad = _dump_dom("/inspector/demo/sri-corrupt.html")
         assert 'data-webcrypto-state="SERVER_VERIFIED_NO_JS"' in dom_sri_bad
         assert 'data-webcrypto-state="VERIFIED"' not in dom_sri_bad
+
+        # 6. Deep-link URL #fragment restoration on load restores active span, row highlight & drawer lineage
+        dom_hash = _dump_dom("/inspector/demo/index.html#WHAT-SPAN-001")
+        assert "is-active" in dom_hash
+        assert "is-highlighted" in dom_hash
+        assert "[VERIFIED_BINDING] WHAT" in dom_hash
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_v31_supersession_honesty_across_live_sidecar_and_cold_restart(tmp_path: Path) -> None:
+    """Prove rev 1 -> rev 2 supersession surfaces stale warning + successor link across live memory & cold restart."""
+    from argus_verify.trajectory import AgentInvestigationTrace, sign_agent_trace
+
+    bundle_dir = tmp_path / "bundles"
+    vault_dir = tmp_path / "vault"
+    bundle_dir.mkdir()
+    vault_dir.mkdir()
+    comp_signer = Ed25519Signer.generate()
+    rev_signer = Ed25519Signer.generate()
+    trace_signer = Ed25519Signer.generate()
+
+    ledger, proposal = _make_adversarial_structuring_case(
+        case_id="CASE-SUP-V31",
+        with_open_hole=True,
+    )
+    trace = sign_agent_trace(
+        AgentInvestigationTrace.start(
+            "sess-sup-v31",
+            "CASE-SUP-V31",
+            "ENT-L6-SUBJ",
+            created_at_utc="2026-06-21T15:00:00Z",
+        ).append_step(
+            kind="EXTERNAL_314A_OR_SANCTIONS_HIT",
+            status="INFO",
+            summary="Recorded 314(a) referral for MLRO TypedHole review.",
+            recorded_at_utc="2026-06-21T15:01:00Z",
+            ledger_digest=ledger.ledger_digest(),
+            provisional_hole_ids=("HOLE-L6-OPEN-01",),
+        ),
+        trace_signer,
+    )
+
+    app1 = create_sidecar_app(
+        compiler_signer=comp_signer,
+        reviewer_signer=rev_signer,
+        agent_trace_public_key_pem=trace_signer.public_key_pem(),
+        bundle_store_dir=bundle_dir,
+        custodian_salts_dir=vault_dir,
+    )
+    c1 = TestClient(app1)
+
+    r_comp = c1.post(
+        "/v1/compile",
+        json={
+            "ledger": ledger.to_dict(),
+            "proposal": proposal.model_dump(),
+            "agent_trace": trace.to_dict(),
+            "agent_trace_public_key_pem": trace_signer.public_key_pem().decode("utf-8"),
+        },
+    )
+    assert r_comp.status_code == 200, r_comp.text
+    bid_rev1 = r_comp.json()["bundle_id"]
+
+    # Before approval: rev 1 shows pi_TRACE, Citibank-Revlon sign-off context, and NO stale supersession banner
+    r_pre = c1.get(f"/inspector/{bid_rev1}", headers={"Accept": "text/html"})
+    assert r_pre.status_code == 200
+    assert "supersession-banner" not in r_pre.text
+    assert "SIGN-OFF IMPACT SUMMARY" in r_pre.text
+    assert "USD 28500" in r_pre.text
+    assert "Copy Sign-Off CLI" in r_pre.text
+    assert "pi_TRACE" in r_pre.text
+    assert "steps=1 | red_flags=1" in r_pre.text
+
+    # Approve rev 1 -> reseals rev 2 & marks rev 1 superseded
+    r_app = c1.post(
+        "/v1/approve",
+        json={
+            "bundle_id": bid_rev1,
+            "reviewer_id": "mlro-independent-bob",
+            "hole_resolutions": {"HOLE-L6-OPEN-01": "Verified Section 314(a) hit offline via FinCEN portal."},
+        },
+    )
+    assert r_app.status_code == 200, r_app.text
+    bid_rev2 = r_app.json()["bundle_id"]
+    assert bid_rev2 != bid_rev1
+
+    # Live Sidecar: rev 1 HTML, /md, JSON & /inspector overview all flag SUPERSEDED -> rev 2!
+    r_stale_html = c1.get(f"/inspector/{bid_rev1}", headers={"Accept": "text/html"})
+    assert r_stale_html.status_code == 200
+    assert "supersession-banner" in r_stale_html.text
+    assert "[STALE REVISION // SUPERSEDED BY REV 2]" in r_stale_html.text
+    assert f'/inspector/{bid_rev2}' in r_stale_html.text
+
+    r_stale_md = c1.get(f"/inspector/{bid_rev1}/md")
+    assert r_stale_md.status_code == 200
+    assert "`supersession_status`: `SUPERSEDED`" in r_stale_md.text
+    assert f"`superseded_by_bundle_id={bid_rev2}`" in r_stale_md.text
+    assert "`agent_trace_status`: `VERIFIED`" in r_stale_md.text
+
+    r_ov = c1.get("/inspector", headers={"Accept": "text/html"})
+    assert r_ov.status_code == 200
+    assert "SUPERSEDED" in r_ov.text
+    assert f'/inspector/{bid_rev2}' in r_ov.text
+
+    r_ov_md = c1.get("/inspector", headers={"Accept": "text/markdown"})
+    assert r_ov_md.status_code == 200
+    assert f"`SUPERSEDED -> {bid_rev2}`" in r_ov_md.text
+
+    # Rev 2 itself shows supersedes_bundle_id lineage back to rev 1 and NO stale banner
+    r_head = c1.get(f"/inspector/{bid_rev2}", headers={"Accept": "text/html"})
+    assert r_head.status_code == 200
+    assert "supersession-banner" not in r_head.text
+    assert f"supersedes={bid_rev1}" in r_head.text
+
+    # Cold Sidecar restart reading same disk bundle_store_dir retains supersession honesty via _superseded_bundles.jsonl!
+    app2 = create_sidecar_app(
+        compiler_signer=comp_signer,
+        reviewer_signer=rev_signer,
+        agent_trace_public_key_pem=trace_signer.public_key_pem(),
+        bundle_store_dir=bundle_dir,
+        custodian_salts_dir=vault_dir,
+    )
+    c2 = TestClient(app2)
+    r_cold_stale = c2.get(f"/inspector/{bid_rev1}", headers={"Accept": "text/html"})
+    assert r_cold_stale.status_code == 200
+    assert "supersession-banner" in r_cold_stale.text
+    assert f'/inspector/{bid_rev2}' in r_cold_stale.text
+
+
+def test_v31_content_negotiated_browser_error_workpapers_and_api_json_parity() -> None:
+    """Prove browser Accept: text/html errors render Swiss-Ledger recovery pages while API */* stays JSON."""
+    from argus_verify.ui.html_renderer import render_error_workpaper_html
+
+    app = create_sidecar_app()
+    client = TestClient(app)
+
+    # 1. Browser 404 -> HTML recovery workpaper (0 scripts, strict CSP, recovery nav)
+    r_404_html = client.get(
+        "/inspector/evicted-bundle-999",
+        headers={"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"},
+    )
+    assert r_404_html.status_code == 404
+    assert r_404_html.headers["content-type"].startswith("text/html")
+    assert r_404_html.headers["content-security-policy"] == SIDECAR_STRICT_CSP
+    assert r_404_html.headers["cache-control"] == "no-store"
+    assert r_404_html.headers.get("vary") == "Accept"
+    assert "[NOT FOUND // HTTP_404]" in r_404_html.text
+    assert "HTTP_404 // HTTP_404" not in r_404_html.text
+    assert "Return to Inspector Index" in r_404_html.text
+    assert "<script" not in r_404_html.text.lower()
+
+    # 2. Default */* and application/json -> exact JSON envelope preserved
+    r_404_json = client.get("/inspector/evicted-bundle-999")
+    assert r_404_json.status_code == 404
+    assert r_404_json.headers["content-type"].startswith("application/json")
+    assert r_404_json.json()["error_code"] == "HTTP_404"
+
+    # 3. Browser 400 (bad inspector ID) -> HTML recovery; /md stays JSON
+    r_400_html = client.get("/inspector/bad..id", headers={"Accept": "text/html"})
+    assert r_400_html.status_code == 400
+    assert r_400_html.headers["content-type"].startswith("text/html")
+    assert "[INVALID REQUEST // HTTP_400" in r_400_html.text
+
+    r_404_md = client.get("/inspector/missing-999/md", headers={"Accept": "text/html"})
+    assert r_404_md.status_code == 404
+    assert r_404_md.headers["content-type"].startswith("application/json")
+
+    # 4. Browser 401 when ARGUS_API_TOKEN is enabled -> HTML recovery + WWW-Authenticate: Bearer
+    auth_app = create_sidecar_app(api_token="v31-test-bearer-secret")
+    auth_client = TestClient(auth_app)
+    r_401_html = auth_client.get("/inspector/demo", headers={"Accept": "text/html"})
+    assert r_401_html.status_code == 401
+    assert r_401_html.headers["content-type"].startswith("text/html")
+    assert r_401_html.headers.get("www-authenticate") == "Bearer"
+    assert "[ACCESS DENIED // HTTP_401" in r_401_html.text
+
+    r_401_api = auth_client.get("/inspector/demo")
+    assert r_401_api.status_code == 401
+    assert r_401_api.headers["content-type"].startswith("application/json")
+
+    # 5. Hostile XSS + BiDi reflection neutralization on error workpaper
+    evil_html = render_error_workpaper_html(
+        status_code=400,
+        error_code="BAD<script>alert(1)</script>",
+        detail="Rejected \u202e <img src=x onerror=alert(2)>",
+        request_id="req-xss-test",
+    )
+    assert "<script>alert(1)</script>" not in evil_html
+    assert "<img src=x" not in evil_html
+    assert "\u202e" not in evil_html
+    assert "[U+202E]" in evil_html
+
+
+def test_v31_mrm_dossier_12col_layout_zero_tipping_off_and_9th_domain_webcrypto(tmp_path: Path) -> None:
+    """Prove MRM Dossier renders full 12-col layout, zero tipping-off leak, and live 9th-domain V8 WebCrypto."""
+    import functools
+    import http.server
+    import shutil
+    import threading
+
+    from argus_verify.confidentiality import FORBIDDEN_RESTRICTED_SAR_TOKENS
+    from argus_verify.dossier import (
+        compile_mrm_examination_dossier,
+        export_mrm_examination_dossier,
+        verify_mrm_examination_dossier,
+    )
+
+    ledger, proposal = _make_adversarial_structuring_case(case_id="CASE-DOS-V31")
+    signer = Ed25519Signer.generate()
+    pack = us_bsa_institutional_policy_pack()
+    bundle = compile_signed_bundle(proposal, ledger, signer, policy=VerificationPolicy(bank_policy_pack=pack) if is_smt_available() else None)
+    zip_p = write_bundle_zip(bundle, tmp_path / "case_dos.zip")
+
+    # 1. Sovereign dossier export (signed -> includes assets/inspector.js + 9th-domain WebCrypto)
+    sov_dossier = compile_mrm_examination_dossier(
+        institution_id="FIRST-SWISS-LEDGER-BANK",
+        policy_pack=pack,
+        audience="SOVEREIGN_EXAMINER",
+        bundle_zip_paths=(zip_p,),
+        compiler_public_key_pem=signer.public_key_pem(),
+        forecasts_source=REPO_ROOT / "FORECASTS.md",
+        signer=signer,
+    )
+    sov_dir = tmp_path / "sov_dossier_v31"
+    export_mrm_examination_dossier(sov_dossier, sov_dir)
+    ok_sov, errs_sov, _ = verify_mrm_examination_dossier(
+        sov_dir,
+        public_key_pem=signer.public_key_pem(),
+        compiler_public_key_pem=signer.public_key_pem(),
+    )
+    assert ok_sov and not errs_sov
+
+    sov_html = (sov_dir / "index.html").read_text(encoding="utf-8")
+    assert (sov_dir / "assets" / "inspector.js").is_file()
+    assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in sov_html
+    assert '<div class="page-shell">' in sov_html
+    assert 'class="panel panel-span-12"' in sov_html
+    assert '<th scope="col">' in sov_html
+    assert 'id="argus-dossier-data"' in sov_html
+    assert 'id="dossier-webcrypto-status"' in sov_html
+    assert "10-Pillar Supervisory" in sov_html
+    assert "PRIVATE KEY" not in sov_html
+
+    parser = _DOMSecurityAuditParser()
+    parser.feed(sov_html)
+    assert parser.inline_event_attrs == []
+    assert parser.inline_style_attrs == []
+    assert parser.external_urls == []
+    assert len(parser.scripts) == 2
+
+    # 2. Restricted PUBLIC_SCITT_VERIFIER dossier HTML/MD carries ZERO tipping-off tokens
+    pub_dossier = compile_mrm_examination_dossier(
+        institution_id="FIRST-SWISS-LEDGER-BANK",
+        policy_pack=pack,
+        audience="PUBLIC_SCITT_VERIFIER",
+        bundle_zip_paths=(zip_p,),
+        compiler_public_key_pem=signer.public_key_pem(),
+        signer=signer,
+    )
+    pub_dir = tmp_path / "pub_dossier_v31"
+    export_mrm_examination_dossier(pub_dossier, pub_dir)
+    pub_html_bytes = (pub_dir / "index.html").read_bytes()
+    pub_md_bytes = (pub_dir / "index.md").read_bytes()
+    for tok in FORBIDDEN_RESTRICTED_SAR_TOKENS:
+        assert tok not in pub_html_bytes, f"Tipping-off token {tok!r} leaked into public dossier index.html"
+        assert tok not in pub_md_bytes, f"Tipping-off token {tok!r} leaked into public dossier index.md"
+
+    # 3. Live Chromium 9th-domain WebCrypto verification + post-export forgery rejection
+    browser_bin: str | None = None
+    for exe_name in ("google-chrome", "chromium", "chromium-browser", "chrome", "msedge"):
+        found = shutil.which(exe_name)
+        if found is not None:
+            browser_bin = found
+            break
+    if browser_bin is None:
+        for cand in (
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        ):
+            if Path(cand).is_file():
+                browser_bin = cand
+                break
+    if browser_bin is None:
+        return
+
+    # Forge dossier HTML by tampering dossier_digest inside embedded JSON while keeping green signed banner
+    forged_html = sov_html.replace(sov_dossier.dossier_digest, "0" * 64)
+    (sov_dir / "forged.html").write_bytes(forged_html.encode("utf-8"))
+
+    class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+        def end_headers(self) -> None:
+            self.send_header("Content-Security-Policy", SIDECAR_STRICT_CSP)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            super().end_headers()
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            return
+
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(_QuietHandler, directory=str(sov_dir)))
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    profile_dir = tmp_path / "chrome-dos-profile"
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        def _dump(rel: str) -> str:
+            proc = subprocess.run(
+                [
+                    browser_bin,
+                    "--headless=new",
+                    "--disable-gpu",
+                    "--no-sandbox",
+                    "--disable-dev-shm-usage",
+                    "--no-first-run",
+                    "--mute-audio",
+                    f"--user-data-dir={profile_dir}",
+                    "--virtual-time-budget=5000",
+                    "--dump-dom",
+                    f"http://127.0.0.1:{port}{rel}",
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=60,
+                check=True,
+            )
+            return proc.stdout
+
+        dom_ok = _dump("/index.html")
+        assert 'data-webcrypto-state="VERIFIED"' in dom_ok
+        assert "argus.mrm.dossier.sig.v1" in dom_ok
+
+        dom_forged = _dump("/forged.html")
+        assert 'data-webcrypto-state="TAMPER_CAUGHT"' in dom_forged
+        assert "[CRITICAL BREAK // CLIENT_WEBCRYPTO_DOSSIER_TAMPER_CAUGHT]" in dom_forged
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_v31_wcag22_contrast_target_sizes_zero_broken_classes_and_grouped_docs() -> None:
+    """Enforce WCAG 2.2 AA/AAA contrast, >=28px/44px target sizes, zero undefined CSS classes, and grouped /docs."""
+    from argus_verify.canary import run_canary_evaluation
+    from argus_verify.ui import render_canary_workpaper_html, render_canary_workpaper_markdown
+
+    def _lum(hex_c: str) -> float:
+        h = hex_c.lstrip("#")
+        rgb = [int(h[i : i + 2], 16) / 255.0 for i in (0, 2, 4)]
+        lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+    def _contrast(c1: str, c2: str) -> float:
+        l1, l2 = _lum(c1), _lum(c2)
+        return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+
+    css_text = load_inspector_asset_text("inspector.css")
+    assert "opacity: 0.35" not in css_text
+    assert "--border-interactive: #5C636D" in css_text
+    assert _contrast("#5C636D", "#FFFFFF") >= 3.0
+    assert _contrast("#5C636D", "#FAFAF8") >= 3.0
+    assert _contrast("#4A5058", "#FAFAF8") >= 7.0
+    assert "min-height: 1.75rem" in css_text
+    assert "@media (pointer: coarse)" in css_text
+    assert "min-height: 2.75rem" in css_text
+    assert "@media (prefers-reduced-motion: reduce)" in css_text
+    assert "repeat(auto-fit, minmax(180px, 1fr))" in css_text
+
+    # Zero undefined classes & semantic No-JS HTML across Overview, Inspector, Canary, and /docs
+    app = create_sidecar_app()
+    client = TestClient(app)
+    r_ov = client.get("/inspector", headers={"Accept": "text/html"})
+    r_demo = client.get("/inspector/demo", headers={"Accept": "text/html"})
+    r_docs = client.get("/docs", headers={"Accept": "text/html"})
+    canary_rep = run_canary_evaluation()
+    canary_html = render_canary_workpaper_html(canary_rep)
+    canary_md = render_canary_workpaper_markdown(canary_rep)
+
+    for surface_name, html_text in (
+        ("overview", r_ov.text),
+        ("demo", r_demo.text),
+        ("docs", r_docs.text),
+        ("canary", canary_html),
+    ):
+        assert 'class="state-badge"' not in html_text, f"Undefined .state-badge in {surface_name}"
+        assert 'class="audit-list"' not in html_text, f"Undefined .audit-list in {surface_name}"
+        assert 'verdict-hole"' not in html_text, f"Undefined .verdict-hole in {surface_name}"
+        assert '<th scope="col"' in html_text, f"Missing <th scope=col> in {surface_name}"
+
+    # No invalid role="button" on No-JS <a href> proof spans & no static tabindex="0" on No-JS table rows
+    assert 'role="button"' not in r_demo.text
+    assert '<tr id="tx-' in r_demo.text and 'tabindex="0"' not in r_demo.text
+
+    # Grouped zero-JS /docs
+    assert "<script" not in r_docs.text.lower()
+    assert r_docs.text.count('class="route-jump-link"') >= 5
+    assert '<details class="schema-details">' in r_docs.text
+
+    # Dynamic canary counts (zero hardcoded "64 Live Cases")
+    assert "64 Live Cases" not in r_ov.text
+    assert f"{canary_rep.total_cases} Live Cases" in r_ov.text
+    assert f"{len(canary_rep.slice_summaries)}-Slice Operational Corpus Breakdown" in canary_html
+    assert f"{len(canary_rep.slice_summaries)}-SLICE OPERATIONAL CORPUS BREAKDOWN" in canary_md
+
+
+def test_v32_tufte_svg_topology_timeline_zero_inline_style_and_4way_chromium_sync(tmp_path: Path) -> None:
+    """Prove server-rendered Tufte SVG topology + [80%,100%) timeline have 0 inline styles & 4-way sync in Chromium."""
+    import functools
+    import http.server
+    import shutil
+    import threading
+
+    from argus_verify.ui.forensic_lens import render_forensic_topology_and_timeline_svg
+
+    app = create_sidecar_app()
+    client = TestClient(app)
+    r_demo = client.get("/inspector/demo", headers={"Accept": "text/html"})
+    assert r_demo.status_code == 200
+    html_text = r_demo.text
+
+    # Strict DOM security audit: 0 inline styles, 0 inline events, 0 external URLs, strictly 2 scripts
+    parser = _DOMSecurityAuditParser()
+    parser.feed(html_text)
+    assert parser.inline_style_attrs == [], f"Inline style found in SVG/HTML: {parser.inline_style_attrs}"
+    assert parser.inline_event_attrs == []
+    assert parser.external_urls == []
+    assert len(parser.scripts) == 2
+
+    # Both deterministic Tufte canvases + statutory floor near-miss band + structured Proof-Goal card present
+    assert "Directed Money-Flow Conservation Topology" in html_text
+    assert "Chronological Structuring &amp; Statutory-Floor Swimlane" in html_text
+    assert 'class="svg-nearmiss-band"' in html_text
+    assert 'class="svg-threshold-line"' in html_text
+    assert 'id="defractor-proof-card"' in html_text
+    assert 'id="defractor-split-toggle"' in html_text
+    assert 'class="kbd-help"' in html_text
+
+    # Empty-ledger fallback renders gracefully without crashing
+    arts = build_showcase_artifacts()
+    broken_art = SealedInspectorArtifact(
+        bundle_id="BID-EMPTY-SVG",
+        case_id="CASE-EMPTY-SVG",
+        revision_number=1,
+        narrative_bytes=b"WHO: Unknown",
+        manifest_bytes=b"{}",
+        signatures_bytes=b"{}",
+        compiler_public_key_pem=arts["demo"].compiler_public_key_pem,
+    )
+    empty_svg = render_forensic_topology_and_timeline_svg(build_inspector_view_model(broken_art))
+    assert "No verified ledger transactions available" in empty_svg
+    assert "style=" not in empty_svg
+
+    # Live headless Chromium: #WHAT-SPAN-001 illuminates SVG glyphs + Proof-Goal Card + ledger rows simultaneously!
+    browser_bin: str | None = None
+    for exe_name in ("google-chrome", "chromium", "chromium-browser", "chrome", "msedge"):
+        found = shutil.which(exe_name)
+        if found is not None:
+            browser_bin = found
+            break
+    if browser_bin is None:
+        for cand in (
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        ):
+            if Path(cand).is_file():
+                browser_bin = cand
+                break
+    if browser_bin is None:
+        return
+
+    export_dir = tmp_path / "h2_sync_export"
+    export_static_inspector_bundle(export_dir)
+
+    class _CSPStaticHandler(http.server.SimpleHTTPRequestHandler):
+        def end_headers(self) -> None:
+            self.send_header("Content-Security-Policy", SIDECAR_STRICT_CSP)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            super().end_headers()
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            return
+
+    httpd = http.server.ThreadingHTTPServer(
+        ("127.0.0.1", 0), functools.partial(_CSPStaticHandler, directory=str(export_dir))
+    )
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    profile_dir = tmp_path / "chrome-h2-profile"
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        proc = subprocess.run(
+            [
+                browser_bin,
+                "--headless=new",
+                "--disable-gpu",
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                "--no-first-run",
+                "--mute-audio",
+                f"--user-data-dir={profile_dir}",
+                "--virtual-time-budget=5000",
+                "--dump-dom",
+                f"http://127.0.0.1:{port}/inspector/demo/index.html#WHAT-SPAN-001",
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=True,
+        )
+        dom_out = proc.stdout
+        assert 'class="proof-goal-grid"' in dom_out
+        assert "Hypotheses (Backing Ledger Witnesses)" in dom_out
+        assert "TX-DEMO-01" in dom_out
+        assert "svg-tx-glyph svg-glyph-cited reverse-link-target is-highlighted" in dom_out
+        assert "svg-flow-edge svg-edge-cited reverse-link-target is-highlighted" in dom_out
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_v32_zero_split_brain_zip_browser_intake_multipart_json_and_zero_salt_strip(tmp_path: Path) -> None:
+    """Prove No-JS multipart & JSON .zip intake verify via Python kernel, strip salts.json, and block CSRF."""
+    import base64
+    import zipfile
+
+    comp_signer = Ed25519Signer.generate()
+    rev_signer = Ed25519Signer.generate()
+    ledger, proposal = _make_adversarial_structuring_case(case_id="CASE-ZIP-INTAKE-01")
+    bundle = compile_signed_bundle(proposal, ledger, comp_signer)
+    approval = sign_approval_envelope(bundle, "mlro-independent-zip", rev_signer)
+
+    # Write a real .zip WITH salts.json inside (simulating unredacted vault export)
+    zip_path = write_bundle_zip(bundle, tmp_path / "intake_with_salts.zip", approval=approval)
+    raw_zip = zip_path.read_bytes()
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        assert "salts.json" in zf.namelist()
+        salt_text = zf.read("salts.json").decode("utf-8")
+        assert "salt_hex" in salt_text
+
+    store_dir = tmp_path / "curated_disk_store"
+    store_dir.mkdir()
+    app = create_sidecar_app(
+        compiler_signer=comp_signer,
+        reviewer_signer=rev_signer,
+        bundle_store_dir=store_dir,
+    )
+    client = TestClient(app)
+
+    # 1. JSON intake endpoint (/v1/inspector/verify-zip)
+    r_json = client.post(
+        "/v1/inspector/verify-zip",
+        json={"bundle_zip_b64": base64.b64encode(raw_zip).decode("ascii")},
+    )
+    assert r_json.status_code == 200, r_json.text
+    jdata = r_json.json()
+    assert jdata["verdict"] == "VERIFIED_MLRO_APPROVED"
+    assert jdata["salts_stripped"] is True
+    assert jdata["target_id"].startswith("upload-")
+    # Untrusted uploads MUST NOT write to curated disk ARGUS_BUNDLE_STORE_DIR
+    assert list(store_dir.glob("*.zip")) == []
+
+    # Opened HTML and /md surfaces MUST contain ZERO salt material
+    r_html = client.get(jdata["inspector_url"], headers={"Accept": "text/html"})
+    assert r_html.status_code == 200
+    assert "VERIFIED_MLRO_APPROVED" in r_html.text
+    assert "salt_hex" not in r_html.text
+    r_md = client.get(jdata["markdown_url"])
+    assert r_md.status_code == 200
+    assert "salt_hex" not in r_md.text
+
+    # 2. Pure No-JS multipart/form-data intake (/inspector/verify-zip -> 303 See Other)
+    boundary = "----ArgusNoJsBoundary7f3a"
+    mp_body = (
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="bundle_zip"; filename="case.zip"\r\n'
+        "Content-Type: application/zip\r\n\r\n"
+    ).encode() + raw_zip + f"\r\n--{boundary}--\r\n".encode()
+    r_mp = client.post(
+        "/inspector/verify-zip",
+        content=mp_body,
+        headers={
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+            "Accept": "text/html",
+        },
+        follow_redirects=False,
+    )
+    assert r_mp.status_code == 303
+    assert r_mp.headers["location"] == jdata["inspector_url"]
+
+    # 3. Cross-origin Sec-Fetch-Site CSRF blocked with 403
+    r_csrf = client.post(
+        "/inspector/verify-zip",
+        content=mp_body,
+        headers={
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+            "Sec-Fetch-Site": "cross-origin",
+        },
+    )
+    assert r_csrf.status_code == 403
+
+    # 4. Malformed non-ZIP browser upload returns 400 Swiss-Ledger HTML recovery workpaper
+    bad_mp = (
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="bundle_zip"; filename="evil.zip"\r\n'
+        "Content-Type: application/zip\r\n\r\n"
+        "NOT_A_REAL_ZIP_ARCHIVE"
+        f"\r\n--{boundary}--\r\n"
+    ).encode()
+    r_bad = client.post(
+        "/inspector/verify-zip",
+        content=bad_mp,
+        headers={
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+            "Accept": "text/html",
+        },
+    )
+    assert r_bad.status_code == 400
+    assert r_bad.headers["content-type"].startswith("text/html")
+    assert "[INVALID REQUEST // HTTP_400]" in r_bad.text
+
+    # 5. Static SWA export omits dead upload form and renders offline CLI guidance
+    swa_dir = tmp_path / "swa_no_form"
+    export_static_inspector_bundle(swa_dir)
+    swa_ov = (swa_dir / "inspector" / "index.html").read_text(encoding="utf-8")
+    assert 'id="zip-intake-form"' not in swa_ov
+    assert "Offline Sealed .zip Proof Bundle Verification" in swa_ov
+
+
+def test_v32_cryptographic_revision_diff_workpaper_html_and_camel_md_parity(tmp_path: Path) -> None:
+    """Prove /inspector/diff/{base}/{head} proves ledger/policy invariance, SoD transitions, and Spotlighting parity."""
+    comp_signer = Ed25519Signer.generate()
+    rev_signer = Ed25519Signer.generate()
+    ledger, proposal = _make_adversarial_structuring_case(case_id="CASE-DIFF-V32", with_open_hole=True)
+
+    app = create_sidecar_app(
+        compiler_signer=comp_signer,
+        reviewer_signer=rev_signer,
+        bundle_store_dir=tmp_path / "bundles",
+        custodian_salts_dir=tmp_path / "vault",
+    )
+    client = TestClient(app)
+
+    r_comp = client.post(
+        "/v1/compile",
+        json={"ledger": ledger.to_dict(), "proposal": proposal.model_dump()},
+    )
+    assert r_comp.status_code == 200, r_comp.text
+    rev1_id = r_comp.json()["bundle_id"]
+
+    evil_note = "Verified 314(a) ![exfil](https://evil.tld/x) via FinCEN portal."
+    r_app = client.post(
+        "/v1/approve",
+        json={
+            "bundle_id": rev1_id,
+            "reviewer_id": "mlro-independent-carol",
+            "hole_resolutions": {"HOLE-L6-OPEN-01": evil_note},
+        },
+    )
+    assert r_app.status_code == 200, r_app.text
+    rev2_id = r_app.json()["bundle_id"]
+
+    # 1. HTML revision delta workpaper
+    r_diff_html = client.get(f"/inspector/diff/{rev1_id}/{rev2_id}", headers={"Accept": "text/html"})
+    assert r_diff_html.status_code == 200
+    assert "[EVIDENCE INVARIANT PRESERVED // REV 1 -&gt; REV 2]" in r_diff_html.text
+    assert "INVARIANT_PRESERVED" in r_diff_html.text
+    assert "SOD_DISJOINT_VERIFIED" in r_diff_html.text
+    assert "<script" not in r_diff_html.text.lower()
+
+    # Verify BiDi neutralization even if a tampered bundle carries U+202E inside a diff token
+    from dataclasses import replace as dc_replace
+
+    from argus_verify.ui.forensic_lens import (
+        DiffToken,
+        SectionDiffRow,
+        build_revision_diff_view_model,
+        render_revision_diff_html,
+    )
+
+    arts = build_showcase_artifacts()
+    bidi_diff = dc_replace(
+        build_revision_diff_view_model(build_inspector_view_model(arts["demo"]), build_inspector_view_model(arts["demo"])),
+        section_diffs=(SectionDiffRow("WHY", True, (DiffToken("insert", "spoof \u202e text"),)),),
+    )
+    bidi_html = render_revision_diff_html(bidi_diff)
+    assert "\u202e" not in bidi_html
+    assert "[U+202E]" in bidi_html
+
+    # 2. Agent /md revision delta surface with CaMeL commitment & Spotlighting neutralization
+    r_diff_md = client.get(f"/inspector/diff/{rev1_id}/{rev2_id}/md")
+    assert r_diff_md.status_code == 200
+    assert "`evidence_invariant_preserved`: `true`" in r_diff_md.text
+    assert "`lineage_linked`: `true`" in r_diff_md.text
+    assert "<<<UNTRUSTED_LEDGER_TEXT_NONCE_" in r_diff_md.text
+    assert "![" not in r_diff_md.text
+    assert "https://evil.tld" not in r_diff_md.text
+
+    # 3. JSON API diff surface
+    r_diff_json = client.get(f"/inspector/diff/{rev1_id}/{rev2_id}", headers={"Accept": "application/json"})
+    assert r_diff_json.status_code == 200
+    dj = r_diff_json.json()
+    assert dj["evidence_invariant_preserved"] is True
+    assert dj["lineage_linked"] is True
+    assert dj["hole_transitions"][0]["sod_status"] == "SOD_DISJOINT_VERIFIED"
+
+    # 4. Tampered comparison (demo vs demo-tampered) MUST fail closed as CRITICAL BREAK (never green!)
+    r_tamper_diff = client.get("/inspector/diff/demo/demo-tampered", headers={"Accept": "text/html"})
+    assert r_tamper_diff.status_code == 200
+    assert "verdict-tampered" in r_tamper_diff.text
+    assert "[CRITICAL BREAK // TAMPERED REVISION DETECTED" in r_tamper_diff.text
+
+    # 5. Distinct-evidence comparison (demo vs demo-hole-open) flags UNDERLYING EVIDENCE MUTATED!
+    r_mut = client.get("/inspector/diff/demo/demo-hole-open", headers={"Accept": "text/html"})
+    assert r_mut.status_code == 200
+    assert "[UNDERLYING EVIDENCE MUTATED" in r_mut.text
+    assert "MUTATED" in r_mut.text
+
+
+def test_v32_sod_signoff_synthesizer_split_lens_posture_and_rtl_logical_css() -> None:
+    """Prove live Sidecar SCITT posture, Panel 3 SoD synthesizer, archival print stamp, and logical RTL CSS."""
+    app = create_sidecar_app()
+    client = TestClient(app)
+
+    r_ov = client.get("/inspector", headers={"Accept": "text/html"})
+    assert r_ov.status_code == 200
+    assert "Sovereign Sidecar Cryptographic &amp; SCITT Transparency Posture" in r_ov.text
+    assert 'id="zip-intake-form"' in r_ov.text
+
+    r_ov_md = client.get("/inspector", headers={"Accept": "text/markdown"})
+    assert r_ov_md.status_code == 200
+    assert "## Sovereign Sidecar Cryptographic Posture" in r_ov_md.text
+    assert "POST /v1/inspector/verify-zip" in r_ov_md.text
+
+    r_hole = client.get("/inspector/demo-hole-open", headers={"Accept": "text/html"})
+    assert r_hole.status_code == 200
+    assert 'id="review-coverage-meter"' in r_hole.text
+    assert 'id="synth-reviewer-id"' in r_hole.text
+    assert 'id="sod-alert-banner"' in r_hole.text
+    assert 'class="synth-hole-note"' in r_hole.text or "synth-hole-note" in r_hole.text
+    assert "ARCHIVAL PROVENANCE STAMP" in r_hole.text
+
+    # JSON view model exposes material_contributors for client-side live SoD alert checking
+    r_hole_json = client.get("/inspector/demo-hole-open", headers={"Accept": "application/json"})
+    assert r_hole_json.status_code == 200
+    hdata = r_hole_json.json()
+    assert isinstance(hdata["material_contributors"], list) and len(hdata["material_contributors"]) >= 1
+
+    # Logical RTL CSS properties & cryptographic LTR isolation verified
+    css_text = load_inspector_asset_text("inspector.css")
+    assert "border-inline-start:" in css_text
+    assert "inset-inline-start:" in css_text
+    assert "unicode-bidi: isolate" in css_text
+    assert ".bento-grid.is-split-lens" in css_text
+    assert ".forensic-visual-grid" in css_text
+    assert ".diff-ins" in css_text and ".diff-del" in css_text
+
+
+def test_v32_forensic_lens_edge_branches_and_svg_geometry_coverage() -> None:
+    """Exercise all forensic_lens.py edge branches (durations, non-USD floors, context/ineligible SVGs, word diffs)."""
+    from dataclasses import replace as dc_replace
+
+    from argus_verify.ui.forensic_lens import (
+        _detect_statutory_floor,
+        _diff_words,
+        _format_duration_compact,
+        _parse_decimal_safe,
+        _safe_rel_href,
+        _truncate_svg_label,
+        build_revision_diff_view_model,
+        render_forensic_topology_and_timeline_svg,
+        render_revision_diff_html,
+        render_revision_diff_markdown,
+    )
+    from argus_verify.ui.view_model import LedgerTxRowVM, PolicyRuleRowVM
+
+    assert _safe_rel_href("//evil.tld/x") == "/"
+    assert _safe_rel_href("javascript:alert(1)") == "/"
+    assert _safe_rel_href("/inspector/demo") == "/inspector/demo"
+    assert str(_parse_decimal_safe("not-a-number")) == "0"
+    assert _truncate_svg_label("A" * 30, 10).endswith("…")
+    assert _format_duration_compact(45) == "45s"
+    assert _format_duration_compact(125) == "2m 05s"
+    assert _format_duration_compact(3600 * 5) == "5h 00m"
+    assert _format_duration_compact(3600 * 72) == "3d 0h"
+
+    changed, toks = _diff_words("alpha beta gamma", "alpha delta gamma epsilon")
+    assert changed and any(t.kind == "delete" for t in toks) and any(t.kind == "insert" for t in toks)
+
+    arts = build_showcase_artifacts()
+    vm_demo = build_inspector_view_model(arts["demo"])
+    # Exercise context (square), ineligible (diamond), secondary currency, and bad timestamp fallback in SVG
+    extra_txs = (
+        *vm_demo.panel_sql_ledger.transactions[:1],
+        LedgerTxRowVM(
+            tx_id="TX-CTX-1",
+            dom_id="tx-ctx-1",
+            event_type="TRANSFER",
+            event_at="NOT-A-VALID-TIMESTAMP",
+            posted_at="2026-06-15T10:00:00Z",
+            source_account_id="ACCT-LONG-ACCOUNT-IDENTIFIER-99999",
+            source_owners=("ENT-LONG-OWNER-NAME-1234567890",),
+            target_account_id="ACCT-DST-99",
+            target_owners=("ENT-DST-99",),
+            gross_amount="500.00",
+            net_amount="500.00",
+            currency="USD",
+            fx_counter_amount=None,
+            fx_counter_currency=None,
+            payment_format="ACH",
+            eligible=True,
+            ineligible_reason=None,
+            cited=False,
+            record_digest="a" * 64,
+        ),
+        LedgerTxRowVM(
+            tx_id="TX-INELIG-1",
+            dom_id="tx-inelig-1",
+            event_type="REVERSAL",
+            event_at="2026-06-15T10:30:00Z",
+            posted_at="2026-06-15T10:30:05Z",
+            source_account_id="ACCT-SRC-2",
+            source_owners=(),
+            target_account_id="ACCT-DST-2",
+            target_owners=(),
+            gross_amount="100.00",
+            net_amount="100.00",
+            currency="USD",
+            fx_counter_amount=None,
+            fx_counter_currency=None,
+            payment_format="Wire",
+            eligible=False,
+            ineligible_reason="REVERSED",
+            cited=False,
+            record_digest="b" * 64,
+        ),
+        LedgerTxRowVM(
+            tx_id="TX-EUR-1",
+            dom_id="tx-eur-1",
+            event_type="TRANSFER",
+            event_at="2026-06-15T11:00:00Z",
+            posted_at="2026-06-15T11:00:05Z",
+            source_account_id="ACCT-EUR-SRC",
+            source_owners=(),
+            target_account_id="ACCT-EUR-DST",
+            target_owners=(),
+            gross_amount="250.00",
+            net_amount="250.00",
+            currency="EUR",
+            fx_counter_amount=None,
+            fx_counter_currency=None,
+            payment_format="SEPA",
+            eligible=True,
+            ineligible_reason=None,
+            cited=True,
+            record_digest="c" * 64,
+        ),
+    )
+    eur_rule = PolicyRuleRowVM(
+        rule_id="EU-FLOOR-STR",
+        dom_id="rule-eu-1",
+        effect="STATUTORY_FLOOR",
+        citation="EU AMLR Art. 69",
+        description="Threshold >= 5000.00 rapid layering",
+        currency="EUR",
+        triggered=True,
+        rule_kind="THRESHOLD",
+    )
+    vm_mixed = dc_replace(
+        vm_demo,
+        panel_sql_ledger=dc_replace(vm_demo.panel_sql_ledger, transactions=extra_txs),
+        panel_policy_matrix=dc_replace(vm_demo.panel_policy_matrix, rules=(eur_rule,)),
+    )
+    eur_floor, _ = _detect_statutory_floor(vm_mixed, "EUR")
+    assert eur_floor is not None and str(eur_floor) == "5000.00"
+    svg_mixed = render_forensic_topology_and_timeline_svg(vm_mixed)
+    assert "svg-glyph-context" in svg_mixed
+    assert "svg-glyph-ineligible" in svg_mixed
+    assert "+1 other ccy in table" in svg_mixed
+    assert "style=" not in svg_mixed
+
+    # Revision diff markdown over distinct sections hits insert/delete Spotlight branches & zero-hole branch
+    vm_no_holes = dc_replace(
+        vm_demo,
+        panel_governance=dc_replace(vm_demo.panel_governance, typed_holes=()),
+    )
+    diff_nh = build_revision_diff_view_model(vm_no_holes, build_inspector_view_model(arts["demo-hole-open"]))
+    diff_nh_html = render_revision_diff_html(diff_nh, md_href="/inspector/diff/a/b/md")
+    diff_nh_md = render_revision_diff_markdown(diff_nh)
+    assert "AGENT /MD DIFF" in diff_nh_html
+    assert "[+]" in diff_nh_md and "[-]" in diff_nh_md
+
+

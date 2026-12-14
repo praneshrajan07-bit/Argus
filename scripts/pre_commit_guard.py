@@ -85,6 +85,7 @@ MODULE_STRATA: dict[str, int] = {
     "argus_verify.ui.spans": 4,
     "argus_verify.ui.demo_seeds": 4,
     "argus_verify.ui.view_model": 4,
+    "argus_verify.ui.forensic_lens": 4,
     "argus_verify.ui.html_renderer": 4,
     "argus_verify.ui.markdown_renderer": 4,
     "argus_verify.ui.showcase": 4,

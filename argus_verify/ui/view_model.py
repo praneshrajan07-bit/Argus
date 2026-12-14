@@ -22,7 +22,7 @@ import threading
 import zipfile
 from collections import OrderedDict
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -238,6 +238,8 @@ class SealedInspectorArtifact:
     archive_security_error: str | None = None
     showcase_slug: str | None = None
     showcase_label: str | None = None
+    superseded_by_bundle_id: str | None = None
+    superseded_by_revision: int | None = None
 
     @classmethod
     def from_compiled_bundle(
@@ -454,6 +456,10 @@ class GovernancePanelVM:
     claim_ir_status: str = "NOT_PINNED"
     claim_ir_digest: str | None = None
     claim_ir_binding_counts: tuple[tuple[str, int], ...] = ()
+    agent_trace_status: str = "NOT_PINNED"
+    agent_trace_digest: str | None = None
+    agent_trace_step_count: int = 0
+    agent_trace_red_flag_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -520,6 +526,12 @@ class CryptoCosePanelVM:
     verification_limits: str
     witness_quorum_status: str = "NOT_ATTACHED"
     witness_cosignature_count: int = 0
+    supersession_status: str = "NOT_CHECKED"
+    superseded_by_bundle_id: str | None = None
+    superseded_by_revision: int | None = None
+    supersedes_bundle_id: str | None = None
+    parent_bundle_digest: str | None = None
+    trust_root_governed: bool = False
 
 
 @dataclass(frozen=True)
@@ -669,8 +681,20 @@ class InspectorViewModel:
             "settlement_anchor_digest": self.panel_sql_ledger.settlement_anchor_digest,
             "witness_quorum_status": self.panel_crypto_cose.witness_quorum_status,
             "witness_cosignature_count": self.panel_crypto_cose.witness_cosignature_count,
+            "supersession_status": self.panel_crypto_cose.supersession_status,
+            "superseded_by_bundle_id": self.panel_crypto_cose.superseded_by_bundle_id,
+            "superseded_by_revision": self.panel_crypto_cose.superseded_by_revision,
+            "supersedes_bundle_id": self.panel_crypto_cose.supersedes_bundle_id,
+            "parent_bundle_digest": self.panel_crypto_cose.parent_bundle_digest,
+            "trust_root_governed": self.panel_crypto_cose.trust_root_governed,
+            "intake_mapping_status": self.panel_sql_ledger.intake_mapping_status,
+            "intake_mapping_digest": self.panel_sql_ledger.intake_mapping_digest,
+            "intake_vendor": self.panel_sql_ledger.intake_vendor,
             "bsa_tipping_off_redacted": self.panel_crypto_cose.bsa_tipping_off_redacted,
             "unresolved_typed_hole_count": self.panel_governance.unresolved_typed_hole_count,
+            "material_contributors": list(self.panel_governance.material_contributors),
+            "mlro_signoff_cli_template": self.panel_governance.mlro_signoff_cli_template,
+            "computed_totals_by_currency": dict(self.panel_narrative_tour.computed_totals_by_currency),
             "audit_report": self.audit_report.to_dict(),
             "spans": [s.to_dict() for s in self.panel_narrative_tour.all_spans],
             "transactions": {
@@ -683,6 +707,8 @@ class InspectorViewModel:
                     "gross_amount": tx.gross_amount,
                     "net_amount": tx.net_amount,
                     "currency": tx.currency,
+                    "payment_format": tx.payment_format,
+                    "cited": tx.cited,
                     "eligible": tx.eligible,
                     "ineligible_reason": tx.ineligible_reason,
                     "record_digest": tx.record_digest,
@@ -704,6 +730,8 @@ class InspectorViewModel:
                     "dom_id": r.dom_id,
                     "effect": r.effect,
                     "citation": r.citation,
+                    "description": r.description,
+                    "currency": r.currency,
                     "triggered": r.triggered,
                 }
                 for r in self.panel_policy_matrix.rules
@@ -712,9 +740,13 @@ class InspectorViewModel:
                 h.hole_id: {
                     "dom_id": h.dom_id,
                     "hole_kind": h.hole_kind,
+                    "section": h.section,
+                    "summary": h.summary,
+                    "statutory_basis": h.statutory_basis,
                     "required_approver_role": h.required_approver_role,
                     "is_resolved": h.is_resolved,
                     "resolved_by": h.resolved_by,
+                    "resolution_rationale": h.resolution_rationale,
                 }
                 for h in self.panel_governance.typed_holes
             },
@@ -1407,6 +1439,20 @@ def _build_governance_panel(
             if isinstance(raw_b, list) and raw_b:
                 ir_binding_counts.append((b_label, len(raw_b)))
 
+    agent_trace_raw = _as_dict(case_meta.get("agent_trace"))
+    trace_steps_raw = _as_list(agent_trace_raw.get("steps"))
+    trace_step_count = sum(1 for st in trace_steps_raw if isinstance(st, Mapping))
+    trace_red_flag_count = sum(
+        1
+        for st in trace_steps_raw
+        if isinstance(st, Mapping)
+        and (
+            str(st.get("status") or "").upper() == "FAILED"
+            or str(st.get("kind") or "").upper() == "EXTERNAL_314A_OR_SANCTIONS_HIT"
+            or bool(st.get("violation_codes"))
+        )
+    )
+
     return GovernancePanelVM(
         smt_status=str(ver_meta["smt_status"]) if ver_meta.get("smt_status") else None,
         smt_unsat_core=tuple(str(x) for x in (ver_meta.get("smt_unsat_core") or ())),
@@ -1423,6 +1469,10 @@ def _build_governance_panel(
         claim_ir_status=audit.claim_ir_status,
         claim_ir_digest=audit.claim_ir_digest,
         claim_ir_binding_counts=tuple(ir_binding_counts),
+        agent_trace_status=audit.agent_trace_status,
+        agent_trace_digest=audit.agent_trace_digest,
+        agent_trace_step_count=trace_step_count,
+        agent_trace_red_flag_count=trace_red_flag_count,
     )
 
 
@@ -1486,6 +1536,24 @@ def _build_crypto_and_webcrypto_panels(
     scitt_sth: dict[str, Any] = _as_dict(scitt_json_doc.get("sth"))
     rev_raw_num = case_meta.get("revision_number", artifact.revision_number)
     rev_num = int(rev_raw_num) if isinstance(rev_raw_num, int) and not isinstance(rev_raw_num, bool) else 1
+    eff_superseded_by = audit.superseded_by_bundle_id or artifact.superseded_by_bundle_id
+    eff_supersession_status = (
+        "SUPERSEDED"
+        if (audit.supersession_status == "SUPERSEDED" or eff_superseded_by is not None)
+        else audit.supersession_status
+    )
+    supersedes_bid = (
+        str(audit_receipt["supersedes_bundle_id"])
+        if isinstance(audit_receipt.get("supersedes_bundle_id"), str)
+        and str(audit_receipt["supersedes_bundle_id"]).strip()
+        else None
+    )
+    parent_digest = (
+        str(case_meta["parent_bundle_digest"])
+        if isinstance(case_meta.get("parent_bundle_digest"), str)
+        and str(case_meta["parent_bundle_digest"]).strip()
+        else None
+    )
 
     panel_crypto_cose = CryptoCosePanelVM(
         bundle_id=bundle_id_str,
@@ -1534,6 +1602,12 @@ def _build_crypto_and_webcrypto_panels(
         verification_limits=audit.verification_limits,
         witness_quorum_status=audit.witness_quorum_status,
         witness_cosignature_count=audit.witness_cosignature_count,
+        supersession_status=eff_supersession_status,
+        superseded_by_bundle_id=eff_superseded_by,
+        superseded_by_revision=artifact.superseded_by_revision,
+        supersedes_bundle_id=supersedes_bid,
+        parent_bundle_digest=parent_digest,
+        trust_root_governed=artifact.trust_root is not None,
     )
 
     # Live-recomputed payload digest + strictly PUBLIC Ed25519 verification envelope for browser SubtleCrypto
@@ -1808,6 +1882,7 @@ def build_inspector_view_model(
     is_verified_binding = verdict != "TAMPERED_OR_FAILED"
     section_vms: list[NarrativeSectionVM] = []
     all_spans: list[ResolvedProofSpan] = []
+    claim_ir_mapping: Mapping[str, Any] | None = _as_dict(manifest.get("claim_ir")) or None
     for sec_key in ("who", "what", "where", "when", "why", "how"):
         sec_text = str(raw_sections.get(sec_key) or "")
         spans, segments = resolve_section_proof_spans(
@@ -1819,6 +1894,7 @@ def build_inspector_view_model(
             cited_event_ids=cited_event_ids,
             triggered_rule_ids=sorted(triggered_set),
             manifest_span_proofs=span_proof_mappings,
+            claim_ir=claim_ir_mapping,
             verified_binding=is_verified_binding,
         )
         section_vms.append(
@@ -1908,6 +1984,8 @@ def build_inspector_view_model_from_zip(
     require_witness_quorum: bool = False,
     showcase_slug: str | None = None,
     showcase_label: str | None = None,
+    superseded_by_bundle_id: str | None = None,
+    superseded_by_revision: int | None = None,
 ) -> InspectorViewModel:
     """Audit a hardened `.zip` bundle offline and build a strictly salt-free `InspectorViewModel`."""
     try:
@@ -1959,6 +2037,8 @@ def build_inspector_view_model_from_zip(
         require_witness_quorum=require_witness_quorum,
         showcase_slug=showcase_slug,
         showcase_label=showcase_label,
+        superseded_by_bundle_id=superseded_by_bundle_id,
+        superseded_by_revision=superseded_by_revision,
     )
     # Pass sealed salts.json ONLY to verify_bundle_files integrity check, never storing it on artifact/view model.
     return build_inspector_view_model(artifact, salts_bytes_for_audit_only=members.get("salts.json"))
@@ -2022,7 +2102,79 @@ class InspectorBundleStore:
         self._artifacts: OrderedDict[str, SealedInspectorArtifact] = OrderedDict()
         self._artifact_disk_sig: dict[str, tuple[int, int]] = {}
         self._case_latest: dict[str, tuple[int, int, str]] = {}
+        self._superseded_by: dict[str, tuple[str, int | None]] = {}
+        self._superseded_journal_offset: int = 0
         self._seq = 0
+
+    def _sync_superseded_from_disk_locked(self) -> None:
+        if self._bundle_store_dir is None:
+            return
+        journal_path = self._bundle_store_dir / "_superseded_bundles.jsonl"
+        if not journal_path.is_file():
+            return
+        try:
+            size = journal_path.stat().st_size
+            if size < self._superseded_journal_offset:
+                self._superseded_journal_offset = 0
+            if size == self._superseded_journal_offset:
+                return
+            with journal_path.open("rb") as fh:
+                fh.seek(self._superseded_journal_offset)
+                raw = fh.read()
+        except OSError:
+            return
+        last_nl = raw.rfind(b"\n")
+        if last_nl < 0:
+            return
+        complete = raw[: last_nl + 1]
+        for line in complete.splitlines():
+            if not line.strip():
+                continue
+            try:
+                rec = json.loads(line.decode("utf-8"))
+            except Exception:
+                continue
+            if (
+                isinstance(rec, Mapping)
+                and isinstance(rec.get("source_bundle_id"), str)
+                and isinstance(rec.get("new_bundle_id"), str)
+            ):
+                src_bid = str(rec["source_bundle_id"])
+                new_bid = str(rec["new_bundle_id"])
+                existing = self._superseded_by.get(src_bid)
+                new_rev = existing[1] if existing and existing[0] == new_bid else None
+                self._superseded_by[src_bid] = (new_bid, new_rev)
+        self._superseded_journal_offset += len(complete)
+
+    def mark_superseded(
+        self,
+        source_bundle_id: str,
+        new_bundle_id: str,
+        *,
+        new_revision_number: int | None = None,
+    ) -> None:
+        """Record that `source_bundle_id` has been superseded by `new_bundle_id` so UI surfaces stay honest."""
+        src_clean = validate_inspector_id(source_bundle_id)
+        new_clean = validate_inspector_id(new_bundle_id)
+        with self._lock:
+            self._sync_superseded_from_disk_locked()
+            eff_rev = new_revision_number
+            if eff_rev is None and new_clean in self._artifacts:
+                eff_rev = self._artifacts[new_clean].revision_number
+            self._superseded_by[src_clean] = (new_clean, eff_rev)
+
+    def _lookup_supersession_locked(self, art: SealedInspectorArtifact) -> tuple[str | None, int | None]:
+        self._sync_superseded_from_disk_locked()
+        direct = self._superseded_by.get(art.bundle_id)
+        if direct is not None:
+            succ_bid, succ_rev = direct
+            if succ_rev is None and succ_bid in self._artifacts:
+                succ_rev = self._artifacts[succ_bid].revision_number
+            return succ_bid, succ_rev
+        latest = self._case_latest.get(art.case_id)
+        if latest is not None and latest[2] != art.bundle_id and latest[0] > art.revision_number:
+            return latest[2], latest[0]
+        return None, None
 
     def _ensure_showcase_loaded_locked(self) -> dict[str, SealedInspectorArtifact]:
         if self._showcase_cache is None:
@@ -2096,10 +2248,15 @@ class InspectorBundleStore:
         dest = self._bundle_store_dir / f"{safe_id}.zip"
         return atomic_write_bytes(dest, buf.getvalue(), mode=0o600, fsync=True)
 
-    def put_artifact(self, artifact: SealedInspectorArtifact) -> SealedInspectorArtifact:
+    def put_artifact(
+        self,
+        artifact: SealedInspectorArtifact,
+        *,
+        persist_to_disk: bool = True,
+    ) -> SealedInspectorArtifact:
         """Insert a salt-free `SealedInspectorArtifact`, persisting atomically to disk when configured."""
         persisted_path: Path | None = None
-        if self._bundle_store_dir is not None:
+        if persist_to_disk and self._bundle_store_dir is not None:
             persisted_path = self.persist_redacted_artifact_zip(artifact)
         disk_sig: tuple[int, int] | None = None
         if persisted_path is not None and persisted_path.is_file():
@@ -2114,9 +2271,10 @@ class InspectorBundleStore:
             if disk_sig is not None:
                 self._artifact_disk_sig[bid] = disk_sig
 
-            prev = self._case_latest.get(artifact.case_id)
-            if prev is None or (artifact.revision_number, self._seq) >= (prev[0], prev[1]):
-                self._case_latest[artifact.case_id] = (artifact.revision_number, self._seq, bid)
+            if not bid.startswith("upload-"):
+                prev = self._case_latest.get(artifact.case_id)
+                if prev is None or (artifact.revision_number, self._seq) >= (prev[0], prev[1]):
+                    self._case_latest[artifact.case_id] = (artifact.revision_number, self._seq, bid)
 
             while len(self._artifacts) > self._max_entries:
                 evicted_bid, evicted_art = self._artifacts.popitem(last=False)
@@ -2136,37 +2294,148 @@ class InspectorBundleStore:
                         del self._case_latest[evicted_art.case_id]
             return artifact
 
+    def ingest_uploaded_zip_bytes(
+        self,
+        raw_zip_bytes: bytes,
+        *,
+        compiler_public_key_pem: bytes | None = None,
+        reviewer_public_key_pem: bytes | None = None,
+        log_public_key_pem: bytes | None = None,
+        sql_public_key_pem: bytes | None = None,
+        settlement_public_key_pem: bytes | None = None,
+        intake_public_key_pem: bytes | None = None,
+        agent_trace_public_key_pem: bytes | None = None,
+        max_zip_bytes: int = 10 * 1024 * 1024,
+    ) -> tuple[str, InspectorViewModel]:
+        """Verify an uploaded `.zip` through the hardened Python verifier, strip salts, and index ephemerally.
+
+        Never writes untrusted uploads to `ARGUS_BUNDLE_STORE_DIR` disk storage and unconditionally strips
+        `salts.json` (`31 U.S.C. § 5318(g)(2)`) before constructing `SealedInspectorArtifact`.
+        """
+        if not isinstance(raw_zip_bytes, (bytes, bytearray)) or len(raw_zip_bytes) == 0:
+            raise BundleSecurityError("Uploaded proof bundle .zip payload is empty")
+        if len(raw_zip_bytes) > max_zip_bytes:
+            raise BundleSecurityError(
+                f"Uploaded proof bundle exceeds maximum allowed size ({max_zip_bytes} bytes)"
+            )
+        raw_bytes = bytes(raw_zip_bytes)
+        with tempfile.TemporaryDirectory(prefix="argus_intake_zip_") as tmp_dir:
+            tmp_zip = Path(tmp_dir) / "intake.zip"
+            tmp_zip.write_bytes(raw_bytes)
+            members = dict(read_hardened_bundle_zip(tmp_zip))
+        # Unconditionally strip 31 U.S.C. § 5318(g)(2) selective-disclosure salts before UI projection
+        members.pop("salts.json", None)
+
+        missing = [req for req in ("narrative.txt", "manifest.json", "signatures.json") if req not in members]
+        if missing:
+            raise BundleError(f"Uploaded .zip missing required bundle member(s): {', '.join(missing)}")
+
+        manifest_obj = _safe_json_loads_dict(members["manifest.json"])
+        case_obj = _as_dict(manifest_obj.get("case"))
+        recon_obj = _as_dict(_as_dict(manifest_obj.get("ledger")).get("reconciliation"))
+        rev_raw = case_obj.get("revision_number", 1)
+        rev = int(rev_raw) if isinstance(rev_raw, int) and not isinstance(rev_raw, bool) and rev_raw >= 1 else 1
+
+        target_id = validate_inspector_id(f"upload-{sha256_hex(raw_bytes)[:16]}")
+        case_id = str(case_obj.get("case_id") or target_id)
+        has_scitt = any(
+            members.get(k) is not None
+            for k in ("scitt_receipt.json", "scitt_receipt.cose", "scitt_statement.cose")
+        )
+        eff_comp_pub = compiler_public_key_pem or self._compiler_pub
+        eff_rev_pub = reviewer_public_key_pem or (
+            self._reviewer_pub if members.get("approval.json") is not None else None
+        )
+        eff_log_pub = log_public_key_pem or (self._log_pub if has_scitt else None)
+        eff_sql_pub = sql_public_key_pem or (
+            self._sql_pub if isinstance(recon_obj.get("sql_proof"), Mapping) else None
+        )
+        eff_settle_pub = settlement_public_key_pem or (
+            self._settlement_pub if isinstance(recon_obj.get("settlement_anchor"), Mapping) else None
+        )
+        eff_intake_pub = intake_public_key_pem or (
+            self._intake_pub if isinstance(recon_obj.get("intake_mapping"), Mapping) else None
+        )
+        eff_trace_pub = agent_trace_public_key_pem or (
+            self._agent_trace_pub if isinstance(case_obj.get("agent_trace"), Mapping) else None
+        )
+
+        artifact = SealedInspectorArtifact(
+            bundle_id=target_id,
+            case_id=case_id,
+            revision_number=rev,
+            narrative_bytes=members["narrative.txt"],
+            manifest_bytes=members["manifest.json"],
+            signatures_bytes=members["signatures.json"],
+            audit_receipt_bytes=members.get("audit_receipt.json"),
+            fincen_xml_bytes=members.get("fincen_sar.xml"),
+            approval_bytes=members.get("approval.json"),
+            scitt_receipt_bytes=members.get("scitt_receipt.json"),
+            scitt_cose_bytes=members.get("scitt_receipt.cose"),
+            scitt_statement_bytes=members.get("scitt_statement.cose"),
+            scitt_quorum_bytes=members.get("scitt_quorum.json"),
+            policy_pack_bytes=members.get("policy_pack.json"),
+            compiler_public_key_pem=eff_comp_pub,
+            reviewer_public_key_pem=eff_rev_pub,
+            log_public_key_pem=eff_log_pub,
+            sql_public_key_pem=eff_sql_pub,
+            settlement_public_key_pem=eff_settle_pub,
+            intake_public_key_pem=eff_intake_pub,
+            agent_trace_public_key_pem=eff_trace_pub,
+        )
+        vm = build_inspector_view_model(artifact)
+        self.put_artifact(artifact, persist_to_disk=False)
+        return target_id, vm
+
     def list_index_entries(self) -> list[dict[str, Any]]:
         """List pinned showcase cases + recently compiled user bundles (salt-free metadata only)."""
         with self._lock:
             showcase = dict(self._ensure_showcase_loaded_locked())
-            user_artifacts = list(reversed(list(self._artifacts.values())))
+            user_rows: list[tuple[SealedInspectorArtifact, str | None, int | None]] = []
+            for art in reversed(list(self._artifacts.values())):
+                succ_bid, succ_rev = self._lookup_supersession_locked(art)
+                user_rows.append((art, succ_bid, succ_rev))
 
         items: list[dict[str, Any]] = []
         for slug in ("demo", "demo-hole-open", "demo-tampered"):
-            art = showcase.get(slug)
-            if art is not None:
-                vm = build_inspector_view_model(art)
+            showcase_art = showcase.get(slug)
+            if showcase_art is not None:
+                vm = build_inspector_view_model(showcase_art)
                 items.append({
                     "target_id": slug,
                     "bundle_id": vm.panel_crypto_cose.bundle_id,
                     "case_id": vm.panel_crypto_cose.case_id,
-                    "label": art.showcase_label or slug,
+                    "revision_number": vm.panel_crypto_cose.revision_number,
+                    "label": showcase_art.showcase_label or slug,
                     "verdict": vm.verdict,
                     "verdict_token": vm.verdict_token,
                     "disposition": vm.panel_crypto_cose.disposition,
+                    "supersession_status": "HEAD",
+                    "superseded_by_bundle_id": None,
+                    "superseded_by_revision": None,
                     "is_showcase": True,
                 })
-        for art in user_artifacts:
-            vm = build_inspector_view_model(art)
+        for art, succ_bid, succ_rev in user_rows:
+            eff_art = (
+                replace(art, superseded_by_bundle_id=succ_bid, superseded_by_revision=succ_rev)
+                if succ_bid is not None
+                else art
+            )
+            vm = build_inspector_view_model(eff_art)
             items.append({
                 "target_id": art.bundle_id,
                 "bundle_id": art.bundle_id,
                 "case_id": art.case_id,
+                "revision_number": art.revision_number,
                 "label": f"{art.case_id} (rev {art.revision_number})",
                 "verdict": vm.verdict,
                 "verdict_token": vm.verdict_token,
                 "disposition": vm.panel_crypto_cose.disposition,
+                "supersession_status": "SUPERSEDED" if succ_bid is not None else "HEAD",
+                "superseded_by_bundle_id": succ_bid,
+                "superseded_by_revision": succ_rev,
+                "supersedes_bundle_id": vm.panel_crypto_cose.supersedes_bundle_id,
+                "is_ephemeral_upload": art.bundle_id.startswith("upload-"),
                 "is_showcase": False,
             })
         return items
@@ -2286,11 +2555,21 @@ class InspectorBundleStore:
                 return build_inspector_view_model(showcase[safe_id])
         artifact = self.get_artifact(safe_id)
         if artifact is not None:
-            return build_inspector_view_model(artifact)
+            with self._lock:
+                succ_bid, succ_rev = self._lookup_supersession_locked(artifact)
+            eff_art = (
+                replace(artifact, superseded_by_bundle_id=succ_bid, superseded_by_revision=succ_rev)
+                if succ_bid is not None
+                else artifact
+            )
+            return build_inspector_view_model(eff_art)
 
         if self._bundle_store_dir is not None and self._bundle_store_dir.is_dir():
             zip_file = _resolve_safe_store_zip_path(self._bundle_store_dir, safe_id)
             if zip_file is not None:
+                with self._lock:
+                    self._sync_superseded_from_disk_locked()
+                    disk_succ = self._superseded_by.get(safe_id)
                 sql_pub: bytes | None = None
                 settle_pub: bytes | None = None
                 intake_pub: bytes | None = None
@@ -2333,6 +2612,8 @@ class InspectorBundleStore:
                     settlement_public_key_pem=settle_pub,
                     intake_public_key_pem=intake_pub,
                     agent_trace_public_key_pem=trace_pub,
+                    superseded_by_bundle_id=disk_succ[0] if disk_succ is not None else None,
+                    superseded_by_revision=disk_succ[1] if disk_succ is not None else None,
                 )
         return None
 
