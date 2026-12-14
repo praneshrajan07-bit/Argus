@@ -424,7 +424,17 @@ jobs:
               -o tsv || true)"
             echo "Snapshotted PRIOR_IMAGE=${PRIOR_IMAGE}"
           fi
-          if [ -n "${EXISTING_APP}" ] && [ -z "${ARGUS_SIGNING_KEY_PEM}" ] && [ -z "${GHCR_PULL_TOKEN}" ]; then
+          if [ -n "${EXISTING_APP}" ] && [ -z "${ARGUS_SIGNING_KEY_PEM}" ]; then
+            if [ -n "${GHCR_PULL_TOKEN}" ]; then
+              echo "Updating ghcr.io registry credentials in-place on ${EXISTING_APP} (preserving Azure-resident signing keys)..."
+              az containerapp registry set \
+                --name "${EXISTING_APP}" \
+                --resource-group "${RG_NAME}" \
+                --server ghcr.io \
+                --username "${GHCR_USERNAME}" \
+                --password "${GHCR_PULL_TOKEN}" \
+                --output none
+            fi
             echo "Updating existing Container App ${EXISTING_APP} in-place (preserving Azure-resident secrets & GHCR auth)..."
             az containerapp update \
               --name "${EXISTING_APP}" \
