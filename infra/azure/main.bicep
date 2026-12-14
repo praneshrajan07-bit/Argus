@@ -38,7 +38,7 @@ param location string = resourceGroup().location
 param swaLocation string = 'eastus2'
 
 @description('OCI container image reference (public or private GHCR @sha256-pinned release image; zero ACR).')
-param containerImage string = 'ghcr.io/praneshrajank15/argus-verify:latest'
+param containerImage string = 'ghcr.io/praneshrajan07-bit/argus-verify:latest'
 
 @description('Optional GHCR username when pulling a private ghcr.io container package (zero ACR; leave empty for public images).')
 param ghcrUsername string = ''

@@ -871,8 +871,8 @@ def test_exercised_rollback_drill_and_wheel_to_oci_release_workflow_audit(
     )
 
     # Live loopback fault-injected rollback drill using two real Uvicorn sidecar instances
-    prior_img = "ghcr.io/praneshrajank15/argus-verify@sha256:" + ("a" * 64)
-    bad_cand_img = "ghcr.io/praneshrajank15/argus-verify@sha256:" + ("b" * 64)
+    prior_img = "ghcr.io/praneshrajan07-bit/argus-verify@sha256:" + ("a" * 64)
+    bad_cand_img = "ghcr.io/praneshrajan07-bit/argus-verify@sha256:" + ("b" * 64)
     token = "argus-rollback-drill-token"
 
     monkeypatch.setenv("ARGUS_BUILD_SHA", "good-prior-sha-111111")

@@ -51,5 +51,5 @@ When deployed on Azure Container Apps Consumption (`minReplicas: 0`, `maxReplica
 | **`v2.9` Architecture (`argus-verify 1.1.0` / `argus-pc-sar-v1.1`)** | **Supported** | Active frontier release (Decadal `InstitutionalTrustRoot` Archival + Two-Tier `TypedHole` Law + Hybrid PQC SCITT Continuity + Zero-PII Sidecar Telemetry + Single-Build Wheel-to-OCI Promotion & Exercised Rollback + 7-Morphism `pi_QUEUE`/`pi_TRACE`/`OCC PS-01`/`goAML 5.0`, Python `3.11`–`3.14`). |
 | Pre-`v2.9` snapshots | Unsupported | Upgrade to the latest attested `v2.9` release commit/tag. |
 
-- **Reporting a Vulnerability:** Please report security or cryptographic findings privately via GitHub Security Advisories on `Praneshrajank15/ARGUS` rather than opening a public issue. Never include real customer PII, SAR narratives, live `salts.json`, or private PEM keys in bug reports.
+- **Reporting a Vulnerability:** Please report security or cryptographic findings privately via GitHub Security Advisories on `praneshrajan07-bit/Argus` rather than opening a public issue. Never include real customer PII, SAR narratives, live `salts.json`, or private PEM keys in bug reports.
 - **Response Target:** Acknowledgment within 72 hours; reproducible proofs of concept are converted into permanent regression tests and `scripts/mutation_gate.py` compliance mutants before patch release.

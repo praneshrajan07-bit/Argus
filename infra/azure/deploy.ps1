@@ -26,7 +26,7 @@ param(
     [string]$NamePrefix = 'argus-verify',
 
     [Parameter(Mandatory = $false)]
-    [string]$ContainerImage = 'ghcr.io/praneshrajank15/argus-verify:latest',
+    [string]$ContainerImage = 'ghcr.io/praneshrajan07-bit/argus-verify:latest',
 
     [Parameter(Mandatory = $false)]
     [string[]]$BudgetAlertEmails = @(),

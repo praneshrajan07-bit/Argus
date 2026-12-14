@@ -31,11 +31,11 @@ FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0
 
 LABEL org.opencontainers.image.title="argus-verify" \
       org.opencontainers.image.description="Air-gapped, zero-LLM proof-carrying AML verification sidecar (+ Z3 SMT & Dual-Surface Glass Proof Inspector)" \
-      org.opencontainers.image.source="https://github.com/Praneshrajank15/ARGUS" \
-      org.opencontainers.image.url="https://github.com/Praneshrajank15/ARGUS" \
+      org.opencontainers.image.source="https://github.com/praneshrajan07-bit/Argus" \
+      org.opencontainers.image.url="https://github.com/praneshrajan07-bit/Argus" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="1.1.0" \
-      org.opencontainers.image.vendor="Praneshrajank15"
+      org.opencontainers.image.vendor="praneshrajan07-bit"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
