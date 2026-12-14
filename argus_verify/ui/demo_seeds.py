@@ -33,7 +33,6 @@ from ..settlement_anchor import (
     encode_eip2718_erc20_transfer_receipt,
     prove_upstream_settlement_completeness,
 )
-from ..smt_policy import is_smt_available
 from ..sql_proof import audit_sql_query, load_csv_tables_to_readonly_sqlite
 from ..transparency import TransparencyLog
 from ..verifier import VerificationPolicy
@@ -164,7 +163,7 @@ def build_raw_showcase_seeds() -> RawShowcaseSeedBundle:
     tlog = TransparencyLog("argus-showcase-scitt-log", log_signer)
 
     pack = us_bsa_institutional_policy_pack()
-    ver_policy = VerificationPolicy(bank_policy_pack=pack) if is_smt_available() else None
+    ver_policy = VerificationPolicy(bank_policy_pack=pack, allow_exact_policy_fallback=True)
 
     csv_bytes, demo_txs = _structuring_csv_and_txs()
     conn = load_csv_tables_to_readonly_sqlite({"transactions": csv_bytes})

@@ -2552,3 +2552,432 @@ def test_v32_forensic_lens_edge_branches_and_svg_geometry_coverage() -> None:
     assert "[+]" in diff_nh_md and "[-]" in diff_nh_md
 
 
+def test_v32_server_multipart_zip_intake_diff_routes_and_html_500_edge_branches(tmp_path: Path) -> None:
+    """Close branch coverage across server.py multipart/zip/diff/HTML-500 routes and view_model.py disk sync."""
+    import base64
+    import io
+    import zipfile
+
+    from argus_verify.bundle import BundleSecurityError
+    from argus_verify.server import _parse_bounded_multipart_form
+    from argus_verify.ui.view_model import InspectorBundleStore
+
+    # 1. _parse_bounded_multipart_form error & edge branches (non-multipart, missing/blank boundary, parts limits, LF)
+    with pytest.raises(ValueError, match="multipart/form-data"):
+        _parse_bounded_multipart_form("application/json", b"{}")
+    with pytest.raises(ValueError, match="boundary"):
+        _parse_bounded_multipart_form("multipart/form-data", b"abc")
+    with pytest.raises(ValueError, match="Empty multipart boundary"):
+        _parse_bounded_multipart_form('multipart/form-data; boundary="   "', b"abc")
+    with pytest.raises(ValueError, match="Malformed"):
+        _parse_bounded_multipart_form("multipart/form-data; boundary=B1", b"--B1--")
+    too_many = b"".join(
+        b'--B2\r\nContent-Disposition: form-data; name="f' + str(i).encode("ascii") + b'"\r\n\r\nv\r\n'
+        for i in range(18)
+    ) + b"--B2--\r\n"
+    with pytest.raises(ValueError, match="Too many multipart form fields"):
+        _parse_bounded_multipart_form("multipart/form-data; boundary=B2", too_many)
+
+    lf_payload = (
+        b"--BLF\n"
+        b"HeaderWithoutSeparatorOnly\n"
+        b"--BLF\n"
+        b'Content-Disposition: form-data; name="alpha"\n\nhello\n'
+        b"--BLF\n"
+        b"Content-Disposition: form-data; filename=noname.bin\n\nignored\n"
+        b"--BLF--\n"
+    )
+    parsed_lf = _parse_bounded_multipart_form("multipart/form-data; boundary=BLF", lf_payload)
+    assert parsed_lf == {"alpha": b"hello"}
+
+    # 2. InspectorBundleStore supersession journal sync edge branches & upload validation errors
+    store_dir = tmp_path / "sync_store"
+    store_dir.mkdir()
+    comp_signer = Ed25519Signer.generate()
+    rev_signer = Ed25519Signer.generate()
+    ledger, proposal = _make_adversarial_structuring_case(case_id="CASE-SYNC-EDGE-01")
+    bundle = compile_signed_bundle(proposal, ledger, comp_signer)
+    approval = sign_approval_envelope(bundle, "mlro-independent-sync", rev_signer)
+    valid_zip = write_bundle_zip(bundle, tmp_path / "valid_edge.zip", approval=approval).read_bytes()
+
+    store = InspectorBundleStore(
+        compiler_public_key_pem=comp_signer.public_key_pem(),
+        reviewer_public_key_pem=rev_signer.public_key_pem(),
+        bundle_store_dir=store_dir,
+    )
+    with pytest.raises(BundleSecurityError, match="empty"):
+        store.ingest_uploaded_zip_bytes(b"")
+    with pytest.raises(BundleSecurityError, match="maximum allowed size"):
+        store.ingest_uploaded_zip_bytes(b"PK\x03\x04" + b"0" * 128, max_zip_bytes=32)
+
+    incomplete_buf = io.BytesIO()
+    with zipfile.ZipFile(incomplete_buf, "w") as zf:
+        zf.writestr("narrative.txt", b"WHO: Partial")
+    with pytest.raises(BundleSecurityError, match="missing required member"):
+        store.ingest_uploaded_zip_bytes(incomplete_buf.getvalue())
+
+    journal_path = store_dir / "_superseded_bundles.jsonl"
+    # Partial line without trailing newline is deferred cleanly until complete
+    journal_path.write_bytes(b'{"source_bundle_id":"bid-old"')
+    store._sync_superseded_from_disk_locked()
+    # Complete lines with blank line, invalid JSON, non-dict JSON, and valid supersession entry
+    journal_path.write_bytes(
+        b"\nnot-valid-json\n[1,2,3]\n"
+        b'{"source_bundle_id":"bid-src-1","new_bundle_id":"bid-dst-2"}\n'
+    )
+    store._sync_superseded_from_disk_locked()
+    assert store._superseded_by.get("bid-src-1") == ("bid-dst-2", None)
+    # Truncation resets read offset cleanly
+    journal_path.write_bytes(b'{"source_bundle_id":"bid-src-3","new_bundle_id":"bid-dst-4"}\n')
+    store._sync_superseded_from_disk_locked()
+    assert store._superseded_by.get("bid-src-3") == ("bid-dst-4", None)
+
+    art = SealedInspectorArtifact.from_compiled_bundle(
+        bundle,
+        compiler_public_key_pem=comp_signer.public_key_pem(),
+    )
+    store.put_artifact(art, persist_to_disk=False)
+    store.mark_superseded("bid-predecessor-00", art.bundle_id)
+    assert store._superseded_by["bid-predecessor-00"] == (art.bundle_id, art.revision_number)
+
+    # 3. Sidecar HTTP edge branches: /inspector/verify-zip, /v1/inspector/verify-zip, /inspector/diff, HTML 500
+    app = create_sidecar_app(compiler_signer=comp_signer, reviewer_signer=rev_signer)
+
+    @app.get("/inspector/boom/test-500", include_in_schema=False)
+    def _boom_test_500() -> dict[str, str]:
+        raise RuntimeError("simulated internal crash for HTML recovery check")
+
+    client = TestClient(app, raise_server_exceptions=False)
+
+    # Browser 500 on /inspector/* renders zero-script Swiss-Ledger HTML recovery workpaper
+    r_500_html = client.get("/inspector/boom/test-500", headers={"Accept": "text/html"})
+    assert r_500_html.status_code == 500
+    assert r_500_html.headers["content-type"].startswith("text/html")
+    assert "[SERVICE ERROR // HTTP_500 // INTERNAL_SERVER_ERROR]" in r_500_html.text
+    assert "<script" not in r_500_html.text.lower()
+    assert "simulated internal crash" not in r_500_html.text
+
+    # POST /inspector/verify-zip missing bundle_zip -> 400 HTML recovery; valid with explicit PEM fields -> 303
+    bnd = "----ArgusEdgeBnd99"
+    mp_missing = (
+        f"--{bnd}\r\n"
+        'Content-Disposition: form-data; name="compiler_public_key_pem"\r\n\r\n'
+        f"{comp_signer.public_key_pem().decode('utf-8')}"
+        f"\r\n--{bnd}--\r\n"
+    ).encode()
+    r_mp_miss = client.post(
+        "/inspector/verify-zip",
+        content=mp_missing,
+        headers={"Content-Type": f"multipart/form-data; boundary={bnd}", "Accept": "text/html"},
+    )
+    assert r_mp_miss.status_code == 400
+    assert r_mp_miss.headers["content-type"].startswith("text/html")
+
+    mp_with_pems = (
+        f"--{bnd}\r\n"
+        'Content-Disposition: form-data; name="bundle_zip"; filename="ok.zip"\r\n'
+        "Content-Type: application/zip\r\n\r\n"
+    ).encode() + valid_zip + (
+        f"\r\n--{bnd}\r\n"
+        'Content-Disposition: form-data; name="compiler_public_key_pem"\r\n\r\n'
+        f"{comp_signer.public_key_pem().decode('utf-8')}\r\n"
+        f"--{bnd}\r\n"
+        'Content-Disposition: form-data; name="reviewer_public_key_pem"\r\n\r\n'
+        f"{rev_signer.public_key_pem().decode('utf-8')}\r\n"
+        f"--{bnd}--\r\n"
+    ).encode()
+    r_mp_pems = client.post(
+        "/inspector/verify-zip",
+        content=mp_with_pems,
+        headers={"Content-Type": f"multipart/form-data; boundary={bnd}", "Accept": "text/html"},
+        follow_redirects=False,
+    )
+    assert r_mp_pems.status_code == 303
+
+    # POST /v1/inspector/verify-zip invalid base64 -> 400; non-ZIP base64 -> 400; explicit PEMs -> 200
+    r_bad_b64 = client.post("/v1/inspector/verify-zip", json={"bundle_zip_b64": "!!!not-base64-payload!!!"})
+    assert r_bad_b64.status_code == 400
+    r_not_zip = client.post(
+        "/v1/inspector/verify-zip",
+        json={"bundle_zip_b64": base64.b64encode(b"NOT_A_ZIP_ARCHIVE_CONTENT").decode("ascii")},
+    )
+    assert r_not_zip.status_code == 400
+    r_ext_pems = client.post(
+        "/v1/inspector/verify-zip",
+        json={
+            "bundle_zip_b64": base64.b64encode(valid_zip).decode("ascii"),
+            "compiler_public_key_pem": comp_signer.public_key_pem().decode("utf-8"),
+            "reviewer_public_key_pem": rev_signer.public_key_pem().decode("utf-8"),
+        },
+    )
+    assert r_ext_pems.status_code == 200
+    assert r_ext_pems.json()["verdict"] == "VERIFIED_MLRO_APPROVED"
+
+    # GET /inspector/diff/{base}/{head} & /md: 400 invalid ID, 404 missing base, 404 missing head, Accept: text/markdown
+    assert client.get("/inspector/diff/bad..id/demo", headers={"Accept": "text/html"}).status_code == 400
+    assert client.get("/inspector/diff/bad..id/demo/md").status_code == 400
+    assert client.get("/inspector/diff/missing-base-99/demo").status_code == 404
+    assert client.get("/inspector/diff/demo/missing-head-99").status_code == 404
+    assert client.get("/inspector/diff/missing-base-99/demo/md").status_code == 404
+    assert client.get("/inspector/diff/demo/missing-head-99/md").status_code == 404
+    r_diff_neg_md = client.get("/inspector/diff/demo/demo-hole-open", headers={"Accept": "text/markdown"})
+    assert r_diff_neg_md.status_code == 200
+    assert r_diff_neg_md.headers["content-type"].startswith("text/markdown")
+    assert "# ARGUS-VERIFY CRYPTOGRAPHIC REVISION DELTA WORKPAPER" in r_diff_neg_md.text
+
+
+def test_v32_spans_dossier_html_renderer_and_forensic_lens_branch_closure() -> None:
+    """Close remaining edge branches across spans.py, dossier.py, html_renderer.py, and forensic_lens.py."""
+    from dataclasses import replace as dc_replace
+
+    from argus_verify.dossier import (
+        DossierArtifactRecord,
+        _dossier_pillar_badge,
+        compile_mrm_examination_dossier,
+        render_dossier_index_html,
+    )
+    from argus_verify.ui.forensic_lens import (
+        _format_duration_compact,
+        build_revision_diff_view_model,
+        render_forensic_topology_and_timeline_svg,
+        render_revision_diff_html,
+        render_revision_diff_markdown,
+    )
+    from argus_verify.ui.html_renderer import (
+        _extract_openapi_schema_summary,
+        render_error_workpaper_html,
+        render_inspector_overview_html,
+        render_openapi_docs_html,
+    )
+    from argus_verify.ui.spans import _build_claim_ir_binding_index, resolve_section_proof_spans
+    from argus_verify.ui.view_model import (
+        LedgerTxRowVM,
+        NarrativeSectionVM,
+        TypedHoleRowVM,
+    )
+
+    # 1. spans.py: _build_claim_ir_binding_index all ClaimIR collections + Tier-0 entity-to-tx fallback
+    assert _build_claim_ir_binding_index(None) == {}
+    ir_idx = _build_claim_ir_binding_index({
+        "flow_chains": [{"binding_id": "FC-1", "event_ids": ["TX-1", "TX-2"], "claim_id": "CLM-FC"}],
+        "no_threshold_breaches": [{"binding_id": "NB-1", "event_ids": ["TX-3"], "claim_id": "CLM-NB"}],
+        "reversal_clearances": [{"binding_id": "RC-1", "reversed_event_ids": ["TX-4"], "claim_id": "CLM-RC"}],
+        "exclusions": [{"event_id": "TX-EX-1"}],
+        "typed_holes": [{"hole_id": "HOLE-IDX-1"}],
+    })
+    assert ir_idx["FC-1"][0] == ("TX-1", "TX-2") and ir_idx["FC-1"][1] == "CLM-FC"
+    assert ir_idx["NB-1"][0] == ("TX-3",)
+    assert ir_idx["RC-1"][0] == ("TX-4",)
+    assert ir_idx["TX-EX-1"][0] == ("TX-EX-1",)
+    assert ir_idx["HOLE-IDX-1"][2] == "HOLE-IDX-1"
+
+    ledger_s, _ = _make_adversarial_structuring_case(case_id="CASE-SPAN-TIER0")
+    spans_t0, _ = resolve_section_proof_spans(
+        "WHO",
+        "Subject ENT-L6-SUBJ initiated transfers.",
+        ledger=ledger_s,
+        factual_claims=(),
+        typed_holes=(),
+        cited_event_ids=("TX-L6-01",),
+        triggered_rule_ids=(),
+        manifest_span_proofs=(
+            {
+                "section": "WHO",
+                "span": [8, 19],
+                "rendered_text": "ENT-L6-SUBJ",
+                "source_kind": "OWNERSHIP",
+                "source_id": "OWN-SYN",
+                "source_digest": "a" * 64,
+            },
+        ),
+        claim_ir={
+            "ownerships": [
+                {
+                    "binding_id": "OWN-SYN",
+                    "entity_id": "ENT-L6-SUBJ",
+                    "account_id": "ACCT-L6-SRC",
+                }
+            ]
+        },
+    )
+    assert len(spans_t0) >= 1 and spans_t0[0].source_kind == "OWNERSHIP"
+    assert spans_t0[0].entity_ids == ("ENT-L6-SUBJ",)
+    assert spans_t0[0].account_ids == ("ACCT-L6-SRC",)
+    assert "TX-L6-01" in spans_t0[0].tx_ids
+
+    # 2. dossier.py: badge states, unsigned dossier, key-not-embedded, explicit str PEM, js_sri=None, trust root
+    assert "state-fail" in _dossier_pillar_badge("FAILED")
+    assert "state-fail" in _dossier_pillar_badge("BREACH")
+    assert "state-warn" in _dossier_pillar_badge("DEGRADED")
+    assert "state-neutral" in _dossier_pillar_badge("NOT_INCLUDED")
+
+    pack = us_bsa_institutional_policy_pack()
+    unsigned_dos = compile_mrm_examination_dossier(
+        institution_id="BRANCH-TEST-BANK",
+        policy_pack=pack,
+        audience="INTERNAL_MRM_VALIDATOR",
+        signer=None,
+    )
+    unsigned_html = render_dossier_index_html(unsigned_dos, js_sri=None)
+    assert "verdict-pending" in unsigned_html
+    assert "UNSIGNED_DOSSIER" in unsigned_html
+    assert "assets/inspector.js" not in unsigned_html
+
+    signer = Ed25519Signer.generate()
+    signed_dos = compile_mrm_examination_dossier(
+        institution_id="BRANCH-TEST-BANK",
+        policy_pack=pack,
+        audience="INTERNAL_MRM_VALIDATOR",
+        signer=signer,
+    )
+    signed_no_key = dc_replace(
+        signed_dos,
+        _signer_public_key_pem=None,
+        artifacts=(
+            *signed_dos.artifacts,
+            DossierArtifactRecord(
+                artifact_id="trust-root",
+                kind="INSTITUTIONAL_TRUST_ROOT",
+                relative_path="artifacts/trust_root.json",
+                sha256="b" * 64,
+                size_bytes=128,
+            ),
+        ),
+    )
+    no_key_html = render_dossier_index_html(signed_no_key, js_sri=None)
+    assert "SIGNED_KEY_NOT_EMBEDDED" in no_key_html
+    assert "Pinned offline temporal key-authority" in no_key_html
+
+    str_pem_html = render_dossier_index_html(
+        signed_no_key,
+        signer_public_key_pem=signer.public_key_pem().decode("utf-8"),
+        js_sri="sha384-test",
+    )
+    assert 'data-webcrypto-state="PENDING"' in str_pem_html
+
+    # 3. html_renderer.py: 503 error workpaper, empty overview, empty /docs, >16 schema props, pi_INTAKE & trust_root
+    err_503 = render_error_workpaper_html(
+        status_code=503,
+        error_code="COMPUTE_BACKPRESSURE",
+        detail="Saturated semaphore",
+        request_id="req-503-test",
+    )
+    assert "[SERVICE ERROR // HTTP_503 // COMPUTE_BACKPRESSURE]" in err_503
+
+    empty_ov = render_inspector_overview_html(())
+    assert "No proof bundles indexed yet" in empty_ov
+
+    empty_docs = render_openapi_docs_html({"info": {"title": "Empty", "version": "0"}, "paths": {}})
+    assert "No HTTP routes registered in OpenAPI schema" in empty_docs
+
+    assert _extract_openapi_schema_summary({}, {}) == ""
+    assert _extract_openapi_schema_summary({"requestBody": {"content": {}}}, {}) == ""
+    assert _extract_openapi_schema_summary({"requestBody": {"content": {"application/json": {}}}}, {}) == ""
+    big_props: dict[str, dict[str, str]] = {f"field_{i:02d}": {"type": "string"} for i in range(18)}
+    big_summary = _extract_openapi_schema_summary(
+        {"requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/BigReq"}}}}},
+        {"BigReq": {"properties": big_props, "required": ["field_00"]}},
+    )
+    assert "(+2 more fields in /openapi.json)" in big_summary
+
+    arts = build_showcase_artifacts()
+    vm_demo = build_inspector_view_model(arts["demo"])
+    vm_enriched = dc_replace(
+        vm_demo,
+        panel_sql_ledger=dc_replace(
+            vm_demo.panel_sql_ledger,
+            intake_mapping_status="VERIFIED",
+            intake_vendor="unit21",
+            intake_mapping_digest="c" * 64,
+        ),
+        panel_crypto_cose=dc_replace(vm_demo.panel_crypto_cose, trust_root_governed=True),
+    )
+    enriched_html = render_inspector_html(vm_enriched)
+    assert "pi_INTAKE TMS Provenance (unit21)" in enriched_html
+    assert "trust_root=GOVERNED" in enriched_html
+
+    # 4. forensic_lens.py: exact minutes, >12 flow lanes truncation, SOD_VIOLATION, extra_sec, and 0-hole diff
+    assert _format_duration_compact(120) == "2m"
+    many_txs: list[LedgerTxRowVM] = [
+        LedgerTxRowVM(
+            tx_id=f"TX-LANE-{i:02d}",
+            dom_id=f"tx-lane-{i:02d}",
+            event_type="TRANSFER",
+            event_at=f"2026-06-15T10:{i:02d}:00Z",
+            posted_at=f"2026-06-15T10:{i:02d}:05Z",
+            source_account_id=f"ACCT-SRC-{i:02d}",
+            source_owners=(f"ENT-S-{i:02d}",),
+            target_account_id=f"ACCT-DST-{i:02d}",
+            target_owners=(f"ENT-D-{i:02d}",),
+            gross_amount=f"{100 + i}.00",
+            net_amount=f"{100 + i}.00",
+            currency="USD",
+            fx_counter_amount=None,
+            fx_counter_currency=None,
+            payment_format="Wire",
+            eligible=True,
+            ineligible_reason=None,
+            cited=True,
+            record_digest=f"{i:064x}",
+        )
+        for i in range(14)
+    ]
+    vm_many = dc_replace(
+        vm_demo,
+        panel_sql_ledger=dc_replace(vm_demo.panel_sql_ledger, transactions=tuple(many_txs)),
+    )
+    svg_many = render_forensic_topology_and_timeline_svg(vm_many)
+    assert "+2 additional lane(s) in table" in svg_many
+
+    # Both revisions have 0 holes + an extra non-5W+H section ("APPENDIX") -> hits extra_sec & 0-hole HTML/MD
+    vm_zero_a = dc_replace(
+        vm_demo,
+        panel_governance=dc_replace(vm_demo.panel_governance, typed_holes=()),
+        panel_narrative_tour=dc_replace(
+            vm_demo.panel_narrative_tour,
+            sections=(
+                *vm_demo.panel_narrative_tour.sections,
+                NarrativeSectionVM(section="APPENDIX", raw_text="Base appendix note", spans=(), segments=()),
+            ),
+        ),
+    )
+    vm_zero_b = dc_replace(
+        vm_zero_a,
+        panel_narrative_tour=dc_replace(
+            vm_demo.panel_narrative_tour,
+            sections=(
+                *vm_demo.panel_narrative_tour.sections,
+                NarrativeSectionVM(section="APPENDIX", raw_text="Updated appendix note", spans=(), segments=()),
+            ),
+        ),
+    )
+    diff_zero = build_revision_diff_view_model(vm_zero_a, vm_zero_b)
+    diff_zero_html = render_revision_diff_html(diff_zero)
+    diff_zero_md = render_revision_diff_markdown(diff_zero)
+    assert "Zero TypedHoles present in either revision." in diff_zero_html
+    assert "- `NONE`" in diff_zero_md
+    assert "APPENDIX" in diff_zero_html and "`APPENDIX` (`CHANGED`)" in diff_zero_md
+
+    # SOD_VIOLATION branch when head hole resolver is listed in base material_contributors
+    sod_hole = TypedHoleRowVM(
+        hole_id="HOLE-SOD-VIOL",
+        dom_id="hole-sod-viol",
+        hole_kind="QUALITATIVE_SUSPICION_OVERRIDE",
+        section="WHY",
+        summary="Self-approved hole test",
+        required_approver_role="MLRO",
+        statutory_basis="31 CFR 1020.320",
+        is_resolved=True,
+        resolved_by="agent-triage-v2",
+        resolution_rationale="Conflicting self-approval",
+    )
+    vm_sod_head = dc_replace(
+        vm_demo,
+        panel_governance=dc_replace(vm_demo.panel_governance, typed_holes=(sod_hole,)),
+    )
+    diff_sod = build_revision_diff_view_model(vm_demo, vm_sod_head)
+    sod_html = render_revision_diff_html(diff_sod)
+    assert "SOD_VIOLATION" in sod_html
+
+
+

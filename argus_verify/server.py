@@ -1961,7 +1961,7 @@ def _parse_bounded_multipart_form(content_type: str, body: bytes) -> dict[str, b
     bm = _MULTIPART_BOUNDARY_RE.search(content_type)
     if bm is None:
         raise ValueError("Missing or invalid multipart boundary parameter")
-    boundary_str = bm.group(1) or bm.group(2)
+    boundary_str = (bm.group(1) or bm.group(2) or "").strip()
     if not boundary_str:
         raise ValueError("Empty multipart boundary")
     delim = b"--" + boundary_str.encode("latin-1")

@@ -659,7 +659,9 @@ def build_revision_diff_view_model(
     # 5W+H section diffs
     b_secs = {s.section: s.raw_text for s in b_p4.sections}
     h_secs = {s.section: s.raw_text for s in h_p4.sections}
-    ordered_secs = [s for s in ("WHO", "WHAT", "WHEN", "WHERE", "WHY", "HOW") if s in b_secs or s in h_secs]
+    ordered_secs: list[str] = [
+        s for s in ("WHO", "WHAT", "WHEN", "WHERE", "WHY", "HOW") if s in b_secs or s in h_secs
+    ]
     for extra_sec in sorted(set(b_secs) | set(h_secs)):
         if extra_sec not in ordered_secs:
             ordered_secs.append(extra_sec)

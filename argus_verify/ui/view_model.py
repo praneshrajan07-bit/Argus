@@ -2326,10 +2326,6 @@ class InspectorBundleStore:
         # Unconditionally strip 31 U.S.C. § 5318(g)(2) selective-disclosure salts before UI projection
         members.pop("salts.json", None)
 
-        missing = [req for req in ("narrative.txt", "manifest.json", "signatures.json") if req not in members]
-        if missing:
-            raise BundleError(f"Uploaded .zip missing required bundle member(s): {', '.join(missing)}")
-
         manifest_obj = _safe_json_loads_dict(members["manifest.json"])
         case_obj = _as_dict(manifest_obj.get("case"))
         recon_obj = _as_dict(_as_dict(manifest_obj.get("ledger")).get("reconciliation"))
