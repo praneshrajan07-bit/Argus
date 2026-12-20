@@ -22,6 +22,7 @@ node_modules/
 
 # Local outputs, downloaded datasets & IDE state
 data/
+!web/src/data/
 outputs/
 results/
 !benchmarks/results/

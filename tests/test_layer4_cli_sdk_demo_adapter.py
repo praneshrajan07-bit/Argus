@@ -750,15 +750,17 @@ def test_llm_adapter_subject_substitution_size_cap_and_ssrf_guards() -> None:
         with pytest.raises(LLMAdapterConfigError):
             OpenAICompatibleAdapter(api_key="sk-x", base_url=bad_url, allow_loopback_http=True)
 
+    from argus_verify.llm_adapter import MAX_LLM_RESPONSE_BYTES
+
     with pytest.raises(LLMAdapterConfigError):
         OpenAICompatibleAdapter(api_key="sk-x", timeout_seconds=0.0)
     with pytest.raises(LLMAdapterConfigError):
         OpenAICompatibleAdapter(api_key="sk-x", timeout_seconds=float("nan"))
     with pytest.raises(LLMAdapterConfigError):
-        OpenAICompatibleAdapter(api_key="sk-x", max_response_bytes=300_000)
+        OpenAICompatibleAdapter(api_key="sk-x", max_response_bytes=MAX_LLM_RESPONSE_BYTES + 1)
 
-    # 4. Real loopback HTTP tests: >256 KiB cap (kills M91), timeout, HTTP 500 secret scrubbing, file:// redirect
-    oversize_body = json.dumps({"choices": [{"message": {"content": "A" * (270 * 1024)}}]}).encode("utf-8")
+    # 4. Real loopback HTTP tests: >MAX_LLM_RESPONSE_BYTES cap (kills M91), timeout, HTTP 500 secret scrubbing, file:// redirect
+    oversize_body = json.dumps({"choices": [{"message": {"content": "A" * (MAX_LLM_RESPONSE_BYTES + 16 * 1024)}}]}).encode("utf-8")
     secret_tok = "test-super-secret-token-7777"
     routes = {
         "/oversize": (200, oversize_body, 0.0),
@@ -876,9 +878,10 @@ def test_pre_commit_guardrail_exit_code_2_and_repo_hygiene(tmp_path: Path) -> No
     scoped_ig.write_bytes(b"x: int = 1  # " + b"type: ignore[arg-type]\n")
     assert guard_main(["--files", str(scoped_ig), "--skip-tools"]) == 0
 
-    fat_claude = tmp_path / "CLAUDE.md"
-    fat_claude.write_bytes(("line\n" * 80).encode("utf-8"))
-    assert guard_main(["--files", str(fat_claude), "--skip-tools"]) == 2
+    # ADR-021: zero artificial LOC limits on CLAUDE.md (long LF docs pass hygiene)
+    long_claude = tmp_path / "CLAUDE.md"
+    long_claude.write_bytes(("line\n" * 120).encode("utf-8"))
+    assert guard_main(["--files", str(long_claude), "--skip-tools"]) == 0
 
     # Repository hygiene invariants
     tracked_archive = subprocess.run(
@@ -892,9 +895,9 @@ def test_pre_commit_guardrail_exit_code_2_and_repo_hygiene(tmp_path: Path) -> No
 
     claude_md = REPO_ROOT / "CLAUDE.md"
     assert claude_md.exists()
-    assert len(claude_md.read_text(encoding="utf-8").splitlines()) < 80
+    assert b"\r\n" not in claude_md.read_bytes()
 
-    for gov_file in ("FEATURE_MAP.md", "LICENSE", "COMMERCIAL-LICENSE.md", ".githooks/pre-commit"):
+    for gov_file in ("FRONTIER_CHARTER.md", "FEATURE_MAP.md", "LICENSE", "COMMERCIAL-LICENSE.md", ".githooks/pre-commit"):
         p = REPO_ROOT / gov_file
         assert p.exists(), f"Missing required governance file: {gov_file}"
         assert b"\r\n" not in p.read_bytes(), f"CRLF detected in {gov_file}"
