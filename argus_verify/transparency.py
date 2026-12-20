@@ -13,6 +13,7 @@ import contextlib
 import hashlib
 import os
 import threading
+import time
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -593,6 +594,8 @@ class JsonlFileLogStore:
         self._hashes: list[bytes] | None = None
         self._offset: int = 0
         self._rolling_sha256: bytes = hashlib.sha256(b"").digest()
+        self._verified_disk_stat: tuple[int, int, int] | None = None
+        self._last_full_scrub_monotonic: float = 0.0
 
     @staticmethod
     def _validate_jsonl_entry(entry_bytes: bytes) -> None:
@@ -616,8 +619,11 @@ class JsonlFileLogStore:
             self._hashes = []
             self._offset = 0
             self._rolling_sha256 = hashlib.sha256(b"").digest()
+            self._verified_disk_stat = None
             return
-        cur_size = self.path.stat().st_size
+        st_before = self.path.stat()
+        cur_size = st_before.st_size
+        was_cold_full_read = self._entries is None
         if self._entries is None:
             self._entries = []
             self._hashes = []
@@ -628,6 +634,9 @@ class JsonlFileLogStore:
                 f"Append-only JSONL log truncated on disk ({cur_size} < {self._offset}): {self.path}"
             )
         if cur_size == self._offset:
+            if was_cold_full_read:
+                self._verified_disk_stat = (st_before.st_size, st_before.st_mtime_ns, st_before.st_ino)
+                self._last_full_scrub_monotonic = time.monotonic()
             return
         assert self._hashes is not None
         with self.path.open("rb") as fh:
@@ -658,6 +667,9 @@ class JsonlFileLogStore:
         self._hashes.extend(new_hashes)
         self._rolling_sha256 = new_rolling
         self._offset = cur_size
+        self._verified_disk_stat = (cur_size, st_before.st_mtime_ns, st_before.st_ino)
+        if was_cold_full_read:
+            self._last_full_scrub_monotonic = time.monotonic()
 
     def recover_torn_tail(
         self,
@@ -763,7 +775,61 @@ class JsonlFileLogStore:
                 recomputed = hashlib.sha256(recomputed + line + b"\n").digest()
             if recomputed != self._rolling_sha256:
                 return False, "Rolling prefix SHA-256 mismatch on JSONL log file"
+            st_ok = self.path.stat()
+            self._verified_disk_stat = (st_ok.st_size, st_ok.st_mtime_ns, st_ok.st_ino)
+            self._last_full_scrub_monotonic = time.monotonic()
             return True, None
+
+    def verify_health_fast(self, *, full_scrub_interval_seconds: float = 60.0) -> tuple[bool, str | None]:
+        """O(delta) stat-guarded liveness check escalating to full byte-0 scrub on mtime/inode anomaly or TTL."""
+        need_full_scrub = False
+        with self._lock:
+            try:
+                st = self.path.stat()
+            except FileNotFoundError:
+                if self._offset == 0:
+                    if self._entries is None:
+                        self._entries = []
+                        self._hashes = []
+                    self._verified_disk_stat = None
+                    return True, None
+                return False, "Log file missing on disk"
+            except OSError as exc:
+                return False, f"Unable to stat JSONL log file: {exc}"
+
+            cur_size = st.st_size
+            cur_stat = (cur_size, st.st_mtime_ns, st.st_ino)
+            if self._entries is None or cur_size > self._offset:
+                with _advisory_file_lock(self._lock_path):
+                    try:
+                        self._sync_from_disk()
+                    except TransparencyError as exc:
+                        return False, str(exc)
+                return True, None
+            if cur_size < self._offset:
+                return (
+                    False,
+                    f"Append-only JSONL log truncated on disk ({cur_size} < {self._offset}): {self.path}",
+                )
+            elapsed = time.monotonic() - self._last_full_scrub_monotonic
+            if (
+                self._verified_disk_stat is None
+                or cur_stat != self._verified_disk_stat
+                or (full_scrub_interval_seconds >= 0.0 and elapsed >= full_scrub_interval_seconds)
+            ):
+                need_full_scrub = True
+            else:
+                return True, None
+
+        if need_full_scrub:
+            return self.verify_disk_integrity()
+        return True, None
+
+    def cached_entry_count(self) -> int:
+        with self._lock:
+            if self._entries is not None:
+                return len(self._entries)
+        return self.entry_count()
 
     def load_entries(self) -> list[bytes]:
         with self._lock, _advisory_file_lock(self._lock_path):
@@ -839,6 +905,8 @@ class JsonlFileLogStore:
             self._hashes.append(merkle_leaf_hash(entry_bytes))
             self._advance_rolling_hash(record)
             self._offset = pre_offset + len(record)
+            st_after = self.path.stat()
+            self._verified_disk_stat = (st_after.st_size, st_after.st_mtime_ns, st_after.st_ino)
             return idx
 
 

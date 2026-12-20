@@ -2349,7 +2349,7 @@ class _SidecarRuntime:
         with self.replay_lock:
             return self.replay_workpapers.get(rep_id)
 
-    def health_payload(self) -> dict[str, Any]:
+    def health_payload(self, *, deep: bool = False) -> dict[str, Any]:
         runtime_revision = _sanitize_runtime_tag(
             os.environ.get("CONTAINER_APP_REVISION") or os.environ.get("ARGUS_RUNTIME_REVISION")
         )
@@ -2358,8 +2358,13 @@ class _SidecarRuntime:
         log_tree_size = 0
         try:
             if isinstance(self.tlog.store, JsonlFileLogStore):
-                log_store_healthy, _ = self.tlog.store.verify_disk_integrity()
-            log_tree_size = self.tlog.tree_size
+                if deep:
+                    log_store_healthy, _ = self.tlog.store.verify_disk_integrity()
+                else:
+                    log_store_healthy, _ = self.tlog.store.verify_health_fast()
+                log_tree_size = self.tlog.store.cached_entry_count() if log_store_healthy else 0
+            else:
+                log_tree_size = self.tlog.tree_size
         except Exception:
             log_store_healthy = False
         return {
@@ -2820,11 +2825,13 @@ def _register_discovery_and_inspector_routes(rt: _SidecarRuntime) -> None:
 
     @app.get("/health")
     @app.get("/api/health")
-    def health() -> dict[str, Any]:
-        return rt.health_payload()
+    async def health(deep: bool = False) -> dict[str, Any]:
+        if deep:
+            return await run_in_threadpool(rt.health_payload, deep=True)
+        return rt.health_payload(deep=False)
 
     @app.get("/v1/telemetry/runtime")
-    def runtime_telemetry_endpoint() -> dict[str, Any]:
+    async def runtime_telemetry_endpoint() -> dict[str, Any]:
         """Return bounded zero-PII 3 a.m. operational runtime telemetry (31 U.S.C. § 5318(g)(2) safe)."""
         return rt.telemetry.snapshot()
 
@@ -6243,8 +6250,8 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
         return out
 
     @app.post("/v1/workbench/runs/{run_id}/halt")
-    def workbench_halt_run_endpoint(run_id: str, req: WorkbenchRunHaltRequest) -> dict[str, Any]:
-        """Cooperatively halt an active autonomous investigation run mid-flight."""
+    async def workbench_halt_run_endpoint(run_id: str, req: WorkbenchRunHaltRequest) -> dict[str, Any]:
+        """Cooperatively halt an active autonomous investigation run mid-flight (Lane 0 event-loop immune)."""
         signaled = rt.request_run_halt(run_id, reason=req.reason, operator_id=req.operator_id)
         out: dict[str, Any] = {
             "run_id": run_id,
