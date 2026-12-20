@@ -42,7 +42,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal, Protocol, runtime_checkable
@@ -141,7 +141,15 @@ CLAIM_IR_SYSTEM_PROMPT: str = (
     "NEVER punt to ESCALATE_HUMAN_REVIEW unless an explicit unresolved TypedHole justifies it.\n"
     "5. Do NOT compute manual arithmetic prose: emit typed ClaimIR bindings (event_legs, aggregates, "
     "flow_chains, ownerships, no_threshold_breaches, reversal_clearances, exclusions, typed_holes) "
-    "referencing exact IDs from the pinned ledger."
+    "referencing exact IDs from the pinned ledger.\n"
+    "6. Topological & field discipline: (a) Emit flow_chains ONLY for sequential multi-hop relay chains "
+    "where tx[i].target_account_id == tx[i+1].source_account_id — NEVER put parallel same-source structuring "
+    "legs into flow_chains (omit flow_chains if no A->B->C relay exists); (b) Emit ONE separate "
+    "SUM_BY_CURRENCY aggregate per distinct currency (NEVER mix EUR/USD/USDC in one aggregate); "
+    "(c) NEVER write any dollar or currency numbers (e.g. $10,000, USD 9400) inside methodology_note — "
+    "describe only the qualitative method because the compiler inserts verified amounts automatically.\n"
+    "7. Keep internal reasoning brief and direct (<400 words) and emit compact single-line JSON "
+    "omitting empty optional arrays so structured JSON output is never truncated."
 )
 
 PROPOSER_SYSTEM_PROMPT: str = (
@@ -156,14 +164,15 @@ _COMPACT_CLAIM_IR_SCHEMA_GUIDE: str = (
     'ClaimIRSubmission JSON shape: {"claim_ir": {"case_id": "<str>", "subject_id": "<str>", '
     '"event_legs": [{"binding_id": "LEG-1", "event_id": "<tx_id>", "section": "WHY"}], '
     '"aggregates": [{"binding_id": "SUM-USD", "section": "WHAT", "metric": "SUM_BY_CURRENCY|COUNT_EVENTS|TIME_WINDOW", '
-    '"event_ids": ["<tx_id>"], "currency": "USD (only for SUM_BY_CURRENCY)", "claim_id": "CLM-1"}], '
-    '"flow_chains": [{"binding_id": "FLOW-1", "section": "WHY", "event_ids": ["<tx1>", "<tx2>"], "currency": "USD", "claim_id": "CLM-FLOW-1"}], '
+    '"event_ids": ["<tx_id>"], "currency": "USD (one aggregate per currency; never mix currencies)", "claim_id": "CLM-1"}], '
+    '"flow_chains": [{"binding_id": "FLOW-1", "section": "WHY", "event_ids": ["<tx1>", "<tx2>"], "currency": "USD", "claim_id": "CLM-FLOW-1"}] '
+    '(OMIT flow_chains unless tx[i].target_account_id == tx[i+1].source_account_id), '
     '"ownerships": [{"binding_id": "OWN-1", "section": "WHO", "entity_id": "<ent_id>", "account_id": "<acct_id>", "event_id": "<tx_id>", "claim_id": "CLM-OWN-1"}], '
     '"no_threshold_breaches": [{"binding_id": "NTB-1", "section": "WHY", "account_ids": ["<acct_id>"], "currency": "USD", "window_start_utc": "<iso>", "window_end_utc": "<iso>", "claim_id": "CLM-NTB-1"}], '
     '"reversal_clearances": [{"binding_id": "REV-1", "section": "WHY", "reversed_event_ids": ["<orig_tx_id>"], "claim_id": "CLM-REV-1"}], '
     '"exclusions": [{"event_id": "<tx_id>", "reason_code": "DUPLICATE_SETTLEMENT_TRACE|VERIFIED_PAYROLL_BATCH|RECONCILED_TREASURY_SWEEP|OUT_OF_SCOPE_PRODUCT|CONSOLIDATED_IN_PRIOR_SAR|NON_PATTERN_BACKGROUND_ACTIVITY", "rationale": "<>=12 chars, >=3 words>"}], '
     '"typed_holes": [{"hole_id": "HOLE-1", "hole_kind": "OFF_LEDGER_EVIDENCE|QUALITATIVE_SUSPICION_OVERRIDE|AMBIGUOUS_BENEFICIAL_OWNER|EXTERNAL_LAW_ENFORCEMENT_REFERRAL", "section": "WHY", "summary": "<>=16 chars, >=3 words>", "required_approver_role": "MLRO"}], '
-    '"methodology_note": "<short methodology summary>"}, '
+    '"methodology_note": "<short qualitative summary with ZERO dollar/currency numbers>"}, '
     '"disposition": "SAR_ESCALATION_DRAFT|AUTO_DISPOSITION_NO_SAR|ESCALATE_HUMAN_REVIEW", '
     '"typologies": ["STRUCTURING|LAYERING|SMURFING|..."], "declared_window_start_utc": "<iso>", "declared_window_end_utc": "<iso>"}'
 )
@@ -184,6 +193,7 @@ class LLMCallUsage:
     latency_ms: float
     reasoning_digest: str | None = None
     prompt_digest: str | None = None
+    thread_id: int = field(default_factory=threading.get_ident, repr=False, compare=False)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1888,7 +1898,7 @@ class NebiusGLM54Adapter(OpenAICompatibleAdapter):
         allow_private_network: bool = False,
         temperature: int = 0,
         use_claim_ir_json_schema: bool = True,
-        max_tokens: int = 8192,
+        max_tokens: int = 16384,
         load_dotenv: bool = True,
         max_cumulative_cost_usd: Decimal | str | None = Decimal("3.50"),
     ) -> None:

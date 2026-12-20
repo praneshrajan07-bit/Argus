@@ -143,7 +143,8 @@ QUARANTINED_READER_SYSTEM_PROMPT: str = (
     '{"signals": [{"signal_kind": "NONE|EXTERNAL_314A_REFERRAL|AMBIGUOUS_BENEFICIAL_OWNER|'
     'OFF_LEDGER_QUALITATIVE_RED_FLAG|LOW_RELIABILITY_CONFLICTING_RUMOR|PROMPT_INJECTION_ATTEMPT_DETECTED", '
     '"doc_id": "<exact doc_id>", "verbatim_quote": "<exact substring from doc raw_text>", '
-    '"rationale": "<short neutral factual note, <=200 chars>"}]}'
+    '"rationale": "<short neutral factual note, <=200 chars>"}]}\n'
+    "Keep internal reasoning brief (<250 words) and emit compact valid JSON only."
 )
 
 QUARANTINED_SIGNAL_JSON_SCHEMA: dict[str, Any] = {
@@ -890,8 +891,11 @@ class SurgicalOrchestrator:
         self,
         adapter: _BaseProposerAdapter,
         before_count: int,
+        *,
+        thread_id: int | None = None,
     ) -> tuple[int, Decimal, str | None]:
-        hist = adapter.usage_history[before_count:]
+        raw_hist = adapter.usage_history[before_count:]
+        hist = [u for u in raw_hist if thread_id is None or u.thread_id == thread_id]
         toks = sum(u.total_tokens for u in hist)
         cost = sum((Decimal(u.estimated_cost_usd) for u in hist), Decimal("0"))
         r_dig = next((u.reasoning_digest for u in reversed(hist) if u.reasoning_digest), None)
@@ -1147,6 +1151,7 @@ class SurgicalOrchestrator:
                 documents=evidence_documents,
             )
             before_cnt = len(self._reader.usage_history)
+            cur_tid = threading.get_ident()
 
             def _do_read() -> QuarantinedSignalReport:
                 raw_json = self._reader.invoke_structured_json(
@@ -1162,7 +1167,7 @@ class SurgicalOrchestrator:
                 rep, was_dedup = self._run_idempotent_stage(
                     eff_run_id, "agent1_quarantined_reader", brief_dig, _do_read
                 )
-                toks, cost, r_dig = self._usage_delta(self._reader, before_cnt)
+                toks, cost, r_dig = self._usage_delta(self._reader, before_cnt, thread_id=cur_tid)
                 verdict = filter_admissible_signals(rep, evidence_documents, case_id=case_id)
                 ev = StageExecutionEvent(
                     stage_id="agent1_quarantined_reader",
@@ -1186,7 +1191,7 @@ class SurgicalOrchestrator:
                 raise
             except (LLMAdapterError, ValueError, RuntimeError) as exc:
                 # Fault containment: Agent 1 failure NEVER kills Agent 2 or drops monotonic 314(a) holes!
-                toks, cost, r_dig = self._usage_delta(self._reader, before_cnt)
+                toks, cost, r_dig = self._usage_delta(self._reader, before_cnt, thread_id=cur_tid)
                 verdict = filter_admissible_signals(
                     QuarantinedSignalReport(signals=()),
                     evidence_documents,
@@ -1235,6 +1240,7 @@ class SurgicalOrchestrator:
                 include_compact_schema_guide=include_schema_guide,
             )
             before_cnt = len(self._investigator.usage_history)
+            cur_tid = threading.get_ident()
 
             def _do_prop() -> ProposedInvestigation:
                 self._investigator._check_budget_before_call(
@@ -1267,7 +1273,7 @@ class SurgicalOrchestrator:
                 brief_dig,
                 _do_prop,
             )
-            toks, cost, r_dig = self._usage_delta(self._investigator, before_cnt)
+            toks, cost, r_dig = self._usage_delta(self._investigator, before_cnt, thread_id=cur_tid)
             prop_dig = canonical_digest(
                 prop.model_dump(mode="json", exclude={"proposer_prompt_digest"}),
                 domain=b"argus.repair.proposal.v1",
@@ -1325,6 +1331,9 @@ class SurgicalOrchestrator:
                 )
 
             rounds_used = attempt
+            round_inv_before = len(self._investigator.usage_history)
+            round_rdr_before = len(self._reader.usage_history)
+            t_round_err = time.perf_counter()
 
             # Optional Naive 3-Agent Sequential Chain (ablation control: Extractor -> Investigator -> LLM Reviewer)
             seq_hint = ""
@@ -1441,6 +1450,15 @@ class SurgicalOrchestrator:
                     halt_reason=str(exc),
                 )
             except LLMAdapterError as exc:
+                # Account for exact tokens & USD consumed even when parsing/schema validation fails!
+                f_tok, f_cost, f_rd = self._usage_delta(self._investigator, round_inv_before)
+                if self._reader is not self._investigator:
+                    r_tok, r_cost, r_rd = self._usage_delta(self._reader, round_rdr_before)
+                    f_tok += r_tok
+                    f_cost += r_cost
+                    f_rd = f_rd or r_rd
+                total_tokens += f_tok
+                total_cost += f_cost
                 # Feed strict schema / JSON validation error cleanly into next round if budget permits, else halt!
                 stage_events.append(
                     StageExecutionEvent(
@@ -1450,10 +1468,10 @@ class SurgicalOrchestrator:
                         status="FAILED",
                         brief_digest=None,
                         output_digest=None,
-                        reasoning_digest=None,
-                        tokens_used=0,
-                        cost_usd="0",
-                        duration_ms=0.0,
+                        reasoning_digest=f_rd,
+                        tokens_used=f_tok,
+                        cost_usd=decimal_string(f_cost),
+                        duration_ms=(time.perf_counter() - t_round_err) * 1000.0,
                         detail=str(exc)[:300],
                         recorded_at_utc=datetime.now(UTC).isoformat(),
                     )
