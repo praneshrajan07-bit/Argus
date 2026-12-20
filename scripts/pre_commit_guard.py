@@ -97,6 +97,8 @@ MODULE_STRATA: dict[str, int] = {
     "argus_verify.demo": 5,
     "argus_verify.mcp_server": 5,
     "argus_verify.llm_adapter": 5,
+    "argus_verify.docker_sandbox": 5,
+    "argus_verify.orchestrator": 5,
     "argus_verify.server": 5,
     # Stratum 6: Root PEP 562 Gateway & CLI Dispatcher
     "argus_verify.cli": 6,

@@ -233,6 +233,16 @@
     "status": "ACTIVE"
   },
   {
+    "forecast_id": "FC-21",
+    "epistemic_label": "ALREADY_TRUE",
+    "statement": "Autonomous AML multi-agent orchestration fails under adversarial wire-memo prompt injection, Judge-Pleaser ESCALATE_HUMAN_REVIEW punts, and sequential multi-agent error amplification unless orchestration enforces CaMeL control/data privilege separation, anti-punt & blind-counterexample verifier gates, hard USD/token/time circuit breakers, and kernel-isolated cloud microVM evaluation.",
+    "evidence": "DeepMind/ETH CaMeL (arXiv:2503.18813), MAST NeurIPS 1,600-trace failure taxonomy (41%-86.7% failure rates), MIT/DeepMind scaling study (-39% to -70% sequential degradation), Bretton Labs Dec 2026 AML Benchmark (28% SAR evidentiary standard), and direct 24-alert baseline probe on HEAD 06ea4b7 showing 100% Judge-Pleaser punt pass-through and flat-prompt injection susceptibility.",
+    "failure_condition": "Unseparated single-prompt LLM agents achieve >=99% indirect prompt-injection resistance, 0% unjustified punt gaming, and equal or lower USD cost than Dual-Plane CaMeL + deterministic FAQ-4 fast-path across adversarial AML benchmarks through 2028-12-31.",
+    "review_by_utc": "2028-12-31T00:00:00Z",
+    "justified_change": "Implemented SurgicalOrchestrator (argus_verify/orchestrator.py), NebiusGLM54Adapter + CaMeL prompt redaction/spotlighting (argus_verify/llm_adapter.py), anti-punt/witness-precision/blind-repair/stall-breaker gates (verifier.py, repair.py), and pure-stdlib Docker Cloud MicroVM client (argus_verify/docker_sandbox.py) under ADR-024.",
+    "status": "ACTIVE"
+  },
+  {
     "forecast_id": "FC-HYPE-01",
     "epistemic_label": "HYPE_REJECTED",
     "statement": "Rejected embedding zero-knowledge SNARK/STARK circuits inside argus-verify core because they break 4-dep purity, blow up prover RAM/latency, and reduce examiner auditability compared to Q=2 HMAC-SHA256 SaltedClaimTree.",

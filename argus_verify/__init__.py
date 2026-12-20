@@ -588,6 +588,57 @@ if TYPE_CHECKING:
     from .demo import (
         run_demo as run_demo,
     )
+    from .docker_sandbox import (
+        DOCKER_HUB_TOKEN_URL as DOCKER_HUB_TOKEN_URL,
+    )
+    from .docker_sandbox import (
+        DOCKER_PUBLIC_API_BASE_URL as DOCKER_PUBLIC_API_BASE_URL,
+    )
+    from .docker_sandbox import (
+        DOCKER_USD_PER_VCPU_HOUR as DOCKER_USD_PER_VCPU_HOUR,
+    )
+    from .docker_sandbox import (
+        SANDBOX_ATTESTATION_DOMAIN as SANDBOX_ATTESTATION_DOMAIN,
+    )
+    from .docker_sandbox import (
+        SANDBOX_ATTESTATION_SIG_DOMAIN as SANDBOX_ATTESTATION_SIG_DOMAIN,
+    )
+    from .docker_sandbox import (
+        CloudSandboxAttestation as CloudSandboxAttestation,
+    )
+    from .docker_sandbox import (
+        DockerCloudSandboxClient as DockerCloudSandboxClient,
+    )
+    from .docker_sandbox import (
+        DockerSandboxBudgetError as DockerSandboxBudgetError,
+    )
+    from .docker_sandbox import (
+        DockerSandboxConfigError as DockerSandboxConfigError,
+    )
+    from .docker_sandbox import (
+        DockerSandboxError as DockerSandboxError,
+    )
+    from .docker_sandbox import (
+        DockerSandboxInfo as DockerSandboxInfo,
+    )
+    from .docker_sandbox import (
+        DockerSandboxTransportError as DockerSandboxTransportError,
+    )
+    from .docker_sandbox import (
+        SandboxExecResult as SandboxExecResult,
+    )
+    from .docker_sandbox import (
+        build_cloud_sandbox_attestation as build_cloud_sandbox_attestation,
+    )
+    from .docker_sandbox import (
+        build_deterministic_tar_bytes as build_deterministic_tar_bytes,
+    )
+    from .docker_sandbox import (
+        estimate_sandbox_compute_usd as estimate_sandbox_compute_usd,
+    )
+    from .docker_sandbox import (
+        verify_cloud_sandbox_attestation as verify_cloud_sandbox_attestation,
+    )
     from .dossier import (
         MRM_DOSSIER_DOMAIN as MRM_DOSSIER_DOMAIN,
     )
@@ -1102,6 +1153,9 @@ if TYPE_CHECKING:
         verify_sql_certificate_ledger_parity as verify_sql_certificate_ledger_parity,
     )
     from .llm_adapter import (
+        CLAIM_IR_SYSTEM_PROMPT as CLAIM_IR_SYSTEM_PROMPT,
+    )
+    from .llm_adapter import (
         DEFAULT_TIMEOUT_SECONDS as DEFAULT_TIMEOUT_SECONDS,
     )
     from .llm_adapter import (
@@ -1112,6 +1166,12 @@ if TYPE_CHECKING:
     )
     from .llm_adapter import (
         MAX_TIMEOUT_SECONDS as MAX_TIMEOUT_SECONDS,
+    )
+    from .llm_adapter import (
+        MODEL_PRICING_USD_PER_1M as MODEL_PRICING_USD_PER_1M,
+    )
+    from .llm_adapter import (
+        PROPOSER_SYSTEM_PROMPT as PROPOSER_SYSTEM_PROMPT,
     )
     from .llm_adapter import (
         AnthropicAdapter as AnthropicAdapter,
@@ -1126,6 +1186,9 @@ if TYPE_CHECKING:
         GeminiAdapter as GeminiAdapter,
     )
     from .llm_adapter import (
+        LLMAdapterBudgetError as LLMAdapterBudgetError,
+    )
+    from .llm_adapter import (
         LLMAdapterConfigError as LLMAdapterConfigError,
     )
     from .llm_adapter import (
@@ -1136,6 +1199,12 @@ if TYPE_CHECKING:
     )
     from .llm_adapter import (
         LLMAdapterValidationError as LLMAdapterValidationError,
+    )
+    from .llm_adapter import (
+        LLMCallUsage as LLMCallUsage,
+    )
+    from .llm_adapter import (
+        NebiusGLM54Adapter as NebiusGLM54Adapter,
     )
     from .llm_adapter import (
         OllamaAdapter as OllamaAdapter,
@@ -1151,6 +1220,12 @@ if TYPE_CHECKING:
     )
     from .llm_adapter import (
         build_proposer_prompt as build_proposer_prompt,
+    )
+    from .llm_adapter import (
+        estimate_llm_call_cost_usd as estimate_llm_call_cost_usd,
+    )
+    from .llm_adapter import (
+        load_env_secret as load_env_secret,
     )
     from .llm_adapter import (
         parse_and_validate_claim_ir as parse_and_validate_claim_ir,
@@ -1268,6 +1343,63 @@ if TYPE_CHECKING:
     )
     from .mcp_server import (
         verify_mcp_tool_manifest as verify_mcp_tool_manifest,
+    )
+    from .orchestrator import (
+        ORCHESTRATOR_BRIEF_DOMAIN as ORCHESTRATOR_BRIEF_DOMAIN,
+    )
+    from .orchestrator import (
+        ORCHESTRATOR_RUN_DOMAIN as ORCHESTRATOR_RUN_DOMAIN,
+    )
+    from .orchestrator import (
+        ORCHESTRATOR_RUN_SIG_DOMAIN as ORCHESTRATOR_RUN_SIG_DOMAIN,
+    )
+    from .orchestrator import (
+        ORCHESTRATOR_SIGNAL_DOMAIN as ORCHESTRATOR_SIGNAL_DOMAIN,
+    )
+    from .orchestrator import (
+        ORCHESTRATOR_SPEC_VERSION as ORCHESTRATOR_SPEC_VERSION,
+    )
+    from .orchestrator import (
+        AdmissibilityVerdict as AdmissibilityVerdict,
+    )
+    from .orchestrator import (
+        EvidenceDocument as EvidenceDocument,
+    )
+    from .orchestrator import (
+        InvestigationRunRecord as InvestigationRunRecord,
+    )
+    from .orchestrator import (
+        OrchestrationBudget as OrchestrationBudget,
+    )
+    from .orchestrator import (
+        OrchestrationMode as OrchestrationMode,
+    )
+    from .orchestrator import (
+        QuarantinedSignal as QuarantinedSignal,
+    )
+    from .orchestrator import (
+        QuarantinedSignalReport as QuarantinedSignalReport,
+    )
+    from .orchestrator import (
+        RunCancellationToken as RunCancellationToken,
+    )
+    from .orchestrator import (
+        RunTerminalStatus as RunTerminalStatus,
+    )
+    from .orchestrator import (
+        StageExecutionEvent as StageExecutionEvent,
+    )
+    from .orchestrator import (
+        SurgicalOrchestrator as SurgicalOrchestrator,
+    )
+    from .orchestrator import (
+        filter_admissible_signals as filter_admissible_signals,
+    )
+    from .orchestrator import (
+        slice_subject_ego_ledger as slice_subject_ego_ledger,
+    )
+    from .orchestrator import (
+        verify_run_record_integrity as verify_run_record_integrity,
     )
     from .policy import (
         ALL_POLICY_ATTRIBUTES as ALL_POLICY_ATTRIBUTES,
@@ -2527,6 +2659,25 @@ _LAZY_MODULE_EXPORTS: dict[str, tuple[str, ...]] = {
         "verify_federated_drift_consensus_report",
         "verify_operational_drift_report",
     ),
+    ".docker_sandbox": (
+        "DOCKER_HUB_TOKEN_URL",
+        "DOCKER_PUBLIC_API_BASE_URL",
+        "DOCKER_USD_PER_VCPU_HOUR",
+        "SANDBOX_ATTESTATION_DOMAIN",
+        "SANDBOX_ATTESTATION_SIG_DOMAIN",
+        "CloudSandboxAttestation",
+        "DockerCloudSandboxClient",
+        "DockerSandboxBudgetError",
+        "DockerSandboxConfigError",
+        "DockerSandboxError",
+        "DockerSandboxInfo",
+        "DockerSandboxTransportError",
+        "SandboxExecResult",
+        "build_cloud_sandbox_attestation",
+        "build_deterministic_tar_bytes",
+        "estimate_sandbox_compute_usd",
+        "verify_cloud_sandbox_attestation",
+    ),
     ".federation": (
         "C2SP_TILES_MANIFEST_DOMAIN",
         "DEFAULT_MIN_K_ANONYMITY",
@@ -2699,23 +2850,31 @@ _LAZY_MODULE_EXPORTS: dict[str, tuple[str, ...]] = {
         "verify_sql_certificate_ledger_parity",
     ),
     ".llm_adapter": (
+        "CLAIM_IR_SYSTEM_PROMPT",
         "DEFAULT_TIMEOUT_SECONDS",
         "LOOPBACK_HOSTS",
         "MAX_LLM_RESPONSE_BYTES",
         "MAX_TIMEOUT_SECONDS",
+        "MODEL_PRICING_USD_PER_1M",
+        "PROPOSER_SYSTEM_PROMPT",
         "AnthropicAdapter",
         "CallableProposerAdapter",
         "GeminiAdapter",
+        "LLMAdapterBudgetError",
         "LLMAdapterConfigError",
         "LLMAdapterError",
         "LLMAdapterTransportError",
         "LLMAdapterValidationError",
+        "LLMCallUsage",
+        "NebiusGLM54Adapter",
         "OllamaAdapter",
         "AzureOpenAIAdapter",
         "OpenAICompatibleAdapter",
         "ProposerAdapter",
         "build_claim_ir_prompt",
         "build_proposer_prompt",
+        "estimate_llm_call_cost_usd",
+        "load_env_secret",
         "parse_and_validate_claim_ir",
         "parse_and_validate_proposal",
         "propose_claim_ir_with_repair",
@@ -2739,6 +2898,27 @@ _LAZY_MODULE_EXPORTS: dict[str, tuple[str, ...]] = {
         "parse_mcp_json_strict",
         "run_mcp_stdio_server",
         "verify_mcp_tool_manifest",
+    ),
+    ".orchestrator": (
+        "ORCHESTRATOR_BRIEF_DOMAIN",
+        "ORCHESTRATOR_RUN_DOMAIN",
+        "ORCHESTRATOR_RUN_SIG_DOMAIN",
+        "ORCHESTRATOR_SIGNAL_DOMAIN",
+        "ORCHESTRATOR_SPEC_VERSION",
+        "AdmissibilityVerdict",
+        "EvidenceDocument",
+        "InvestigationRunRecord",
+        "OrchestrationBudget",
+        "OrchestrationMode",
+        "QuarantinedSignal",
+        "QuarantinedSignalReport",
+        "RunCancellationToken",
+        "RunTerminalStatus",
+        "StageExecutionEvent",
+        "SurgicalOrchestrator",
+        "filter_admissible_signals",
+        "slice_subject_ego_ledger",
+        "verify_run_record_integrity",
     ),
     ".policy": (
         "ALL_POLICY_ATTRIBUTES",
