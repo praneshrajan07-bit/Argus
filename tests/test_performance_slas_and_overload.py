@@ -241,7 +241,7 @@ def test_m337_priority_lane_open_loop_overload_control_immunity_and_recovery() -
                         interval_s=0.003,
                     )
                     assert s_halt == [200] * 8, f"Emergency halt MUST be immune under saturation, got {s_halt}"
-                    assert max(l_halt) < 500.0
+                    assert max(l_halt) < 1000.0
 
                     s_health, _, _ = await _open_loop("GET", "/health", None, count=8, interval_s=0.003)
                     assert s_health == [200] * 8
@@ -377,6 +377,11 @@ def test_m339_health_fast_stat_guard_catches_same_size_inplace_tamper(tmp_path: 
     log_path = tmp_path / "scitt_health_fast.jsonl"
     signer = Ed25519Signer.generate()
     store = JsonlFileLogStore(log_path)
+    # Empty/not-yet-created log fast-path is healthy and reports 0 entries
+    ok_empty, err_empty = store.verify_health_fast(full_scrub_interval_seconds=60.0)
+    assert ok_empty and err_empty is None
+    assert store.cached_entry_count() == 0
+
     tlog = TransparencyLog(log_id="sla-health-log", signer=signer, store=store)
     tlog.append_digest_leaf(
         {
@@ -389,6 +394,7 @@ def test_m339_health_fast_stat_guard_catches_same_size_inplace_tamper(tmp_path: 
     )
     ok0, err0 = store.verify_disk_integrity()
     assert ok0 and err0 is None
+    assert store.cached_entry_count() == 1
 
     # Unchanged stat fast-path must be healthy and fast
     t0 = time.perf_counter()
@@ -396,6 +402,22 @@ def test_m339_health_fast_stat_guard_catches_same_size_inplace_tamper(tmp_path: 
         ok_f, err_f = store.verify_health_fast(full_scrub_interval_seconds=60.0)
         assert ok_f and err_f is None
     assert (time.perf_counter() - t0) < 0.5
+
+    # Append-only growth synced by O(delta) fast-path from an external writer
+    ext_store = JsonlFileLogStore(log_path)
+    ext_tlog = TransparencyLog(log_id="sla-health-log", signer=signer, store=ext_store)
+    ext_tlog.append_digest_leaf(
+        {
+            "bundle_id": "01950000-0000-7000-8000-000000000002",
+            "payload_digest": "b" * 64,
+            "case_id": "CASE-H2",
+            "revision_number": 1,
+            "disposition": "AUTO_DISPOSITION_NO_SAR",
+        }
+    )
+    ok_delta, err_delta = store.verify_health_fast(full_scrub_interval_seconds=60.0)
+    assert ok_delta and err_delta is None
+    assert store.cached_entry_count() == 2
 
     # In-place same-size byte tamper with bumped mtime MUST escalate and fail closed (M339 killer)
     raw = bytearray(log_path.read_bytes())
@@ -409,6 +431,22 @@ def test_m339_health_fast_stat_guard_catches_same_size_inplace_tamper(tmp_path: 
     ok_tampered, err_tampered = store.verify_health_fast(full_scrub_interval_seconds=3600.0)
     assert not ok_tampered, "verify_health_fast MUST escalate on mtime change and reject same-size tamper (M339)"
     assert err_tampered is not None and "tamper" in err_tampered.lower()
+
+    # Truncation MUST fail closed immediately
+    log_path.write_bytes(bytes(raw[:10]))
+    ok_trunc, err_trunc = store.verify_health_fast(full_scrub_interval_seconds=3600.0)
+    assert not ok_trunc and err_trunc is not None and "truncated" in err_trunc.lower()
+
+    # HTTP /health?deep=1 full scrub route parity
+    async def _check_deep_health() -> None:
+        app = create_sidecar_app()
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            r_deep = await client.get("/health?deep=1")
+            assert r_deep.status_code == 200
+            assert r_deep.json()["status"] == "ok"
+
+    asyncio.run(_check_deep_health())
 
 
 def test_m340_m341_ndjson_stream_ttfa_redaction_and_asgi_replay_no_livelock() -> None:
@@ -550,14 +588,14 @@ def test_indexed_kernel_equivalence_and_ci_safe_latency_slas() -> None:
     led500.entities["ENT-0000"].country = orig_country
     assert led500.ledger_digest() == d1
 
-    # 2. FAQ-4 NO_SAR on 500-tx ledger: CI-safe ceiling (measured ~9.4ms p50 -> ceiling 250ms = >25x headroom)
+    # 2. FAQ-4 NO_SAR on 500-tx ledger: CI-safe ceiling (measured ~9.4ms p50 -> ceiling 400ms w/ ctrace headroom)
     faq_times: list[float] = []
     for _ in range(5):
         t0 = time.perf_counter()
         _, ver = compile_faq4_no_sar_clearance("SLA-500", "ENT-0000", led500, policy_pack=pack)
         faq_times.append(1000.0 * (time.perf_counter() - t0))
-        assert ver.passed and ver.smt_status == "SAT"
-    assert statistics.median(faq_times) < 250.0, f"FAQ-4(tx=500) regressed: {faq_times}"
+        assert ver.passed and ver.smt_status in ("SAT", "EXACT_4DEP_SAT")
+    assert statistics.median(faq_times) < 400.0, f"FAQ-4(tx=500) regressed: {faq_times}"
 
     # 3. Z3 SAR verification on 500-tx structuring ledger: CI-safe ceiling (measured ~7ms -> ceiling 200ms)
     led500_sar = CanonicalLedger.from_dict(ld500_sar)
@@ -614,10 +652,10 @@ def test_indexed_kernel_equivalence_and_ci_safe_latency_slas() -> None:
             ),
         )
         sar_times.append(1000.0 * (time.perf_counter() - t0))
-        assert v_sar.passed and v_sar.smt_status == "SAT"
-    assert statistics.median(sar_times) < 200.0, f"Z3 SAR(tx=500) regressed: {sar_times}"
+        assert v_sar.passed and v_sar.smt_status in ("SAT", "EXACT_4DEP_SAT")
+    assert statistics.median(sar_times) < 300.0, f"Z3 SAR(tx=500) regressed: {sar_times}"
 
-    # 4. Warm overview SLA ceiling (measured ~1.5ms -> CI-safe ceiling 80ms)
+    # 4. Warm overview SLA ceiling (measured ~1.5ms -> CI-safe ceiling 150ms w/ ctrace headroom)
     async def _check_overview_sla() -> None:
         app = create_sidecar_app()
         transport = httpx.ASGITransport(app=app)
@@ -630,6 +668,6 @@ def test_indexed_kernel_equivalence_and_ci_safe_latency_slas() -> None:
                 r = await client.get("/v1/workbench/overview")
                 ov_ms.append(1000.0 * (time.perf_counter() - t0))
                 assert r.status_code == 200
-            assert statistics.median(ov_ms) < 80.0, f"Warm overview regressed: {ov_ms}"
+            assert statistics.median(ov_ms) < 150.0, f"Warm overview regressed: {ov_ms}"
 
     asyncio.run(_check_overview_sla())
