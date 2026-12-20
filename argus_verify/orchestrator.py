@@ -1077,13 +1077,28 @@ class SurgicalOrchestrator:
             )
         )
 
-        # Stage 0b: FinCEN FAQ-4 Zero-Token NO_SAR Fast-Path (0 LLM agents when clean & 0 untrusted docs)
+        # Stage 0b: FinCEN FAQ-4 Zero-Token NO_SAR Fast-Path.
+        # Runs when zero authenticated dossiers / internal branch emails exist (pure UNTRUSTED_MEMO wire
+        # references can NEVER produce an admissible TypedHole under M329, so untrusted payer memos can
+        # neither frame clean customers nor Denial-of-Wallet the zero-token fast-path!).
+        has_non_memo_docs = any(
+            d.source_authenticated_tag != "UNTRUSTED_MEMO" for d in evidence_documents
+        )
         if (
             mode == "adaptive_dual_plane_caml"
             and enable_faq4_fast_path
-            and not evidence_documents
+            and not has_non_memo_docs
         ):
             t_faq = time.perf_counter()
+            static_verdict = (
+                filter_admissible_signals(
+                    QuarantinedSignalReport(signals=()),
+                    evidence_documents,
+                    case_id=case_id,
+                )
+                if evidence_documents
+                else None
+            )
             try:
                 faq_prop, faq_ver = compile_faq4_no_sar_clearance(
                     case_id,
@@ -1105,7 +1120,14 @@ class SurgicalOrchestrator:
                         tokens_used=0,
                         cost_usd="0",
                         duration_ms=(time.perf_counter() - t_faq) * 1000.0,
-                        detail="FAQ-4 zero-token deterministic NO_SAR clearance proved clean by Z3/exact policy",
+                        detail=(
+                            "FAQ-4 zero-token deterministic NO_SAR clearance proved clean by Z3/exact policy"
+                            + (
+                                " (untrusted payer memo quarantined; zero admissible holes)"
+                                if evidence_documents
+                                else ""
+                            )
+                        ),
                         recorded_at_utc=datetime.now(UTC).isoformat(),
                     )
                 )
@@ -1121,7 +1143,7 @@ class SurgicalOrchestrator:
                     final_ver=faq_ver,
                     verified_prop=faq_prop,
                     last_prop=faq_prop,
-                    admissible=None,
+                    admissible=static_verdict,
                     ego_tx_count=len(prompt_ledger.transactions),
                 )
             except ClearanceRefutedError:
