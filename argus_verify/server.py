@@ -6350,7 +6350,14 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
 
         def _enqueue(payload: dict[str, Any]) -> None:
             # 31 U.S.C. § 5318(g)(2) zero-salt confidentiality invariant on every streamed chunk (M340 target)
-            assert_zero_privileged_material(payload, context="workbench investigation stream")
+            try:
+                assert_zero_privileged_material(payload, context="workbench investigation stream")
+            except Exception:
+                payload = {
+                    "type": "error",
+                    "status_code": 500,
+                    "detail": "Stream frame redacted by 31 U.S.C. 5318(g)(2) confidentiality guard",
+                }
             if stream_cancelled.is_set():
                 return
             with contextlib.suppress(RuntimeError):

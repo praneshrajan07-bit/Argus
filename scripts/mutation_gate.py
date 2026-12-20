@@ -3438,6 +3438,46 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
         replacement='        if False and partial is None:\n            raise HTTPException(\n                status_code=409,\n                detail=f"Run {run_id} has no partial takeover proposal (status={rec.status})",\n            )',
         fast_tests=("tests/test_surgical_orchestrator.py::test_m335_m336_aca_platform_host_guard_and_workbench_surgical_takeover_routes",),
     ),
+    ComplianceMutant(
+        mutant_id="M337",
+        module="argus_verify.server",
+        description="v3.2 Priority admission regression: strip Lane-0 CONTROL immunity from POST /v1/workbench/runs/{run_id}/halt allowing emergency stop to 503 under saturation",
+        target='    if path in _CONTROL_EXEMPT_PATHS or (method == "POST" and _CONTROL_EMERGENCY_HALT_RE.fullmatch(path) is not None):\n        return "CONTROL"',
+        replacement='    if path in _CONTROL_EXEMPT_PATHS:\n        return "CONTROL"',
+        fast_tests=("tests/test_performance_slas_and_overload.py::test_m337_priority_lane_open_loop_overload_control_immunity_and_recovery",),
+    ),
+    ComplianceMutant(
+        mutant_id="M338",
+        module="argus_verify.ui.view_model",
+        description="v3.2 Live TrustRoot cache-expiry regression: skip finite wall-clock expiry bound in _artifact_vm_cache_expiry_monotonic allowing expired/revoked keys to stay cached",
+        target="    if artifact.trust_root is None or artifact.trust_evaluation_time_utc is not None:\n        return True, None",
+        replacement="    if True or artifact.trust_root is None or artifact.trust_evaluation_time_utc is not None:\n        return True, None",
+        fast_tests=("tests/test_performance_slas_and_overload.py::test_m338_vm_cache_soundness_live_trust_root_expiry_and_etag_304",),
+    ),
+    ComplianceMutant(
+        mutant_id="M339",
+        module="argus_verify.transparency",
+        description="v3.2 SCITT /health tamper-escalation regression: ignore mtime/inode change in JsonlFileLogStore.verify_health_fast allowing same-size in-place disk tampering",
+        target="                or cur_stat != self._verified_disk_stat\n                or (full_scrub_interval_seconds >= 0.0 and elapsed >= full_scrub_interval_seconds)",
+        replacement="                or (False and cur_stat != self._verified_disk_stat)\n                or (full_scrub_interval_seconds >= 0.0 and elapsed >= full_scrub_interval_seconds)",
+        fast_tests=("tests/test_performance_slas_and_overload.py::test_m339_health_fast_stat_guard_catches_same_size_inplace_tamper",),
+    ),
+    ComplianceMutant(
+        mutant_id="M340",
+        module="argus_verify.server",
+        description="v3.2 NDJSON confidentiality regression: bypass assert_zero_privileged_material on streamed investigation chunks risking 31 U.S.C. 5318(g)(2) / secret leakage",
+        target='            try:\n                assert_zero_privileged_material(payload, context="workbench investigation stream")',
+        replacement='            try:\n                if False:\n                    assert_zero_privileged_material(payload, context="workbench investigation stream")',
+        fast_tests=("tests/test_performance_slas_and_overload.py::test_m340_m341_ndjson_stream_ttfa_redaction_and_asgi_replay_no_livelock",),
+    ),
+    ComplianceMutant(
+        mutant_id="M341",
+        module="argus_verify.server",
+        description="v3.2 ASGI 3.0 StreamingResponse livelock regression: return synchronous empty http.request after buffered body replay starving listen_for_disconnect",
+        target='                if saw_client_disconnect:\n                    return {"type": "http.disconnect"}\n                msg = await raw_receive()',
+        replacement='                return {"type": "http.request", "body": b"", "more_body": False}\n                if saw_client_disconnect:\n                    return {"type": "http.disconnect"}\n                msg = await raw_receive()',
+        fast_tests=("tests/test_performance_slas_and_overload.py::test_m340_m341_ndjson_stream_ttfa_redaction_and_asgi_replay_no_livelock",),
+    ),
 )
 
 _WORKER_SCRIPT = r"""
