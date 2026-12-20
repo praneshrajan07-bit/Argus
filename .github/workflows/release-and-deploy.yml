@@ -65,7 +65,7 @@ jobs:
           )
           pages = json.loads(raw)
           runs = [r for page in pages for r in (page.get("check_runs", []) if isinstance(page, dict) else [])]
-          required_prefixes = ("verify-core-4deps", "verify-smt-z3", "security-sbom")
+          required_prefixes = ("verify-core-4deps", "verify-smt-z3", "security-sbom", "verify-web-workbench")
           latest_by_name = {}
           for r in runs:
               name = str(r.get("name", ""))
@@ -83,7 +83,7 @@ jobs:
                   file=sys.stderr,
               )
               sys.exit(1)
-          print(f"CI_GATE_PASSED for {sha}: {len(ci_runs)} latest check-runs across all 3 CI suites succeeded")
+          print(f"CI_GATE_PASSED for {sha}: {len(ci_runs)} latest check-runs across all 4 CI suites succeeded")
           PY
       - uses: actions/setup-python@v6
         with:
@@ -122,7 +122,7 @@ jobs:
           subject-path: dist/*.whl
           sbom-path: sbom.cdx.json
       - name: Upload release wheel, checksums, RFC 9943 SCITT + FIPS 204 PQC provenance & CycloneDX 1.6 SBOM+CBOM
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: argus-verify-release-artifacts
           path: |
@@ -160,12 +160,12 @@ jobs:
           fi
           echo "image_name=${IMAGE_NAME}" >> "${GITHUB_OUTPUT}"
           echo "tags=${TAGS}" >> "${GITHUB_OUTPUT}"
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Download attested reproducible wheel for exact wheel-to-OCI promotion
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           name: argus-verify-release-artifacts
           path: /tmp/promoted_release_assets
@@ -179,7 +179,7 @@ jobs:
           test "${ACTUAL_SHA}" = "${EXPECTED_WHEEL_SHA256}"
           echo "Promoted attested wheel SHA-256 verified: ${ACTUAL_SHA}"
       - name: Build single hardened OCI image from promoted attested wheel
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
@@ -200,6 +200,9 @@ jobs:
         run: |
           ARGUS_LOOPBACK_TOKEN="$(python -c 'import secrets; print(secrets.token_hex(24))')"
           export ARGUS_LOOPBACK_TOKEN
+          SIM_APP_NAME="argus-verify-loopback"
+          SIM_DNS_SUFFIX="simenv.eastus2.azurecontainerapps.io"
+          SIM_HOST="${SIM_APP_NAME}.${SIM_DNS_SUFFIX}"
           docker run -d --name argus-verify-loopback \
             --read-only \
             --tmpfs /tmp:rw,noexec,nosuid,size=64m \
@@ -207,6 +210,8 @@ jobs:
             --security-opt=no-new-privileges:true \
             -p 127.0.0.1:8000:8000 \
             -e ARGUS_API_TOKEN="${ARGUS_LOOPBACK_TOKEN}" \
+            -e CONTAINER_APP_NAME="${SIM_APP_NAME}" \
+            -e CONTAINER_APP_ENV_DNS_SUFFIX="${SIM_DNS_SUFFIX}" \
             argus-verify:ci-loopback
           trap 'rc=$?; if [ "$rc" -ne 0 ]; then docker logs argus-verify-loopback || true; fi; docker rm -f argus-verify-loopback >/dev/null 2>&1 || true; exit "$rc"' EXIT
           python -B scripts/verify_deployment.py \
@@ -214,8 +219,9 @@ jobs:
             --mode sidecar \
             --api-token-env ARGUS_LOOPBACK_TOKEN \
             --expected-build-sha "${GITHUB_SHA}" \
+            --simulated-host "${SIM_HOST}" \
             --cold-start-wait-seconds 25
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         if: github.event_name != 'workflow_dispatch' || inputs.verify_only != true
         with:
           registry: ghcr.io
@@ -276,7 +282,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Download verified release artifacts
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           name: argus-verify-release-artifacts
           path: release_assets
@@ -393,7 +399,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Azure OIDC Secretless Login
-        uses: azure/login@v2
+        uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -427,15 +433,26 @@ jobs:
             --query "[?starts_with(name, 'argus-verify-api-')].name | [0]" \
             -o tsv || true)"
           PRIOR_IMAGE=""
+          PRIOR_READY_REV=""
           if [ -n "${EXISTING_APP}" ]; then
             PRIOR_IMAGE="$(az containerapp show \
               --name "${EXISTING_APP}" \
               --resource-group "${RG_NAME}" \
               --query "properties.template.containers[0].image" \
               -o tsv || true)"
-            echo "Snapshotted PRIOR_IMAGE=${PRIOR_IMAGE}"
+            PRIOR_READY_REV="$(az containerapp show \
+              --name "${EXISTING_APP}" \
+              --resource-group "${RG_NAME}" \
+              --query "properties.latestReadyRevisionName" \
+              -o tsv || true)"
+            echo "Snapshotted PRIOR_IMAGE=${PRIOR_IMAGE} PRIOR_READY_REV=${PRIOR_READY_REV}"
           fi
           if [ -n "${EXISTING_APP}" ] && [ -z "${ARGUS_SIGNING_KEY_PEM}" ]; then
+            FQDN="$(az containerapp show \
+              --name "${EXISTING_APP}" \
+              --resource-group "${RG_NAME}" \
+              --query properties.configuration.ingress.fqdn \
+              -o tsv)"
             if [ -n "${GHCR_PULL_TOKEN}" ]; then
               echo "Updating ghcr.io registry credentials in-place on ${EXISTING_APP} (preserving Azure-resident signing keys)..."
               az containerapp registry set \
@@ -446,17 +463,13 @@ jobs:
                 --password "${GHCR_PULL_TOKEN}" \
                 --output none
             fi
-            echo "Updating existing Container App ${EXISTING_APP} in-place (preserving Azure-resident secrets & GHCR auth)..."
+            echo "Updating existing Container App ${EXISTING_APP} in-place (preserving Azure-resident secrets & setting ARGUS_ALLOWED_HOSTS=${FQDN})..."
             az containerapp update \
               --name "${EXISTING_APP}" \
               --resource-group "${RG_NAME}" \
               --image "${DEPLOY_IMAGE_REF}" \
+              --set-env-vars "ARGUS_ALLOWED_HOSTS=${FQDN}" \
               --output none
-            FQDN="$(az containerapp show \
-              --name "${EXISTING_APP}" \
-              --resource-group "${RG_NAME}" \
-              --query properties.configuration.ingress.fqdn \
-              -o tsv)"
             SIDECAR_URL="https://${FQDN}"
           else
             PARAMS_FILE="$(mktemp)"
@@ -524,6 +537,7 @@ jobs:
           echo "SIDECAR_URL=${SIDECAR_URL}" >> "${GITHUB_ENV}"
           echo "TARGET_APP=${TARGET_APP}" >> "${GITHUB_ENV}"
           echo "PRIOR_IMAGE=${PRIOR_IMAGE}" >> "${GITHUB_ENV}"
+          echo "PRIOR_READY_REV=${PRIOR_READY_REV}" >> "${GITHUB_ENV}"
           echo "DEPLOY_IMAGE_REF=${DEPLOY_IMAGE_REF}" >> "${GITHUB_ENV}"
           echo "EXPECTED_REVISION=${EXPECTED_REVISION}" >> "${GITHUB_ENV}"
       - name: Verify live Azure Container Apps HTTPS endpoint with automatic rollback on probe failure
@@ -548,7 +562,13 @@ jobs:
             exit 0
           fi
           echo "ERROR: Post-deploy verification failed for ${DEPLOY_IMAGE_REF}; evaluating automatic rollback..." >&2
+          OWNER_LC="${GITHUB_REPOSITORY_OWNER,,}"
           if [ -n "${PRIOR_IMAGE}" ] && [ "${PRIOR_IMAGE}" != "${DEPLOY_IMAGE_REF}" ]; then
+            if [[ ! "${PRIOR_IMAGE}" =~ ^ghcr\.io/${OWNER_LC}/ ]]; then
+              echo "CRITICAL: PRIOR_IMAGE=${PRIOR_IMAGE} belongs to a foreign/retired registry owner outside ghcr.io/${OWNER_LC}/; skipping unpullable image rollback (prior_ready_rev=${PRIOR_READY_REV})." >&2
+              az containerapp revision list --name "${TARGET_APP}" --resource-group "${RG_NAME}" --query "[].{name:name,active:properties.active,state:properties.runningState,image:properties.template.containers[0].image}" -o table || true
+              exit 1
+            fi
             echo "Rolling back ${TARGET_APP} to PRIOR_IMAGE=${PRIOR_IMAGE}..." >&2
             az containerapp update \
               --name "${TARGET_APP}" \
@@ -563,20 +583,23 @@ jobs:
                 --query "{a:properties.latestRevisionName,b:properties.latestReadyRevisionName,c:properties.provisioningState}" \
                 -o tsv)"
               IFS=$'\t' read -r LATEST_REV READY_REV PROV_STATE <<< "${REV_STATE}"
-              if [ -n "${LATEST_REV}" ] && [ "${LATEST_REV}" = "${READY_REV}" ] && [ "${PROV_STATE}" = "Succeeded" ]; then
+              echo "ACA rollback barrier [${attempt}/30]: latest=${LATEST_REV} ready=${READY_REV} state=${PROV_STATE}"
+              if [ -n "${LATEST_REV}" ] && [ "${LATEST_REV}" = "${READY_REV}" ] && [ "${PROV_STATE}" = "Succeeded" ] && [ "${LATEST_REV}" != "${EXPECTED_REVISION}" ]; then
                 ROLLBACK_REV="${LATEST_REV}"
                 break
               fi
               sleep 4
             done
-            RB_PROBE=(--url "${SIDECAR_URL}" --mode sidecar --cold-start-wait-seconds 90)
-            if [ -n "${ROLLBACK_REV}" ]; then
-              RB_PROBE+=(--expected-revision "${ROLLBACK_REV}")
+            if [ -z "${ROLLBACK_REV}" ] || [ "${ROLLBACK_REV}" = "${EXPECTED_REVISION}" ]; then
+              echo "CRITICAL: Automatic rollback to ${PRIOR_IMAGE} failed to converge away from failed revision ${EXPECTED_REVISION} within 120s!" >&2
+              az containerapp revision list --name "${TARGET_APP}" --resource-group "${RG_NAME}" --query "[].{name:name,active:properties.active,state:properties.runningState,image:properties.template.containers[0].image}" -o table || true
+              exit 1
             fi
+            RB_PROBE=(--url "${SIDECAR_URL}" --mode sidecar --expected-revision "${ROLLBACK_REV}" --cold-start-wait-seconds 90)
             if [ -n "${ARGUS_API_TOKEN}" ]; then
               RB_PROBE+=(--api-token-env ARGUS_API_TOKEN)
             fi
             python -B scripts/verify_deployment.py "${RB_PROBE[@]}"
-            echo "Rollback to ${PRIOR_IMAGE} verified green; exiting 1 to report failed candidate rollout." >&2
+            echo "Rollback to ${PRIOR_IMAGE} (${ROLLBACK_REV}) verified green; exiting 1 to report failed candidate rollout." >&2
           fi
           exit 1

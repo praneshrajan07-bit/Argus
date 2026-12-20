@@ -461,6 +461,47 @@ def _extract_host_hostname(host_value: str) -> str:
         return ""
 
 
+_VALID_ALLOWED_HOSTNAME_RE: re.Pattern[str] = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
+)
+
+
+def _normalize_allowed_hostname(raw_host: str) -> str | None:
+    """Validate and normalize one strict hostname for MCP 2025-06-18 DNS-rebinding allowlisting."""
+    candidate = raw_host.strip().lower().rstrip(".")
+    if not candidate or len(candidate) > 253 or not _VALID_ALLOWED_HOSTNAME_RE.fullmatch(candidate):
+        return None
+    return candidate
+
+
+def _discover_platform_allowed_hosts(environ: Mapping[str, str] | None = None) -> list[str]:
+    """Combine explicit `ARGUS_ALLOWED_HOSTS` with Azure Container Apps platform-injected FQDNs."""
+    env = os.environ if environ is None else environ
+    discovered: list[str] = []
+    seen: set[str] = set()
+
+    def _add(raw_value: str) -> None:
+        norm = _normalize_allowed_hostname(raw_value)
+        if norm is not None and norm not in seen:
+            seen.add(norm)
+            discovered.append(norm)
+
+    for entry in env.get("ARGUS_ALLOWED_HOSTS", "").split(","):
+        _add(entry)
+
+    # Azure Container Apps automatically injects CONTAINER_APP_HOSTNAME (revision FQDN)
+    # and CONTAINER_APP_NAME + CONTAINER_APP_ENV_DNS_SUFFIX (canonical app FQDN).
+    aca_rev_host = env.get("CONTAINER_APP_HOSTNAME", "")
+    if aca_rev_host:
+        _add(aca_rev_host)
+    aca_app_name = env.get("CONTAINER_APP_NAME", "").strip()
+    aca_dns_suffix = env.get("CONTAINER_APP_ENV_DNS_SUFFIX", "").strip().lstrip(".")
+    if aca_app_name and aca_dns_suffix:
+        _add(f"{aca_app_name}.{aca_dns_suffix}")
+
+    return discovered
+
+
 class _HardenedSidecarASGIMiddleware:
     """Pure ASGI middleware enforcing streaming 10 MiB body limit, constant-time bearer auth, DNS-rebinding & security headers."""
 
@@ -2423,7 +2464,7 @@ def create_sidecar_app(
     )
     telemetry = _RuntimeTelemetry()
     env_origins = [x.strip() for x in os.environ.get("ARGUS_ALLOWED_ORIGINS", "").split(",") if x.strip()]
-    env_hosts = [x.strip() for x in os.environ.get("ARGUS_ALLOWED_HOSTS", "").split(",") if x.strip()]
+    env_hosts = _discover_platform_allowed_hosts()
     app.add_middleware(
         _HardenedSidecarASGIMiddleware,
         max_body_bytes=max_request_body_bytes,
@@ -5625,12 +5666,18 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                 raise HTTPException(status_code=400, detail=f"Invalid orchestration parameters: {exc}") from None
 
             allow_priv = os.environ.get("ARGUS_ALLOW_NAT64_NETWORK", "1").strip().lower() in ("1", "true", "yes")
+            allow_loopback = os.environ.get("ARGUS_ALLOW_LOOPBACK_LLM", "").strip().lower() in ("1", "true", "yes")
+            neb_base = os.environ.get("ARGUS_NEBIUS_BASE_URL", "").strip()
+            neb_kwargs: dict[str, Any] = {
+                "max_cumulative_cost_usd": budget_usd,
+                "allow_private_network": allow_priv,
+                "allow_loopback_http": allow_loopback,
+                "load_dotenv": not bool(neb_base),
+            }
+            if neb_base:
+                neb_kwargs["base_url"] = neb_base
             try:
-                adapter_neb = NebiusGLM54Adapter(
-                    max_cumulative_cost_usd=budget_usd,
-                    allow_private_network=allow_priv,
-                    load_dotenv=True,
-                )
+                adapter_neb = NebiusGLM54Adapter(**neb_kwargs)
             except LLMAdapterError as exc:
                 raise HTTPException(status_code=503, detail=f"Nebius GLM-5.4 adapter not ready: {exc}") from None
 
@@ -5925,16 +5972,16 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
         if partial is None:
             raise HTTPException(
                 status_code=409,
-                detail=f"Run {run_id} has no partial takeover proposal (status={rec.terminal_status})",
+                detail=f"Run {run_id} has no partial takeover proposal (status={rec.status})",
             )
-        merged_interps = list(partial.analyst_interpretations) + [
+        merged_interps = list(partial.interpretations) + [
             AnalystInterpretation(
-                interpretation_id=f"INTERP-TAKEOVER-{len(partial.analyst_interpretations) + 1}",
+                interpretation_id=f"INTERP-TAKEOVER-{len(partial.interpretations) + 1}",
                 author_id=req.operator_id,
                 text=f"Human MLRO takeover note: {req.takeover_note}",
             )
         ]
-        takeover_prop = partial.model_copy(update={"analyst_interpretations": merged_interps})
+        takeover_prop = partial.model_copy(update={"interpretations": merged_interps})
         pol = VerificationPolicy(
             bank_policy_pack=pack,
             allow_exact_policy_fallback=True,

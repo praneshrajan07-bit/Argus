@@ -356,6 +356,18 @@ def audit_release_workflow_policy(workflow_text: str) -> list[str]:
         errors.append(
             "RELEASE_WORKFLOW_MISSING_AUTO_ROLLBACK: deploy-azure-aca must snapshot PRIOR_IMAGE and automatically roll back on probe failure"
         )
+    if "verify-web-workbench" not in workflow_text:
+        errors.append(
+            "RELEASE_WORKFLOW_MISSING_WEB_CI_GATE: build-wheel-sbom-attest CI gate must verify verify-web-workbench alongside Python & SBOM jobs"
+        )
+    if "--simulated-host" not in workflow_text:
+        errors.append(
+            "RELEASE_WORKFLOW_MISSING_SIMULATED_HOST_PROBE: publish-hardened-image loopback verification must exercise a non-loopback ACA Host via --simulated-host"
+        )
+    if 'ROLLBACK_REV}" = "${EXPECTED_REVISION}' not in workflow_text:
+        errors.append(
+            "RELEASE_WORKFLOW_MISSING_ROLLBACK_CONVERGENCE_GUARD: deploy-azure-aca must fail closed when ROLLBACK_REV is empty or unchanged"
+        )
     return errors
 
 
@@ -553,6 +565,16 @@ def _probe_oversized_content_length(
         conn.close()
 
 
+def _extract_error_code_hint(resp: HttpProbeResponse) -> str:
+    try:
+        parsed = json.loads(resp.text())
+        if isinstance(parsed, Mapping) and parsed.get("error_code"):
+            return f" ({parsed['error_code']})"
+    except json.JSONDecodeError:
+        pass
+    return ""
+
+
 def _probe_sidecar_mcp_manifest(
     root: str,
     *,
@@ -560,6 +582,7 @@ def _probe_sidecar_mcp_manifest(
     timeout_s: float,
     checks_passed: list[str],
     failures: list[str],
+    simulated_host: str | None = None,
 ) -> None:
     """Pure-stdlib active POST /mcp JSON-RPC 2.0 + OWASP MCP03:2025 tool-manifest integrity probe."""
     mcp_headers = {
@@ -584,7 +607,9 @@ def _probe_sidecar_mcp_manifest(
         timeout_s=timeout_s,
     )
     if init_resp.status != 200:
-        failures.append(f"MCP_INIT_STATUS: expected 200, got {init_resp.status}")
+        failures.append(
+            f"MCP_INIT_STATUS: expected 200, got {init_resp.status}{_extract_error_code_hint(init_resp)}"
+        )
         return
     _check_security_headers(init_resp, "/mcp(initialize)", failures)
     _check_zero_secret_leaks(init_resp, "/mcp(initialize)", failures)
@@ -665,12 +690,12 @@ def _probe_sidecar_mcp_manifest(
     except ImportError:
         pass
 
-    # Active DNS-rebinding Origin defense check on POST /mcp (expected 403)
+    # Active DNS-rebinding Origin defense check on POST /mcp (empty body avoids early-403 TCP RST race)
     bad_origin = _http_request(
         f"{root}/mcp",
         method="POST",
         headers={**mcp_headers, "Origin": "https://evil-rugpull.example"},
-        body=init_body,
+        body=b"",
         timeout_s=timeout_s,
     )
     if bad_origin.status != 403:
@@ -678,6 +703,35 @@ def _probe_sidecar_mcp_manifest(
         return
 
     checks_passed.append("sidecar:mcp:mcp03-manifest+403-origin")
+
+    if simulated_host:
+        sim_host_clean = simulated_host.strip()
+        sim_resp = _http_request(
+            f"{root}/mcp",
+            method="POST",
+            headers={**mcp_headers, "Host": sim_host_clean},
+            body=init_body,
+            timeout_s=timeout_s,
+        )
+        if sim_resp.status != 200:
+            failures.append(
+                f"MCP_SIMULATED_HOST_STATUS({sim_host_clean}): expected 200, got {sim_resp.status}"
+                f"{_extract_error_code_hint(sim_resp)}"
+            )
+            return
+        bad_host = _http_request(
+            f"{root}/mcp",
+            method="POST",
+            headers={**mcp_headers, "Host": "evil-dns-rebind.example"},
+            body=b"",
+            timeout_s=timeout_s,
+        )
+        if bad_host.status != 403:
+            failures.append(
+                f"MCP_HOST_REBIND_403_BYPASS: expected 403 on untrusted Host, got {bad_host.status}"
+            )
+            return
+        checks_passed.append("sidecar:mcp:simulated-platform-host+403-host-rebind")
 
 
 def _compute_sri_sha384(raw: bytes) -> str:
@@ -791,6 +845,7 @@ def verify_live_or_local_target(
     cold_start_wait_s: float = 45.0,
     expected_revision: str | None = None,
     expected_build_sha: str | None = None,
+    simulated_host: str | None = None,
 ) -> DeploymentVerificationReport:
     """Run end-to-end dual-surface security, CSP/SRI, CaMeL, auth, revision-identity, and zero-salt verification."""
     root = base_url.rstrip("/")
@@ -931,6 +986,17 @@ def verify_live_or_local_target(
         if not any(f.startswith("LLMS_TXT_") for f in failures):
             checks_passed.append("surface:llms.txt")
 
+    # 3b. SWA root landing surface (React 19 Enterprise Workbench or archival index)
+    if mode == "swa":
+        swa_root = _http_request(f"{root}/", headers={**auth_headers, "Accept": "text/html"}, timeout_s=timeout_s)
+        if swa_root.status != 200 or not swa_root.body.strip():
+            failures.append(f"SWA_ROOT_STATUS: expected 200 non-empty HTML on /, got {swa_root.status}")
+        else:
+            _check_security_headers(swa_root, "/(swa-root)", failures)
+            _check_zero_secret_leaks(swa_root, "/(swa-root)", failures)
+            if not any(f.startswith("SWA_ROOT_") for f in failures):
+                checks_passed.append("swa:root:html")
+
     # 4. Sidecar Active Perimeter Probes (Health, RFC 9110 Accept, Key, 401, 403, 413)
     if mode == "sidecar":
         health_resp = (
@@ -1061,6 +1127,7 @@ def verify_live_or_local_target(
             timeout_s=timeout_s,
             checks_passed=checks_passed,
             failures=failures,
+            simulated_host=simulated_host,
         )
 
     return DeploymentVerificationReport(
@@ -1186,6 +1253,11 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional expected immutable git commit SHA (ARGUS_BUILD_SHA) verified on /health.",
     )
+    parser.add_argument(
+        "--simulated-host",
+        default=None,
+        help="Optional non-loopback Host header (e.g., simulated ACA FQDN) to verify POST /mcp platform allowlisting & 403 rebinding defense.",
+    )
     args = parser.parse_args(argv)
 
     if not args.audit_iac and not args.url:
@@ -1240,6 +1312,7 @@ def main(argv: list[str] | None = None) -> int:
             cold_start_wait_s=float(args.cold_start_wait_seconds),
             expected_revision=args.expected_revision,
             expected_build_sha=args.expected_build_sha,
+            simulated_host=args.simulated_host,
         )
         print(json.dumps(report.to_dict(), indent=2))
         if not report.passed:

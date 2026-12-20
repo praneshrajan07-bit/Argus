@@ -425,7 +425,7 @@ class DockerCloudSandboxClient:
             if (
                 not force_refresh
                 and self._bearer_token
-                and (time.monotonic() - self._token_acquired_monotonic) < 2400.0
+                and (time.monotonic() - self._token_acquired_monotonic) < 600.0
             ):
                 return self._bearer_token
         user, pat = self._resolve_credentials()
@@ -458,26 +458,33 @@ class DockerCloudSandboxClient:
         timeout_seconds: float | None = None,
     ) -> tuple[int, dict[str, str], dict[str, Any]]:
         url = path_or_url if path_or_url.startswith(("http://", "https://")) else f"{self._api_base_url}{path_or_url}"
-        token = self.acquire_bearer_token()
         body_bytes = (
             json.dumps(dict(payload), separators=(",", ":"), allow_nan=False).encode("utf-8")
             if payload is not None
             else None
         )
-        headers = {
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/json",
-        }
-        if body_bytes is not None:
-            headers["Content-Type"] = "application/json"
-        status, resp_headers, raw = self._http_request(
-            method,
-            url,
-            headers=headers,
-            body_bytes=body_bytes,
-            timeout_seconds=timeout_seconds,
-            secret_tokens=(token,),
-        )
+        for attempt_auth in range(2):
+            token = self.acquire_bearer_token(force_refresh=(attempt_auth == 1))
+            headers = {
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/json",
+            }
+            if body_bytes is not None:
+                headers["Content-Type"] = "application/json"
+            try:
+                status, resp_headers, raw = self._http_request(
+                    method,
+                    url,
+                    headers=headers,
+                    body_bytes=body_bytes,
+                    timeout_seconds=timeout_seconds,
+                    secret_tokens=(token,),
+                )
+                break
+            except DockerSandboxTransportError as exc:
+                if attempt_auth == 0 and "HTTP 401" in str(exc):
+                    continue
+                raise
         if not raw.strip():
             return status, resp_headers, {}
         parsed = json.loads(raw.decode("utf-8"))

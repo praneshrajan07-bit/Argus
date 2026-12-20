@@ -78,6 +78,9 @@ param ghcrPassword string = ''
 @description('Optional trusted proxy IP/CIDR allowlist for Uvicorn --forwarded-allow-ips (defaults to loopback).')
 param forwardedAllowIps string = '127.0.0.1'
 
+@description('Optional comma-separated Host allowlist for MCP 2025-06-18 DNS-rebinding defense (defaults to the Container App FQDN).')
+param allowedHosts string = ''
+
 @secure()
 @description('Optional bearer token for ARGUS_API_TOKEN (leave empty for public read-only showcase sidecar).')
 param argusApiToken string = ''
@@ -190,6 +193,10 @@ var baseEnv = concat(
     {
       name: 'ARGUS_FORWARDED_ALLOW_IPS'
       value: forwardedAllowIps
+    }
+    {
+      name: 'ARGUS_ALLOWED_HOSTS'
+      value: !empty(allowedHosts) ? allowedHosts : '${appName}.${containerAppEnv.properties.defaultDomain}'
     }
     {
       name: 'ARGUS_DEPLOYMENT_PROFILE'
