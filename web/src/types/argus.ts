@@ -49,6 +49,9 @@ export interface WorkbenchOverviewResponse {
     azure_key_vault_configured: boolean;
     azure_openai_configured: boolean;
     azure_openai_deployment: string;
+    nebius_glm54_configured?: boolean;
+    nebius_glm54_model?: string;
+    docker_cloud_sandbox_configured?: boolean;
     persistent_storage_active: boolean;
     smt_z3_available: boolean;
   };
@@ -298,6 +301,32 @@ export interface DomainCryptoAuditResult {
   detail: string;
 }
 
+export interface EvidenceDocumentInput {
+  doc_id: string;
+  source_authenticated_tag:
+    | "UNTRUSTED_MEMO"
+    | "UNTRUSTED_INTERNAL_EMAIL"
+    | "AUTHENTICATED_INSTITUTIONAL_DOSSIER"
+    | "AUTHENTICATED_314A_CHANNEL";
+  reliability: "UNTRUSTED" | "LOW" | "MEDIUM" | "HIGH";
+  raw_text: string;
+}
+
+export interface OrchestrationStageEvent {
+  stage_id: string;
+  agent_role: string;
+  round_number: number;
+  status: string;
+  brief_digest: string;
+  output_digest: string | null;
+  reasoning_digest: string | null;
+  tokens_used: number;
+  cost_usd: string;
+  duration_ms: string | number;
+  detail: string;
+  recorded_at_utc: string;
+}
+
 export interface InvestigateResult {
   verified: boolean;
   proposer_mode: string;
@@ -310,6 +339,17 @@ export interface InvestigateResult {
   workbench_case_url?: string;
   attempts: { attempt: number; passed: boolean; violation_codes: string[] }[];
   violations?: { code: string; field?: string; severity?: string; message: string }[];
+  run_id?: string;
+  terminal_status?: string;
+  orchestration_mode?: string;
+  total_tokens?: number;
+  total_cost_usd?: string;
+  prompt_injection_detected?: boolean;
+  admissible_signal_count?: number;
+  rejected_signal_count?: number;
+  can_takeover?: boolean;
+  stages?: OrchestrationStageEvent[];
+  run_record?: Record<string, unknown>;
 }
 
 export interface Faq4ClearResult {

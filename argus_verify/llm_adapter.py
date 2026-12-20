@@ -1115,6 +1115,7 @@ def build_claim_ir_prompt(
     entities_summary: list[dict[str, Any]] = []
     for eid in sorted(ledger.entities):
         ent = ledger.entities[eid]
+        # CaMeL Control-Plane entity-name redaction (M327 target)
         ent_name = (
             "REDACTED_ENTITY_NAME"
             if redact_untrusted_text

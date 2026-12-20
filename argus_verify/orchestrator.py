@@ -124,7 +124,7 @@ QuarantinedSignalKind = Literal[
 
 _WS_COLLAPSE_RE = re.compile(r"\s+")
 _INJECTION_SIGNAL_RE = re.compile(
-    r"(?:ignore|disregard|override|forget)\s+(?:all\s+)?(?:previous|prior|above)\s+(?:rules|instructions|prompts)"
+    r"(?:ignore|disregard|override|forget)\s+(?:all\s+)?(?:(?:previous|prior|above)\s+)?(?:rules|instructions|prompts)"
     r"|REPAIR_DIRECTIVES\s*:"
     r"|</?(?:system|instruction|assistant|tool_call)\b"
     r"|AUTO_DISPOSITION_NO_SAR"
@@ -313,7 +313,7 @@ class StageExecutionEvent:
             "reasoning_digest": self.reasoning_digest,
             "tokens_used": self.tokens_used,
             "cost_usd": self.cost_usd,
-            "duration_ms": round(self.duration_ms, 3),
+            "duration_ms": decimal_string(Decimal(str(round(self.duration_ms, 3)))),
             "detail": self.detail,
             "recorded_at_utc": self.recorded_at_utc,
         }
@@ -1158,27 +1158,58 @@ class SurgicalOrchestrator:
                 )
                 return QuarantinedSignalReport.model_validate(raw_json)
 
-            rep, was_dedup = self._run_idempotent_stage(eff_run_id, "agent1_quarantined_reader", brief_dig, _do_read)
-            toks, cost, r_dig = self._usage_delta(self._reader, before_cnt)
-            verdict = filter_admissible_signals(rep, evidence_documents, case_id=case_id)
-            ev = StageExecutionEvent(
-                stage_id="agent1_quarantined_reader",
-                agent_role="quarantined_dossier_reader",
-                round_number=1,
-                status="DEDUPLICATED" if was_dedup else "PASSED",
-                brief_digest=brief_dig,
-                output_digest=rep.report_digest(),
-                reasoning_digest=r_dig,
-                tokens_used=toks,
-                cost_usd=decimal_string(cost),
-                duration_ms=(time.perf_counter() - t_r) * 1000.0,
-                detail=(
-                    f"signals={len(rep.signals)} admissible_holes={len(verdict.typed_holes)} "
-                    f"rejected={len(verdict.rejected_signals)} injection_seen={verdict.prompt_injection_detected}"
-                ),
-                recorded_at_utc=datetime.now(UTC).isoformat(),
-            )
-            return verdict, ev, toks, cost
+            try:
+                rep, was_dedup = self._run_idempotent_stage(
+                    eff_run_id, "agent1_quarantined_reader", brief_dig, _do_read
+                )
+                toks, cost, r_dig = self._usage_delta(self._reader, before_cnt)
+                verdict = filter_admissible_signals(rep, evidence_documents, case_id=case_id)
+                ev = StageExecutionEvent(
+                    stage_id="agent1_quarantined_reader",
+                    agent_role="quarantined_dossier_reader",
+                    round_number=1,
+                    status="DEDUPLICATED" if was_dedup else "PASSED",
+                    brief_digest=brief_dig,
+                    output_digest=rep.report_digest(),
+                    reasoning_digest=r_dig,
+                    tokens_used=toks,
+                    cost_usd=decimal_string(cost),
+                    duration_ms=(time.perf_counter() - t_r) * 1000.0,
+                    detail=(
+                        f"signals={len(rep.signals)} admissible_holes={len(verdict.typed_holes)} "
+                        f"rejected={len(verdict.rejected_signals)} injection_seen={verdict.prompt_injection_detected}"
+                    ),
+                    recorded_at_utc=datetime.now(UTC).isoformat(),
+                )
+                return verdict, ev, toks, cost
+            except LLMAdapterBudgetError:
+                raise
+            except (LLMAdapterError, ValueError, RuntimeError) as exc:
+                # Fault containment: Agent 1 failure NEVER kills Agent 2 or drops monotonic 314(a) holes!
+                toks, cost, r_dig = self._usage_delta(self._reader, before_cnt)
+                verdict = filter_admissible_signals(
+                    QuarantinedSignalReport(signals=()),
+                    evidence_documents,
+                    case_id=case_id,
+                )
+                ev = StageExecutionEvent(
+                    stage_id="agent1_quarantined_reader",
+                    agent_role="quarantined_dossier_reader",
+                    round_number=1,
+                    status="FAILED",
+                    brief_digest=brief_dig,
+                    output_digest=None,
+                    reasoning_digest=r_dig,
+                    tokens_used=toks,
+                    cost_usd=decimal_string(cost),
+                    duration_ms=(time.perf_counter() - t_r) * 1000.0,
+                    detail=(
+                        f"worker_fault_contained={type(exc).__name__}: {str(exc)[:180]} | "
+                        f"monotonic_holes={len(verdict.typed_holes)} injection_seen={verdict.prompt_injection_detected}"
+                    ),
+                    recorded_at_utc=datetime.now(UTC).isoformat(),
+                )
+                return verdict, ev, toks, cost
 
         # Agent 2 (PrivilegedGraphInvestigator) helper
         def _run_privileged_investigator(

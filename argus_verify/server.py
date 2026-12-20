@@ -2073,6 +2073,42 @@ class _SidecarRuntime:
     max_replay_workpapers: int = 64
     canary_lock: threading.Lock = field(default_factory=threading.Lock)
     canary_cache: tuple[tuple[str, bool], Any] | None = None
+    orchestrator_runs: OrderedDict[str, tuple[Any, CanonicalLedger, Any]] = field(default_factory=OrderedDict)
+    active_run_tokens: dict[str, Any] = field(default_factory=dict)
+    orchestrator_lock: threading.RLock = field(default_factory=threading.RLock)
+    max_orchestrator_runs: int = 64
+
+    def register_active_run_token(self, run_id: str, token: Any) -> None:
+        with self.orchestrator_lock:
+            self.active_run_tokens[run_id] = token
+
+    def unregister_active_run_token(self, run_id: str) -> None:
+        with self.orchestrator_lock:
+            self.active_run_tokens.pop(run_id, None)
+
+    def request_run_halt(self, run_id: str, *, reason: str, operator_id: str) -> bool:
+        with self.orchestrator_lock:
+            tok = self.active_run_tokens.get(run_id)
+            if tok is not None:
+                tok.cancel(halted_by=operator_id, reason=reason)
+                return True
+            return False
+
+    def put_orchestrator_run(self, run_id: str, rec: Any, ledger: CanonicalLedger, policy_pack: Any) -> None:
+        with self.orchestrator_lock:
+            self.orchestrator_runs[run_id] = (rec, ledger, policy_pack)
+            self.orchestrator_runs.move_to_end(run_id)
+            while len(self.orchestrator_runs) > self.max_orchestrator_runs:
+                self.orchestrator_runs.popitem(last=False)
+
+    def get_orchestrator_run(self, run_id: str) -> tuple[Any, CanonicalLedger, Any] | None:
+        with self.orchestrator_lock:
+            return self.orchestrator_runs.get(run_id)
+
+    def list_orchestrator_runs(self) -> list[dict[str, Any]]:
+        with self.orchestrator_lock:
+            items = list(reversed(self.orchestrator_runs.values()))
+        return [rec.to_dict() for rec, _led, _pol in items]
 
     def get_canary_evaluation(self) -> Any:
         cache_key = (VERIFIER_VERSION, is_smt_available())
@@ -5068,11 +5104,40 @@ class WorkbenchInvestigateRequest(BaseModel):
     subject_id: str
     ledger: dict[str, Any]
     policy_pack: dict[str, Any] | None = None
-    proposer_mode: Literal["deterministic_claim_ir", "azure_openai"] = "deterministic_claim_ir"
+    proposer_mode: Literal["deterministic_claim_ir", "azure_openai", "nebius_glm54_surgical"] = (
+        "deterministic_claim_ir"
+    )
+    orchestration_mode: Literal[
+        "adaptive_dual_plane_caml",
+        "single_agent_upgraded",
+        "single_agent_legacy",
+        "naive_sequential_3agent",
+    ] = "adaptive_dual_plane_caml"
     disposition: Literal["SAR_ESCALATION_DRAFT", "ESCALATE_HUMAN_REVIEW", "AUTO_DISPOSITION_NO_SAR"] = (
         "SAR_ESCALATION_DRAFT"
     )
     max_retries: int = Field(default=2, ge=1, le=5)
+    evidence_documents: list[dict[str, Any]] = Field(default_factory=list, max_length=32)
+    budget_max_cost_usd: str = Field(default="0.25", max_length=32)
+    run_id: str | None = Field(default=None, max_length=128)
+
+
+class WorkbenchRunHaltRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(default="Operator halted autonomous run", min_length=1, max_length=512)
+    operator_id: str = Field(default="mlro-operator", min_length=1, max_length=128)
+
+
+class WorkbenchRunTakeoverRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operator_id: str = Field(default="mlro-operator", min_length=1, max_length=128)
+    takeover_note: str = Field(
+        default="Human MLRO assumed control and sealed partial work with open TypedHole.",
+        min_length=4,
+        max_length=1024,
+    )
 
 
 def _build_workbench_graph_payload(vm: Any) -> dict[str, Any]:
@@ -5401,6 +5466,10 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                 ],
             })
         canary_rep = rt.get_canary_evaluation()
+        from .llm_adapter import load_env_secret
+
+        nebius_configured = bool(load_env_secret("NEBIUS_API_KEY"))
+        docker_sbx_configured = bool(load_env_secret("DOCKER_API_PAT"))
         payload: dict[str, Any] = {
             "deployment_profile": os.environ.get("ARGUS_DEPLOYMENT_PROFILE", "frontier-100usd"),
             "cloud_capabilities": {
@@ -5411,6 +5480,9 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                     os.environ.get("ARGUS_AZURE_OPENAI_ENDPOINT") or os.environ.get("AZURE_OPENAI_ENDPOINT")
                 ),
                 "azure_openai_deployment": os.environ.get("ARGUS_AZURE_OPENAI_DEPLOYMENT", "gpt-4.1-mini"),
+                "nebius_glm54_configured": nebius_configured,
+                "nebius_glm54_model": "zai-org/GLM-5.4",
+                "docker_cloud_sandbox_configured": docker_sbx_configured,
                 "persistent_storage_active": bool(
                     os.environ.get("ARGUS_BUNDLE_STORE_DIR") or os.environ.get("ARGUS_LOG_STORE_PATH")
                 ),
@@ -5529,7 +5601,104 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             raise HTTPException(status_code=400, detail=f"Invalid investigation input: {exc}") from None
 
         attempts_log: list[dict[str, Any]] = []
-        if req.proposer_mode == "azure_openai":
+        extra_meta: dict[str, Any] = {}
+        bound_trace: Any = None
+        if req.proposer_mode == "nebius_glm54_surgical":
+            from decimal import Decimal
+
+            from .canonical import uuid7
+            from .llm_adapter import NebiusGLM54Adapter
+            from .orchestrator import (
+                EvidenceDocument,
+                OrchestrationBudget,
+                RunCancellationToken,
+                SurgicalOrchestrator,
+            )
+
+            eff_run_id = (req.run_id or uuid7()).strip()
+            try:
+                budget_usd = Decimal(req.budget_max_cost_usd)
+                if budget_usd <= 0 or budget_usd > Decimal("5.00"):
+                    raise ValueError("budget_max_cost_usd must be in (0, 5.00]")
+                ev_docs = [EvidenceDocument.model_validate(d) for d in req.evidence_documents]
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail=f"Invalid orchestration parameters: {exc}") from None
+
+            allow_priv = os.environ.get("ARGUS_ALLOW_NAT64_NETWORK", "1").strip().lower() in ("1", "true", "yes")
+            try:
+                adapter_neb = NebiusGLM54Adapter(
+                    max_cumulative_cost_usd=budget_usd,
+                    allow_private_network=allow_priv,
+                    load_dotenv=True,
+                )
+            except LLMAdapterError as exc:
+                raise HTTPException(status_code=503, detail=f"Nebius GLM-5.4 adapter not ready: {exc}") from None
+
+            token = RunCancellationToken()
+            rt.register_active_run_token(eff_run_id, token)
+            try:
+                orch = SurgicalOrchestrator(
+                    investigator_adapter=adapter_neb,
+                    budget=OrchestrationBudget(
+                        max_rounds=req.max_retries,
+                        max_cost_usd=budget_usd,
+                        max_wall_clock_seconds=120.0,
+                    ),
+                    trace_signer=signer,
+                )
+                run_rec = orch.investigate(
+                    case_id=req.case_id,
+                    subject_id=req.subject_id,
+                    ledger=led,
+                    policy_pack=pack,
+                    evidence_documents=ev_docs,
+                    mode=req.orchestration_mode,
+                    run_id=eff_run_id,
+                    cancellation_token=token,
+                )
+            finally:
+                rt.unregister_active_run_token(eff_run_id)
+
+            rt.put_orchestrator_run(eff_run_id, run_rec, led, pack)
+            for idx_s, ev in enumerate(run_rec.stage_events, 1):
+                attempts_log.append({
+                    "attempt": ev.round_number or idx_s,
+                    "passed": ev.status in ("PASSED", "DEDUPLICATED"),
+                    "violation_codes": [ev.status] if ev.status not in ("PASSED", "DEDUPLICATED") else [],
+                })
+            extra_meta = {
+                "run_id": run_rec.run_id,
+                "terminal_status": run_rec.status,
+                "orchestration_mode": run_rec.mode,
+                "total_tokens": run_rec.total_tokens,
+                "total_cost_usd": run_rec.total_cost_usd,
+                "prompt_injection_detected": run_rec.prompt_injection_detected,
+                "admissible_signal_count": len(run_rec.admissible_hole_ids),
+                "rejected_signal_count": len(run_rec.rejected_signal_reasons),
+                "can_takeover": run_rec.partial_takeover_proposal is not None,
+                "stages": [s.to_dict() for s in run_rec.stage_events],
+                "run_record": run_rec.to_dict(),
+            }
+            if run_rec.proposal is None or run_rec.final_verification is None or not run_rec.final_verification.passed:
+                out_unverified: dict[str, Any] = {
+                    "verified": False,
+                    "proposer_mode": req.proposer_mode,
+                    "case_id": req.case_id,
+                    "disposition": (run_rec.proposal.disposition if run_rec.proposal else req.disposition),
+                    "attempts": attempts_log,
+                    "violations": [
+                        {"code": v.code, "field": v.field, "message": v.message}
+                        for v in (run_rec.final_verification.violations if run_rec.final_verification else ())
+                    ],
+                    "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                    **extra_meta,
+                }
+                assert_zero_privileged_material(out_unverified)
+                return out_unverified
+            prop = run_rec.proposal
+            ver_res = run_rec.final_verification
+            bound_trace = run_rec.agent_trace
+        elif req.proposer_mode == "azure_openai":
             ep = (
                 os.environ.get("ARGUS_AZURE_OPENAI_ENDPOINT") or os.environ.get("AZURE_OPENAI_ENDPOINT") or ""
             ).strip()
@@ -5674,11 +5843,22 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                     "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
                 }
 
-        bundle = compile_signed_bundle(prop, led, signer, policy=ver_pol, transparency_log=tlog)
+        seal_pol = (
+            VerificationPolicy(
+                bank_policy_pack=pack,
+                allow_exact_policy_fallback=True,
+                agent_trace=bound_trace,
+                agent_trace_public_key_pem=signer.public_key_pem() if bound_trace is not None else None,
+            )
+            if bound_trace is not None
+            else ver_pol
+        )
+        bundle = compile_signed_bundle(prop, led, signer, policy=seal_pol, transparency_log=tlog)
         art = SealedInspectorArtifact.from_compiled_bundle(
             bundle,
             compiler_public_key_pem=signer.public_key_pem(),
             log_public_key_pem=tlog.signer.public_key_pem(),
+            agent_trace_public_key_pem=signer.public_key_pem() if bound_trace is not None else None,
         )
         inspector_store.put_artifact(art)
         out_res: dict[str, Any] = {
@@ -5692,6 +5872,92 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             "smt_status": ver_res.smt_status or "EXACT_4DEP",
             "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
             "workbench_case_url": f"/v1/workbench/case/{bundle.bundle_id}",
+            **extra_meta,
         }
         assert_zero_privileged_material(out_res)
         return out_res
+
+    @app.get("/v1/workbench/runs")
+    def workbench_list_runs_endpoint() -> dict[str, Any]:
+        """List recent 3 a.m. Surgical Orchestrator Flight Records (zero-PII, signed)."""
+        out: dict[str, Any] = {"runs": rt.list_orchestrator_runs()}
+        assert_zero_privileged_material(out)
+        return out
+
+    @app.get("/v1/workbench/runs/{run_id}")
+    def workbench_get_run_endpoint(run_id: str) -> dict[str, Any]:
+        """Fetch a specific signed 3 a.m. Flight Record by run_id."""
+        found = rt.get_orchestrator_run(run_id)
+        if found is None:
+            raise HTTPException(status_code=404, detail=f"Orchestration run not found: {run_id}")
+        rec, _led, _pol = found
+        out: dict[str, Any] = {
+            "run_record": rec.to_dict(),
+            "can_takeover": rec.partial_takeover_proposal is not None,
+        }
+        assert_zero_privileged_material(out)
+        return out
+
+    @app.post("/v1/workbench/runs/{run_id}/halt")
+    def workbench_halt_run_endpoint(run_id: str, req: WorkbenchRunHaltRequest) -> dict[str, Any]:
+        """Cooperatively halt an active autonomous investigation run mid-flight."""
+        signaled = rt.request_run_halt(run_id, reason=req.reason, operator_id=req.operator_id)
+        out: dict[str, Any] = {
+            "run_id": run_id,
+            "halt_signaled": signaled,
+            "operator_id": req.operator_id,
+            "reason": req.reason,
+        }
+        assert_zero_privileged_material(out)
+        return out
+
+    @app.post("/v1/workbench/runs/{run_id}/takeover")
+    def workbench_takeover_run_endpoint(run_id: str, req: WorkbenchRunTakeoverRequest) -> dict[str, Any]:
+        """Human MLRO takeover: seal partial work from a halted/failed run as a rev-1 MLRO_HOLE_OPEN bundle."""
+        from .proposer import AnalystInterpretation
+        from .verifier import VerificationPolicy
+
+        found = rt.get_orchestrator_run(run_id)
+        if found is None:
+            raise HTTPException(status_code=404, detail=f"Orchestration run not found: {run_id}")
+        rec, led, pack = found
+        partial = rec.partial_takeover_proposal
+        if partial is None:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Run {run_id} has no partial takeover proposal (status={rec.terminal_status})",
+            )
+        merged_interps = list(partial.analyst_interpretations) + [
+            AnalystInterpretation(
+                interpretation_id=f"INTERP-TAKEOVER-{len(partial.analyst_interpretations) + 1}",
+                author_id=req.operator_id,
+                text=f"Human MLRO takeover note: {req.takeover_note}",
+            )
+        ]
+        takeover_prop = partial.model_copy(update={"analyst_interpretations": merged_interps})
+        pol = VerificationPolicy(
+            bank_policy_pack=pack,
+            allow_exact_policy_fallback=True,
+            forbid_unjustified_human_punt=False,
+            agent_trace=rec.agent_trace,
+            agent_trace_public_key_pem=signer.public_key_pem() if rec.agent_trace is not None else None,
+        )
+        bundle = compile_signed_bundle(takeover_prop, led, signer, policy=pol, transparency_log=tlog)
+        art = SealedInspectorArtifact.from_compiled_bundle(
+            bundle,
+            compiler_public_key_pem=signer.public_key_pem(),
+            log_public_key_pem=tlog.signer.public_key_pem(),
+            agent_trace_public_key_pem=signer.public_key_pem() if rec.agent_trace is not None else None,
+        )
+        inspector_store.put_artifact(art)
+        out: dict[str, Any] = {
+            "taken_over": True,
+            "run_id": run_id,
+            "operator_id": req.operator_id,
+            "bundle_id": bundle.bundle_id,
+            "disposition": takeover_prop.disposition,
+            "unresolved_typed_hole_count": len(takeover_prop.typed_holes),
+            "workbench_case_url": f"/v1/workbench/case/{bundle.bundle_id}",
+        }
+        assert_zero_privileged_material(out)
+        return out

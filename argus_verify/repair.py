@@ -208,6 +208,11 @@ def _directive_for_violation(
             "Fail-closed: formal solver/search hit resource bound; "
             "escalate mandatory human review (ESCALATE_HUMAN_REVIEW)."
         )
+    elif v.code == "NARRATIVE_UNVERIFIED_AMOUNT" and blind_mode:
+        inst = (
+            f"Narrative quotes unverified monetary amount {v.observed!r} that does not match any cited "
+            "eligible transaction or verified aggregate; recompute strictly from pinned ledger records."
+        )
     else:
         inst = v.message
     return RepairDirective(
