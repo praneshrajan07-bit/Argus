@@ -782,7 +782,6 @@ class JsonlFileLogStore:
 
     def verify_health_fast(self, *, full_scrub_interval_seconds: float = 60.0) -> tuple[bool, str | None]:
         """O(delta) stat-guarded liveness check escalating to full byte-0 scrub on mtime/inode anomaly or TTL."""
-        need_full_scrub = False
         with self._lock:
             try:
                 st = self.path.stat()
@@ -812,18 +811,14 @@ class JsonlFileLogStore:
                     f"Append-only JSONL log truncated on disk ({cur_size} < {self._offset}): {self.path}",
                 )
             elapsed = time.monotonic() - self._last_full_scrub_monotonic
-            if (
+            if not (
                 self._verified_disk_stat is None
                 or cur_stat != self._verified_disk_stat
                 or (full_scrub_interval_seconds >= 0.0 and elapsed >= full_scrub_interval_seconds)
             ):
-                need_full_scrub = True
-            else:
                 return True, None
 
-        if need_full_scrub:
-            return self.verify_disk_integrity()
-        return True, None
+        return self.verify_disk_integrity()
 
     def cached_entry_count(self) -> int:
         with self._lock:

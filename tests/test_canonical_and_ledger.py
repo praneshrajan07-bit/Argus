@@ -1,6 +1,7 @@
 """Tests for RFC-8785 canonicalization, exact Decimal arithmetic, ledger semantics, and CSV intake."""
 from __future__ import annotations
 
+import copy
 import csv
 import io
 import uuid
@@ -10,6 +11,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+import rfc8785
 from pydantic import ValidationError
 
 from argus_verify.adapters.csv_intake import REQUIRED_HEADERS, load_canonical_csv_bytes
@@ -24,7 +26,15 @@ from argus_verify.canonical import (
     uuid7_from_digest,
 )
 from argus_verify.completeness import CounterfactualPolicy, verify_disposition_claims_and_counterfactuals
-from argus_verify.ledger import CanonicalLedger, LedgerError, LedgerIntegrityError, TransactionRecord
+from argus_verify.ledger import (
+    CanonicalLedger,
+    EntityRecord,
+    LedgerError,
+    LedgerIntegrityError,
+    RecordProvenance,
+    TransactionRecord,
+    _LazyProvenanceDict,
+)
 from argus_verify.proposer import FlowPathClaim, NarrativeSections, ProposedInvestigation, SumByCurrencyClaim
 from argus_verify.verifier import verify_investigation
 
@@ -822,3 +832,176 @@ def test_partial_reversal_decoy_cannot_evade_layering_scatter_gather_or_flow_cla
     res_bad = verify_investigation(bad_gross_flow, ledger)
     assert res_bad.passed is False
     assert any(v.code == "FLOW_AMOUNT_MISMATCH" for v in res_bad.violations)
+
+
+def test_canonical_json_fast_path_rfc8785_fallback_parity_and_timestamp_type_guard() -> None:
+    """Prove RFC-8785 bit-for-bit parity across all fast-path fallback & validation edge cases."""
+
+    class _StrSub(str):
+        pass
+
+    class _DictSub(dict[str, Any]):
+        pass
+
+    class _ListSub(list[Any]):
+        pass
+
+    valid_cases: list[Any] = [
+        {"café": "1", "z": "2", "€": "3"},  # non-ASCII keys -> RFC-8785 UTF-16 sorting fallback
+        {_StrSub("k"): _StrSub("v")},  # str subclass key/value
+        [42, True, None, "ok", (1, 2)],  # list/tuple with safe ints
+        _DictSub({"b": 1, "a": _ListSub(["x", 2])}),  # dict/list subclasses
+        "plain_root_string",
+        True,
+        None,
+    ]
+    for payload in valid_cases:
+        assert canonical_json(payload) == rfc8785.dumps(payload)
+
+    # Out-of-range IEEE-754 integers MUST fall back to rfc8785.dumps and raise IntegerDomainError
+    for oob_payload in ({"big": 2**53}, {"neg_big": -(2**53)}, [2**53], 2**53):
+        with pytest.raises(rfc8785.IntegerDomainError):
+            canonical_json(oob_payload)
+
+    # Reject float & Decimal at root, in dict, and in list/tuple
+    for bad_val in (3.14, Decimal("3.14"), [1, 3.14], [Decimal("1.0")], {"k": [Decimal("2.0")]}):
+        with pytest.raises(CanonicalError, match="plain strings"):
+            canonical_json(bad_val)
+
+    # Reject non-string dict keys in plain dict and dict subclass
+    with pytest.raises(CanonicalError, match="keys must be strings"):
+        canonical_json({1: "a"})
+    bad_sub: Any = _DictSub()
+    bad_sub[99] = "bad"
+    with pytest.raises(CanonicalError, match="keys must be strings"):
+        canonical_json(bad_sub)
+
+    # Unencodable lone surrogate triggers C-encoder UnicodeEncodeError -> rfc8785 fallback
+    with pytest.raises((UnicodeEncodeError, ValueError)):
+        canonical_json({"bad_surrogate": "\ud800"})
+
+    # Unknown object falls through fast=False -> rfc8785 raises CanonicalizationError
+    with pytest.raises((rfc8785.CanonicalizationError, TypeError)):
+        canonical_json({"obj": object()})
+
+    # Non-string timestamp input rejected cleanly by parse_utc_timestamp
+    with pytest.raises(CanonicalError, match="ISO-8601"):
+        parse_utc_timestamp(12345)  # type: ignore[arg-type]
+
+
+def test_lazy_provenance_dict_full_mapping_contract_and_ledger_edge_cases() -> None:
+    """Prove _LazyProvenanceDict full dict drop-in parity, as_of() mixed provenance, and ledger guards."""
+    valid_hash = "a" * 64
+    ent_ok = EntityRecord(id="E1", entity_type="BUSINESS", name="Alpha Corp", supersedes_hash=valid_hash)
+    assert ent_ok.supersedes_hash == valid_hash
+    with pytest.raises(ValidationError, match="supersedes_hash"):
+        EntityRecord(id="E1", entity_type="BUSINESS", name="Alpha Corp", supersedes_hash="not-a-sha256")
+
+    led = CanonicalLedger.build(
+        namespace="lazy_prov_ns",
+        entities=[{"id": "E1", "entity_type": "BUSINESS", "name": "Alpha Corp"}],
+        accounts=[
+            {"id": "A1", "account_type": "CHECKING", "currency": "USD"},
+            {"id": "A2", "account_type": "CHECKING", "currency": "USD"},
+            {"id": "A_EMPTY", "account_type": "CHECKING", "currency": "USD"},
+        ],
+        relationships=[
+            {
+                "id": "REL-1",
+                "entity_id": "E1",
+                "account_id": "A1",
+                "role": "OWNER",
+                "valid_from": "2026-05-01T00:00:00Z",
+                "valid_to": "2026-05-03T00:00:00Z",
+            },
+            {
+                "id": "REL-FUTURE",
+                "entity_id": "E1",
+                "account_id": "A2",
+                "role": "OWNER",
+                "valid_from": "2026-05-05T00:00:00Z",
+            },
+        ],
+        transactions=[
+            {
+                "id": "TX-1",
+                "event_type": "TRANSFER",
+                "source_account_id": "A1",
+                "target_account_id": "A2",
+                "amount": "1000.00",
+                "currency": "USD",
+                "event_at": "2026-05-01T10:00:00Z",
+                "posted_at": "2026-05-01T10:05:00Z",
+            },
+            {
+                "id": "TX-FUTURE",
+                "event_type": "TRANSFER",
+                "source_account_id": "A1",
+                "target_account_id": "A2",
+                "amount": "2000.00",
+                "currency": "USD",
+                "event_at": "2026-05-05T10:00:00Z",
+                "posted_at": "2026-05-05T10:05:00Z",
+            },
+        ],
+    )
+    assert led.transactions_touching_accounts({"A_EMPTY"}) == []
+    assert "A1" in led.ever_ubo_candidate_accounts("A1")
+
+    # Exercise full _LazyProvenanceDict mapping protocol
+    lp = led.provenance
+    assert isinstance(lp, _LazyProvenanceDict)
+    assert bool(lp) is True
+    assert len(lp) == 8
+    assert ("transactions", "TX-1") in lp
+    assert ("transactions", "MISSING") not in lp
+    assert lp.get(("transactions", "MISSING"), None) is None
+    assert len(list(iter(lp))) == 8
+    tx1_prov = lp[("transactions", "TX-1")]
+    assert isinstance(tx1_prov, RecordProvenance)
+    with pytest.raises(KeyError):
+        _ = lp[("transactions", "MISSING")]
+
+    # Copy with remaining lazy specs + setitem/delitem/keys/items/values/__eq__/__repr__
+    lp_copy = _LazyProvenanceDict(
+        {("entities", "E1"): lp[("entities", "E1")], ("transactions", "TX-1"): tx1_prov},
+        lazy_specs=dict(lp._lazy_specs),
+    )
+    assert lp_copy == lp
+    assert "RecordProvenance" in repr(lp_copy)
+    assert set(lp_copy.keys()) == set(lp.keys())
+    assert len(list(lp_copy.values())) == len(lp)
+    assert dict(lp_copy.items()) == dict(lp.items())
+
+    lp_mut = lp.copy()
+    custom_prov = RecordProvenance(source_file_id="manual.csv", row_number=99, record_digest="b" * 64)
+    lp_mut[("transactions", "TX-CUSTOM")] = custom_prov
+    assert lp_mut[("transactions", "TX-CUSTOM")] == custom_prov
+    del lp_mut[("transactions", "TX-CUSTOM")]
+    # Delete a still-lazy entry directly
+    lp_lazy_del = _LazyProvenanceDict(
+        lazy_specs={("entities", "E1"): (led.entities["E1"], "s1", 1)},
+    )
+    assert len(lp_lazy_del) == 1
+    del lp_lazy_del[("entities", "E1")]
+    assert not lp_lazy_del
+    lp_lazy_del._materialize_all()  # empty no-op branch
+
+    # as_of() with partially materialized provenance (both visible + clipped tx & rel entries!)
+    _ = led.provenance[("transactions", "TX-1")]
+    _ = led.provenance[("transactions", "TX-FUTURE")]
+    _ = led.provenance[("relationships", "REL-1")]
+    _ = led.provenance[("relationships", "REL-FUTURE")]
+    _ = led.provenance[("entities", "E1")]
+    snap_mixed = led.as_of("2026-05-02T00:00:00Z")
+    assert ("transactions", "TX-1") in snap_mixed.provenance
+    assert ("transactions", "TX-FUTURE") not in snap_mixed.provenance
+    assert ("relationships", "REL-1") in snap_mixed.provenance
+    assert ("relationships", "REL-FUTURE") not in snap_mixed.provenance
+    assert ("entities", "E1") in snap_mixed.provenance
+
+    # Plain dict provenance also projects identically via as_of()
+    led_plain = copy.copy(led)
+    led_plain.provenance = dict(led.provenance.items())
+    snap_plain = led_plain.as_of("2026-05-02T00:00:00Z")
+    assert dict(snap_plain.provenance.items()) == dict(snap_mixed.provenance.items())

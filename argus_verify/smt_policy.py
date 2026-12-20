@@ -1549,6 +1549,36 @@ def _evaluate_rule_triggers_exact(
     return effective_triggered, exempt_ids
 
 
+def _compute_breach_claim_window_volume(
+    claim: NoThresholdBreachClaim,
+    cur: str,
+    ledger: CanonicalLedger,
+) -> Decimal:
+    """Sum conserved eligible net volume matching one `NoThresholdBreachClaim` window & currency."""
+    start_dt = parse_utc_timestamp(claim.window_start_utc)
+    end_dt = parse_utc_timestamp(claim.window_end_utc)
+    acct_set = set(claim.account_ids)
+    win_amts: list[Decimal] = []
+    for tx in ledger.transactions_touching_accounts(acct_set):
+        tx_id = tx.id
+        if not ledger.eligibility(tx_id)[0]:
+            continue
+        ev_dt = parse_utc_timestamp(tx.event_at)
+        if not (start_dt <= ev_dt <= end_dt):
+            continue
+        if tx.currency == cur:
+            win_amts.append(ledger.net_amount(tx_id))
+        elif (
+            tx.event_type == "FX_CONVERSION"
+            and tx.fx_counter_currency == cur
+            and tx.target_account_id in acct_set
+        ):
+            c_amt = ledger.net_counter_amount(tx_id)
+            if c_amt is not None:
+                win_amts.append(c_amt)
+    return exact_sum(win_amts)
+
+
 def _evaluate_snapshot_smt_tracked_mus(
     z3: Any,
     cur: str,
@@ -1585,28 +1615,7 @@ def _evaluate_snapshot_smt_tracked_mus(
 
     # 2. Pin any exact NoThresholdBreachClaim matching this native currency (using conserved net_amount)
     for claim in applicable_breach_claims:
-        start_dt = parse_utc_timestamp(claim.window_start_utc)
-        end_dt = parse_utc_timestamp(claim.window_end_utc)
-        acct_set = set(claim.account_ids)
-        win_amts: list[Decimal] = []
-        for tx in ledger.transactions_touching_accounts(acct_set):
-            tx_id = tx.id
-            if not ledger.eligibility(tx_id)[0]:
-                continue
-            ev_dt = parse_utc_timestamp(tx.event_at)
-            if not (start_dt <= ev_dt <= end_dt):
-                continue
-            if tx.currency == cur:
-                win_amts.append(ledger.net_amount(tx_id))
-            elif (
-                tx.event_type == "FX_CONVERSION"
-                and tx.fx_counter_currency == cur
-                and tx.target_account_id in acct_set
-            ):
-                c_amt = ledger.net_counter_amount(tx_id)
-                if c_amt is not None:
-                    win_amts.append(c_amt)
-        actual_vol = exact_sum(win_amts)
+        actual_vol = _compute_breach_claim_window_volume(claim, cur, ledger)
         claimed_cap = parse_non_negative_money(claim.max_claimed_volume)
         cvar = z3.Int(f"claim_vol_{claim.claim_id}", ctx=ctx)
         f_obs = cvar == z3.IntVal(_decimal_to_scaled_int(actual_vol), ctx=ctx)
@@ -1729,28 +1738,7 @@ def _evaluate_snapshot_smt(
 
     breach_claim_bounds: list[tuple[int, int]] = []
     for claim in applicable_breach_claims:
-        start_dt = parse_utc_timestamp(claim.window_start_utc)
-        end_dt = parse_utc_timestamp(claim.window_end_utc)
-        acct_set = set(claim.account_ids)
-        win_amts: list[Decimal] = []
-        for tx in ledger.transactions_touching_accounts(acct_set):
-            tx_id = tx.id
-            if not ledger.eligibility(tx_id)[0]:
-                continue
-            ev_dt = parse_utc_timestamp(tx.event_at)
-            if not (start_dt <= ev_dt <= end_dt):
-                continue
-            if tx.currency == cur:
-                win_amts.append(ledger.net_amount(tx_id))
-            elif (
-                tx.event_type == "FX_CONVERSION"
-                and tx.fx_counter_currency == cur
-                and tx.target_account_id in acct_set
-            ):
-                c_amt = ledger.net_counter_amount(tx_id)
-                if c_amt is not None:
-                    win_amts.append(c_amt)
-        actual_vol = exact_sum(win_amts)
+        actual_vol = _compute_breach_claim_window_volume(claim, cur, ledger)
         claimed_cap = parse_non_negative_money(claim.max_claimed_volume)
         breach_claim_bounds.append(
             (_decimal_to_scaled_int(actual_vol), _decimal_to_scaled_int(claimed_cap))

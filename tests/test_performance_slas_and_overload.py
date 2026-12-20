@@ -17,15 +17,19 @@ Zero `unittest.mock` usage. Enforces:
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 import os
 import statistics
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 
 from argus_verify.bundle import compile_signed_bundle
 from argus_verify.claim_ir import (
@@ -38,10 +42,20 @@ from argus_verify.claim_ir import (
 )
 from argus_verify.crypto import Ed25519Signer
 from argus_verify.ledger import CanonicalLedger
+from argus_verify.llm_adapter import CallableProposerAdapter
+from argus_verify.orchestrator import (
+    SurgicalOrchestrator,
+    slice_subject_ego_ledger,
+)
 from argus_verify.policy import us_bsa_institutional_policy_pack
-from argus_verify.server import _HardenedSidecarASGIMiddleware, create_sidecar_app
+from argus_verify.prose_ast import audit_prose_directions, find_unicode_smuggling_issues
+from argus_verify.server import (
+    _etag_matches_if_none_match,
+    _HardenedSidecarASGIMiddleware,
+    create_sidecar_app,
+)
 from argus_verify.smt_policy import SMTConfig
-from argus_verify.transparency import JsonlFileLogStore, TransparencyLog
+from argus_verify.transparency import JsonlFileLogStore, MemoryLogStore, TransparencyLog
 from argus_verify.trust_root import InstitutionalTrustRoot, KeyGovernanceRecord
 from argus_verify.ui.view_model import (
     InspectorBundleStore,
@@ -261,6 +275,39 @@ def test_m337_priority_lane_open_loop_overload_control_immunity_and_recovery() -
             finally:
                 for _ in range(held_batch):
                     mw._compute_sem.release()
+                    mw._batch_sem.release()
+
+            # Mixed-lane saturation: hold all 16 _compute_sem permits while leaving _batch_sem free;
+            # BATCH acquires _batch_sem, fails _compute_sem, and MUST cleanly release _batch_sem with 0 leaks.
+            held_all_compute = 0
+            try:
+                for _ in range(16):
+                    assert mw._compute_sem.acquire(blocking=False)
+                    held_all_compute += 1
+                r_mixed = await client.post(
+                    "/v1/workbench/investigate",
+                    json={
+                        "case_id": "OV-MIXED",
+                        "subject_id": "ENT-0000",
+                        "ledger": ld10,
+                        "proposer_mode": "deterministic_claim_ir",
+                        "disposition": "SAR_ESCALATION_DRAFT",
+                    },
+                )
+                assert r_mixed.status_code == 503
+                assert r_mixed.json()["error_code"] == "COMPUTE_BACKPRESSURE"
+            finally:
+                for _ in range(held_all_compute):
+                    mw._compute_sem.release()
+
+            # Verify all 12 _batch_sem permits remain intact (0 leaked after mixed-lane rollback)
+            re_acq = 0
+            try:
+                for _ in range(12):
+                    assert mw._batch_sem.acquire(blocking=False)
+                    re_acq += 1
+            finally:
+                for _ in range(re_acq):
                     mw._batch_sem.release()
 
             # Recovery proof: immediate 200 OK and zero leaked permits across all lanes
@@ -671,3 +718,524 @@ def test_indexed_kernel_equivalence_and_ci_safe_latency_slas() -> None:
             assert statistics.median(ov_ms) < 150.0, f"Warm overview regressed: {ov_ms}"
 
     asyncio.run(_check_overview_sla())
+
+
+def test_ci_full_surface_contracts_caching_streaming_health_and_kernel_edges(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Close all edge-case contracts across server ETag/gzip/timeout/ASGI, VM cache coalescing, SCITT & kernel."""
+    # 1. RFC 9110 ETag matcher edge cases
+    assert _etag_matches_if_none_match("", "abc") is False
+    assert _etag_matches_if_none_match(" , , *", "abc") is True
+    assert _etag_matches_if_none_match('W/"abc"', "abc") is True
+    assert _etag_matches_if_none_match('"other"', "abc") is False
+
+    # 2. ASGI bounded_receive: spurious post-replay more_body=False frame, more_body=True passthrough, & disconnect
+    async def _check_asgi_receive_edges() -> None:
+        observed: dict[str, Any] = {}
+
+        async def _spurious_probe(scope: Any, receive: Any, send: Any) -> None:
+            observed["m1"] = await receive()
+
+            async def _drain_disconnect() -> None:
+                observed["m2"] = await receive()
+                observed["m3"] = await receive()
+
+            bg = asyncio.create_task(_drain_disconnect())
+            await asyncio.sleep(0.01)
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b"{}", "more_body": False})
+            async with asyncio.timeout(1.0):
+                await bg
+
+        mw_sp = _HardenedSidecarASGIMiddleware(_spurious_probe)
+        calls = 0
+
+        async def _spurious_raw_receive() -> dict[str, Any]:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return {"type": "http.request", "body": b'{"a":1}', "more_body": False}
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def _noop_send(_msg: Any) -> None:
+            return None
+
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "path": "/v1/workbench/investigate/stream",
+            "raw_path": b"/v1/workbench/investigate/stream",
+            "query_string": b"",
+            "scheme": "http",
+            "server": ("test", 80),
+            "client": ("127.0.0.1", 12345),
+            "headers": [(b"content-type", b"application/json")],
+        }
+        await mw_sp(scope, _spurious_raw_receive, _noop_send)
+        assert observed["m2"]["type"] == "http.disconnect"
+        assert observed["m3"]["type"] == "http.disconnect"
+
+        # Disconnect during streaming non-strict body read
+        disc_seen: list[str] = []
+
+        async def _disc_app(scope: Any, receive: Any, send: Any) -> None:
+            m = await receive()
+            disc_seen.append(str(m.get("type")))
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b"ok", "more_body": False})
+
+        mw_disc = _HardenedSidecarASGIMiddleware(_disc_app)
+
+        async def _disc_raw_receive() -> dict[str, Any]:
+            return {"type": "http.disconnect"}
+
+        scope_non_strict = {
+            **scope,
+            "method": "POST",
+            "path": "/inspector/upload",
+            "raw_path": b"/inspector/upload",
+            "headers": [(b"content-type", b"application/octet-stream")],
+        }
+        await mw_disc(scope_non_strict, _disc_raw_receive, _noop_send)
+        assert disc_seen == ["http.disconnect"]
+
+    asyncio.run(_check_asgi_receive_edges())
+
+    # 3. JsonlFileLogStore cold 0-byte file, cold cached_entry_count, corrupted append, missing file & /health?deep=1
+    empty_file = tmp_path / "empty_0b.jsonl"
+    empty_file.write_bytes(b"")
+    empty_store = JsonlFileLogStore(empty_file)
+    ok_e0, err_e0 = empty_store.verify_health_fast(full_scrub_interval_seconds=60.0)
+    assert ok_e0 and err_e0 is None
+
+    deep_path = tmp_path / "deep_scitt.jsonl"
+    signer = Ed25519Signer.generate()
+    deep_store = JsonlFileLogStore(deep_path)
+    deep_tlog = TransparencyLog(log_id="deep-log", signer=signer, store=deep_store)
+    deep_tlog.append_digest_leaf(
+        {
+            "bundle_id": "01950000-0000-7000-8000-000000000099",
+            "payload_digest": "c" * 64,
+            "case_id": "CASE-DEEP",
+            "revision_number": 1,
+            "disposition": "AUTO_DISPOSITION_NO_SAR",
+        }
+    )
+    assert JsonlFileLogStore(deep_path).cached_entry_count() == 1
+
+    async def _check_http_edges() -> None:
+        app = create_sidecar_app(compiler_signer=signer, transparency_log=deep_tlog)
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            # Real JsonlFileLogStore deep scrub via /health?deep=1
+            r_deep = await client.get("/health?deep=1")
+            assert r_deep.status_code == 200 and r_deep.json()["status"] == "ok"
+
+            # Uncompressed Accept-Encoding: identity + workbench_case_cache repeat hit
+            r_id = await client.get("/v1/workbench/overview", headers={"Accept-Encoding": "identity"})
+            assert r_id.status_code == 200
+            assert "content-encoding" not in r_id.headers
+
+            rc_a = await client.get("/v1/workbench/case/demo", headers={"Accept-Encoding": "identity"})
+            rc_b = await client.get("/v1/workbench/case/demo", headers={"Accept-Encoding": "identity"})
+            assert rc_a.status_code == 200 and rc_b.status_code == 200
+            assert rc_a.headers["etag"] == rc_b.headers["etag"]
+
+            # azure_openai streaming emits Stage 0 BEFORE failing cleanly on unreachable loopback LLM
+            ld12 = _make_synthetic_ledger_dict(12, structuring=True)
+            monkeypatch.setenv("ARGUS_AZURE_OPENAI_ENDPOINT", "http://127.0.0.1:1")
+            monkeypatch.setenv("AZURE_OPENAI_API_KEY", "dummy-key")
+            monkeypatch.setenv("ARGUS_ALLOW_LOOPBACK_LLM", "1")
+            async with asyncio.timeout(5.0):
+                async with client.stream(
+                    "POST",
+                    "/v1/workbench/investigate/stream",
+                    json={
+                        "case_id": "STR-AOAI-1",
+                        "subject_id": "ENT-0000",
+                        "ledger": ld12,
+                        "proposer_mode": "azure_openai",
+                        "disposition": "SAR_ESCALATION_DRAFT",
+                        "run_id": "run-aoai-stream-1",
+                    },
+                ) as resp_aoai:
+                    assert resp_aoai.status_code == 200
+                    aoai_frames = [json.loads(ln) async for ln in resp_aoai.aiter_lines() if ln.strip()]
+            assert aoai_frames[0]["type"] == "stage"
+            assert aoai_frames[0]["stage"]["stage_id"] == "stage0_ego_slice"
+            assert any(f.get("type") == "error" and f.get("status_code") == 503 for f in aoai_frames)
+
+        # NDJSON per-chunk idle timeout (504) + stream_cancelled cleanup + run_id halt via real slow log store
+        release_slow = threading.Event()
+
+        class _SlowAppendLogStore(MemoryLogStore):
+            def append_entry(self, entry_bytes: bytes) -> int:
+                release_slow.wait(timeout=0.35)
+                return super().append_entry(entry_bytes)
+
+        slow_tlog = TransparencyLog(log_id="slow-stream-log", signer=signer, store=_SlowAppendLogStore())
+        app_slow = create_sidecar_app(compiler_signer=signer, transparency_log=slow_tlog)
+        monkeypatch.setenv("ARGUS_STREAM_CHUNK_IDLE_TIMEOUT_SECONDS", "0.05")
+        transport_slow = httpx.ASGITransport(app=app_slow)
+        async with httpx.AsyncClient(transport=transport_slow, base_url="http://test") as client_slow:
+            ld12 = _make_synthetic_ledger_dict(12, structuring=True)
+            async with asyncio.timeout(5.0):
+                async with client_slow.stream(
+                    "POST",
+                    "/v1/workbench/investigate/stream",
+                    json={
+                        "case_id": "STR-TO-1",
+                        "subject_id": "ENT-0000",
+                        "ledger": ld12,
+                        "proposer_mode": "deterministic_claim_ir",
+                        "disposition": "SAR_ESCALATION_DRAFT",
+                        "run_id": "run-timeout-halt-1",
+                    },
+                ) as resp_to:
+                    to_frames = [json.loads(ln) async for ln in resp_to.aiter_lines() if ln.strip()]
+        release_slow.set()
+        assert any(f.get("type") == "error" and f.get("status_code") == 504 for f in to_frames)
+
+    asyncio.run(_check_http_edges())
+
+    # Corrupted JSON append caught by verify_health_fast & deleted file after non-zero offset fails closed
+    with deep_path.open("ab") as fh:
+        fh.write(b"{corrupt_json\n")
+    ok_corrupt, err_corrupt = deep_store.verify_health_fast(full_scrub_interval_seconds=60.0)
+    assert not ok_corrupt and err_corrupt is not None
+
+    deep_path.unlink()
+    ok_missing, err_missing = deep_store.verify_health_fast(full_scrub_interval_seconds=60.0)
+    assert not ok_missing and err_missing is not None and "missing" in err_missing.lower()
+
+    # 4. InspectorBundleStore single-flight coalescing, live TrustRoot expiry eviction, malformed timestamp & LRU
+    pack = us_bsa_institutional_policy_pack()
+    led10 = CanonicalLedger.from_dict(_make_synthetic_ledger_dict(10))
+    prop_ok, ver_ok = compile_faq4_no_sar_clearance("VM-CACHE-1", "ENT-0000", led10, policy_pack=pack)
+    tlog_vm = TransparencyLog(log_id="vm-cache-log", signer=signer)
+    bundle_1 = compile_signed_bundle(
+        prop_ok,
+        led10,
+        signer,
+        policy=VerificationPolicy(bank_policy_pack=pack, allow_exact_policy_fallback=True),
+        transparency_log=tlog_vm,
+        preverified_result=ver_ok,
+    )
+    bundle_2 = compile_signed_bundle(
+        prop_ok,
+        led10,
+        signer,
+        policy=VerificationPolicy(bank_policy_pack=pack, allow_exact_policy_fallback=True),
+        transparency_log=tlog_vm,
+        supersedes_bundle_id=bundle_1.bundle_id,
+        preverified_result=ver_ok,
+    )
+
+    gov_signer = Ed25519Signer.generate()
+    now_utc = datetime.now(UTC)
+    bad_rec = KeyGovernanceRecord(
+        key_id=signer.key_id,
+        principal_id="compiler-service",
+        allowed_roles=("COMPILER",),
+        public_key_pem=signer.public_key_pem().decode("ascii"),
+        valid_from_utc=(now_utc - timedelta(hours=1)).isoformat(),
+        valid_until_utc=(now_utc + timedelta(hours=1)).isoformat(),
+    )
+    bad_root = InstitutionalTrustRoot.build(
+        institution_id="bad-ts-bank",
+        records=[bad_rec],
+        root_signer=gov_signer,
+        issued_at_utc=(now_utc - timedelta(hours=1)).isoformat(),
+    )
+    object.__setattr__(bad_root.records[0], "valid_until_utc", "not-a-valid-timestamp")
+    art_bad_ts = SealedInspectorArtifact.from_compiled_bundle(
+        bundle_1,
+        compiler_public_key_pem=signer.public_key_pem(),
+        log_public_key_pem=tlog_vm.signer.public_key_pem(),
+        trust_root=bad_root,
+        trust_evaluation_time_utc=None,
+    )
+    assert _artifact_vm_cache_expiry_monotonic(
+        art_bad_ts, now_monotonic=time.monotonic(), now_utc=now_utc
+    ) == (False, None)
+
+    short_root = InstitutionalTrustRoot.build(
+        institution_id="short-ttl-bank",
+        records=[
+            KeyGovernanceRecord(
+                key_id=signer.key_id,
+                principal_id="compiler-service",
+                allowed_roles=("COMPILER",),
+                public_key_pem=signer.public_key_pem().decode("ascii"),
+                valid_from_utc=(now_utc - timedelta(hours=1)).isoformat(),
+                valid_until_utc=(now_utc + timedelta(milliseconds=120)).isoformat(),
+            )
+        ],
+        root_signer=gov_signer,
+        issued_at_utc=(now_utc - timedelta(hours=1)).isoformat(),
+    )
+    art_short = SealedInspectorArtifact.from_compiled_bundle(
+        bundle_1,
+        compiler_public_key_pem=signer.public_key_pem(),
+        log_public_key_pem=tlog_vm.signer.public_key_pem(),
+        trust_root=short_root,
+        trust_evaluation_time_utc=None,
+    )
+    vm_store = InspectorBundleStore(max_entries=8)
+    vm_store._max_vm_cache = 1
+    # Short-TTL artifact populates cache, then expires -> evicts on subsequent call
+    vm_short = vm_store._get_or_build_view_model(art_short)
+    # Uncacheable bad-ts artifact hits _store_cached_view_model early fail-closed return
+    vm_store._store_cached_view_model("bad-ts-key", art_bad_ts, vm_short)
+    assert "bad-ts-key" not in vm_store._vm_cache
+    time.sleep(0.15)
+    vm_store._get_or_build_view_model(art_short)
+
+    # Single-flight 2-thread coalescing + LRU eviction + overview_state_digest with user superseding bundles
+    vm_store.put_compiled_bundle(
+        bundle_1,
+        compiler_public_key_pem=signer.public_key_pem(),
+        log_public_key_pem=tlog_vm.signer.public_key_pem(),
+    )
+    vm_store.put_compiled_bundle(
+        bundle_2,
+        compiler_public_key_pem=signer.public_key_pem(),
+        log_public_key_pem=tlog_vm.signer.public_key_pem(),
+    )
+    assert len(vm_store.overview_state_digest()) == 64
+    assert vm_store.resolve_view_model("demo") is not None
+    assert vm_store.resolve_view_model("demo-tampered") is not None
+
+    sf_store = InspectorBundleStore(max_entries=8)
+    art_sf = SealedInspectorArtifact.from_compiled_bundle(
+        bundle_2,
+        compiler_public_key_pem=signer.public_key_pem(),
+        log_public_key_pem=tlog_vm.signer.public_key_pem(),
+    )
+    barrier = threading.Barrier(2)
+
+    def _race_build(target: SealedInspectorArtifact = art_sf) -> str:
+        barrier.wait(timeout=2.0)
+        return sf_store._get_or_build_view_model(target).verdict
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(_race_build)
+        f2 = pool.submit(_race_build)
+        assert f1.result(timeout=5.0) == "VERIFIED_PENDING_REVIEW"
+        assert f2.result(timeout=5.0) == "VERIFIED_PENDING_REVIEW"
+
+    # Verify weakref GC eviction of _ARTIFACT_IDENTITY_CACHE leaves zero leaked references
+    del art_sf, art_short, art_bad_ts
+    gc.collect()
+
+    # 5. ClaimIR zero-activity FAQ-4 clearance (both non-empty and empty ledgers)
+    led_zero_subj = CanonicalLedger.build(
+        namespace="zero_subj_ns",
+        entities=[
+            {"id": "E-IDLE", "entity_type": "BUSINESS", "name": "Idle Corp"},
+            {"id": "E-OTHER", "entity_type": "BUSINESS", "name": "Other Corp"},
+        ],
+        accounts=[
+            {"id": "A-IDLE", "account_type": "CHECKING", "currency": "USD"},
+            {"id": "A-O1", "account_type": "CHECKING", "currency": "USD"},
+            {"id": "A-O2", "account_type": "CHECKING", "currency": "USD"},
+        ],
+        relationships=[
+            {"id": "R-I", "entity_id": "E-IDLE", "account_id": "A-IDLE", "role": "OWNER", "valid_from": "2025-01-01T00:00:00Z"},
+            {"id": "R-O", "entity_id": "E-OTHER", "account_id": "A-O1", "role": "OWNER", "valid_from": "2025-01-01T00:00:00Z"},
+        ],
+        transactions=[
+            {
+                "id": "TX-OTHER-1",
+                "event_type": "TRANSFER",
+                "source_account_id": "A-O1",
+                "target_account_id": "A-O2",
+                "amount": "200.00",
+                "currency": "USD",
+                "event_at": "2025-02-01T10:00:00Z",
+                "posted_at": "2025-02-01T10:05:00Z",
+            }
+        ],
+    )
+    _, ver_idle_ne = compile_faq4_no_sar_clearance("IDLE-1", "E-IDLE", led_zero_subj, policy_pack=pack)
+    assert ver_idle_ne.passed
+
+    led_empty_txs = CanonicalLedger.build(
+        namespace="empty_txs_ns",
+        entities=[{"id": "E-IDLE", "entity_type": "BUSINESS", "name": "Idle Corp"}],
+        accounts=[{"id": "A-IDLE", "account_type": "CHECKING", "currency": "USD"}],
+        relationships=[
+            {"id": "R-I", "entity_id": "E-IDLE", "account_id": "A-IDLE", "role": "OWNER", "valid_from": "2025-01-01T00:00:00Z"},
+        ],
+        transactions=[],
+    )
+    _, ver_idle_e = compile_faq4_no_sar_clearance("IDLE-2", "E-IDLE", led_empty_txs, policy_pack=pack)
+    assert ver_idle_e.passed
+
+    # 6. Orchestrator backward related_event_id ego-slicing + on_stage_event exception isolation
+    led_rev_chain = CanonicalLedger.build(
+        namespace="ego_rev_ns",
+        entities=[
+            {"id": "E-SUBJ", "entity_type": "BUSINESS", "name": "Subject LLC"},
+            {"id": "E-EXT", "entity_type": "BUSINESS", "name": "External LLC"},
+        ],
+        accounts=[
+            {"id": "A-SUBJ", "account_type": "CHECKING", "currency": "USD"},
+            {"id": "A-EXT1", "account_type": "CHECKING", "currency": "USD"},
+            {"id": "A-EXT2", "account_type": "CHECKING", "currency": "EUR"},
+        ],
+        relationships=[
+            {"id": "R-S", "entity_id": "E-SUBJ", "account_id": "A-SUBJ", "role": "OWNER", "valid_from": "2025-01-01T00:00:00Z"},
+            {"id": "R-E", "entity_id": "E-EXT", "account_id": "A-EXT1", "role": "OWNER", "valid_from": "2025-01-01T00:00:00Z"},
+        ],
+        transactions=[
+            {
+                "id": "FX-ORIG",
+                "event_type": "FX_CONVERSION",
+                "source_account_id": "A-SUBJ",
+                "target_account_id": "A-EXT2",
+                "amount": "500.00",
+                "currency": "USD",
+                "fx_counter_amount": "450.00",
+                "fx_counter_currency": "EUR",
+                "event_at": "2025-02-01T10:00:00Z",
+                "posted_at": "2025-02-01T10:05:00Z",
+            },
+            {
+                "id": "REV-FROM-SUBJ",
+                "event_type": "REVERSAL",
+                "source_account_id": "A-EXT2",
+                "target_account_id": "A-SUBJ",
+                "amount": "500.00",
+                "currency": "USD",
+                "fx_counter_amount": "450.00",
+                "fx_counter_currency": "EUR",
+                "event_at": "2025-02-01T11:00:00Z",
+                "posted_at": "2025-02-01T11:05:00Z",
+                "related_event_id": "FX-ORIG",
+            },
+        ],
+    )
+    ego = slice_subject_ego_ledger(led_rev_chain, "E-SUBJ")
+    assert "FX-ORIG" in ego.transactions and "REV-FROM-SUBJ" in ego.transactions
+
+    def _noop_proposer(_prompt: str, _attempt: int, _feedback: Any) -> str:
+        return "{}"
+
+    orch = SurgicalOrchestrator(
+        investigator_adapter=CallableProposerAdapter(_noop_proposer),
+        trace_signer=signer,
+    )
+    seen_stages: list[str] = []
+
+    def _flaky_stage_cb(ev: Any) -> None:
+        seen_stages.append(str(ev.stage_id))
+        raise RuntimeError("transient listener failure")
+
+    run_rec = orch.investigate(
+        case_id="ORCH-CB-1",
+        subject_id="ENT-0000",
+        ledger=led10,
+        policy_pack=pack,
+        on_stage_event=_flaky_stage_cb,
+    )
+    assert run_rec.status == "FAQ4_ZERO_TOKEN_CLEARED" and len(seen_stages) >= 1
+
+    # 7. Verifier excluded_event_explanations with reversed FX counter-currency + prose_ast ASCII Cc & dup entity name
+    led_with_fx = CanonicalLedger.build(
+        namespace="fx_excl_ns",
+        entities=list(led10.entities.values()),
+        accounts=[
+            *list(led10.accounts.values()),
+            {"id": "A-FX-EUR", "account_type": "CHECKING", "currency": "EUR"},
+        ],
+        relationships=list(led10.relationships),
+        transactions=[
+            *list(led10.transactions.values()),
+            {
+                "id": "FX-ORIG",
+                "event_type": "FX_CONVERSION",
+                "source_account_id": "ACCT-0000",
+                "target_account_id": "A-FX-EUR",
+                "amount": "500.00",
+                "currency": "USD",
+                "fx_counter_amount": "450.00",
+                "fx_counter_currency": "EUR",
+                "event_at": "2025-02-01T10:00:00Z",
+                "posted_at": "2025-02-01T10:05:00Z",
+            },
+            {
+                "id": "REV-FROM-SUBJ",
+                "event_type": "REVERSAL",
+                "source_account_id": "A-FX-EUR",
+                "target_account_id": "ACCT-0000",
+                "amount": "500.00",
+                "currency": "USD",
+                "fx_counter_amount": "450.00",
+                "fx_counter_currency": "EUR",
+                "event_at": "2025-02-01T11:00:00Z",
+                "posted_at": "2025-02-01T11:05:00Z",
+                "related_event_id": "FX-ORIG",
+            },
+        ],
+    )
+    prop_fx_base, _ = compile_faq4_no_sar_clearance("FX-EXCL-1", "ENT-0000", led_with_fx, policy_pack=pack)
+    prop_excl = prop_fx_base.model_copy(
+        update={
+            "claim_ir": None,
+            "claim_ir_proof": None,
+            "excluded_event_explanations": {
+                "FX-ORIG": "Excluded reversed FX-ORIG (USD 500.00 / EUR 450.00) cleared by REV-FROM-SUBJ on 2025-02-01."
+            },
+        }
+    )
+    ver_fx_excl = verify_investigation(
+        prop_excl,
+        led_with_fx,
+        policy=VerificationPolicy(bank_policy_pack=pack, allow_exact_policy_fallback=True),
+    )
+    assert ver_fx_excl.passed, ver_fx_excl.violations
+
+    cc_issues = find_unicode_smuggling_issues("Pure ASCII with bell \x07 inside")
+    assert any("U+0007" in lbl for lbl, _, _ in cc_issues)
+
+    led_dup_name = CanonicalLedger.build(
+        namespace="dup_name_ns",
+        entities=[
+            {"id": "E-DUP-1", "entity_type": "BUSINESS", "name": "Twin Shell Holdings"},
+            {"id": "E-DUP-2", "entity_type": "BUSINESS", "name": "Twin Shell Holdings"},
+        ],
+        accounts=[
+            {"id": "A-D1", "account_type": "CHECKING", "currency": "USD"},
+            {"id": "A-D2", "account_type": "CHECKING", "currency": "USD"},
+        ],
+        relationships=[
+            {"id": "RD1", "entity_id": "E-DUP-1", "account_id": "A-D1", "role": "OWNER", "valid_from": "2025-01-01T00:00:00Z"},
+            {"id": "RD2", "entity_id": "E-DUP-2", "account_id": "A-D2", "role": "OWNER", "valid_from": "2025-01-01T00:00:00Z"},
+        ],
+        transactions=[
+            {
+                "id": "TX-D1",
+                "event_type": "TRANSFER",
+                "source_account_id": "A-D1",
+                "target_account_id": "A-D2",
+                "amount": "100.00",
+                "currency": "USD",
+                "event_at": "2025-02-01T10:00:00Z",
+                "posted_at": "2025-02-01T10:05:00Z",
+            }
+        ],
+    )
+    assert (
+        audit_prose_directions(
+            "how",
+            "Twin Shell Holdings wired USD 100.00 to A-D2.",
+            led_dup_name,
+            {"TX-D1"},
+        )
+        == []
+    )

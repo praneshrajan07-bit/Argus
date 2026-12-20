@@ -903,7 +903,7 @@ class _HardenedSidecarASGIMiddleware:
                 tracked_lane_entered = False
 
         if is_compute_write:
-            if admission_lane == "BATCH":
+            if admission_lane == "BATCH" and self._reserved_interactive_slots > 0:
                 acquired_batch_slot = self._batch_sem.acquire(blocking=False)
                 if not acquired_batch_slot:
                     if self.telemetry is not None:
@@ -5692,6 +5692,19 @@ def _etag_matches_if_none_match(if_none_match: str | None, etag: str) -> bool:
     return False
 
 
+def _maybe_not_modified_response(request: Request, etag: str) -> Response | None:
+    """Return RFC 9110 `304 Not Modified` with `ETag`/`Vary` if `If-None-Match` matches."""
+    if not _etag_matches_if_none_match(request.headers.get("if-none-match"), etag):
+        return None
+    return Response(
+        status_code=304,
+        headers={
+            "ETag": f'"{etag}"',
+            "Vary": "Accept, Accept-Encoding",
+        },
+    )
+
+
 def _negotiate_etag_and_gzip_json_response(
     request: Request,
     *,
@@ -5699,16 +5712,8 @@ def _negotiate_etag_and_gzip_json_response(
     json_bytes: bytes,
     precompressed_gzip: bytes | None = None,
 ) -> Response:
-    """Serve zero-salt JSON with RFC 9110 `ETag` (`304`) and stdlib `gzip` while preserving `Cache-Control: no-store`."""
+    """Serve zero-salt JSON with RFC 9110 `ETag` and stdlib `gzip` while preserving `Cache-Control: no-store`."""
     etag_hdr = f'"{etag}"'
-    if _etag_matches_if_none_match(request.headers.get("if-none-match"), etag):
-        return Response(
-            status_code=304,
-            headers={
-                "ETag": etag_hdr,
-                "Vary": "Accept, Accept-Encoding",
-            },
-        )
     accept_enc = (request.headers.get("accept-encoding") or "").lower()
     if "gzip" in accept_enc and len(json_bytes) >= 4096:
         gz_body = precompressed_gzip if precompressed_gzip is not None else gzip.compress(json_bytes, compresslevel=5)
@@ -5779,14 +5784,9 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             str(cloud_capabilities["smt_z3_available"]),
         ])
         overview_etag = hashlib.sha256(etag_seed.encode("utf-8")).hexdigest()[:32]
-        if _etag_matches_if_none_match(request.headers.get("if-none-match"), overview_etag):
-            return Response(
-                status_code=304,
-                headers={
-                    "ETag": f'"{overview_etag}"',
-                    "Vary": "Accept, Accept-Encoding",
-                },
-            )
+        not_mod = _maybe_not_modified_response(request, overview_etag)
+        if not_mod is not None:
+            return not_mod
 
         def _build_overview_payload() -> dict[str, Any]:
             enriched_cases: list[dict[str, Any]] = []
@@ -5854,14 +5854,9 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             f"{p5.revision_number}|{p5.supersession_status}|{p5.superseded_by_bundle_id or ''}"
         )
         case_etag = hashlib.sha256(case_cache_key.encode("utf-8")).hexdigest()[:32]
-        if _etag_matches_if_none_match(request.headers.get("if-none-match"), case_etag):
-            return Response(
-                status_code=304,
-                headers={
-                    "ETag": f'"{case_etag}"',
-                    "Vary": "Accept, Accept-Encoding",
-                },
-            )
+        not_mod_case = _maybe_not_modified_response(request, case_etag)
+        if not_mod_case is not None:
+            return not_mod_case
 
         def _build_case_payload() -> dict[str, Any]:
             return {
@@ -6154,12 +6149,7 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             from .canonical import parse_utc_timestamp
 
             t_s0 = time.perf_counter()
-            subj_ever_accts: set[str] = set()
-            if req.subject_id in led.accounts:
-                subj_ever_accts.add(req.subject_id)
-            for rel in led.relationships_for_entity(req.subject_id):
-                if rel.account_id in led.accounts:
-                    subj_ever_accts.add(rel.account_id)
+            subj_ever_accts = led.ever_ubo_candidate_accounts(req.subject_id)
             subj_txs = [
                 tx
                 for tx in led.transactions_touching_accounts(subj_ever_accts)
@@ -6334,7 +6324,11 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
         loop = asyncio.get_running_loop()
         event_queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue(maxsize=64)
         stream_cancelled = threading.Event()
-        chunk_idle_timeout_s = 130.0
+        raw_idle_timeout = os.environ.get("ARGUS_STREAM_CHUNK_IDLE_TIMEOUT_SECONDS", "").strip()
+        try:
+            chunk_idle_timeout_s = max(0.05, min(600.0, float(raw_idle_timeout))) if raw_idle_timeout else 130.0
+        except ValueError:
+            chunk_idle_timeout_s = 130.0
 
         def _put_nowait_safe(item: dict[str, Any] | None) -> None:
             if stream_cancelled.is_set() and item is not None:

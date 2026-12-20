@@ -500,19 +500,10 @@ def slice_subject_ego_ledger(
                     visited_states.add((ntx.target_account_id, hop + 1))
                     frontier.append((ntx.target_account_id, ndt, hop + 1))
 
-    # Pull in all REVERSAL or related_event_id rows referencing any kept transaction (both directions)
-    rel_queue = list(kept_tx_ids)
-    while rel_queue:
-        cur_tid = rel_queue.pop()
-        cur_tx = ledger.transactions.get(cur_tid)
-        if cur_tx is not None and cur_tx.related_event_id:
-            if cur_tx.related_event_id in ledger.transactions and cur_tx.related_event_id not in kept_tx_ids:
-                kept_tx_ids.add(cur_tx.related_event_id)
-                rel_queue.append(cur_tx.related_event_id)
+    # Pull in all REVERSAL rows targeting any kept transaction so net_amount stays exact
+    for cur_tid in list(kept_tx_ids):
         for rev_tx in ledger.reversals_for_target(cur_tid):
-            if rev_tx.id not in kept_tx_ids:
-                kept_tx_ids.add(rev_tx.id)
-                rel_queue.append(rev_tx.id)
+            kept_tx_ids.add(rev_tx.id)
 
     kept_acct_ids: set[str] = set(tracked_accts)
     for tid in kept_tx_ids:

@@ -2203,10 +2203,8 @@ def _resolve_safe_store_zip_path(store_dir: Path, safe_id: str) -> Path | None:
 
 _DEFAULT_LIVE_TRUST_ROOT_VM_CACHE_TTL_SECONDS: float = 60.0
 _TRUST_ROOT_EXPIRY_SAFETY_MARGIN_SECONDS: float = 0.05
-_ARTIFACT_IDENTITY_CACHE_LOCK = threading.Lock()
-_ARTIFACT_IDENTITY_CACHE: weakref.WeakKeyDictionary[SealedInspectorArtifact, tuple[bool, str]] = (
-    weakref.WeakKeyDictionary()
-)
+_ARTIFACT_IDENTITY_CACHE_LOCK = threading.RLock()
+_ARTIFACT_IDENTITY_CACHE: dict[int, tuple[weakref.ReferenceType[SealedInspectorArtifact], bool, str]] = {}
 
 
 def _hash_framed_opt_bytes(hasher: Any, label: bytes, data: bytes | None) -> None:
@@ -2228,10 +2226,11 @@ def _hash_framed_opt_str(hasher: Any, label: bytes, value: str | None) -> None:
 def _artifact_cache_identity(artifact: SealedInspectorArtifact) -> str:
     """Compute a collision-resistant content-addressed cache key over every audit-affecting artifact input."""
     smt_now = is_smt_available()
+    art_id = id(artifact)
     with _ARTIFACT_IDENTITY_CACHE_LOCK:
-        cached = _ARTIFACT_IDENTITY_CACHE.get(artifact)
-        if cached is not None and cached[0] == smt_now:
-            return cached[1]
+        cached = _ARTIFACT_IDENTITY_CACHE.get(art_id)
+        if cached is not None and cached[0]() is artifact and cached[1] == smt_now:
+            return cached[2]
     h = hashlib.sha256()
     _hash_framed_opt_str(h, b"ver", VERIFIER_VERSION)
     _hash_framed_opt_str(h, b"smt", "1" if smt_now else "0")
@@ -2275,8 +2274,16 @@ def _artifact_cache_identity(artifact: SealedInspectorArtifact) -> str:
         str(artifact.superseded_by_revision) if artifact.superseded_by_revision is not None else None,
     )
     digest = h.hexdigest()
+
+    def _evict(dead_ref: Any, aid: int = art_id) -> None:
+        with _ARTIFACT_IDENTITY_CACHE_LOCK:
+            entry = _ARTIFACT_IDENTITY_CACHE.get(aid)
+            if entry is not None and entry[0] is dead_ref:
+                _ARTIFACT_IDENTITY_CACHE.pop(aid, None)
+
+    art_ref = weakref.ref(artifact, _evict)
     with _ARTIFACT_IDENTITY_CACHE_LOCK:
-        _ARTIFACT_IDENTITY_CACHE[artifact] = (smt_now, digest)
+        _ARTIFACT_IDENTITY_CACHE[art_id] = (art_ref, smt_now, digest)
     return digest
 
 

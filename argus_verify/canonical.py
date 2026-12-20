@@ -176,41 +176,15 @@ def _validate_and_check_jcs_fast(root: Any) -> bool:
                 elif not k.isascii():
                     fast = False
                 vt = type(v)
-                if vt is str or v is None or vt is bool:
+                if vt is str or v is None or vt is bool or (vt is int and _JCS_INT_MIN <= v <= _JCS_INT_MAX):
                     continue
-                if vt is int:
-                    if v < _JCS_INT_MIN or v > _JCS_INT_MAX:
-                        fast = False
-                    continue
-                if vt is dict or vt is list or vt is tuple:
-                    stack.append(v)
-                    continue
-                if isinstance(v, (float, Decimal)):
-                    raise CanonicalError(
-                        "Authoritative decimal values must be serialized as plain strings, never float or raw Decimal"
-                    )
-                if isinstance(v, (dict, list, tuple)):
-                    stack.append(v)
-                fast = False
+                stack.append(v)
         elif t is list or t is tuple:
             for item in value:
                 it = type(item)
-                if it is str or item is None or it is bool:
+                if it is str or item is None or it is bool or (it is int and _JCS_INT_MIN <= item <= _JCS_INT_MAX):
                     continue
-                if it is int:
-                    if item < _JCS_INT_MIN or item > _JCS_INT_MAX:
-                        fast = False
-                    continue
-                if it is dict or it is list or it is tuple:
-                    stack.append(item)
-                    continue
-                if isinstance(item, (float, Decimal)):
-                    raise CanonicalError(
-                        "Authoritative decimal values must be serialized as plain strings, never float or raw Decimal"
-                    )
-                if isinstance(item, (dict, list, tuple)):
-                    stack.append(item)
-                fast = False
+                stack.append(item)
         elif t is str or value is None or t is bool:
             continue
         elif t is int:

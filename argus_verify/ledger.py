@@ -1294,21 +1294,24 @@ class CanonicalLedger:
         projected_prov = _LazyProvenanceDict()
         visible_tx_ids = {t.id for t in visible_txs}
         visible_rel_by_id = {r.id: r for r in visible_rels}
-        if isinstance(self.provenance, _LazyProvenanceDict):
-            for (kind, rec_id), prov in dict.items(self.provenance):
-                if kind == "transactions" and rec_id not in visible_tx_ids:
+        is_lazy_prov = isinstance(self.provenance, _LazyProvenanceDict)
+        eager_items = dict.items(self.provenance) if is_lazy_prov else self.provenance.items()
+        for (kind, rec_id), prov in eager_items:
+            if kind == "transactions" and rec_id not in visible_tx_ids:
+                continue
+            if kind == "relationships":
+                rel_obj = visible_rel_by_id.get(rec_id)
+                if rel_obj is None:
                     continue
-                if kind == "relationships":
-                    rel_obj = visible_rel_by_id.get(rec_id)
-                    if rel_obj is None:
-                        continue
-                    projected_prov[(kind, rec_id)] = RecordProvenance(
-                        source_file_id=prov.source_file_id,
-                        row_number=prov.row_number,
-                        record_digest=canonical_digest(rel_obj.model_dump(exclude={"supersedes_hash"})),
-                    )
-                else:
-                    projected_prov[(kind, rec_id)] = prov
+                projected_prov[(kind, rec_id)] = RecordProvenance(
+                    source_file_id=prov.source_file_id,
+                    row_number=prov.row_number,
+                    record_digest=canonical_digest(rel_obj.model_dump(exclude={"supersedes_hash"})),
+                )
+            else:
+                projected_prov[(kind, rec_id)] = prov
+        if is_lazy_prov:
+            assert isinstance(self.provenance, _LazyProvenanceDict)
             for (kind, rec_id), (rec_obj, sf_id, row_num) in self.provenance._lazy_specs.items():
                 if kind == "transactions" and rec_id not in visible_tx_ids:
                     continue
@@ -1319,21 +1322,6 @@ class CanonicalLedger:
                     projected_prov.add_lazy((kind, rec_id), rel_obj, sf_id, row_num)
                 else:
                     projected_prov.add_lazy((kind, rec_id), rec_obj, sf_id, row_num)
-        else:
-            for (kind, rec_id), prov in self.provenance.items():
-                if kind == "transactions" and rec_id not in visible_tx_ids:
-                    continue
-                if kind == "relationships":
-                    rel_obj = visible_rel_by_id.get(rec_id)
-                    if rel_obj is None:
-                        continue
-                    projected_prov[(kind, rec_id)] = RecordProvenance(
-                        source_file_id=prov.source_file_id,
-                        row_number=prov.row_number,
-                        record_digest=canonical_digest(rel_obj.model_dump(exclude={"supersedes_hash"})),
-                    )
-                else:
-                    projected_prov[(kind, rec_id)] = prov
 
         projected = CanonicalLedger.build(
             namespace=self.namespace,
