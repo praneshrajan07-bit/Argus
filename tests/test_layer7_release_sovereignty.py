@@ -457,6 +457,7 @@ def test_verify_deployment_loopback_sidecar_and_swa_pass_and_tamper_rejection(
         rep_swa = verify_live_or_local_target(swa_url, mode="swa")
         assert rep_swa.passed, f"Clean SWA bundle failed verification: {rep_swa.failures}"
         assert "sri:sha384:css+js" in rep_swa.checks_passed
+        assert "swa:root:html" in rep_swa.checks_passed
 
     # 4. Deliberate Security Defect Falsifiers (kill M147, M148, M149, M150, M151, M159)
     with _run_swa_emulator(swa_dist, drop_trusted_types=True) as bad_csp_url:
@@ -879,6 +880,39 @@ def test_exercised_rollback_drill_and_wheel_to_oci_release_workflow_audit(
         "RELEASE_WORKFLOW_MISSING_AUTO_ROLLBACK" in e
         for e in audit_release_workflow_policy(wf_text.replace("PRIOR_IMAGE", "REMOVED_VAR"))
     )
+    assert any(
+        "RELEASE_WORKFLOW_MISSING_WEB_CI_GATE" in e
+        for e in audit_release_workflow_policy(wf_text.replace("verify-web-workbench", "removed-web-job"))
+    )
+    assert any(
+        "RELEASE_WORKFLOW_MISSING_SIMULATED_HOST_PROBE" in e
+        for e in audit_release_workflow_policy(wf_text.replace("--simulated-host", "--no-host"))
+    )
+    assert any(
+        "RELEASE_WORKFLOW_MISSING_ROLLBACK_CONVERGENCE_GUARD" in e
+        for e in audit_release_workflow_policy(
+            wf_text.replace('ROLLBACK_REV}" = "${EXPECTED_REVISION}', 'ROLLBACK_REV}" = "NEVER"')
+        )
+    )
+
+    # Live loopback ACA simulated-host check: platform env vars allow ACA FQDN while blocking forged Host
+    monkeypatch.setenv("CONTAINER_APP_NAME", "argus-verify-sim")
+    monkeypatch.setenv("CONTAINER_APP_ENV_DNS_SUFFIX", "simenv.eastus2.azurecontainerapps.io")
+    aca_sim_host = "argus-verify-sim.simenv.eastus2.azurecontainerapps.io"
+    aca_app = create_sidecar_app(api_token="argus-sim-host-token")
+    with _run_uvicorn_loopback(aca_app) as sim_url:
+        sim_rep = verify_live_or_local_target(
+            sim_url,
+            mode="sidecar",
+            api_token="argus-sim-host-token",
+            simulated_host=aca_sim_host,
+            timeout_s=5.0,
+            cold_start_wait_s=5.0,
+        )
+        assert sim_rep.passed, f"Simulated ACA host probe failed: {sim_rep.failures}"
+        assert "sidecar:mcp:simulated-platform-host+403-host-rebind" in sim_rep.checks_passed
+    monkeypatch.delenv("CONTAINER_APP_NAME", raising=False)
+    monkeypatch.delenv("CONTAINER_APP_ENV_DNS_SUFFIX", raising=False)
 
     # Live loopback fault-injected rollback drill using two real Uvicorn sidecar instances
     prior_img = "ghcr.io/praneshrajan07-bit/argus-verify@sha256:" + ("a" * 64)

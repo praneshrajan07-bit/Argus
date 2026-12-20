@@ -120,7 +120,7 @@ def _collect_pkg_files() -> dict[str, bytes]:
 
 
 def _collect_tracked_repo_files() -> dict[str, bytes]:
-    """Collect all clean git-tracked repository files (plus `benchmarks/multi_agent_crucible.py`) for cloud CI."""
+    """Collect all clean git-tracked repository files for cloud CI (working-tree contents)."""
     proc = subprocess.run(
         ["git", "ls-files"],
         cwd=str(REPO_ROOT),
@@ -137,6 +137,28 @@ def _collect_tracked_repo_files() -> dict[str, bytes]:
         if fp.is_file():
             files[rel_clean] = fp.read_bytes()
     return files
+
+
+def _collect_host_diff_texts(diff_bases: tuple[str, ...]) -> dict[str, str]:
+    """Capture exact `git diff --unified=0 <base> -- argus_verify` against working tree on host."""
+    out: dict[str, str] = {}
+    for base in diff_bases:
+        clean = base.strip()
+        if not clean:
+            continue
+        proc = subprocess.run(
+            ["git", "-c", "core.quotePath=false", "diff", "--unified=0", clean, "--", "argus_verify"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(f"Failed collecting host git diff for base {clean!r}: {proc.stderr.strip()}")
+        out[clean] = proc.stdout
+    return out
 
 
 def run_harbor_cloud_trials(
@@ -282,12 +304,15 @@ def run_cloud_ci_verification(
     memory_mib: int,
     mutation_workers: int,
     signer: Ed25519Signer,
+    diff_bases: tuple[str, ...] = ("HEAD",),
+    min_diff_coverage: float = 90.0,
 ) -> dict[str, Any]:
-    """Offload full heavy test/coverage/mutation/canary/E2E gate onto an ephemeral cloud microVM."""
+    """Offload full 1:1 GitHub Actions verification gate (4-dep, Z3, diff-cov, 336 mutants, FinBench, SBOM, simulated ACA host)."""
     repo_files = _collect_tracked_repo_files()
+    host_diffs = _collect_host_diff_texts(diff_bases)
     print(
-        f"\n=== CLOUD-OFFLOADED FULL VERIFICATION GATE | {cpus} vCPU / {memory_mib} MiB | "
-        f"{len(repo_files)} tracked files | mutation_workers={mutation_workers} ===",
+        f"\n=== CLOUD-OFFLOADED 1:1 CI PREFLIGHT GATE | {cpus} vCPU / {memory_mib} MiB | "
+        f"{len(repo_files)} tracked files | mutation_workers={mutation_workers} | diff_bases={list(host_diffs)} ===",
         flush=True,
     )
 
@@ -296,48 +321,119 @@ cd /tmp/argus_repo
 git init -q && git config user.email ci@argus.local && git config user.name argus-ci && git add -A && git commit -q -m cloud-snapshot
 uname -a
 python3 --version
+export PYTHONHASHSEED=0
+export SOURCE_DATE_EPOCH=1795996800
+
+echo "=== STEP 1: STATIC GUARDS, RUFF & MYPY --STRICT (ALL 4 DIRS) ==="
 python3 -m venv /tmp/ci_venv
-/tmp/ci_venv/bin/pip install --quiet --disable-pip-version-check -e ".[smt,sidecar,dev]"
+/tmp/ci_venv/bin/pip install --quiet --disable-pip-version-check -e ".[smt,sidecar,dev]" pip-audit
+/tmp/ci_venv/bin/python -B scripts/pre_commit_guard.py --all-tracked --skip-tools
+/tmp/ci_venv/bin/ruff check argus_verify benchmarks tests scripts
+/tmp/ci_venv/bin/mypy --strict argus_verify benchmarks tests scripts
 
-echo "=== STEP 1: SBOM & IAC STATIC GUARDS ==="
-/tmp/ci_venv/bin/python -B scripts/generate_sbom.py --check
-/tmp/ci_venv/bin/python -B scripts/verify_deployment.py --audit-iac
+echo "=== STEP 2: ISOLATED CORE 4-DEP (NO Z3) VENV GATE ==="
+python3 -m venv /tmp/core_venv
+/tmp/core_venv/bin/pip install --quiet --disable-pip-version-check -e ".[dev,sidecar]"
+/tmp/core_venv/bin/python -c "import importlib.util; assert importlib.util.find_spec('z3') is None, 'z3 must not be installed'"
+/tmp/core_venv/bin/pytest tests/ -q > /tmp/core_pytest_out.txt 2>&1 || (tail -n 60 /tmp/core_pytest_out.txt; exit 1)
+tail -n 8 /tmp/core_pytest_out.txt
+/tmp/core_venv/bin/argus verify --canary --format json > /tmp/core_canary.json
+/tmp/core_venv/bin/python benchmarks/finbench_rlvr.py --seeds 42,101,202,303,404 --force-core-4dep > /tmp/core_finbench.txt 2>&1 || (tail -n 40 /tmp/core_finbench.txt; exit 1)
+tail -n 6 /tmp/core_finbench.txt
 
-echo "=== STEP 2: 80-CASE CANARY GATE ==="
-/tmp/ci_venv/bin/python -B -m argus_verify.cli verify --canary > /tmp/canary_out.txt
-tail -n 10 /tmp/canary_out.txt
+echo "=== STEP 3: FULL Z3 PYTEST + COVERAGE + DIFF-COVERAGE (>= {min_diff_coverage:.1f}%) ==="
+COV_CORE="$(python3 -c 'import sys; print("sysmon" if sys.version_info >= (3, 12) else "ctrace")')"
+COVERAGE_CORE="$COV_CORE" /tmp/ci_venv/bin/pytest tests/ --cov=argus_verify --cov-report=json:/tmp/coverage.json --cov-fail-under=90.0 -q > /tmp/pytest_out.txt 2>&1 || (tail -n 60 /tmp/pytest_out.txt; exit 1)
+tail -n 12 /tmp/pytest_out.txt
 
-echo "=== STEP 3: FULL PYTEST + COVERAGE (>=90%) ==="
-/tmp/ci_venv/bin/pytest tests/ --cov=argus_verify --cov-report=json:/tmp/coverage.json --cov-fail-under=90.0 -q > /tmp/pytest_out.txt 2>&1 || (tail -n 60 /tmp/pytest_out.txt; exit 1)
-tail -n 15 /tmp/pytest_out.txt
+/tmp/ci_venv/bin/python -B - <<'PY' > /tmp/cov_audit.json
+import json, sys
+from pathlib import Path
+from scripts.check_diff_coverage import evaluate_coverage_report, parse_git_diff_added_lines
 
-echo "=== STEP 4: PER-MODULE COVERAGE FLOOR CHECK (>=90%) ==="
-/tmp/ci_venv/bin/python -B scripts/check_diff_coverage.py --coverage-json /tmp/coverage.json --min-module-coverage 90.0 --min-total-coverage 90.0 --min-diff-coverage 0.0 > /tmp/cov_audit.json || (cat /tmp/cov_audit.json; exit 1)
+cov_data = json.loads(Path("/tmp/coverage.json").read_text(encoding="utf-8"))
+host_diffs = json.loads(Path("/tmp/argus_host_diffs.json").read_text(encoding="utf-8"))
+results = {{}}
+all_ok = True
+for base_ref, diff_text in host_diffs.items():
+    added = parse_git_diff_added_lines(diff_text)
+    rep = evaluate_coverage_report(
+        cov_data,
+        added_lines_by_file=added,
+        base_ref=base_ref,
+        min_diff_coverage={min_diff_coverage!r},
+        min_module_coverage=90.0,
+        min_total_coverage=90.0,
+    )
+    results[base_ref] = rep.to_dict()
+    if not rep.passed:
+        all_ok = False
+print(json.dumps({{"all_passed": all_ok, "by_base": results}}, indent=2))
+if not all_ok:
+    sys.exit(1)
+PY
 cat /tmp/cov_audit.json
 
-echo "=== STEP 5: FULL COMPLIANCE MUTATION GATE (workers={mutation_workers}) ==="
+echo "=== STEP 4: FULL COMPLIANCE MUTATION GATE (workers={mutation_workers}) ==="
 /tmp/ci_venv/bin/python -B scripts/mutation_gate.py --workers {mutation_workers} > /tmp/mut_out.txt 2>&1 || (tail -n 50 /tmp/mut_out.txt; exit 1)
 tail -n 8 /tmp/mut_out.txt
 
-echo "=== STEP 6: E2E JOURNEYS ==="
-/tmp/ci_venv/bin/python -B scripts/verify_e2e_journeys.py --prove-checks-can-fail --runs 1 > /tmp/e2e_out.txt 2>&1 || (tail -n 40 /tmp/e2e_out.txt; exit 1)
+echo "=== STEP 5: MASKED Z3 GATES (CANARY, DEMO, 34-JOURNEY E2E, FINBENCH, 20-CLASS BENCHMARK) ==="
+/tmp/ci_venv/bin/argus verify --canary --format json > /tmp/canary_out.txt
+/tmp/ci_venv/bin/argus demo --format json > /tmp/demo_out.json
+/tmp/ci_venv/bin/python -B scripts/verify_e2e_journeys.py --prove-checks-can-fail --runs 2 > /tmp/e2e_out.txt 2>&1 || (tail -n 40 /tmp/e2e_out.txt; exit 1)
 tail -n 8 /tmp/e2e_out.txt
+/tmp/ci_venv/bin/python benchmarks/finbench_rlvr.py --seeds 42,101,202,303,404 > /tmp/z3_finbench.txt 2>&1 || (tail -n 40 /tmp/z3_finbench.txt; exit 1)
+tail -n 6 /tmp/z3_finbench.txt
+/tmp/ci_venv/bin/argus-verify benchmark --output /tmp/adv_bench_smt.json --cases-per-typology 4 > /tmp/z3_bench.txt 2>&1 || (tail -n 40 /tmp/z3_bench.txt; exit 1)
+tail -n 6 /tmp/z3_bench.txt
+
+echo "=== STEP 6: REPRODUCIBLE WHEEL, SBOM+SCITT+PQC, IAC AUDIT, 4-DEP PIP-AUDIT & SIMULATED ACA HOST LOOPBACK ==="
+python3 -m venv /tmp/sbom_venv
+/tmp/sbom_venv/bin/pip install --quiet --disable-pip-version-check -e . pip-audit "setuptools>=77.0.3"
+mkdir -p /tmp/repro_a /tmp/repro_b
+/tmp/sbom_venv/bin/python -B scripts/generate_sbom.py --check --build-reproducible-wheel /tmp/repro_a --attest-release-dir /tmp/repro_a --verify-release-dir /tmp/repro_a
+/tmp/sbom_venv/bin/python -B scripts/generate_sbom.py --check --build-reproducible-wheel /tmp/repro_b
+test "$(sha256sum /tmp/repro_a/*.whl | awk '{{print $1}}')" = "$(sha256sum /tmp/repro_b/*.whl | awk '{{print $1}}')"
+/tmp/sbom_venv/bin/python -B scripts/verify_deployment.py --audit-iac
+/tmp/sbom_venv/bin/pip-audit
+
+ARGUS_API_TOKEN=preflight-loopback-tok \
+ARGUS_BUILD_SHA=preflight-sha-1234 \
+CONTAINER_APP_NAME=argus-verify-loopback \
+CONTAINER_APP_ENV_DNS_SUFFIX=simenv.eastus2.azurecontainerapps.io \
+/tmp/ci_venv/bin/python -m uvicorn --factory argus_verify.server:create_sidecar_app --host 127.0.0.1 --port 18080 --workers 1 --no-server-header > /tmp/sidecar_loopback.log 2>&1 &
+SIDECAR_PID=$!
+trap 'kill $SIDECAR_PID 2>/dev/null || true' EXIT
+ARGUS_API_TOKEN=preflight-loopback-tok /tmp/ci_venv/bin/python -B scripts/verify_deployment.py \
+  --url http://127.0.0.1:18080 \
+  --mode sidecar \
+  --api-token-env ARGUS_API_TOKEN \
+  --expected-build-sha preflight-sha-1234 \
+  --simulated-host argus-verify-loopback.simenv.eastus2.azurecontainerapps.io \
+  --cold-start-wait-seconds 20 > /tmp/loopback_verify.json || (cat /tmp/loopback_verify.json; cat /tmp/sidecar_loopback.log; exit 1)
+kill $SIDECAR_PID 2>/dev/null || true
+cat /tmp/loopback_verify.json
 
 /tmp/ci_venv/bin/python -B - <<'PY'
 import json
 from pathlib import Path
 cov = json.loads(Path("/tmp/cov_audit.json").read_text(encoding="utf-8"))
+lb = json.loads(Path("/tmp/loopback_verify.json").read_text(encoding="utf-8"))
+core_tail = Path("/tmp/core_pytest_out.txt").read_text(encoding="utf-8").splitlines()[-5:]
 pytest_tail = Path("/tmp/pytest_out.txt").read_text(encoding="utf-8").splitlines()[-5:]
 mut_tail = Path("/tmp/mut_out.txt").read_text(encoding="utf-8").splitlines()[-5:]
 e2e_tail = Path("/tmp/e2e_out.txt").read_text(encoding="utf-8").splitlines()[-5:]
-canary_tail = Path("/tmp/canary_out.txt").read_text(encoding="utf-8").splitlines()[-5:]
+z3_fb_tail = Path("/tmp/z3_finbench.txt").read_text(encoding="utf-8").splitlines()[-5:]
 Path("/tmp/ci_offload_report.json").write_text(json.dumps({{
     "all_gates_passed": True,
     "coverage_audit": cov,
+    "core_4dep_pytest_summary": core_tail,
     "pytest_summary": pytest_tail,
     "mutation_summary": mut_tail,
     "e2e_summary": e2e_tail,
-    "canary_summary": canary_tail,
+    "finbench_z3_summary": z3_fb_tail,
+    "simulated_aca_loopback": lb,
 }}, indent=2, sort_keys=True), encoding="utf-8")
 PY
 echo "CLOUD_CI_ALL_GATES_PASSED"
@@ -354,7 +450,7 @@ echo "CLOUD_CI_ALL_GATES_PASSED"
         display_name="argus-cloud-ci-verification",
         cpus=cpus,
         memory_mib=memory_mib,
-        timeout_seconds=1800,
+        timeout_seconds=2400,
         labels={"workload": "full-ci-mutation-coverage"},
     ) as sbx:
         sbx_id = sbx.sandbox_id
@@ -364,8 +460,15 @@ echo "CLOUD_CI_ALL_GATES_PASSED"
         w_dig = _upload_tar_gz(client, sbx_id, repo_files, dest_dir="/tmp/argus_repo")
         print(f"  Upload complete (workspace_digest={w_dig[:16]}...); launching detached CI driver...", flush=True)
 
-        # Stage driver script and launch detached so long CI jobs never hit single-HTTP 300s proxy caps!
-        client.upload_files(sbx_id, {"run_ci.sh": ci_driver.encode("utf-8")}, dest_dir="/tmp")
+        # Stage host git diff snapshot + driver script and launch detached so long CI jobs never hit proxy caps!
+        client.upload_files(
+            sbx_id,
+            {
+                "run_ci.sh": ci_driver.encode("utf-8"),
+                "argus_host_diffs.json": json.dumps(host_diffs, sort_keys=True).encode("utf-8"),
+            },
+            dest_dir="/tmp",
+        )
         launch = client.exec_command(
             sbx_id,
             [
@@ -379,7 +482,7 @@ echo "CLOUD_CI_ALL_GATES_PASSED"
             raise DockerSandboxTransportError(f"Failed launching detached CI driver: {launch.stderr}")
 
         # Poll bounded status every 15s (up to 1500s total) printing live step progress!
-        poll_deadline = time.monotonic() + 1500.0
+        poll_deadline = time.monotonic() + 2100.0
         final_rc: int | None = None
         last_line_seen = ""
         while time.monotonic() < poll_deadline:
@@ -470,6 +573,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ci-cpus", type=int, default=8)
     parser.add_argument("--ci-memory-mib", type=int, default=16384)
     parser.add_argument("--mutation-workers", type=int, default=6)
+    parser.add_argument(
+        "--diff-base",
+        action="append",
+        dest="diff_bases",
+        default=None,
+        help="Git base commit/ref for differential patch coverage (>=90%%). May be repeated.",
+    )
+    parser.add_argument("--min-diff-coverage", type=float, default=90.0)
     parser.add_argument("--max-compute-usd", type=str, default="8.00")
     parser.add_argument("--allow-nat64", action="store_true", default=True)
     parser.add_argument(
@@ -505,12 +616,15 @@ def main(argv: list[str] | None = None) -> int:
                 signer=signer,
             )
         if args.mode in ("verify-ci", "both"):
+            eff_bases = tuple(args.diff_bases) if args.diff_bases else ("HEAD",)
             out_doc["cloud_ci_verification"] = run_cloud_ci_verification(
                 client,
                 cpus=args.ci_cpus,
                 memory_mib=args.ci_memory_mib,
                 mutation_workers=args.mutation_workers,
                 signer=signer,
+                diff_bases=eff_bases,
+                min_diff_coverage=float(args.min_diff_coverage),
             )
     finally:
         client.cleanup_all_tracked_sandboxes()

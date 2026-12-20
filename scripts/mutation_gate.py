@@ -3422,6 +3422,22 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
         replacement="            if False and self._spent_compute_usd + min_reserve > self._max_compute_usd:\n                raise DockerSandboxBudgetError(",
         fast_tests=("tests/test_surgical_orchestrator.py::test_m334_docker_cloud_sandbox_client_loopback_lifecycle_attestation_and_budget",),
     ),
+    ComplianceMutant(
+        mutant_id="M335",
+        module="argus_verify.server",
+        description="v3.1 Azure Container Apps Host-guard regression: bypass strict hostname validation on platform/ARGUS_ALLOWED_HOSTS allowing wildcard DNS-rebinding bypass",
+        target="    if not candidate or len(candidate) > 253 or not _VALID_ALLOWED_HOSTNAME_RE.fullmatch(candidate):\n        return None",
+        replacement="    if False and (not candidate or len(candidate) > 253 or not _VALID_ALLOWED_HOSTNAME_RE.fullmatch(candidate)):\n        return None",
+        fast_tests=("tests/test_surgical_orchestrator.py::test_m335_m336_aca_platform_host_guard_and_workbench_surgical_takeover_routes",),
+    ),
+    ComplianceMutant(
+        mutant_id="M336",
+        module="argus_verify.server",
+        description="v3.1 MLRO takeover integrity regression: bypass missing partial_takeover_proposal 409 Conflict guard on POST /v1/workbench/runs/{run_id}/takeover",
+        target='        if partial is None:\n            raise HTTPException(\n                status_code=409,\n                detail=f"Run {run_id} has no partial takeover proposal (status={rec.status})",\n            )',
+        replacement='        if False and partial is None:\n            raise HTTPException(\n                status_code=409,\n                detail=f"Run {run_id} has no partial takeover proposal (status={rec.status})",\n            )',
+        fast_tests=("tests/test_surgical_orchestrator.py::test_m335_m336_aca_platform_host_guard_and_workbench_surgical_takeover_routes",),
+    ),
 )
 
 _WORKER_SCRIPT = r"""

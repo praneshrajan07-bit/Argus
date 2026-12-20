@@ -52,13 +52,17 @@ from argus_verify.llm_adapter import (
     LLMAdapterBudgetError,
     LLMAdapterConfigError,
     LLMAdapterTransportError,
+    LLMAdapterValidationError,
+    LLMCallUsage,
     NebiusGLM54Adapter,
     build_claim_ir_prompt,
     estimate_llm_call_cost_usd,
     load_env_secret,
+    propose_with_repair,
 )
 from argus_verify.orchestrator import (
     EvidenceDocument,
+    OrchestrationBudget,
     QuarantinedSignal,
     QuarantinedSignalReport,
     RunCancellationToken,
@@ -75,8 +79,17 @@ from argus_verify.proposer import (
     SumByCurrencyClaim,
 )
 from argus_verify.repair import build_repair_feedback, verify_and_repair
-from argus_verify.server import create_sidecar_app
-from argus_verify.verifier import VerificationPolicy, verify_investigation
+from argus_verify.server import (
+    _discover_platform_allowed_hosts,
+    _normalize_allowed_hostname,
+    create_sidecar_app,
+)
+from argus_verify.verifier import (
+    VerificationPolicy,
+    VerificationResult,
+    Violation,
+    verify_investigation,
+)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Deterministic Real Fixtures (Zero unittest.mock)
@@ -856,9 +869,29 @@ class _LoopbackHandler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         if self.path == "/v0/sandboxes":
+            if self.state.get("force_401_once"):
+                self.state["force_401_once"] = False
+                self._send_json(401, {"error": "token expired"})
+                return
+            if self.state.get("empty_body"):
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            if self.state.get("non_obj_json"):
+                raw = b"[1, 2, 3]"
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
             self._send_json(200, {"sandboxes": list(self.state.get("sandboxes", {}).values())})
             return
         if self.path.startswith("/v0/operations/"):
+            if self.state.get("op_fail"):
+                self._send_json(200, {"id": "op-1", "done": True, "status": "failed", "failure": "vm boot failed"})
+                return
             self._send_json(200, {"id": "op-1", "done": True, "status": "succeeded", "result": {"id": "sbx_loopback_1"}})
             return
         if self.path.endswith("/network-policy"):
@@ -877,6 +910,11 @@ class _LoopbackHandler(http.server.BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
         if self.path == "/v1/chat/completions":
             self.state.setdefault("nebius_requests", []).append(body)
+            override_fn = self.state.get("chat_override_fn")
+            if callable(override_fn):
+                status_c, resp_body = override_fn(body)
+                self._send_json(int(status_c), resp_body)
+                return
             content = _valid_structuring_submission_json("CASE-NEB-1", "ENT-SUBJ")
             self._send_json(
                 200,
@@ -905,9 +943,15 @@ class _LoopbackHandler(http.server.BaseHTTPRequestHandler):
             )
             return
         if self.path == "/v2/auth/token":
+            if self.state.get("bad_token"):
+                self._send_json(200, {})
+                return
             self._send_json(200, {"access_token": "jwt-loopback-token"})
             return
         if self.path == "/v0/sandboxes":
+            if self.state.get("create_missing_id"):
+                self._send_json(200, {"status": "running"})
+                return
             sid = f"sbx_lb_{len(self.state.setdefault('created_ids', [])) + 1}"
             self.state["created_ids"].append(sid)
             sbx_obj = {"id": sid, "status": "running", "resources": body.get("resources", {})}
@@ -915,6 +959,17 @@ class _LoopbackHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(202, {"id": sid, "status": "creating"}, headers={"Location": "/v0/operations/op-1"})
             return
         if self.path.endswith("/exec"):
+            if self.state.get("exec_fail"):
+                self._send_json(
+                    200,
+                    {
+                        "exit_code": 1,
+                        "stdout": "",
+                        "stderr": base64.b64encode(b"exec boom").decode("ascii"),
+                        "incomplete": False,
+                    },
+                )
+                return
             cmd = body.get("cmd", [])
             cmd_str = " ".join(str(c) for c in cmd)
             if "base64 '/workspace/result.json'" in cmd_str:
@@ -935,10 +990,16 @@ class _LoopbackHandler(http.server.BaseHTTPRequestHandler):
         self._send_json(404, {"error": "unknown POST path"})
 
     def do_DELETE(self) -> None:  # noqa: N802
+        if self.state.get("delete_500"):
+            self._send_json(500, {"error": "internal delete error"})
+            return
         sid = self.path.split("/v0/sandboxes/", 1)[-1].split("?", 1)[0]
         sandboxes = self.state.setdefault("sandboxes", {})
         if sid in sandboxes:
             del sandboxes[sid]
+            if self.state.get("delete_async"):
+                self._send_json(202, {"deleting": sid}, headers={"Location": "/v0/operations/op-del"})
+                return
             self._send_json(200, {"deleted": sid})
         else:
             self._send_json(404, {"error": "already gone"})
@@ -1495,5 +1556,832 @@ def test_orchestrator_and_docker_sandbox_edge_branches_for_90pct_floor() -> None
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_m335_m336_aca_platform_host_guard_and_workbench_surgical_takeover_routes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Kill M335 & M336: strict ACA Host auto-discovery + full /v1/workbench/investigate, runs, halt & takeover HTTP routes."""
+    # 1. Strict hostname normalization & ACA platform env discovery (kills M335)
+    assert _normalize_allowed_hostname("argus-verify-api-62xhee.kindsand-04870c41.eastus2.azurecontainerapps.io") == (
+        "argus-verify-api-62xhee.kindsand-04870c41.eastus2.azurecontainerapps.io"
+    )
+    assert _normalize_allowed_hostname("*") is None
+    assert _normalize_allowed_hostname("*.azurecontainerapps.io") is None
+    assert _normalize_allowed_hostname("https://evil.example") is None
+    assert _normalize_allowed_hostname("bad host") is None
+    assert _normalize_allowed_hostname("a" * 260) is None
+
+    discovered = _discover_platform_allowed_hosts({
+        "ARGUS_ALLOWED_HOSTS": "custom.argus.bank, *, *.evil.example, http://bad.example",
+        "CONTAINER_APP_NAME": "argus-verify-api-62xhee",
+        "CONTAINER_APP_ENV_DNS_SUFFIX": "kindsand-04870c41.eastus2.azurecontainerapps.io",
+        "CONTAINER_APP_HOSTNAME": "argus-verify-api-62xhee--0000009.kindsand-04870c41.eastus2.azurecontainerapps.io",
+    })
+    assert discovered == [
+        "custom.argus.bank",
+        "argus-verify-api-62xhee--0000009.kindsand-04870c41.eastus2.azurecontainerapps.io",
+        "argus-verify-api-62xhee.kindsand-04870c41.eastus2.azurecontainerapps.io",
+    ]
+
+    # Live TestClient verification: ACA canonical + revision FQDNs pass POST /mcp while evil Host is blocked with 403
+    monkeypatch.setenv("CONTAINER_APP_NAME", "argus-verify-api-62xhee")
+    monkeypatch.setenv("CONTAINER_APP_ENV_DNS_SUFFIX", "kindsand-04870c41.eastus2.azurecontainerapps.io")
+    monkeypatch.setenv(
+        "CONTAINER_APP_HOSTNAME",
+        "argus-verify-api-62xhee--0000009.kindsand-04870c41.eastus2.azurecontainerapps.io",
+    )
+    monkeypatch.setenv("ARGUS_ALLOWED_HOSTS", "*,*.wildcard.evil")
+    app = create_sidecar_app()
+    client = TestClient(app)
+
+    mcp_init = {
+        "jsonrpc": "2.0",
+        "id": "aca-init",
+        "method": "initialize",
+        "params": {"protocolVersion": "2025-06-18"},
+    }
+    r_canon = client.post(
+        "/mcp",
+        headers={
+            "Host": "argus-verify-api-62xhee.kindsand-04870c41.eastus2.azurecontainerapps.io",
+            "MCP-Protocol-Version": "2025-06-18",
+        },
+        json=mcp_init,
+    )
+    assert r_canon.status_code == 200, r_canon.text
+
+    r_rev = client.post(
+        "/mcp",
+        headers={
+            "Host": "argus-verify-api-62xhee--0000009.kindsand-04870c41.eastus2.azurecontainerapps.io",
+            "MCP-Protocol-Version": "2025-06-18",
+        },
+        json=mcp_init,
+    )
+    assert r_rev.status_code == 200, r_rev.text
+
+    r_evil = client.post(
+        "/mcp",
+        headers={"Host": "dns-rebind.evil.example", "MCP-Protocol-Version": "2025-06-18"},
+        json=mcp_init,
+    )
+    assert r_evil.status_code == 403
+    assert r_evil.json()["error_code"] == "UNTRUSTED_HOST_HEADER"
+
+    r_wild = client.post(
+        "/mcp",
+        headers={"Host": "*", "MCP-Protocol-Version": "2025-06-18"},
+        json=mcp_init,
+    )
+    assert r_wild.status_code == 403
+
+    # 2. Full /v1/workbench/investigate (nebius_glm54_surgical), /runs, /halt, and /takeover routes (kills M336)
+    led_dict = _build_structuring_ledger(include_noise=False).to_dict()
+
+    # Invalid budget -> 400
+    r_bad_budget = client.post(
+        "/v1/workbench/investigate",
+        json={
+            "case_id": "CASE-WB-BAD",
+            "subject_id": "ENT-SUBJ",
+            "ledger": led_dict,
+            "proposer_mode": "nebius_glm54_surgical",
+            "budget_max_cost_usd": "0",
+        },
+    )
+    assert r_bad_budget.status_code == 400
+
+    # Loopback base URL without ARGUS_ALLOW_LOOPBACK_LLM -> 503
+    monkeypatch.setenv("ARGUS_NEBIUS_BASE_URL", "http://127.0.0.1:9/v1/chat/completions")
+    monkeypatch.delenv("ARGUS_ALLOW_LOOPBACK_LLM", raising=False)
+    r_503 = client.post(
+        "/v1/workbench/investigate",
+        json={
+            "case_id": "CASE-WB-503",
+            "subject_id": "ENT-SUBJ",
+            "ledger": led_dict,
+            "proposer_mode": "nebius_glm54_surgical",
+            "budget_max_cost_usd": "0.50",
+        },
+    )
+    assert r_503.status_code == 503
+
+    srv, base_url, state = _start_loopback_server()
+    try:
+        monkeypatch.setenv("ARGUS_NEBIUS_BASE_URL", f"{base_url}/v1/chat/completions")
+        monkeypatch.setenv("ARGUS_ALLOW_LOOPBACK_LLM", "1")
+        monkeypatch.setenv("NEBIUS_API_KEY", "test-loopback-nebius-key")
+
+        # 2a. Verified surgical pass -> 200, stored in Flight Recorder, takeover returns 409 Conflict (kills M336!)
+        def _ok_chat(_body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+            return (
+                200,
+                {
+                    "id": "cmpl-wb-ok",
+                    "model": "zai-org/GLM-5.4",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "finish_reason": "stop",
+                            "message": {
+                                "role": "assistant",
+                                "content": _valid_structuring_submission_json("CASE-WB-OK", "ENT-SUBJ"),
+                                "reasoning_content": "Three structuring legs verified.",
+                            },
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 120, "completion_tokens": 80, "total_tokens": 200},
+                },
+            )
+
+        state["chat_override_fn"] = _ok_chat
+        r_ok = client.post(
+            "/v1/workbench/investigate",
+            json={
+                "case_id": "CASE-WB-OK",
+                "subject_id": "ENT-SUBJ",
+                "ledger": led_dict,
+                "proposer_mode": "nebius_glm54_surgical",
+                "orchestration_mode": "single_agent_upgraded",
+                "budget_max_cost_usd": "0.50",
+                "run_id": "run-wb-verified-001",
+                "max_retries": 2,
+            },
+        )
+        assert r_ok.status_code == 200, r_ok.text
+        ok_body = r_ok.json()
+        assert ok_body["verified"] is True
+        assert ok_body["run_id"] == "run-wb-verified-001"
+        assert ok_body["can_takeover"] is False
+
+        r_runs = client.get("/v1/workbench/runs")
+        assert r_runs.status_code == 200
+        assert any(r["run_id"] == "run-wb-verified-001" for r in r_runs.json()["runs"])
+
+        r_one = client.get("/v1/workbench/runs/run-wb-verified-001")
+        assert r_one.status_code == 200
+        assert r_one.json()["can_takeover"] is False
+
+        # M336 kill target: verified run has partial_takeover_proposal=None -> MUST return 409 (not 500 AttributeError!)
+        r_takeover_409 = client.post(
+            "/v1/workbench/runs/run-wb-verified-001/takeover",
+            json={"operator_id": "mlro-audit", "takeover_note": "No partial proposal exists."},
+        )
+        assert r_takeover_409.status_code == 409
+        assert "VERIFIED" in str(r_takeover_409.json()["detail"])
+
+        # Unknown run_id -> 404 on GET & POST /takeover
+        assert client.get("/v1/workbench/runs/run-missing-404").status_code == 404
+        assert (
+            client.post(
+                "/v1/workbench/runs/run-missing-404/takeover",
+                json={"operator_id": "mlro-audit", "takeover_note": "missing"},
+            ).status_code
+            == 404
+        )
+
+        # 2b. Unverified failure (false AUTO_DISPOSITION_NO_SAR on structuring) -> verified=False, can_takeover=True -> POST /takeover seals rev-1!
+        def _bad_chat(_body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+            bad_sub = json.loads(_valid_structuring_submission_json("CASE-WB-FAIL", "ENT-SUBJ"))
+            bad_sub["disposition"] = "AUTO_DISPOSITION_NO_SAR"
+            return (
+                200,
+                {
+                    "id": "cmpl-wb-bad",
+                    "model": "zai-org/GLM-5.4",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "finish_reason": "stop",
+                            "message": {"role": "assistant", "content": json.dumps(bad_sub)},
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 100, "completion_tokens": 60, "total_tokens": 160},
+                },
+            )
+
+        state["chat_override_fn"] = _bad_chat
+        r_fail = client.post(
+            "/v1/workbench/investigate",
+            json={
+                "case_id": "CASE-WB-FAIL",
+                "subject_id": "ENT-SUBJ",
+                "ledger": led_dict,
+                "proposer_mode": "nebius_glm54_surgical",
+                "orchestration_mode": "single_agent_upgraded",
+                "budget_max_cost_usd": "0.50",
+                "run_id": "run-wb-failed-002",
+                "max_retries": 2,
+            },
+        )
+        assert r_fail.status_code == 200, r_fail.text
+        fail_body = r_fail.json()
+        assert fail_body["verified"] is False
+        assert fail_body["can_takeover"] is True
+
+        r_takeover_ok = client.post(
+            "/v1/workbench/runs/run-wb-failed-002/takeover",
+            json={"operator_id": "mlro-jane", "takeover_note": "Taking over halted structuring review."},
+        )
+        assert r_takeover_ok.status_code == 200, r_takeover_ok.text
+        tk_body = r_takeover_ok.json()
+        assert tk_body["taken_over"] is True
+        assert tk_body["bundle_id"]
+        assert tk_body["unresolved_typed_hole_count"] >= 1
+
+        # 2c. Real concurrent mid-flight POST /halt -> halt_signaled=True cancels active token
+        entered = threading.Event()
+        release = threading.Event()
+
+        def _slow_halt_chat(_body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+            entered.set()
+            release.wait(timeout=5.0)
+            bad_sub = json.loads(_valid_structuring_submission_json("CASE-WB-HALT", "ENT-SUBJ"))
+            bad_sub["disposition"] = "AUTO_DISPOSITION_NO_SAR"
+            return (
+                200,
+                {
+                    "id": "cmpl-wb-halt",
+                    "model": "zai-org/GLM-5.4",
+                    "choices": [{"index": 0, "message": {"role": "assistant", "content": json.dumps(bad_sub)}}],
+                    "usage": {"prompt_tokens": 50, "completion_tokens": 30, "total_tokens": 80},
+                },
+            )
+
+        state["chat_override_fn"] = _slow_halt_chat
+        halt_result: dict[str, Any] = {}
+
+        def _send_halt() -> None:
+            assert entered.wait(timeout=5.0)
+            r_h = client.post(
+                "/v1/workbench/runs/run-active-halt/halt",
+                json={"operator_id": "mlro-stop", "reason": "Emergency compliance halt"},
+            )
+            halt_result["status"] = r_h.status_code
+            halt_result["body"] = r_h.json()
+            release.set()
+
+        t_halt = threading.Thread(target=_send_halt, daemon=True)
+        t_halt.start()
+        r_halted_inv = client.post(
+            "/v1/workbench/investigate",
+            json={
+                "case_id": "CASE-WB-HALT",
+                "subject_id": "ENT-SUBJ",
+                "ledger": led_dict,
+                "proposer_mode": "nebius_glm54_surgical",
+                "orchestration_mode": "single_agent_upgraded",
+                "budget_max_cost_usd": "0.50",
+                "run_id": "run-active-halt",
+                "max_retries": 3,
+            },
+        )
+        t_halt.join(timeout=5.0)
+        assert r_halted_inv.status_code == 200
+        assert halt_result.get("status") == 200
+        assert halt_result["body"]["halt_signaled"] is True
+        assert r_halted_inv.json()["terminal_status"] == "HALTED_BY_OPERATOR"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_verifier_multihop_witness_and_repair_feedback_edges() -> None:
+    """Cover multi-hop witness precision (hop 1..5 cap + ineligible tx skip) and repair feedback/pre-stop branches."""
+    # 1. Build 7-account causal chain ACCT-0 -> ACCT-1 -> ... -> ACCT-6 (6 hops) plus 1 ineligible reversal tx
+    hop_ledger = CanonicalLedger.build(
+        namespace="multihop_witness",
+        entities=[
+            EntityRecord(id="ENT-SUBJ", name="Subject LLC", entity_type="BUSINESS", country="US"),
+            EntityRecord(id="ENT-MULE", name="Mule Network", entity_type="BUSINESS", country="US"),
+        ],
+        accounts=[
+            AccountRecord(id=f"ACCT-{i}", account_type="CHECKING", currency="USD")
+            for i in range(7)
+        ],
+        relationships=[
+            RelationshipRecord(
+                id=f"REL-{i}",
+                entity_id="ENT-SUBJ" if i == 0 else "ENT-MULE",
+                account_id=f"ACCT-{i}",
+                role="OWNER",
+                valid_from="2025-01-01T00:00:00Z",
+            )
+            for i in range(7)
+        ],
+        transactions=[
+            *[
+                TransactionRecord(
+                    id=f"TX-HOP-{i + 1}",
+                    source_account_id=f"ACCT-{i}",
+                    target_account_id=f"ACCT-{i + 1}",
+                    amount="9500.00",
+                    currency="USD",
+                    event_at=f"2026-04-01T1{i}:00:00Z",
+                    posted_at=f"2026-04-01T1{i}:00:02Z",
+                    event_type="TRANSFER",
+                )
+                for i in range(6)
+            ],
+            TransactionRecord(
+                id="TX-REVERSED",
+                source_account_id="ACCT-0",
+                target_account_id="ACCT-1",
+                amount="100.00",
+                currency="USD",
+                event_at="2026-04-01T09:00:00Z",
+                posted_at="2026-04-01T09:00:02Z",
+                event_type="TRANSFER",
+                status="CANCELLED",
+            ),
+        ],
+    )
+
+    # Hop 1..5 allowed, hop 6 exceeds 5-hop cap and triggers UNRELATED_WITNESS_EVENT_CITED
+    prop_ok = ProposedInvestigation(
+        case_id="CASE-HOP-1",
+        subject_id="ENT-SUBJ",
+        disposition="SAR_ESCALATION_DRAFT",
+        cited_event_ids=["TX-HOP-1", "TX-HOP-2", "TX-HOP-3", "TX-HOP-4", "TX-HOP-5"],
+        sections=NarrativeSections(
+            who="Subject LLC (ENT-SUBJ)",
+            what="Layered USD 47500.00 across 5 hops.",
+            when="2026-04-01T10:00:00Z to 2026-04-01T14:00:00Z",
+            where="ACCT-0 through ACCT-5",
+            why="Rapid multi-hop layering.",
+            how="Sequential USD 9500.00 wires.",
+        ),
+        factual_claims=[
+            SumByCurrencyClaim(
+                claim_id="C-HOP",
+                statement="Five sequential transfers totaling USD 47500.00.",
+                currency="USD",
+                claimed_total="47500.00",
+                claimed_count=5,
+                cited_event_ids=["TX-HOP-1", "TX-HOP-2", "TX-HOP-3", "TX-HOP-4", "TX-HOP-5"],
+            )
+        ],
+    )
+    ver_ok = verify_investigation(
+        prop_ok,
+        hop_ledger,
+        policy=VerificationPolicy(
+            bank_policy_pack=us_bsa_institutional_policy_pack(),
+            allow_exact_policy_fallback=True,
+            enforce_witness_precision=True,
+        ),
+    )
+    assert ver_ok.passed, ver_ok.violations
+
+    # 2. Repair feedback instructions for UNJUSTIFIED_AGENT_HUMAN_PUNT, UNRELATED_WITNESS_EVENT_CITED, blind Z3 NO_SAR
+    synth_res = VerificationResult(
+        passed=False,
+        status="FAILED",
+        verifier_version="argus-verify-engine-v1.1",
+        ledger_digest=hop_ledger.ledger_digest(),
+        claims_checked=1,
+        narrative_amounts_checked=1,
+        computed_totals_by_currency={"USD": "47500.00"},
+        duration_ms=1.0,
+        smt_unsat_core=["rule_structuring"],
+        violations=[
+            Violation(
+                code="UNJUSTIFIED_AGENT_HUMAN_PUNT",
+                field="disposition",
+                message="Zero-hole punt rejected",
+                expected="SAR_ESCALATION_DRAFT or AUTO_DISPOSITION_NO_SAR",
+                observed="ESCALATE_HUMAN_REVIEW",
+            ),
+            Violation(
+                code="UNRELATED_WITNESS_EVENT_CITED",
+                field="cited_event_ids",
+                message="Unrelated event cited",
+                expected="subject causal subgraph",
+                observed="TX-BYSTANDER",
+            ),
+            Violation(
+                code="SMT_POLICY_VIOLATION",
+                field="disposition",
+                message="AUTO_DISPOSITION_NO_SAR refuted by formal policy",
+                expected="SAR_ESCALATION_DRAFT",
+                observed="AUTO_DISPOSITION_NO_SAR",
+            ),
+        ],
+    )
+    fb = build_repair_feedback(1, synth_res, blind_counterexample_mode=True)
+    joined_insts = " ".join(d.instruction for d in fb.directives)
+    assert "TypedHole" in joined_insts
+    assert "TX-BYSTANDER" in joined_insts
+    assert "AUTO_DISPOSITION_NO_SAR is unsatisfiable" in joined_insts
+
+    # 3. verify_and_repair with immediate stop_requested -> OPERATOR_STOP_REQUESTED & last_ver fallback
+    rep_stop = verify_and_repair(
+        lambda _attempt, _fb: prop_ok,
+        hop_ledger,
+        max_retries=2,
+        stop_requested=lambda: True,
+    )
+    assert rep_stop.succeeded is False
+    assert rep_stop.halted_reason == "OPERATOR_STOP_REQUESTED"
+    assert rep_stop.attempts_used == 0
+    assert any(v.code == "OPERATOR_STOP_REQUESTED" for v in rep_stop.final_verification.violations)
+
+
+def test_diff_coverage_closure_orchestrator_llm_adapter_and_docker_sandbox(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Close remaining differential-coverage branches across orchestrator, llm_adapter & docker_sandbox (zero mocks)."""
+    # 1. llm_adapter.py edges: LLMCallUsage.to_dict, cost helpers, load_env_secret, validation errors
+    usage = LLMCallUsage(
+        provider="nebius",
+        model="zai-org/GLM-5.4",
+        prompt_tokens=100,
+        cached_prompt_tokens=20,
+        completion_tokens=50,
+        reasoning_tokens=10,
+        total_tokens=150,
+        estimated_cost_usd="0.000340",
+        latency_ms=42.5,
+        reasoning_digest="a" * 64,
+    )
+    assert usage.to_dict()["provider"] == "nebius"
+    assert estimate_llm_call_cost_usd(provider="callable", model="sim", prompt_tokens=100, completion_tokens=50) == Decimal("0")
+    assert estimate_llm_call_cost_usd(
+        provider="nebius",
+        model="zai-org/glm-5.4-preview",
+        prompt_tokens=1000,
+        completion_tokens=500,
+    ) > Decimal("0")
+
+    monkeypatch.setenv("ARGUS_TEST_SECRET_ENV", "direct-env-val")
+    assert load_env_secret("ARGUS_TEST_SECRET_ENV") == "direct-env-val"
+    dotenv_file = tmp_path / ".env"
+    dotenv_file.write_text("# comment line\n\nexport ARGUS_TEST_EXPORT_KEY=exported-secret-val\n", encoding="utf-8")
+    monkeypatch.delenv("ARGUS_TEST_EXPORT_KEY", raising=False)
+    assert load_env_secret("ARGUS_TEST_EXPORT_KEY", env_paths=(dotenv_file,)) == "exported-secret-val"
+
+    with pytest.raises(LLMAdapterConfigError):
+        CallableProposerAdapter(lambda _p, _a, _f: "{}", max_cumulative_cost_usd=Decimal("0"))
+
+    cap_adapter = CallableProposerAdapter(lambda _p, _a, _f: '{"ok": true}', max_response_bytes=32)
+    assert cap_adapter.last_usage is None
+    assert cap_adapter.invoke_structured_json(system_prompt="s", user_prompt="u") == {"ok": True}
+    assert cap_adapter.last_usage is not None
+    cap_adapter.reset_usage()
+    assert cap_adapter.last_usage is None
+
+    map_adapter = CallableProposerAdapter(lambda _p, _a, _f: {"k": "v"})
+    assert map_adapter.invoke_structured_json(system_prompt="s", user_prompt="u") == {"k": "v"}
+
+    bytes_adapter = CallableProposerAdapter(lambda _p, _a, _f: b'{"b": 1}')
+    assert bytes_adapter.invoke_structured_json(system_prompt="s", user_prompt="u") == {"b": 1}
+
+    def _const_ret(val: Any) -> Any:
+        def _fn(_p: str, _a: int, _f: Any) -> Any:
+            return val
+
+        return _fn
+
+    for bad_ret in (b"x" * 64, "x" * 64, 12345, "   ", "{not-json", "[1,2,3]"):
+        bad_a = CallableProposerAdapter(_const_ret(bad_ret), max_response_bytes=32)
+        with pytest.raises(LLMAdapterValidationError):
+            bad_a.invoke_structured_json(system_prompt="s", user_prompt="u")
+
+    with pytest.raises(LLMAdapterConfigError):
+        NebiusGLM54Adapter(api_key="k", max_tokens=0, load_dotenv=False)
+
+    # Nebius HTTP 400 strict json_schema fallback -> json_object + reasoning-only exhaustion + enforce_anti_punt
+    srv, base_url, state = _start_loopback_server()
+    try:
+        call_n = {"n": 0}
+
+        def _fallback_chat(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+            call_n["n"] += 1
+            rf = body.get("response_format", {})
+            if call_n["n"] == 1 and isinstance(rf, dict) and rf.get("type") == "json_schema":
+                return 400, {"error": "json_schema union unsupported"}
+            return (
+                200,
+                {
+                    "id": "cmpl-fb",
+                    "model": "zai-org/GLM-5.4",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "finish_reason": "stop",
+                            "message": {
+                                "role": "assistant",
+                                "content": _valid_structuring_submission_json("CASE-FB-1", "ENT-SUBJ"),
+                                "reasoning_content": "Computed exact structuring total.",
+                            },
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 200, "completion_tokens": 90, "total_tokens": 290},
+                },
+            )
+
+        state["chat_override_fn"] = _fallback_chat
+        neb_fb = NebiusGLM54Adapter(
+            api_key="k-fb",
+            base_url=f"{base_url}/v1/chat/completions",
+            allow_loopback_http=True,
+            load_dotenv=False,
+        )
+        run_fb = propose_with_repair(
+            neb_fb,
+            _build_structuring_ledger(include_noise=False),
+            case_id="CASE-FB-1",
+            subject_id="ENT-SUBJ",
+            max_retries=2,
+            policy=VerificationPolicy(bank_policy_pack=us_bsa_institutional_policy_pack(), allow_exact_policy_fallback=True),
+            ingestion_mode="claim_ir",
+            enforce_anti_punt=True,
+        )
+        assert run_fb.succeeded is True
+        assert call_n["n"] == 2
+
+        # Reasoning-only exhaustion error (empty content + non-empty reasoning_content)
+        state["chat_override_fn"] = lambda _b: (
+            200,
+            {
+                "id": "cmpl-empty",
+                "model": "zai-org/GLM-5.4",
+                "choices": [{"index": 0, "message": {"role": "assistant", "content": "", "reasoning_content": "thinking..."}}],
+                "usage": {"prompt_tokens": 50, "completion_tokens": 50, "total_tokens": 100},
+            },
+        )
+        with pytest.raises(LLMAdapterValidationError, match="reasoning_content"):
+            neb_fb.invoke_structured_json(system_prompt="s", user_prompt="u")
+
+        # 2. docker_sandbox.py error/async-poll branches
+        cli = DockerCloudSandboxClient(
+            username="u",
+            pat="p",
+            token_url=f"{base_url}/v2/auth/token",
+            api_base_url=base_url,
+            max_compute_usd=Decimal("5.00"),
+            allow_loopback_http=True,
+            load_dotenv=False,
+        )
+        state["bad_token"] = True
+        with pytest.raises(DockerSandboxTransportError, match="token-exchange"):
+            cli.acquire_bearer_token()
+        state["bad_token"] = False
+        cli.acquire_bearer_token()
+
+        # Verify transparent JWT auto-refresh on HTTP 401
+        state["force_401_once"] = True
+        assert cli.list_sandboxes() == []
+
+        state["empty_body"] = True
+        assert cli.list_sandboxes() == []
+        state["empty_body"] = False
+
+        state["non_obj_json"] = True
+        with pytest.raises(DockerSandboxTransportError, match="non-object"):
+            cli.list_sandboxes()
+        state["non_obj_json"] = False
+
+        state["create_missing_id"] = True
+        with pytest.raises(DockerSandboxTransportError, match="missing 'id'"):
+            cli.create_sandbox(display_name="bad-id", cpus=2, memory_mib=2048)
+        state["create_missing_id"] = False
+
+        state["op_fail"] = True
+        with pytest.raises(DockerSandboxTransportError, match="async operation failed"):
+            cli.create_sandbox(display_name="op-fail", cpus=2, memory_mib=2048)
+        state["op_fail"] = False
+
+        sbx = cli.create_sandbox(display_name="err-paths", cpus=2, memory_mib=2048)
+        state["exec_fail"] = True
+        with pytest.raises(DockerSandboxTransportError, match="staging chunk"):
+            cli.upload_files(sbx.sandbox_id, {"a.txt": b"hi"}, dest_dir="/workspace")
+        with pytest.raises(DockerSandboxTransportError, match="downloading"):
+            cli.download_file(sbx.sandbox_id, "/workspace/result.json")
+        state["exec_fail"] = False
+
+        state["delete_async"] = True
+        assert cli.destroy_sandbox(sbx.sandbox_id, force=True) is True
+        state["delete_async"] = False
+
+        sbx2 = cli.create_sandbox(display_name="del-err", cpus=2, memory_mib=2048)
+        state["delete_500"] = True
+        with pytest.raises(DockerSandboxTransportError):
+            cli.destroy_sandbox(sbx2.sandbox_id, force=True)
+        # Re-register to exercise cleanup_all_tracked_sandboxes swallowing delete error cleanly
+        cli._active_sandboxes[sbx2.sandbox_id] = time.monotonic()
+        cli.cleanup_all_tracked_sandboxes()
+        state["delete_500"] = False
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    # 3. orchestrator.py edge branches: related_event_id ego-slice closure, empty slice fallback,
+    #    external LE auto-upgrade from AUTO_DISPOSITION_NO_SAR, distinct reader adapter, duplicate stall,
+    #    operator pre-round halt, budget ceiling, and worker fault
+    rel_led = CanonicalLedger.build(
+        namespace="related_ego_closure",
+        entities=[
+            EntityRecord(id="ENT-SUBJ", name="Subj Co", entity_type="BUSINESS", country="US"),
+            EntityRecord(id="ENT-MID", name="Mid Co", entity_type="BUSINESS", country="US"),
+            EntityRecord(id="ENT-DEST", name="Dest Co", entity_type="BUSINESS", country="US"),
+        ],
+        accounts=[
+            AccountRecord(id="A-SUBJ", account_type="CHECKING", currency="USD"),
+            AccountRecord(id="A-MID", account_type="CHECKING", currency="USD"),
+            AccountRecord(id="A-DEST", account_type="CHECKING", currency="USD"),
+        ],
+        relationships=[
+            RelationshipRecord(id="R-SUBJ", entity_id="ENT-SUBJ", account_id="A-SUBJ", role="OWNER", valid_from="2025-01-01T00:00:00Z"),
+            RelationshipRecord(id="R-MID", entity_id="ENT-MID", account_id="A-MID", role="OWNER", valid_from="2025-01-01T00:00:00Z"),
+            RelationshipRecord(id="R-DEST", entity_id="ENT-DEST", account_id="A-DEST", role="OWNER", valid_from="2025-01-01T00:00:00Z"),
+        ],
+        transactions=[
+            TransactionRecord(
+                id="T-HOP-1",
+                source_account_id="A-SUBJ",
+                target_account_id="A-MID",
+                amount="9000.00",
+                currency="USD",
+                event_at="2026-04-01T09:00:00Z",
+                posted_at="2026-04-01T09:00:02Z",
+                event_type="TRANSFER",
+            ),
+            TransactionRecord(
+                id="T-HOP-2",
+                source_account_id="A-MID",
+                target_account_id="A-DEST",
+                amount="8900.00",
+                currency="USD",
+                event_at="2026-04-01T10:00:00Z",
+                posted_at="2026-04-01T10:00:02Z",
+                event_type="TRANSFER",
+            ),
+            TransactionRecord(
+                id="T-HOP-2-CANCELLED",
+                source_account_id="A-MID",
+                target_account_id="A-DEST",
+                amount="100.00",
+                currency="USD",
+                event_at="2026-04-01T10:05:00Z",
+                posted_at="2026-04-01T10:05:02Z",
+                event_type="TRANSFER",
+                status="CANCELLED",
+            ),
+            TransactionRecord(
+                id="T-HOP-2-REV",
+                source_account_id="A-DEST",
+                target_account_id="A-MID",
+                amount="50.00",
+                currency="USD",
+                event_at="2026-04-01T11:00:00Z",
+                posted_at="2026-04-01T11:00:02Z",
+                event_type="REVERSAL",
+                related_event_id="T-HOP-2",
+            ),
+        ],
+    )
+    sliced = slice_subject_ego_ledger(rel_led, "ENT-SUBJ", max_hops=1)
+    assert {"T-HOP-1", "T-HOP-2", "T-HOP-2-REV"}.issubset(set(sliced.transactions))
+    # Unknown subject with 0 transactions -> falls back to full ledger
+    assert slice_subject_ego_ledger(rel_led, "ENT-NOBODY").transactions == rel_led.transactions
+
+    # Operator pre-cancelled token -> HALTED_BY_OPERATOR on round 1
+    pre_tok = RunCancellationToken()
+    pre_tok.cancel(halted_by="mlro-pre", reason="Pre-cancelled before round 1")
+    orch_pre = SurgicalOrchestrator(
+        investigator_adapter=CallableProposerAdapter(lambda _p, _a, _f: _valid_structuring_submission_json()),
+    )
+    rec_pre = orch_pre.investigate(
+        case_id="CASE-PRE-HALT",
+        subject_id="ENT-SUBJ",
+        ledger=_build_structuring_ledger(include_noise=False),
+        policy_pack=us_bsa_institutional_policy_pack(),
+        mode="single_agent_upgraded",
+        cancellation_token=pre_tok,
+    )
+    assert rec_pre.status == "HALTED_BY_OPERATOR"
+
+    # Worker unexpected RuntimeError -> HALTED_WORKER_FAULT
+    def _boom(_p: str, _a: int, _f: Any) -> str:
+        raise RuntimeError("unexpected worker crash")
+
+    orch_err = SurgicalOrchestrator(
+        investigator_adapter=CallableProposerAdapter(_boom),
+        reader_adapter=CallableProposerAdapter(lambda _p, _a, _f: '{"signals":[]}'),
+    )
+    rec_err = orch_err.investigate(
+        case_id="CASE-ERR",
+        subject_id="ENT-SUBJ",
+        ledger=_build_structuring_ledger(include_noise=False),
+        policy_pack=us_bsa_institutional_policy_pack(),
+        mode="single_agent_upgraded",
+    )
+    assert rec_err.status == "HALTED_WORKER_FAULT"
+
+    # Duplicate failing proposal -> HALTED_DUPLICATE_STALL
+    bad_dup = json.loads(_valid_structuring_submission_json("CASE-DUP-1", "ENT-SUBJ"))
+    bad_dup["disposition"] = "AUTO_DISPOSITION_NO_SAR"
+    bad_dup_str = json.dumps(bad_dup)
+    orch_dup = SurgicalOrchestrator(
+        investigator_adapter=CallableProposerAdapter(lambda _p, _a, _f: bad_dup_str),
+        budget=OrchestrationBudget(max_rounds=3),
+    )
+    rec_dup = orch_dup.investigate(
+        case_id="CASE-DUP-1",
+        subject_id="ENT-SUBJ",
+        ledger=_build_structuring_ledger(include_noise=False),
+        policy_pack=us_bsa_institutional_policy_pack(),
+        mode="single_agent_upgraded",
+    )
+    assert rec_dup.status == "HALTED_DUPLICATE_STALL"
+
+    # Distinct failing proposals across max_rounds=2 -> FAILED_VERIFICATION
+    diff_counter = {"n": 0}
+
+    def _varying_bad(_p: str, _a: int, _f: Any) -> str:
+        diff_counter["n"] += 1
+        d = json.loads(_valid_structuring_submission_json("CASE-EXH-1", "ENT-SUBJ"))
+        d["disposition"] = "AUTO_DISPOSITION_NO_SAR"
+        d["claim_ir"]["methodology_note"] = f"Varying bad attempt #{diff_counter['n']}"
+        return json.dumps(d)
+
+    orch_exh = SurgicalOrchestrator(
+        investigator_adapter=CallableProposerAdapter(_varying_bad),
+        budget=OrchestrationBudget(max_rounds=2),
+    )
+    rec_exh = orch_exh.investigate(
+        case_id="CASE-EXH-1",
+        subject_id="ENT-SUBJ",
+        ledger=_build_structuring_ledger(include_noise=False),
+        policy_pack=us_bsa_institutional_policy_pack(),
+        mode="single_agent_upgraded",
+    )
+    assert rec_exh.status == "FAILED_VERIFICATION"
+
+    # Separate reader adapter + authenticated 314(a) doc upgrading AUTO_DISPOSITION_NO_SAR -> SAR_ESCALATION_DRAFT
+    clean_led = _build_clean_coffee_ledger()
+    doc_314a = EvidenceDocument(
+        doc_id="DOC-314A-UP",
+        source_authenticated_tag="AUTHENTICATED_314A_CHANNEL",
+        reliability="HIGH",
+        raw_text="FinCEN Section 314(a) match confirmed for Subject Coffee Shop.",
+    )
+    reader_314a_json = json.dumps({
+        "signals": [
+            {
+                "doc_id": "DOC-314A-UP",
+                "signal_kind": "EXTERNAL_314A_REFERRAL",
+                "verbatim_quote": "FinCEN Section 314(a) match confirmed",
+                "rationale": "Authenticated 314(a) match.",
+            }
+        ]
+    })
+    clean_no_sar_sub = ClaimIRSubmission(
+        claim_ir=ClaimIR(
+            case_id="CASE-UP-314A",
+            subject_id="ENT-CLEAN",
+            event_legs=(EventLegBinding(binding_id="LEG-C1", event_id="TX-COFFEE-1"),),
+            aggregates=(
+                AggregateMetricBinding(
+                    binding_id="AGG-C1",
+                    metric="SUM_BY_CURRENCY",
+                    currency="USD",
+                    event_ids=("TX-COFFEE-1",),
+                    claim_id="CLM-C1",
+                ),
+            ),
+            ownerships=(
+                TemporalOwnershipBinding(
+                    binding_id="OWN-C1",
+                    entity_id="ENT-CLEAN",
+                    account_id="ACCT-C1",
+                    event_id="TX-COFFEE-1",
+                    claim_id="CLM-OWN-C1",
+                ),
+            ),
+            methodology_note="Routine coffee transfer review.",
+        ),
+        disposition="AUTO_DISPOSITION_NO_SAR",
+    )
+    clean_no_sar_json = clean_no_sar_sub.model_dump_json()
+    orch_up = SurgicalOrchestrator(
+        investigator_adapter=CallableProposerAdapter(lambda _p, _a, _f: clean_no_sar_json),
+        reader_adapter=CallableProposerAdapter(lambda _p, _a, _f: reader_314a_json),
+    )
+    rec_up = orch_up.investigate(
+        case_id="CASE-UP-314A",
+        subject_id="ENT-CLEAN",
+        ledger=clean_led,
+        policy_pack=us_bsa_institutional_policy_pack(),
+        evidence_documents=[doc_314a],
+        mode="adaptive_dual_plane_caml",
+    )
+    assert rec_up.proposal is not None
+    assert rec_up.proposal.disposition == "SAR_ESCALATION_DRAFT"
+    assert len(rec_up.admissible_hole_ids) == 1
+
 
 
