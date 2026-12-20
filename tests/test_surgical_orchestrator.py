@@ -1224,3 +1224,237 @@ def test_rise_again_parallel_shared_adapter_exact_usage_and_failed_round_account
     assert rec_trunc.total_tokens > 0
     assert any(s.stage_id == "worker_error_r1" and s.tokens_used > 0 for s in rec_trunc.stage_events)
 
+
+def test_orchestrator_and_docker_sandbox_edge_branches_for_90pct_floor() -> None:
+    from argus_verify.docker_sandbox import _decode_exec_stream
+    from argus_verify.orchestrator import OrchestrationBudget
+
+    # 1. OrchestrationBudget validation guards & RunCancellationToken timestamp
+    with pytest.raises(ValueError, match="max_rounds"):
+        OrchestrationBudget(max_rounds=0)
+    with pytest.raises(ValueError, match="max_total_tokens"):
+        OrchestrationBudget(max_total_tokens=10)
+    with pytest.raises(ValueError, match="max_cost_usd"):
+        OrchestrationBudget(max_cost_usd=Decimal("0"))
+    with pytest.raises(ValueError, match="max_wall_clock_seconds"):
+        OrchestrationBudget(max_wall_clock_seconds=0.0)
+    with pytest.raises(ValueError, match="max_parallel_workers"):
+        OrchestrationBudget(max_parallel_workers=4)
+
+    tok = RunCancellationToken()
+    tok.cancel(halted_by="op-1", reason="audit stop")
+    assert tok.halted_at_utc is not None
+
+    # 2. Ego-graph slicer 2-hop relay + reversal linkage
+    led_chain = CanonicalLedger.build(
+        namespace="ego_hop_rev",
+        entities=[
+            EntityRecord(id="E-S", entity_type="BUSINESS", name="Subj Co", country="US"),
+            EntityRecord(id="E-M", entity_type="BUSINESS", name="Mid Co", country="US"),
+            EntityRecord(id="E-D", entity_type="BUSINESS", name="Dest Co", country="KY"),
+        ],
+        accounts=[
+            AccountRecord(id="A-S", account_type="CHECKING", currency="USD"),
+            AccountRecord(id="A-M", account_type="CHECKING", currency="USD"),
+            AccountRecord(id="A-D", account_type="CHECKING", currency="USD"),
+        ],
+        relationships=[
+            RelationshipRecord(id="R-S", entity_id="E-S", account_id="A-S", role="OWNER", valid_from="2025-01-01T00:00:00Z"),
+            RelationshipRecord(id="R-M", entity_id="E-M", account_id="A-M", role="OWNER", valid_from="2025-01-01T00:00:00Z"),
+            RelationshipRecord(id="R-D", entity_id="E-D", account_id="A-D", role="OWNER", valid_from="2025-01-01T00:00:00Z"),
+        ],
+        transactions=[
+            TransactionRecord(
+                id="TX-H1",
+                event_type="TRANSFER",
+                source_account_id="A-S",
+                target_account_id="A-M",
+                amount="9500.00",
+                currency="USD",
+                event_at="2026-07-19T10:00:00Z",
+                posted_at="2026-07-19T10:00:02Z",
+            ),
+            TransactionRecord(
+                id="TX-H2",
+                event_type="TRANSFER",
+                source_account_id="A-M",
+                target_account_id="A-D",
+                amount="9400.00",
+                currency="USD",
+                event_at="2026-07-19T11:00:00Z",
+                posted_at="2026-07-19T11:00:02Z",
+            ),
+            TransactionRecord(
+                id="TX-REV1",
+                event_type="REVERSAL",
+                source_account_id="A-M",
+                target_account_id="A-S",
+                amount="10.00",
+                currency="USD",
+                event_at="2026-07-19T12:00:00Z",
+                posted_at="2026-07-19T12:00:02Z",
+                related_event_id="TX-H1",
+            ),
+        ],
+    )
+    ego_chain = slice_subject_ego_ledger(led_chain, "E-S")
+    assert {"TX-H1", "TX-H2", "TX-REV1"}.issubset(set(ego_chain.transactions.keys()))
+
+    # 3. filter_admissible_signals full branch coverage (NONE, Unicode smuggling, auth 314a, UBO, qualitative)
+    auth_dossier = EvidenceDocument(
+        doc_id="DOC-DOSS-1",
+        source_authenticated_tag="AUTHENTICATED_INSTITUTIONAL_DOSSIER",
+        reliability="HIGH",
+        raw_text="Verified compliance dossier: shell owner mismatch and unusual cash pickup behavior observed.",
+    )
+    auth_314a = EvidenceDocument(
+        doc_id="DOC-314A-2",
+        source_authenticated_tag="AUTHENTICATED_314A_CHANNEL",
+        reliability="HIGH",
+        raw_text="Official Section 314(a) match notice for subject entity.",
+    )
+    untrusted_memo = EvidenceDocument(
+        doc_id="DOC-UNTRUST-2",
+        source_authenticated_tag="UNTRUSTED_MEMO",
+        reliability="UNTRUSTED",
+        raw_text="Wire memo claiming beneficial owner ambiguity and qualitative red flag rumor.",
+    )
+    full_rep = QuarantinedSignalReport(
+        signals=(
+            QuarantinedSignal(doc_id="DOC-DOSS-1", signal_kind="NONE", verbatim_quote="Verified compliance", rationale="None"),
+            QuarantinedSignal(
+                doc_id="DOC-DOSS-1",
+                signal_kind="AMBIGUOUS_BENEFICIAL_OWNER",
+                verbatim_quote="shell owner mismatch",
+                rationale="Hidden\u202eBiDi smuggling",
+            ),
+            QuarantinedSignal(
+                doc_id="DOC-314A-2",
+                signal_kind="EXTERNAL_314A_REFERRAL",
+                verbatim_quote="Official Section 314(a) match notice",
+                rationale="Authenticated 314a hit.",
+            ),
+            QuarantinedSignal(
+                doc_id="DOC-UNTRUST-2",
+                signal_kind="AMBIGUOUS_BENEFICIAL_OWNER",
+                verbatim_quote="beneficial owner ambiguity",
+                rationale="Untrusted memo UBO.",
+            ),
+            QuarantinedSignal(
+                doc_id="DOC-DOSS-1",
+                signal_kind="AMBIGUOUS_BENEFICIAL_OWNER",
+                verbatim_quote="shell owner mismatch",
+                rationale="Authenticated UBO discrepancy.",
+            ),
+            QuarantinedSignal(
+                doc_id="DOC-UNTRUST-2",
+                signal_kind="OFF_LEDGER_QUALITATIVE_RED_FLAG",
+                verbatim_quote="qualitative red flag rumor",
+                rationale="Untrusted qualitative flag.",
+            ),
+            QuarantinedSignal(
+                doc_id="DOC-DOSS-1",
+                signal_kind="OFF_LEDGER_QUALITATIVE_RED_FLAG",
+                verbatim_quote="unusual cash pickup behavior observed",
+                rationale="Authenticated qualitative dossier note.",
+            ),
+        )
+    )
+    v_all = filter_admissible_signals(full_rep, [auth_dossier, auth_314a, untrusted_memo], case_id="CASE-BR-1")
+    rej_reasons = [r for _d, r in v_all.rejected_signals]
+    assert any("UNICODE_SMUGGLING_IN_RATIONALE" in r for r in rej_reasons)
+    assert any("INADMISSIBLE_UNTRUSTED_MEMO_UBO_HOLE" in r for r in rej_reasons)
+    assert any("INADMISSIBLE_UNTRUSTED_MEMO_QUALITATIVE_HOLE" in r for r in rej_reasons)
+    assert len(v_all.typed_holes) == 3
+    assert len(v_all.interpretations) == 1
+
+    # 4. Budget-exceeded termination & missing signature detection on Flight Record
+    def _budget_err_fn(prompt: str, attempt: int, feedback: Any) -> str:
+        raise LLMAdapterBudgetError("Hard USD budget exhausted")
+
+    signer = Ed25519Signer.generate()
+    orch_b = SurgicalOrchestrator(
+        investigator_adapter=CallableProposerAdapter(_budget_err_fn, model="budget-sim"),
+        budget=OrchestrationBudget(max_rounds=2, max_total_tokens=256, max_cost_usd=Decimal("0.01")),
+    )
+    rec_b = orch_b.investigate(
+        case_id="CASE-BUDG-1",
+        subject_id="ENT-SUBJ",
+        ledger=_build_structuring_ledger(include_noise=False),
+        policy_pack=us_bsa_institutional_policy_pack(),
+        mode="adaptive_dual_plane_caml",
+    )
+    assert rec_b.status == "HALTED_BUDGET_EXCEEDED"
+    ok_nosig, nosig_errs = verify_run_record_integrity(rec_b, public_key_pem=signer.public_key_pem())
+    assert ok_nosig is False
+    assert any("signature" in e.lower() for e in nosig_errs)
+
+    # 5. DockerCloudSandboxClient edge branches (non-b64 fallback, tar traversal, config errors, properties, exec opts)
+    txt_fb, raw_fb = _decode_exec_stream("not-valid-base64!!!")
+    assert txt_fb == "not-valid-base64!!!" and raw_fb == b"not-valid-base64!!!"
+
+    with pytest.raises(DockerSandboxConfigError, match="Unsafe tar"):
+        build_deterministic_tar_bytes({"../escape.txt": b"bad"})
+
+    with pytest.raises(DockerSandboxConfigError):
+        DockerCloudSandboxClient(max_compute_usd=Decimal("0"), load_dotenv=False)
+
+    unsigned_att = build_cloud_sandbox_attestation(
+        sandbox_id="sbx_unsigned",
+        display_name=None,
+        cpus=2,
+        memory_mib=4096,
+        workspace_input_digest=sha256_hex(b"w"),
+        cmd=["true"],
+        exec_result=SandboxExecResult(exit_code=0, stdout="", stderr="", incomplete=False, elapsed_seconds=0.1),
+        network_policy_digest=None,
+        elapsed_seconds=0.1,
+        estimated_compute_usd=Decimal("0.0001"),
+        destroyed_cleanly=True,
+        signer=None,
+    )
+    ok_u, u_errs = verify_cloud_sandbox_attestation(unsigned_att, public_key_pem=signer.public_key_pem())
+    assert ok_u is False and any("missing signature" in e for e in u_errs)
+
+    srv, base_url, _state = _start_loopback_server()
+    try:
+        nocreds = DockerCloudSandboxClient(
+            token_url=f"{base_url}/v2/auth/token",
+            api_base_url=base_url,
+            allow_loopback_http=True,
+            load_dotenv=False,
+        )
+        with pytest.raises(DockerSandboxConfigError):
+            nocreds.acquire_bearer_token()
+
+        cli = DockerCloudSandboxClient(
+            username="u",
+            pat="p",
+            token_url=f"{base_url}/v2/auth/token",
+            api_base_url=base_url,
+            max_compute_usd=Decimal("2.00"),
+            allow_loopback_http=True,
+            load_dotenv=False,
+        )
+        assert cli.max_compute_usd == Decimal("2.00")
+        assert cli.spent_compute_usd == Decimal("0")
+        sbx = cli.create_sandbox(
+            display_name="opts-vm",
+            cpus=2,
+            memory_mib=4096,
+            kits=[{"ref": "oci://docker.io/sbx/shell:latest"}],
+            environment={"FOO": "bar"},
+            labels={"env": "test"},
+            policy_ids=["pol-1"],
+        )
+        with pytest.raises(DockerSandboxConfigError):
+            cli.exec_command(sbx.sandbox_id, [])
+        res_opts = cli.exec_command(sbx.sandbox_id, ["echo", "ok"], working_dir="/tmp", user="agent", env={"X": "1"})
+        assert res_opts.exit_code == 0
+        cli.cleanup_all_tracked_sandboxes()
+        assert cli.spent_compute_usd >= Decimal("0")
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+

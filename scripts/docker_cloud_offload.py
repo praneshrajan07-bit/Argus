@@ -293,6 +293,7 @@ def run_cloud_ci_verification(
 
     ci_driver = f"""set -eu
 cd /tmp/argus_repo
+git init -q && git config user.email ci@argus.local && git config user.name argus-ci && git add -A && git commit -q -m cloud-snapshot
 uname -a
 python3 --version
 python3 -m venv /tmp/ci_venv
@@ -361,20 +362,64 @@ echo "CLOUD_CI_ALL_GATES_PASSED"
         netpol_dig = canonical_digest(netpol, domain=SANDBOX_ATTESTATION_DOMAIN)
         print(f"  Provisioned {sbx_id} ({cpus} vCPU / {memory_mib} MiB); uploading gzipped repo...", flush=True)
         w_dig = _upload_tar_gz(client, sbx_id, repo_files, dest_dir="/tmp/argus_repo")
-        print(f"  Upload complete (workspace_digest={w_dig[:16]}...); executing full verification gate...", flush=True)
-        cmd = ["sh", "-lc", ci_driver]
-        exec_res = client.exec_command(sbx_id, cmd, timeout_seconds=1500.0)
-        if exec_res.exit_code != 0:
-            # Still try to pull cov_audit.json if it exists so we can diagnose per-module coverage immediately!
+        print(f"  Upload complete (workspace_digest={w_dig[:16]}...); launching detached CI driver...", flush=True)
+
+        # Stage driver script and launch detached so long CI jobs never hit single-HTTP 300s proxy caps!
+        client.upload_files(sbx_id, {"run_ci.sh": ci_driver.encode("utf-8")}, dest_dir="/tmp")
+        launch = client.exec_command(
+            sbx_id,
+            [
+                "sh",
+                "-lc",
+                "chmod +x /tmp/run_ci.sh && (sh /tmp/run_ci.sh > /tmp/ci_master.log 2>&1; echo $? > /tmp/ci_rc.txt) </dev/null >/dev/null 2>&1 &",
+            ],
+            timeout_seconds=30.0,
+        )
+        if launch.exit_code != 0:
+            raise DockerSandboxTransportError(f"Failed launching detached CI driver: {launch.stderr}")
+
+        # Poll bounded status every 15s (up to 1500s total) printing live step progress!
+        poll_deadline = time.monotonic() + 1500.0
+        final_rc: int | None = None
+        last_line_seen = ""
+        while time.monotonic() < poll_deadline:
+            time.sleep(12.0)
+            st_res = client.exec_command(
+                sbx_id,
+                [
+                    "sh",
+                    "-lc",
+                    "if [ -f /tmp/ci_rc.txt ]; then echo DONE:$(cat /tmp/ci_rc.txt); else echo RUNNING; fi; tail -n 3 /tmp/ci_master.log 2>/dev/null || true",
+                ],
+                timeout_seconds=30.0,
+            )
+            lines = [ln.strip() for ln in st_res.stdout.splitlines() if ln.strip()]
+            head = lines[0] if lines else "RUNNING"
+            tail_preview = lines[-1] if len(lines) > 1 else ""
+            if tail_preview and tail_preview != last_line_seen:
+                print(f"    [cloud-vm] {tail_preview[:140]}", flush=True)
+                last_line_seen = tail_preview
+            if head.startswith("DONE:"):
+                final_rc = int(head.split(":", 1)[1].strip())
+                break
+
+        log_res = client.exec_command(
+            sbx_id,
+            ["sh", "-lc", "tail -n 120 /tmp/ci_master.log 2>/dev/null || true"],
+            timeout_seconds=30.0,
+        )
+        exec_res = log_res
+        if final_rc is None:
+            raise DockerSandboxTransportError(f"Cloud CI driver timed out after 1500s:\n{log_res.stdout[-2000:]}")
+        if final_rc != 0:
             diag = ""
             try:
-                diag = client.download_file(sbx_id, "/tmp/cov_audit.json").decode("utf-8", errors="replace")[:2000]
+                diag = client.download_file(sbx_id, "/tmp/cov_audit.json").decode("utf-8", errors="replace")[:2500]
             except Exception:
                 pass
             raise DockerSandboxTransportError(
-                f"Cloud CI verification failed (rc={exec_res.exit_code}):\n"
-                f"STDOUT_TAIL:\n{exec_res.stdout[-2500:]}\n"
-                f"STDERR_TAIL:\n{exec_res.stderr[-1200:]}\n"
+                f"Cloud CI verification failed (rc={final_rc}):\n"
+                f"LOG_TAIL:\n{log_res.stdout[-2500:]}\n"
                 f"COV_DIAG:\n{diag}"
             )
         raw_rep = client.download_file(sbx_id, "/tmp/ci_offload_report.json")
