@@ -21,7 +21,9 @@ from .completeness import (
     CompletenessPolicy,
     CompletenessReport,
     CounterfactualPolicy,
+    _subject_owns_account_at,
     check_material_completeness,
+    resolve_subject_accounts,
     verify_disposition_claims_and_counterfactuals,
 )
 from .ir_compiler import verify_claim_ir_compilation_proof
@@ -30,6 +32,7 @@ from .policy import (
     BankPolicyPack,
     evaluate_policy_pack_exact,
     extract_subject_policy_metrics,
+    resolve_ubo_cluster_accounts,
 )
 from .proposer import (
     CountEventsClaim,
@@ -309,6 +312,8 @@ class VerificationPolicy:
     agent_trace_public_key_pem: bytes | None = None
     require_signed_agent_trace: bool = False
     authenticated_mlro_reviewer_id: str | None = None
+    forbid_unjustified_human_punt: bool = False
+    enforce_witness_precision: bool = False
     allowed_reference_amounts: dict[str, tuple[str, ...]] = field(
         default_factory=lambda: {
             "USD": ("10000",),
@@ -1326,6 +1331,122 @@ def _verify_completeness_and_policy(
                 completeness_report=completeness_report,
             )
             violations.extend(exact_viols)
+
+    # Anti-Goodhart autonomous punt gate: block unjustified ESCALATE_HUMAN_REVIEW punting
+    # unless backed by an unresolved MLRO TypedHole or fail-closed solver/search bound.
+    if pol.forbid_unjustified_human_punt and proposal.disposition == "ESCALATE_HUMAN_REVIEW":
+        has_open_hole = any(not h.is_resolved for h in proposal.typed_holes)
+        has_solver_bound = smt_status == "UNKNOWN" or any(
+            v.code in ("SMT_SOLVER_UNKNOWN_ESCALATE", "COUNTERFACTUAL_SEARCH_BUDGET_EXCEEDED")
+            for v in violations
+        )
+        if not has_open_hole and not has_solver_bound:
+            violations.append(
+                Violation(
+                    code="UNJUSTIFIED_AGENT_HUMAN_PUNT",
+                    field="disposition",
+                    message=(
+                        "Autonomous ESCALATE_HUMAN_REVIEW punt is forbidden without an unresolved "
+                        "MLRO TypedHole or fail-closed solver/search bound; commit to "
+                        "SAR_ESCALATION_DRAFT or AUTO_DISPOSITION_NO_SAR based on verified evidence."
+                    ),
+                    expected="SAR_ESCALATION_DRAFT, AUTO_DISPOSITION_NO_SAR, or unresolved TypedHole",
+                    observed="ESCALATE_HUMAN_REVIEW",
+                )
+            )
+
+    # Anti-padding witness-precision gate: reject citing unrelated background transactions
+    # outside subject/UBO active accounts and subject-connected transfer flow chains.
+    if pol.enforce_witness_precision and proposal.cited_event_ids:
+        subj_accts = set(
+            resolve_subject_accounts(
+                proposal.subject_id,
+                ledger,
+                window_start=proposal.declared_window_start_utc,
+                window_end=proposal.declared_window_end_utc,
+            )
+        )
+        ubo_accts, ubo_owners = resolve_ubo_cluster_accounts(
+            proposal.subject_id,
+            ledger,
+            window_start=proposal.declared_window_start_utc,
+            window_end=proposal.declared_window_end_utc,
+        )
+        tracked_accts = subj_accts | set(ubo_accts)
+        allowed_witness_ids: set[str] = set(smt_witness_event_ids)
+        seed_frontier_accts: set[str] = set(tracked_accts)
+
+        # Direct subject/UBO-owned eligible events
+        for tid, tx in ledger.transactions.items():
+            if not ledger.eligibility(tid)[0]:
+                continue
+            ev_dt = parse_utc_timestamp(tx.event_at)
+            src_hit = (
+                tx.source_account_id is not None
+                and (
+                    _subject_owns_account_at(proposal.subject_id, tx.source_account_id, ev_dt, ledger, subj_accts)
+                    or (
+                        tx.source_account_id in tracked_accts
+                        and bool(set(ledger.owners_at(tx.source_account_id, ev_dt)) & ubo_owners)
+                    )
+                )
+            )
+            dst_hit = (
+                tx.target_account_id is not None
+                and (
+                    _subject_owns_account_at(proposal.subject_id, tx.target_account_id, ev_dt, ledger, subj_accts)
+                    or (
+                        tx.target_account_id in tracked_accts
+                        and bool(set(ledger.owners_at(tx.target_account_id, ev_dt)) & ubo_owners)
+                    )
+                )
+            )
+            if src_hit or dst_hit:
+                allowed_witness_ids.add(tid)
+                if tx.target_account_id is not None:
+                    seed_frontier_accts.add(tx.target_account_id)
+                if tx.source_account_id is not None:
+                    seed_frontier_accts.add(tx.source_account_id)
+
+        # Connected forward transfer chains originating from subject/UBO accounts (up to 4 hops, <=24h/hop)
+        by_src: dict[str, list[TransactionRecord]] = {}
+        for tid, tx in ledger.transactions.items():
+            if ledger.eligibility(tid)[0] and tx.event_type in ("TRANSFER", "FX_CONVERSION") and tx.source_account_id:
+                by_src.setdefault(tx.source_account_id, []).append(tx)
+        frontier: list[tuple[str, Any, int]] = []
+        for tid in list(allowed_witness_ids):
+            cand_tx = ledger.transactions.get(tid)
+            if cand_tx is not None and cand_tx.target_account_id is not None:
+                frontier.append((cand_tx.target_account_id, parse_utc_timestamp(cand_tx.event_at), 1))
+        visited_hop_edges: set[tuple[str, int]] = set()
+        while frontier:
+            acct_id, prev_dt, hop = frontier.pop()
+            if hop >= 5:
+                continue
+            for ntx in by_src.get(acct_id, ()):
+                ndt = parse_utc_timestamp(ntx.event_at)
+                dsec = (ndt - prev_dt).total_seconds()
+                if 0.0 <= dsec <= 86400.0:
+                    allowed_witness_ids.add(ntx.id)
+                    if ntx.target_account_id is not None and (ntx.target_account_id, hop + 1) not in visited_hop_edges:
+                        visited_hop_edges.add((ntx.target_account_id, hop + 1))
+                        frontier.append((ntx.target_account_id, ndt, hop + 1))
+
+        for raw_cid in proposal.cited_event_ids:
+            canon_cid = ledger.raw_leg_aliases.get(raw_cid, raw_cid)
+            if ledger.eligibility(canon_cid)[0] and canon_cid not in allowed_witness_ids:
+                violations.append(
+                    Violation(
+                        code="UNRELATED_WITNESS_EVENT_CITED",
+                        field="cited_event_ids",
+                        message=(
+                            f"Cited transaction '{canon_cid}' is unrelated background activity outside "
+                            f"subject '{proposal.subject_id}' active accounts, UBO cluster, and flow chains."
+                        ),
+                        observed=canon_cid,
+                    )
+                )
+
     return (
         completeness_report,
         policy_digest,

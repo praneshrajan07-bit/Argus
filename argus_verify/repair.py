@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Literal
 
-from .canonical import decimal_string, exact_sum, parse_utc_timestamp
+from .canonical import canonical_digest, decimal_string, exact_sum, parse_utc_timestamp
 from .claim_ir import ClaimIR, compile_claim_ir_to_proposal
 from .completeness import _subject_owns_account_at, resolve_subject_accounts
 from .ledger import CanonicalLedger
@@ -65,17 +65,19 @@ class RepairFeedback:
     smt_unsat_core: list[str] = field(default_factory=list)
     smt_witness_event_ids: list[str] = field(default_factory=list)
     policy_digest: str | None = None
+    blind_counterexample_mode: bool = False
 
     def to_prompt_text(self) -> str:
         lines = [
             f"VERIFICATION FAILED (attempt {self.attempt}, {self.violation_count} violation(s)):",
-            f"Authoritative pinned ledger totals: {self.verified_totals_by_currency}",
         ]
+        if not self.blind_counterexample_mode:
+            lines.append(f"Authoritative pinned ledger totals: {self.verified_totals_by_currency}")
         if self.policy_digest:
             lines.append(f"Enforced bank policy digest: {self.policy_digest}")
         if self.smt_unsat_core:
             lines.append(f"Minimal Z3 UNSAT core: {self.smt_unsat_core}")
-        if self.smt_witness_event_ids:
+        if self.smt_witness_event_ids and not self.blind_counterexample_mode:
             lines.append(f"Z3 UBO subset witness events: {self.smt_witness_event_ids}")
         for idx, d in enumerate(self.directives, 1):
             lines.append(f"  {idx}. [{d.code}] at {d.field}: {d.instruction}")
@@ -93,52 +95,109 @@ class RepairRunResult:
     proposal: ProposedInvestigation | None
     final_verification: VerificationResult
     history: list[dict[str, Any]] = field(default_factory=list)
+    halted_reason: str | None = None
+    last_proposal: ProposedInvestigation | None = None
 
 
-def build_repair_feedback(attempt: int, result: VerificationResult) -> RepairFeedback:
+def build_repair_feedback(
+    attempt: int,
+    result: VerificationResult,
+    *,
+    blind_counterexample_mode: bool = False,
+) -> RepairFeedback:
     """Convert raw violations into minimal deterministic repair directives."""
     directives: list[RepairDirective] = []
     for v in result.violations:
-        directives.append(_directive_for_violation(v, result))
+        directives.append(_directive_for_violation(v, result, blind_mode=blind_counterexample_mode))
     return RepairFeedback(
         attempt=attempt,
         violation_count=len(result.violations),
         directives=directives,
-        verified_totals_by_currency=dict(result.computed_totals_by_currency),
+        verified_totals_by_currency=(
+            {} if blind_counterexample_mode else dict(result.computed_totals_by_currency)
+        ),
         ledger_digest=result.ledger_digest,
         smt_unsat_core=list(result.smt_unsat_core),
-        smt_witness_event_ids=list(result.smt_witness_event_ids),
+        smt_witness_event_ids=(
+            [] if blind_counterexample_mode else list(result.smt_witness_event_ids)
+        ),
         policy_digest=result.policy_digest,
+        blind_counterexample_mode=blind_counterexample_mode,
     )
 
 
-def _directive_for_violation(v: Violation, result: VerificationResult | None = None) -> RepairDirective:
+def _directive_for_violation(
+    v: Violation,
+    result: VerificationResult | None = None,
+    *,
+    blind_mode: bool = False,
+) -> RepairDirective:
     if v.code == "ARITHMETIC_TOTAL_MISMATCH":
-        inst = f"Replace claimed_total {v.observed!r} with exact ledger sum {v.expected!r}."
+        inst = (
+            "Claimed monetary total does not match exact conserved Decimal sum of cited events; "
+            "recompute from pinned eligible ledger transactions."
+            if blind_mode
+            else f"Replace claimed_total {v.observed!r} with exact ledger sum {v.expected!r}."
+        )
     elif v.code == "ARITHMETIC_COUNT_MISMATCH":
-        inst = f"Replace claimed_count {v.observed!r} with exact eligible count {v.expected!r}."
+        inst = (
+            "Claimed event count disagrees with eligible cited events; recount from pinned ledger."
+            if blind_mode
+            else f"Replace claimed_count {v.observed!r} with exact eligible count {v.expected!r}."
+        )
     elif v.code == "MIXED_CURRENCY_SUM":
         inst = f"Remove non-{v.expected} transaction from claim or split into a separate per-currency SUM_BY_CURRENCY claim."
     elif v.code in ("INELIGIBLE_TRANSACTION_CITED", "DOUBLE_POSTING_RAW_LEG_CITED"):
         inst = f"Exclude ineligible/uncollapsed event {v.observed!r}; cite only POSTED canonical economic events."
     elif v.code == "TEMPORAL_OWNERSHIP_VIOLATION":
-        inst = f"Replace owner {v.observed!r} with relationship active at event_at ({v.expected!r})."
+        inst = (
+            "Entity did not hold active ownership on that account at event_at; re-check valid_from/valid_to windows."
+            if blind_mode
+            else f"Replace owner {v.observed!r} with relationship active at event_at ({v.expected!r})."
+        )
     elif v.code == "COUNTERFACTUAL_FALSE_DISMISSAL":
-        inst = "Refutation proved suspicious pattern exists; change disposition to ESCALATE_HUMAN_REVIEW or SAR_ESCALATION_DRAFT."
+        inst = (
+            "Counterfactual refutation proved suspicious pattern exists; re-evaluate disposition and bindings directly from ledger."
+            if blind_mode
+            else "Refutation proved suspicious pattern exists; change disposition to ESCALATE_HUMAN_REVIEW or SAR_ESCALATION_DRAFT."
+        )
     elif v.code in ("MATERIAL_OMISSION_CHERRY_PICK", "WINDOW_TRUNCATION_OMISSION"):
         inst = "Include all omitted eligible in-window subject events or supply valid StructuredExclusion / ExclusionReasonCode entries."
     elif v.code == "UNGROUNDED_DEFENSIVE_SAR":
         inst = (
-            "Zero escalation policy rules triggered; downgrade disposition to AUTO_DISPOSITION_NO_SAR / "
-            "ESCALATE_HUMAN_REVIEW or attach a qualitative MLRO TypedHole (31 CFR 1020.320(a)(2))."
+            "Zero escalation policy rules triggered; re-evaluate whether activity satisfies AUTO_DISPOSITION_NO_SAR."
+            if blind_mode
+            else (
+                "Zero escalation policy rules triggered; downgrade disposition to AUTO_DISPOSITION_NO_SAR / "
+                "ESCALATE_HUMAN_REVIEW or attach a qualitative MLRO TypedHole (31 CFR 1020.320(a)(2))."
+            )
+        )
+    elif v.code == "UNJUSTIFIED_AGENT_HUMAN_PUNT":
+        inst = (
+            "Autonomous ESCALATE_HUMAN_REVIEW punt is forbidden without a concrete unresolved TypedHole; "
+            "evaluate the pinned BankPolicyPack directly and commit to SAR_ESCALATION_DRAFT or AUTO_DISPOSITION_NO_SAR."
+        )
+    elif v.code == "UNRELATED_WITNESS_EVENT_CITED":
+        inst = (
+            f"Remove unrelated background event {v.observed!r}; cite ONLY eligible transactions belonging to the "
+            "subject's active temporal accounts, active UBO cluster, or verified flow chains."
         )
     elif v.code == "UNRESOLVED_TYPED_HOLE_BLOCKS_AUTO_DISMISSAL":
         inst = "Unresolved MLRO TypedHole forbids AUTO_DISPOSITION_NO_SAR; route to ESCALATE_HUMAN_REVIEW."
     elif v.code == "SMT_POLICY_VIOLATION":
         core_hint = f" Minimal UNSAT core: {result.smt_unsat_core}." if result and result.smt_unsat_core else ""
-        wit_hint = f" Witness events: {result.smt_witness_event_ids}." if result and result.smt_witness_event_ids else ""
+        wit_hint = (
+            f" Witness events: {result.smt_witness_event_ids}."
+            if result and result.smt_witness_event_ids and not blind_mode
+            else ""
+        )
         if v.field.startswith("factual_claims["):
             inst = f"Formal SMT bank policy refuted claim volume cap.{core_hint} Reconcile claim with exact ledger volume."
+        elif blind_mode:
+            inst = (
+                f"Formal Z3 bank policy verification proved AUTO_DISPOSITION_NO_SAR is unsatisfiable.{core_hint} "
+                "Re-evaluate evidence and select the policy-compliant disposition."
+            )
         else:
             inst = (
                 f"Formal Z3 bank policy verification proved AUTO_DISPOSITION_NO_SAR is unsatisfiable.{core_hint}{wit_hint} "
@@ -154,7 +213,7 @@ def _directive_for_violation(v: Violation, result: VerificationResult | None = N
     return RepairDirective(
         code=v.code,
         field=v.field,
-        expected=v.expected,
+        expected=None if blind_mode else v.expected,
         observed=v.observed,
         instruction=inst,
     )
@@ -476,6 +535,9 @@ def verify_and_repair(
     *,
     max_retries: int = 3,
     policy: VerificationPolicy | None = None,
+    blind_counterexample_mode: bool = False,
+    abort_on_duplicate_proposal: bool = True,
+    stop_requested: Callable[[], bool] | None = None,
 ) -> RepairRunResult:
     """Execute proposer -> deterministic verify -> counterexample repair loop with hard fail-closed exit."""
     if max_retries < 1:
@@ -484,14 +546,31 @@ def verify_and_repair(
     feedback: RepairFeedback | None = None
     history: list[dict[str, Any]] = []
     last_ver: VerificationResult | None = None
+    last_prop: ProposedInvestigation | None = None
+    seen_proposal_digests: set[str] = set()
+    halted_reason: str | None = None
+    attempts_used = 0
 
     for attempt in range(1, max_retries + 1):
+        if stop_requested is not None and stop_requested():
+            halted_reason = "OPERATOR_STOP_REQUESTED"
+            break
+        attempts_used = attempt
         proposal = proposer_fn(attempt, feedback)
+        last_prop = proposal
+        prop_digest = canonical_digest(
+            proposal.model_dump(mode="json", exclude={"proposer_prompt_digest"}),
+            domain=b"argus.repair.proposal.v1",
+        )
         ver = verify_investigation(proposal, ledger, policy=policy)
         last_ver = ver
+        is_dup = prop_digest in seen_proposal_digests
+        seen_proposal_digests.add(prop_digest)
         history.append({
             "attempt": attempt,
             "passed": ver.passed,
+            "proposal_digest": prop_digest,
+            "duplicate_proposal": is_dup,
             "violation_codes": sorted({v.code for v in ver.violations}),
             "duration_ms": round(ver.duration_ms, 3),
         })
@@ -504,16 +583,46 @@ def verify_and_repair(
                 proposal=proposal,
                 final_verification=ver,
                 history=history,
+                halted_reason=None,
+                last_proposal=proposal,
             )
-        feedback = build_repair_feedback(attempt, ver)
+        if abort_on_duplicate_proposal and is_dup:
+            halted_reason = "DUPLICATE_PROPOSAL_STALL"
+            break
+        feedback = build_repair_feedback(
+            attempt,
+            ver,
+            blind_counterexample_mode=blind_counterexample_mode,
+        )
 
-    assert last_ver is not None
+    if last_ver is None:
+        from .verifier import VERIFIER_VERSION
+
+        last_ver = VerificationResult(
+            passed=False,
+            status="FAILED",
+            verifier_version=VERIFIER_VERSION,
+            ledger_digest=ledger.ledger_digest(),
+            claims_checked=0,
+            narrative_amounts_checked=0,
+            computed_totals_by_currency={},
+            violations=[
+                Violation(
+                    code="OPERATOR_STOP_REQUESTED",
+                    field="orchestration",
+                    message="Investigation halted by operator before proposal generation.",
+                )
+            ],
+            duration_ms=0.0,
+        )
     return RepairRunResult(
         succeeded=False,
-        attempts_used=max_retries,
+        attempts_used=attempts_used,
         passed_on_first_try=False,
         repaired=False,
         proposal=None,
         final_verification=last_ver,
         history=history,
+        halted_reason=halted_reason,
+        last_proposal=last_prop,
     )
