@@ -210,6 +210,34 @@ _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _IDEMPOTENCY_KEY_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 _OPEN_HEALTH_PATHS: frozenset[str] = frozenset({"/health", "/api/health"})
 _COMPUTE_BACKPRESSURE_PREFIXES: tuple[str, ...] = ("/v1/", "/mcp")
+_CONTROL_EMERGENCY_HALT_RE: re.Pattern[str] = re.compile(r"^/v1/workbench/runs/[^/]+/halt$")
+_INTERACTIVE_TAKEOVER_RE: re.Pattern[str] = re.compile(r"^/v1/workbench/runs/[^/]+/takeover$")
+_CONTROL_EXEMPT_PATHS: frozenset[str] = frozenset({
+    "/health",
+    "/api/health",
+    "/v1/telemetry/runtime",
+    "/v1/public-key",
+})
+_INTERACTIVE_COMPUTE_PATHS: frozenset[str] = frozenset({
+    "/v1/workbench/faq4-clear",
+    "/v1/approve",
+    "/v1/verify",
+    "/v1/claim-ir/compile",
+    "/v1/disclose",
+    "/v1/inspector/verify-zip",
+})
+AdmissionLane = Literal["CONTROL", "INTERACTIVE", "BATCH", "READ"]
+
+
+def _classify_admission_lane(method: str, path: str) -> AdmissionLane:
+    """Classify HTTP traffic into 3 priority admission lanes (Control > Interactive > Batch) + Read."""
+    if path in _CONTROL_EXEMPT_PATHS or (method == "POST" and _CONTROL_EMERGENCY_HALT_RE.fullmatch(path) is not None):
+        return "CONTROL"
+    if method in ("POST", "PUT", "PATCH") and path.startswith(_COMPUTE_BACKPRESSURE_PREFIXES):
+        if path in _INTERACTIVE_COMPUTE_PATHS or _INTERACTIVE_TAKEOVER_RE.fullmatch(path) is not None:
+            return "INTERACTIVE"
+        return "BATCH"
+    return "READ"
 _AGENT_CONTENT_SIGNAL = "ai-train=no, search=no, ai-input=yes"
 _KNOWN_STATIC_TELEMETRY_PATHS: frozenset[str] = frozenset({
     "/",
@@ -263,6 +291,8 @@ class _RuntimeTelemetry:
         self._last_request_id: str | None = None
         self._strict_json_rejections: int = 0
         self._backpressure_rejections: int = 0
+        self._backpressure_rejections_by_lane: dict[str, int] = {"CONTROL": 0, "INTERACTIVE": 0, "BATCH": 0}
+        self._active_by_lane: dict[str, int] = {"CONTROL": 0, "INTERACTIVE": 0, "BATCH": 0}
         self._idempotent_replays: int = 0
         self._idempotency_conflicts: int = 0
         self._idempotent_crash_recoveries: int = 0
@@ -274,9 +304,21 @@ class _RuntimeTelemetry:
         with self._lock:
             self._strict_json_rejections += 1
 
-    def record_backpressure_rejection(self) -> None:
+    def record_backpressure_rejection(self, *, lane: str = "BATCH") -> None:
         with self._lock:
             self._backpressure_rejections += 1
+            if lane in self._backpressure_rejections_by_lane:
+                self._backpressure_rejections_by_lane[lane] += 1
+
+    def record_lane_enter(self, lane: str) -> None:
+        with self._lock:
+            if lane in self._active_by_lane:
+                self._active_by_lane[lane] += 1
+
+    def record_lane_exit(self, lane: str) -> None:
+        with self._lock:
+            if lane in self._active_by_lane:
+                self._active_by_lane[lane] = max(0, self._active_by_lane[lane] - 1)
 
     def record_idempotent_replay(self) -> None:
         with self._lock:
@@ -365,6 +407,8 @@ class _RuntimeTelemetry:
                 "last_error_at_utc": self._last_error_at_utc,
                 "strict_json_rejections": self._strict_json_rejections,
                 "backpressure_rejections": self._backpressure_rejections,
+                "backpressure_rejections_by_lane": dict(self._backpressure_rejections_by_lane),
+                "active_by_lane": dict(self._active_by_lane),
                 "idempotent_replays": self._idempotent_replays,
                 "idempotency_conflicts": self._idempotency_conflicts,
                 "idempotent_crash_recoveries": self._idempotent_crash_recoveries,
@@ -392,6 +436,8 @@ class _RuntimeTelemetry:
                 "last_request_id": self._last_request_id,
                 "strict_json_rejections": self._strict_json_rejections,
                 "backpressure_rejections": self._backpressure_rejections,
+                "backpressure_rejections_by_lane": dict(self._backpressure_rejections_by_lane),
+                "active_by_lane": dict(self._active_by_lane),
                 "idempotent_replays": self._idempotent_replays,
                 "idempotency_conflicts": self._idempotency_conflicts,
                 "idempotent_crash_recoveries": self._idempotent_crash_recoveries,
@@ -528,19 +574,45 @@ class _HardenedSidecarASGIMiddleware:
         self.allowed_mcp_hosts = frozenset(h.strip().lower() for h in allowed_mcp_hosts if h and h.strip())
         self.telemetry = telemetry
         self.max_concurrent_compute = int(max_concurrent_compute)
+        self._reserved_interactive_slots = max(1, self.max_concurrent_compute // 4) if self.max_concurrent_compute >= 4 else 0
+        self._max_batch_compute = max(1, self.max_concurrent_compute - self._reserved_interactive_slots)
         self._compute_sem = threading.BoundedSemaphore(self.max_concurrent_compute)
+        self._batch_sem = threading.BoundedSemaphore(self._max_batch_compute)
+        self._shed_counter_lock = threading.Lock()
+        self._consecutive_sheds: int = 0
+
+    def _compute_jittered_retry_headers(self, lane: AdmissionLane) -> tuple[tuple[str, str], ...]:
+        """Compute load-proportional jittered Retry-After headers to prevent synchronized retry storms."""
+        with self._shed_counter_lock:
+            self._consecutive_sheds = min(64, self._consecutive_sheds + 1)
+            pressure = self._consecutive_sheds
+        base_ms = 250 if lane == "INTERACTIVE" else 500
+        cap_ms = 2000 if lane == "INTERACTIVE" else 5000
+        scaled_ceiling = min(cap_ms, base_ms * (1 + min(6, pressure // 4)))
+        jittered_ms = base_ms + secrets.randbelow(max(1, scaled_ceiling - base_ms + 1))
+        retry_after_sec = max(1, (jittered_ms + 999) // 1000)
+        return (
+            ("retry-after", str(retry_after_sec)),
+            ("x-retry-after-ms", str(jittered_ms)),
+            ("x-argus-admission-lane", lane),
+        )
+
+    def _record_admission_success(self) -> None:
+        with self._shed_counter_lock:
+            if self._consecutive_sheds > 0:
+                self._consecutive_sheds = max(0, self._consecutive_sheds - 2)
 
     async def _buffer_and_validate_strict_json_body(
         self,
         receive: Receive,
-    ) -> tuple[bytes, bool, str | None]:
+    ) -> tuple[bytes, Any, bool, str | None]:
         """Read streaming body through `bounded_receive` and validate via Stratum-S0 `loads_strict_json`."""
         chunks: list[bytes] = []
         while True:
             try:
                 message = await receive()
             except _RequestBodyTooLargeError:
-                return b"", True, None
+                return b"", None, True, None
             if message.get("type") == "http.disconnect":
                 break
             if message.get("type") == "http.request":
@@ -550,12 +622,13 @@ class _HardenedSidecarASGIMiddleware:
                 if not message.get("more_body", False):
                     break
         raw = b"".join(chunks)
+        parsed_obj: Any = None
         if raw.strip():
             try:
-                loads_strict_json(raw, max_bytes=self.max_body_bytes)
+                parsed_obj = loads_strict_json(raw, max_bytes=self.max_body_bytes)
             except StrictJsonError as exc:
-                return b"", False, str(exc)
-        return raw, False, None
+                return b"", None, False, str(exc)
+        return raw, parsed_obj, False, None
 
     async def _send_json_error(
         self,
@@ -809,14 +882,51 @@ class _HardenedSidecarASGIMiddleware:
                 )
                 return
 
-        # 2b. Bounded compute backpressure admission gate (HTTP 503 + Retry-After)
-        is_compute_write = method in ("POST", "PUT", "PATCH") and path.startswith(_COMPUTE_BACKPRESSURE_PREFIXES)
+        # 2b. 3-Lane Priority Admission Gate (Control > Interactive > Batch; HTTP 503 + Jittered Retry-After)
+        admission_lane = _classify_admission_lane(method, path)
+        is_compute_write = admission_lane in ("INTERACTIVE", "BATCH")
         acquired_compute_slot = False
+        acquired_batch_slot = False
+        tracked_lane_entered = False
+
+        def _release_admission_slots() -> None:
+            nonlocal acquired_compute_slot, acquired_batch_slot, tracked_lane_entered
+            if acquired_compute_slot:
+                self._compute_sem.release()
+                acquired_compute_slot = False
+            if acquired_batch_slot:
+                self._batch_sem.release()
+                acquired_batch_slot = False
+            if tracked_lane_entered:
+                if self.telemetry is not None:
+                    self.telemetry.record_lane_exit(admission_lane)
+                tracked_lane_entered = False
+
         if is_compute_write:
+            if admission_lane == "BATCH":
+                acquired_batch_slot = self._batch_sem.acquire(blocking=False)
+                if not acquired_batch_slot:
+                    if self.telemetry is not None:
+                        self.telemetry.record_backpressure_rejection(lane="BATCH")
+                    await self._send_json_error(
+                        send,
+                        status_code=503,
+                        detail="Batch/LLM compute lane saturated (interactive & control lanes protected); retry with jittered backoff",
+                        error_code="COMPUTE_BACKPRESSURE",
+                        request_id=request_id,
+                        method=method,
+                        path=path,
+                        started_monotonic=started_monotonic,
+                        extra_headers=self._compute_jittered_retry_headers("BATCH"),
+                    )
+                    return
             acquired_compute_slot = self._compute_sem.acquire(blocking=False)
             if not acquired_compute_slot:
+                if acquired_batch_slot:
+                    self._batch_sem.release()
+                    acquired_batch_slot = False
                 if self.telemetry is not None:
-                    self.telemetry.record_backpressure_rejection()
+                    self.telemetry.record_backpressure_rejection(lane=admission_lane)
                 await self._send_json_error(
                     send,
                     status_code=503,
@@ -826,9 +936,17 @@ class _HardenedSidecarASGIMiddleware:
                     method=method,
                     path=path,
                     started_monotonic=started_monotonic,
-                    extra_headers=(("retry-after", "1"),),
+                    extra_headers=self._compute_jittered_retry_headers(admission_lane),
                 )
                 return
+            self._record_admission_success()
+            if self.telemetry is not None:
+                self.telemetry.record_lane_enter(admission_lane)
+                tracked_lane_entered = True
+        elif admission_lane == "CONTROL":
+            if self.telemetry is not None:
+                self.telemetry.record_lane_enter("CONTROL")
+                tracked_lane_entered = True
 
         # 3. Pure-ASGI streaming receive() cap (single source of truth for all routes; M124 target)
         raw_receive = receive
@@ -870,10 +988,11 @@ class _HardenedSidecarASGIMiddleware:
         )
         receive = bounded_receive
         if is_strict_json_route:
-            raw_body, exceeded_cap, strict_err = await self._buffer_and_validate_strict_json_body(receive)
+            raw_body, strict_parsed_obj, exceeded_cap, strict_err = await self._buffer_and_validate_strict_json_body(
+                receive
+            )
             if exceeded_cap:
-                if acquired_compute_slot:
-                    self._compute_sem.release()
+                _release_admission_slots()
                 await self._send_json_error(
                     send,
                     status_code=413,
@@ -886,8 +1005,7 @@ class _HardenedSidecarASGIMiddleware:
                 )
                 return
             if strict_err is not None:
-                if acquired_compute_slot:
-                    self._compute_sem.release()
+                _release_admission_slots()
                 if self.telemetry is not None:
                     self.telemetry.record_strict_json_rejection()
                 await self._send_json_error(
@@ -902,6 +1020,8 @@ class _HardenedSidecarASGIMiddleware:
                 )
                 return
             buffered_strict_body = raw_body
+            if isinstance(scope_state, dict):
+                scope_state["strict_json_body_obj"] = strict_parsed_obj
 
         async def hardened_send(message: Message) -> None:
             nonlocal response_started, sent_too_large, observed_status_code
@@ -955,8 +1075,7 @@ class _HardenedSidecarASGIMiddleware:
                     started_monotonic=started_monotonic,
                 )
         finally:
-            if acquired_compute_slot:
-                self._compute_sem.release()
+            _release_admission_slots()
             is_ok_health_probe = (
                 method in ("GET", "HEAD") and path in _OPEN_HEALTH_PATHS and observed_status_code < 400
             )
