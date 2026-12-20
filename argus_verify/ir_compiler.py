@@ -90,12 +90,10 @@ def _compute_no_threshold_breach_volume(
     w_end = parse_utc_timestamp(ntb.window_end_utc)
     matched_amts: list[Decimal] = []
     matched_ids: list[str] = []
-    for tx_id in sorted(ledger.transactions):
+    for tx in ledger.transactions_touching_accounts(acct_set):
+        tx_id = tx.id
         elig, _ = ledger.eligibility(tx_id)
         if not elig:
-            continue
-        tx = ledger.transactions[tx_id]
-        if tx.source_account_id not in acct_set and tx.target_account_id not in acct_set:
             continue
         ev_dt = parse_utc_timestamp(tx.event_at)
         if ev_dt < w_start or ev_dt > w_end:
@@ -128,11 +126,7 @@ def _validate_reversal_clearance_binding(
                 f"ReversalClearanceBinding '{rc.binding_id}' failed: event '{rid}' is not cleared by a "
                 f"POSTED REVERSAL (actual status: {'ELIGIBLE_POSTED' if elig else reason})"
             )
-        rev_ids = sorted(
-            tid
-            for tid, tobj in ledger.transactions.items()
-            if tobj.event_type == "REVERSAL" and tobj.status == "POSTED" and tobj.related_event_id == rid
-        )
+        rev_ids = sorted(tobj.id for tobj in ledger.reversals_for_target(rid, posted_only=True))
         if not rev_ids:
             raise ClaimIRError(
                 f"ReversalClearanceBinding '{rc.binding_id}' failed: no POSTED REVERSAL links to '{rid}'"

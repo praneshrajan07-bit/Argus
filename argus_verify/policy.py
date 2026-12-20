@@ -756,8 +756,8 @@ def _build_ubo_membership_checker(
     is_entity = subject_id in ledger.entities
     is_account = subject_id in ledger.accounts
     if is_entity:
-        for rel in ledger.relationships:
-            if rel.entity_id == subject_id and rel.account_id in ledger.accounts:
+        for rel in ledger.relationships_for_entity(subject_id):
+            if rel.account_id in ledger.accounts:
                 subj_entity_rels.append(
                     (
                         rel.account_id,
@@ -882,10 +882,11 @@ def extract_ubo_subset_candidates(
     is_ubo_at = _build_ubo_membership_checker(subject_id, ledger)
 
     by_bucket: dict[str, list[tuple[TransactionRecord, Decimal, str]]] = {}
-    for tx_id in sorted(ledger.transactions):
+    cand_accts = ledger.ever_ubo_candidate_accounts(subject_id)
+    for tx in ledger.transactions_touching_accounts(cand_accts):
+        tx_id = tx.id
         if not ledger.eligibility(tx_id)[0]:
             continue
-        tx = ledger.transactions[tx_id]
         ev_dt = parse_utc_timestamp(tx.event_at)
         src_in = is_ubo_at(tx.source_account_id, ev_dt)
         dst_in = is_ubo_at(tx.target_account_id, ev_dt)
@@ -1291,9 +1292,10 @@ def extract_subject_policy_metrics(
 
     _acct_active_for_ubo = _build_ubo_membership_checker(proposal.subject_id, ledger)
 
-    outgoing_by_acct: dict[str, list[TransactionRecord]] = {}
-    for tx_id in sorted(ledger.transactions):
-        tx = ledger.transactions[tx_id]
+    outgoing_by_acct = ledger.eligible_outgoing_transfers_by_source()
+    ever_ubo_accts = ledger.ever_ubo_candidate_accounts(proposal.subject_id) | subject_acct_set
+    for tx in ledger.transactions_touching_accounts(ever_ubo_accts):
+        tx_id = tx.id
         ev_dt = parse_utc_timestamp(tx.event_at)
 
         src_subj = _acct_active_for_subject(tx.source_account_id, ev_dt)
@@ -1310,9 +1312,6 @@ def extract_subject_policy_metrics(
             has_crypto = True
         if not ledger.eligibility(tx_id)[0]:
             continue
-
-        if tx.event_type in ("TRANSFER", "FX_CONVERSION") and tx.source_account_id and tx.target_account_id:
-            outgoing_by_acct.setdefault(tx.source_account_id, []).append(tx)
 
         net_src = ledger.net_amount(tx_id)
         if touches_subj:

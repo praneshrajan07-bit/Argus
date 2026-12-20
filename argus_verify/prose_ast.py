@@ -12,6 +12,7 @@ Eliminates regex evasion blindspots without calling any LLM:
 """
 from __future__ import annotations
 
+import functools
 import re
 import unicodedata
 from collections.abc import Sequence
@@ -129,6 +130,8 @@ _DIR_CURRENCIES_PAT = (
 )
 _DIR_VERBS_PAT = r"(?:wired|sent|transferred|paid|remitted|routed|disbursed)"
 _INBOUND_VERBS_PAT = r"(?:received|collected|accepted)"
+_ANY_DIR_VERB_RE = re.compile(rf"(?:{_DIR_VERBS_PAT}|{_INBOUND_VERBS_PAT})", re.IGNORECASE)
+_ASCII_FORBIDDEN_CC_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 _TEMPLATE_SLOT_RE = re.compile(r"\{\{\s*([a-z_]+):([A-Za-z0-9_-]+)(?:\.([a-z_]+))?\s*\}\}")
 
@@ -204,6 +207,8 @@ def strip_invisible_and_normalize_for_audit(text: str) -> str:
     Used as defense-in-depth before geography, false-filing, and prompt-injection pattern matching so
     invisible characters (e.g. U+00AD Soft Hyphen or U+E0000 Tag block) cannot split regex tokens.
     """
+    if text.isascii():
+        return text
     cleaned: list[str] = []
     for ch in text:
         cp = ord(ch)
@@ -215,11 +220,14 @@ def strip_invisible_and_normalize_for_audit(text: str) -> str:
     return unicodedata.normalize("NFKC", "".join(cleaned))
 
 
+@functools.lru_cache(maxsize=4096)
 def _is_clean_pinned_kyc_name(name: str) -> bool:
     """Return True if a ledger-pinned KYC legal name has zero invisible/control smuggling and zero mixed-script spoofing."""
     stripped = name.strip()
     if len(stripped) < 3:
         return False
+    if stripped.isascii():
+        return _ASCII_FORBIDDEN_CC_RE.search(stripped) is None
     for ch in stripped:
         cp = ord(ch)
         cat = unicodedata.category(ch)
@@ -254,6 +262,14 @@ def find_unicode_smuggling_issues(
         while permitting exact clean multi-script KYC legal names verbatim-pinned in `CanonicalLedger`.
     """
     issues: list[tuple[str, str, tuple[int, int]]] = []
+    if text.isascii():
+        for m in _ASCII_FORBIDDEN_CC_RE.finditer(text):
+            idx = m.start()
+            label = f"U+{ord(m.group(0)):04X}"
+            issues.append(
+                (label, f"Disallowed Unicode control/private character {label} (category Cc) detected", (idx, idx + 1))
+            )
+        return issues
     for idx, ch in enumerate(text):
         cp = ord(ch)
         cat = unicodedata.category(ch)
@@ -420,6 +436,8 @@ def audit_prose_directions(
     diags: list[ProseDiagnostic] = []
     if not ledger.accounts and not ledger.entities:
         return diags
+    if _ANY_DIR_VERB_RE.search(text) is None:
+        return diags
 
     cited_dts = [
         parse_utc_timestamp(ledger.transactions[tid].event_at)
@@ -436,20 +454,26 @@ def audit_prose_directions(
         accts_by_entity.setdefault(rel.entity_id, set()).add(rel.account_id)
 
     # Map normalized lowercase actor surface -> (display_label, account_set)
+    text_lower = text.lower()
     surface_map: dict[str, tuple[str, set[str]]] = {}
     for aid in sorted(ledger.accounts):
-        surface_map[aid.lower()] = (aid, {aid})
+        aid_l = aid.lower()
+        if not aid_l.isascii() or aid_l in text_lower:
+            surface_map[aid_l] = (aid, {aid})
     for eid in sorted(ledger.entities):
         ent = ledger.entities[eid]
         e_accts = set(accts_by_entity.get(eid, set()))
-        surface_map[eid.lower()] = (eid, e_accts)
+        eid_l = eid.lower()
+        if not eid_l.isascii() or eid_l in text_lower:
+            surface_map[eid_l] = (eid, e_accts)
         ename = ent.name.strip()
         if len(ename) >= 3:
             key = ename.lower()
-            if key in surface_map:
-                surface_map[key] = (surface_map[key][0], surface_map[key][1] | e_accts)
-            else:
-                surface_map[key] = (ename, set(e_accts))
+            if not key.isascii() or key in text_lower:
+                if key in surface_map:
+                    surface_map[key] = (surface_map[key][0], surface_map[key][1] | e_accts)
+                else:
+                    surface_map[key] = (ename, set(e_accts))
 
     if not surface_map:
         return diags

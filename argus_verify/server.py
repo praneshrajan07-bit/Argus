@@ -605,14 +605,14 @@ class _HardenedSidecarASGIMiddleware:
     async def _buffer_and_validate_strict_json_body(
         self,
         receive: Receive,
-    ) -> tuple[bytes, Any, bool, str | None]:
+    ) -> tuple[bytes, bool, str | None]:
         """Read streaming body through `bounded_receive` and validate via Stratum-S0 `loads_strict_json`."""
         chunks: list[bytes] = []
         while True:
             try:
                 message = await receive()
             except _RequestBodyTooLargeError:
-                return b"", None, True, None
+                return b"", True, None
             if message.get("type") == "http.disconnect":
                 break
             if message.get("type") == "http.request":
@@ -622,13 +622,12 @@ class _HardenedSidecarASGIMiddleware:
                 if not message.get("more_body", False):
                     break
         raw = b"".join(chunks)
-        parsed_obj: Any = None
         if raw.strip():
             try:
-                parsed_obj = loads_strict_json(raw, max_bytes=self.max_body_bytes)
+                loads_strict_json(raw, max_bytes=self.max_body_bytes)
             except StrictJsonError as exc:
-                return b"", None, False, str(exc)
-        return raw, parsed_obj, False, None
+                return b"", False, str(exc)
+        return raw, False, None
 
     async def _send_json_error(
         self,
@@ -988,9 +987,7 @@ class _HardenedSidecarASGIMiddleware:
         )
         receive = bounded_receive
         if is_strict_json_route:
-            raw_body, strict_parsed_obj, exceeded_cap, strict_err = await self._buffer_and_validate_strict_json_body(
-                receive
-            )
+            raw_body, exceeded_cap, strict_err = await self._buffer_and_validate_strict_json_body(receive)
             if exceeded_cap:
                 _release_admission_slots()
                 await self._send_json_error(
@@ -1020,8 +1017,6 @@ class _HardenedSidecarASGIMiddleware:
                 )
                 return
             buffered_strict_body = raw_body
-            if isinstance(scope_state, dict):
-                scope_state["strict_json_body_obj"] = strict_parsed_obj
 
         async def hardened_send(message: Message) -> None:
             nonlocal response_started, sent_too_large, observed_status_code
@@ -3394,13 +3389,14 @@ def _compile_sidecar_bundle(
         pack = coerce_policy_pack(policy_pack=req.policy_pack)
         smt_cfg = SMTConfig(rlimit=req.smt_rlimit, timeout_ms=req.smt_timeout_ms) if pack is not None else None
         trace_pub_comp = req.agent_trace_public_key_pem.encode("utf-8") if req.agent_trace_public_key_pem else default_trace_pub
+        preverified_faq4_ver: Any = None
         if req.auto_clear_no_sar:
             from .claim_ir import ClearanceRefutedError, compile_faq4_no_sar_clearance
 
             if not req.case_id or not req.subject_id:
                 raise ValueError("auto_clear_no_sar=True requires case_id and subject_id")
             try:
-                proposal, _ = compile_faq4_no_sar_clearance(
+                proposal, preverified_faq4_ver = compile_faq4_no_sar_clearance(
                     req.case_id,
                     req.subject_id,
                     ledger,
@@ -3486,6 +3482,7 @@ def _compile_sidecar_bundle(
                 _recover_enclave_salts if (is_idempotent_req and salts_sink_dir is not None) else None
             ),
             deduplicate_scitt_leaf=is_idempotent_req,
+            preverified_result=preverified_faq4_ver,
         )
     except CustodianSaltConflictError as exc:
         raise HTTPException(
@@ -5887,14 +5884,21 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             led = CanonicalLedger.from_dict(req.ledger)
             pack = coerce_policy_pack(policy_pack=req.policy_pack) or us_bsa_institutional_policy_pack()
             ver_pol = VerificationPolicy(bank_policy_pack=pack, allow_exact_policy_fallback=True)
-            prop, _ = compile_faq4_no_sar_clearance(
+            prop, faq4_ver = compile_faq4_no_sar_clearance(
                 req.case_id,
                 req.subject_id,
                 led,
                 policy_pack=pack,
                 allow_exact_policy_fallback=True,
             )
-            bundle = compile_signed_bundle(prop, led, signer, policy=ver_pol, transparency_log=tlog)
+            bundle = compile_signed_bundle(
+                prop,
+                led,
+                signer,
+                policy=ver_pol,
+                transparency_log=tlog,
+                preverified_result=faq4_ver,
+            )
             art = SealedInspectorArtifact.from_compiled_bundle(
                 bundle,
                 compiler_public_key_pem=signer.public_key_pem(),
@@ -6102,9 +6106,15 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             # Deterministic ClaimIR investigator grounded strictly in eligible subject transactions
             from .canonical import parse_utc_timestamp
 
+            subj_ever_accts: set[str] = set()
+            if req.subject_id in led.accounts:
+                subj_ever_accts.add(req.subject_id)
+            for rel in led.relationships_for_entity(req.subject_id):
+                if rel.account_id in led.accounts:
+                    subj_ever_accts.add(rel.account_id)
             subj_txs = [
                 tx
-                for tx in led.transactions.values()
+                for tx in led.transactions_touching_accounts(subj_ever_accts)
                 if led.eligibility(tx.id)[0]
                 and (
                     (
@@ -6204,7 +6214,14 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             if bound_trace is not None
             else ver_pol
         )
-        bundle = compile_signed_bundle(prop, led, signer, policy=seal_pol, transparency_log=tlog)
+        bundle = compile_signed_bundle(
+            prop,
+            led,
+            signer,
+            policy=seal_pol,
+            transparency_log=tlog,
+            preverified_result=ver_res if bound_trace is None else None,
+        )
         art = SealedInspectorArtifact.from_compiled_bundle(
             bundle,
             compiler_public_key_pem=signer.public_key_pem(),

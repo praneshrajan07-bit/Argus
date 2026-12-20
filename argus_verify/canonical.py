@@ -5,6 +5,7 @@ Never uses binary floating-point arithmetic for monetary quantities.
 from __future__ import annotations
 
 import contextlib
+import functools
 import hashlib
 import json
 import math
@@ -149,13 +150,50 @@ def decode_safe_xml_text(xml_bytes: bytes | bytearray) -> str:
     return decoded
 
 
+_JCS_INT_MIN = -(2**53) + 1
+_JCS_INT_MAX = 2**53 - 1
+_FAST_JCS_ENCODER = json.JSONEncoder(
+    sort_keys=True,
+    separators=(",", ":"),
+    ensure_ascii=False,
+    allow_nan=False,
+)
+
+
 def canonical_json(payload: Any) -> bytes:
     """Serialize payload into deterministic RFC-8785 (JCS) UTF-8 bytes.
 
     Rejects raw Python float and Decimal values so authoritative monetary
     values are always explicitly encoded as normalized decimal strings.
+    Uses Python's C-accelerated JSON encoder whenever keys are pure ASCII and
+    values are exact primitive JSON types in the IEEE-754 safe integer range
+    (mathematically bit-identical to RFC-8785 Section 3.2), falling back to
+    `rfc8785.dumps` for non-ASCII keys, subclasses, or edge cases.
     """
-    def _reject_ambiguous_numbers(value: Any) -> None:
+    def _validate_and_check_fast(value: Any) -> bool:
+        t = type(value)
+        if t is str or value is None or t is bool:
+            return True
+        if t is int:
+            return bool(_JCS_INT_MIN <= value <= _JCS_INT_MAX)
+        if t is dict:
+            fast = True
+            for k, v in value.items():
+                if type(k) is not str:
+                    if not isinstance(k, str):
+                        raise CanonicalError("Canonical JSON object keys must be strings")
+                    fast = False
+                elif not k.isascii():
+                    fast = False
+                if not _validate_and_check_fast(v):
+                    fast = False
+            return fast
+        if t is list or t is tuple:
+            fast = True
+            for item in value:
+                if not _validate_and_check_fast(item):
+                    fast = False
+            return fast
         if isinstance(value, (float, Decimal)):
             raise CanonicalError(
                 "Authoritative decimal values must be serialized as plain strings, never float or raw Decimal"
@@ -164,12 +202,19 @@ def canonical_json(payload: Any) -> bytes:
             for k, v in value.items():
                 if not isinstance(k, str):
                     raise CanonicalError("Canonical JSON object keys must be strings")
-                _reject_ambiguous_numbers(v)
-        elif isinstance(value, (list, tuple)):
+                _validate_and_check_fast(v)
+            return False
+        if isinstance(value, (list, tuple)):
             for item in value:
-                _reject_ambiguous_numbers(item)
+                _validate_and_check_fast(item)
+            return False
+        return False
 
-    _reject_ambiguous_numbers(payload)
+    if _validate_and_check_fast(payload):
+        try:
+            return _FAST_JCS_ENCODER.encode(payload).encode("utf-8")
+        except (UnicodeEncodeError, TypeError, ValueError):
+            pass
     return rfc8785.dumps(payload)
 
 
@@ -182,11 +227,11 @@ def domain_sha256(domain: bytes, *parts: bytes) -> str:
     """Compute a domain-separated SHA-256 digest preventing cross-context collisions."""
     if not domain or b"\x00" in domain:
         raise CanonicalError("Domain separator must be non-empty and contain no NUL bytes")
-    buf = bytearray(domain)
+    hasher = hashlib.sha256(domain)
     for part in parts:
-        buf.append(0)
-        buf.extend(part)
-    return hashlib.sha256(bytes(buf)).hexdigest()
+        hasher.update(b"\x00")
+        hasher.update(part)
+    return hasher.hexdigest()
 
 
 def canonical_digest(payload: Any, *, domain: bytes | None = None) -> str:
@@ -271,9 +316,9 @@ def exact_sum_strings(amount_strings: Iterable[str]) -> str:
     return decimal_string(exact_sum(Decimal(s) for s in amount_strings))
 
 
-def parse_utc_timestamp(text: str) -> datetime:
-    """Parse an ISO-8601 timestamp with mandatory explicit timezone and normalize to UTC."""
-    if not isinstance(text, str) or "T" not in text:
+@functools.lru_cache(maxsize=16384)
+def _parse_utc_timestamp_cached(text: str) -> datetime:
+    if "T" not in text:
         raise CanonicalError(f"Timestamp {text!r} must be ISO-8601 with time and explicit timezone")
     try:
         dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
@@ -282,6 +327,13 @@ def parse_utc_timestamp(text: str) -> datetime:
     if dt.tzinfo is None or dt.utcoffset() is None:
         raise CanonicalError(f"Timestamp {text!r} is missing explicit timezone offset")
     return dt.astimezone(UTC)
+
+
+def parse_utc_timestamp(text: str) -> datetime:
+    """Parse an ISO-8601 timestamp with mandatory explicit timezone and normalize to UTC."""
+    if not isinstance(text, str):
+        raise CanonicalError(f"Timestamp {text!r} must be ISO-8601 with time and explicit timezone")
+    return _parse_utc_timestamp_cached(text)
 
 
 _UNIX_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)

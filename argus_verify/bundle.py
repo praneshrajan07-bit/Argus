@@ -393,6 +393,7 @@ def compile_signed_bundle(
     salt_recovery_provider: Callable[[str, Mapping[str, Any]], Mapping[str, str] | None] | None = None,
     deduplicate_scitt_leaf: bool = False,
     supersedes_bundle_id: str | None = None,
+    preverified_result: VerificationResult | None = None,
 ) -> CompiledBundle:
     """Verify an untrusted AI/analyst proposal and compile an Ed25519-signed Evidence Bundle.
 
@@ -412,7 +413,38 @@ def compile_signed_bundle(
         cutoff_utc = parse_utc_timestamp(eff_policy.knowledge_cutoff_utc).isoformat()
         ledger = ledger.as_of(cutoff_utc)
 
-    ver = verify_investigation(proposal, ledger, policy=eff_policy)
+    expected_policy_digest = (
+        eff_policy.bank_policy_pack.policy_digest()
+        if (eff_policy is not None and eff_policy.bank_policy_pack is not None)
+        else None
+    )
+    can_reuse_preverified = (
+        preverified_result is not None
+        and preverified_result.passed
+        and effective_trace is None
+        and preverified_result.ledger_digest == ledger.ledger_digest()
+        and preverified_result.policy_digest == expected_policy_digest
+        and (
+            proposal.claim_ir_proof is None
+            or preverified_result.claim_ir_digest == proposal.claim_ir_proof.claim_ir_digest
+        )
+        and (
+            eff_policy is None
+            or (
+                not eff_policy.require_signed_agent_delegation
+                and eff_policy.verification_reference_utc is None
+                and eff_policy.authenticated_mlro_reviewer_id is None
+                and not eff_policy.forbid_unjustified_human_punt
+                and not eff_policy.enforce_witness_precision
+                and (
+                    not eff_policy.require_structural_claim_ir
+                    or preverified_result.claim_ir_digest is not None
+                )
+            )
+        )
+    )
+    ver = preverified_result if can_reuse_preverified else verify_investigation(proposal, ledger, policy=eff_policy)
+    assert ver is not None
     if not ver.passed:
         raise VerificationFailedError(ver)
 
@@ -481,9 +513,9 @@ def compile_signed_bundle(
                     embedded_tx_ids.add(rid)
     # Embed any POSTED reversals targeting cited or reversal-cleared events to preserve exact net_amount offline
     target_snapshot = set(embedded_tx_ids)
-    for tx_id, tx_obj in ledger.transactions.items():
-        if tx_obj.event_type == "REVERSAL" and tx_obj.related_event_id in target_snapshot:
-            embedded_tx_ids.add(tx_id)
+    for target_id in target_snapshot:
+        for rev_tx in ledger.reversals_for_target(target_id):
+            embedded_tx_ids.add(rev_tx.id)
     for eid in sorted(embedded_tx_ids):
         tx = ledger.transactions[eid]
         if tx.source_account_id:

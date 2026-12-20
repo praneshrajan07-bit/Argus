@@ -165,17 +165,7 @@ class LayeringSearchResult:
 
 def _infer_ledger_activity_window(ledger: CanonicalLedger) -> tuple[datetime, datetime] | None:
     """Infer [min(event_at), max(event_at)] across eligible transactions (falling back to all txs)."""
-    elig_dts = [
-        parse_utc_timestamp(tx.event_at)
-        for tid, tx in ledger.transactions.items()
-        if ledger.eligibility(tid)[0]
-    ]
-    if elig_dts:
-        return min(elig_dts), max(elig_dts)
-    all_dts = [parse_utc_timestamp(tx.event_at) for tx in ledger.transactions.values()]
-    if all_dts:
-        return min(all_dts), max(all_dts)
-    return None
+    return ledger.activity_window_bounds()
 
 
 def resolve_subject_accounts(
@@ -212,8 +202,8 @@ def resolve_subject_accounts(
             if rel.account_id in ledger.accounts:
                 accts.add(rel.account_id)
     else:
-        for rel in ledger.relationships:
-            if rel.entity_id == subject_id and rel.account_id in ledger.accounts:
+        for rel in ledger.relationships_for_entity(subject_id):
+            if rel.account_id in ledger.accounts:
                 accts.add(rel.account_id)
     return sorted(accts)
 
@@ -339,11 +329,10 @@ def check_material_completeness(
     # (`_subject_owns_account_at` strictly enforces exact `owners_at(aid, ev_dt)` per transaction).
     all_subject_eligible: list[tuple[TransactionRecord, datetime]] = []
     if all_ever_subject_set:
-        for tx_id in sorted(ledger.transactions):
-            elig, _ = ledger.eligibility(tx_id)
+        for tx in ledger.transactions_touching_accounts(all_ever_subject_set):
+            elig, _ = ledger.eligibility(tx.id)
             if not elig:
                 continue
-            tx = ledger.transactions[tx_id]
             ev_dt = parse_utc_timestamp(tx.event_at)
             touches_src = _subject_owns_account_at(
                 proposal.subject_id, tx.source_account_id, ev_dt, ledger, all_ever_subject_set
@@ -563,14 +552,7 @@ def _find_layering_counterexample_with_status(
     subject_id: str | None = None,
 ) -> LayeringSearchResult:
     """Deterministic iterative DFS with explicit fail-closed search-budget tracking."""
-    outgoing: dict[str, list[TransactionRecord]] = {}
-    for tx_id in sorted(ledger.transactions):
-        elig, _ = ledger.eligibility(tx_id)
-        if not elig:
-            continue
-        tx = ledger.transactions[tx_id]
-        if tx.event_type in ("TRANSFER", "FX_CONVERSION") and tx.source_account_id and tx.target_account_id:
-            outgoing.setdefault(tx.source_account_id, []).append(tx)
+    outgoing = ledger.eligible_outgoing_transfers_by_source()
 
     def _edge_in_amt(tx: TransactionRecord) -> Decimal | None:
         raw = ledger.net_amount(tx.id)
@@ -672,14 +654,7 @@ def _find_scatter_gather_counterexample(
     subject_id: str | None = None,
 ) -> list[TransactionRecord] | None:
     """Detect converging 2-hop scatter-gather layering (start -> multiple mids -> same collector)."""
-    outgoing: dict[str, list[TransactionRecord]] = {}
-    for tx_id in sorted(ledger.transactions):
-        elig, _ = ledger.eligibility(tx_id)
-        if not elig:
-            continue
-        tx = ledger.transactions[tx_id]
-        if tx.event_type in ("TRANSFER", "FX_CONVERSION") and tx.source_account_id and tx.target_account_id:
-            outgoing.setdefault(tx.source_account_id, []).append(tx)
+    outgoing = ledger.eligible_outgoing_transfers_by_source()
 
     def _edge_in_amt(tx: TransactionRecord) -> Decimal | None:
         raw = ledger.net_amount(tx.id)
@@ -769,12 +744,10 @@ def verify_disposition_claims_and_counterfactuals(
             acct_set = set(claim.account_ids)
             matched_amts: list[Decimal] = []
             matched_ids: list[str] = []
-            for tx_id in sorted(ledger.transactions):
+            for tx in ledger.transactions_touching_accounts(acct_set):
+                tx_id = tx.id
                 elig, _ = ledger.eligibility(tx_id)
                 if not elig:
-                    continue
-                tx = ledger.transactions[tx_id]
-                if tx.source_account_id not in acct_set and tx.target_account_id not in acct_set:
                     continue
                 ev_dt = parse_utc_timestamp(tx.event_at)
                 if not (start_dt <= ev_dt <= end_dt):
@@ -853,17 +826,18 @@ def verify_disposition_claims_and_counterfactuals(
                 if subject_accts:
                     subj_acct_set = set(subject_accts)
                     for acct_id in subject_accts:
+                        acct_txs = ledger.transactions_for_account(acct_id)
                         incoming = [
-                            tx for tx_id, tx in sorted(ledger.transactions.items())
-                            if ledger.eligibility(tx_id)[0]
+                            tx for tx in acct_txs
+                            if ledger.eligibility(tx.id)[0]
                             and tx.target_account_id == acct_id
                             and _subject_owns_account_at(
                                 proposal.subject_id, acct_id, parse_utc_timestamp(tx.event_at), ledger, subj_acct_set
                             )
                         ]
                         outgoing = [
-                            tx for tx_id, tx in sorted(ledger.transactions.items())
-                            if ledger.eligibility(tx_id)[0]
+                            tx for tx in acct_txs
+                            if ledger.eligibility(tx.id)[0]
                             and tx.source_account_id == acct_id
                             and _subject_owns_account_at(
                                 proposal.subject_id, acct_id, parse_utc_timestamp(tx.event_at), ledger, subj_acct_set
@@ -916,17 +890,18 @@ def verify_disposition_claims_and_counterfactuals(
     acct_set = set(subject_accts)
 
     for acct_id in subject_accts:
+        acct_txs = ledger.transactions_for_account(acct_id)
         incoming = [
-            tx for tx_id, tx in sorted(ledger.transactions.items())
-            if ledger.eligibility(tx_id)[0]
+            tx for tx in acct_txs
+            if ledger.eligibility(tx.id)[0]
             and tx.target_account_id == acct_id
             and _subject_owns_account_at(
                 proposal.subject_id, acct_id, parse_utc_timestamp(tx.event_at), ledger, acct_set
             )
         ]
         outgoing = [
-            tx for tx_id, tx in sorted(ledger.transactions.items())
-            if ledger.eligibility(tx_id)[0]
+            tx for tx in acct_txs
+            if ledger.eligibility(tx.id)[0]
             and tx.source_account_id == acct_id
             and _subject_owns_account_at(
                 proposal.subject_id, acct_id, parse_utc_timestamp(tx.event_at), ledger, acct_set

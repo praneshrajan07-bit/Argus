@@ -159,8 +159,8 @@ def compile_faq4_no_sar_clearance(
     if subject_id in eff_ledger.accounts:
         subject_accts.add(subject_id)
     if subject_id in eff_ledger.entities:
-        for rel in eff_ledger.relationships:
-            if rel.entity_id == subject_id and rel.account_id in eff_ledger.accounts:
+        for rel in eff_ledger.relationships_for_entity(subject_id):
+            if rel.account_id in eff_ledger.accounts:
                 subject_accts.add(rel.account_id)
     if not subject_accts:
         raise ClaimIRError(
@@ -168,42 +168,36 @@ def compile_faq4_no_sar_clearance(
         )
     sorted_accts = tuple(sorted(subject_accts))
 
-    touching_txs = [
-        tx
-        for tx in eff_ledger.transactions.values()
-        if tx.source_account_id in subject_accts or tx.target_account_id in subject_accts
-    ]
+    touching_txs = eff_ledger.transactions_touching_accounts(subject_accts)
+    sorted_touching = sorted(touching_txs, key=lambda t: (t.event_at, t.id))
     eligible_ids: list[str] = []
     by_currency: dict[str, list[str]] = {}
-    for tx in sorted(touching_txs, key=lambda t: (t.event_at, t.id)):
+    for tx in sorted_touching:
         if eff_ledger.eligibility(tx.id)[0]:
             eligible_ids.append(tx.id)
             by_currency.setdefault(tx.currency, []).append(tx.id)
 
-    # Identify original transactions fully cleared by POSTED REVERSAL events
+    # Identify original transactions fully cleared by POSTED REVERSAL events in O(1) via ledger reversal index
     reversed_orig_ids: list[str] = []
-    for tx in sorted(touching_txs, key=lambda t: (t.event_at, t.id)):
+    for tx in sorted_touching:
         if tx.event_type == "REVERSAL" or tx.status != "POSTED":
             continue
-        has_posted_rev = any(
-            rev.event_type == "REVERSAL"
-            and rev.status == "POSTED"
-            and rev.related_event_id == tx.id
-            for rev in eff_ledger.transactions.values()
-        )
-        if has_posted_rev and eff_ledger.net_amount(tx.id) == Decimal("0"):
+        if eff_ledger.has_posted_reversal(tx.id) and eff_ledger.net_amount(tx.id) == Decimal("0"):
             reversed_orig_ids.append(tx.id)
 
     all_dts = [parse_utc_timestamp(tx.event_at) for tx in touching_txs]
-    if not all_dts:
-        all_dts = [parse_utc_timestamp(tx.event_at) for tx in eff_ledger.transactions.values()]
     if all_dts:
         win_start = min(all_dts).isoformat()
         win_end = max(all_dts).isoformat()
     else:
-        now_iso = datetime.now(UTC).isoformat()
-        win_start = now_iso
-        win_end = now_iso
+        bounds = eff_ledger.activity_window_bounds()
+        if bounds is not None:
+            win_start = bounds[0].isoformat()
+            win_end = bounds[1].isoformat()
+        else:
+            now_iso = datetime.now(UTC).isoformat()
+            win_start = now_iso
+            win_end = now_iso
 
     aggregates: list[AggregateMetricBinding] = []
     for cur in sorted(by_currency):

@@ -6,11 +6,11 @@ and non-retroactive temporal relationship resolution.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
-from typing import Any, Literal
+from typing import Any, Literal, TypeVar, overload
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -40,6 +40,8 @@ LEDGER_SCHEMA_VERSION = "argus-ledger-v1"
 LEDGER_DIGEST_DOMAIN = b"argus.ledger.snapshot.v1"
 
 _ISO_CURRENCY_RE = re.compile(r"^[A-Z]{3,5}$")
+_RECORD_MUTATION_EPOCH: int = 0
+_T = TypeVar("_T")
 
 
 class LedgerIntegrityError(LedgerError):
@@ -51,6 +53,11 @@ class _BaseRecord(BaseModel):
 
     id: str = Field(min_length=1, max_length=128)
     supersedes_hash: str | None = None
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        global _RECORD_MUTATION_EPOCH
+        super().__setattr__(name, value)
+        _RECORD_MUTATION_EPOCH += 1
 
     @field_validator("id")
     @classmethod
@@ -259,6 +266,120 @@ class RecordProvenance:
     source_file_id: str
     row_number: int
     record_digest: str
+
+
+class _LazyProvenanceDict(dict[tuple[str, str], RecordProvenance]):
+    """Dict subclass computing inline RFC-8785 record provenance digests lazily on demand."""
+
+    __slots__ = ("_lazy_specs",)
+
+    def __init__(
+        self,
+        initial: Mapping[tuple[str, str], RecordProvenance] | None = None,
+        lazy_specs: Mapping[tuple[str, str], tuple[_BaseRecord, str, int]] | None = None,
+    ) -> None:
+        if isinstance(initial, _LazyProvenanceDict):
+            super().__init__(dict.items(initial))
+            self._lazy_specs: dict[tuple[str, str], tuple[_BaseRecord, str, int]] = dict(
+                initial._lazy_specs
+            )
+        else:
+            super().__init__(initial or {})
+            self._lazy_specs = {}
+        if lazy_specs:
+            for k, spec in lazy_specs.items():
+                if not super().__contains__(k) and k not in self._lazy_specs:
+                    self._lazy_specs[k] = spec
+
+    def add_lazy(self, key: tuple[str, str], rec: _BaseRecord, source_file_id: str, row_number: int) -> None:
+        if not super().__contains__(key) and key not in self._lazy_specs:
+            self._lazy_specs[key] = (rec, source_file_id, row_number)
+
+    def _materialize_key(self, key: tuple[str, str]) -> RecordProvenance:
+        rec, sf_id, row_num = self._lazy_specs.pop(key)
+        val = RecordProvenance(
+            source_file_id=sf_id,
+            row_number=row_num,
+            record_digest=canonical_digest(rec.model_dump(exclude={"supersedes_hash"})),
+        )
+        super().__setitem__(key, val)
+        return val
+
+    def _materialize_all(self) -> None:
+        if not self._lazy_specs:
+            return
+        for key in list(self._lazy_specs.keys()):
+            if key in self._lazy_specs:
+                self._materialize_key(key)
+
+    def __missing__(self, key: tuple[str, str]) -> RecordProvenance:
+        if key in self._lazy_specs:
+            return self._materialize_key(key)
+        raise KeyError(key)
+
+    @overload
+    def get(self, key: tuple[str, str], default: None = None, /) -> RecordProvenance | None: ...
+
+    @overload
+    def get(self, key: tuple[str, str], default: RecordProvenance, /) -> RecordProvenance: ...
+
+    @overload
+    def get(self, key: tuple[str, str], default: _T, /) -> RecordProvenance | _T: ...
+
+    def get(self, key: tuple[str, str], default: Any = None, /) -> Any:
+        if super().__contains__(key):
+            return super().__getitem__(key)
+        if key in self._lazy_specs:
+            return self._materialize_key(key)
+        return default
+
+    def __contains__(self, key: object) -> bool:
+        return super().__contains__(key) or (key in self._lazy_specs)
+
+    def __len__(self) -> int:
+        return super().__len__() + len(self._lazy_specs)
+
+    def __bool__(self) -> bool:
+        return bool(super().__len__() or self._lazy_specs)
+
+    def __iter__(self) -> Iterator[tuple[str, str]]:
+        yield from super().__iter__()
+        yield from self._lazy_specs.keys()
+
+    def __setitem__(self, key: tuple[str, str], value: RecordProvenance) -> None:
+        self._lazy_specs.pop(key, None)
+        super().__setitem__(key, value)
+
+    def __delitem__(self, key: tuple[str, str]) -> None:
+        if key in self._lazy_specs:
+            del self._lazy_specs[key]
+            return
+        super().__delitem__(key)
+
+    def copy(self) -> _LazyProvenanceDict:
+        return _LazyProvenanceDict(self)
+
+    def keys(self) -> Any:
+        self._materialize_all()
+        return super().keys()
+
+    def items(self) -> Any:
+        self._materialize_all()
+        return super().items()
+
+    def values(self) -> Any:
+        self._materialize_all()
+        return super().values()
+
+    def __eq__(self, other: object) -> bool:
+        self._materialize_all()
+        if isinstance(other, _LazyProvenanceDict):
+            other._materialize_all()
+        return super().__eq__(other)
+
+    def __repr__(self) -> str:
+        self._materialize_all()
+        return super().__repr__()
 
 
 def is_conserved_fx(tx: TransactionRecord) -> bool:
@@ -757,9 +878,91 @@ class CanonicalLedger:
             self._partial_reversed_amounts,
             self._partial_reversed_counter_amounts,
         ) = _compute_reversal_state(self.transactions, validate_references=False)
+
         self._rels_by_account: dict[str, list[RelationshipRecord]] = {}
+        parsed_by_acct: dict[str, list[tuple[RelationshipRecord, datetime, datetime | None]]] = {}
+        parsed_by_ent: dict[str, list[tuple[RelationshipRecord, datetime, datetime | None]]] = {}
+        parsed_all: list[tuple[RelationshipRecord, datetime, datetime | None]] = []
         for rel in self.relationships:
             self._rels_by_account.setdefault(rel.account_id, []).append(rel)
+            r_start = parse_utc_timestamp(rel.valid_from)
+            r_end = parse_utc_timestamp(rel.valid_to) if rel.valid_to else None
+            entry = (rel, r_start, r_end)
+            parsed_by_acct.setdefault(rel.account_id, []).append(entry)
+            parsed_by_ent.setdefault(rel.entity_id, []).append(entry)
+            parsed_all.append(entry)
+        self._parsed_rels_by_account: dict[
+            str, tuple[tuple[RelationshipRecord, datetime, datetime | None], ...]
+        ] = {k: tuple(v) for k, v in parsed_by_acct.items()}
+        self._parsed_rels_by_entity: dict[
+            str, tuple[tuple[RelationshipRecord, datetime, datetime | None], ...]
+        ] = {k: tuple(v) for k, v in parsed_by_ent.items()}
+        self._parsed_rels_all: tuple[tuple[RelationshipRecord, datetime, datetime | None], ...] = tuple(parsed_all)
+
+        txs_by_acct_mut: dict[str, list[TransactionRecord]] = {}
+        outgoing_transfers_mut: dict[str, list[TransactionRecord]] = {}
+        reversals_by_target_mut: dict[str, list[TransactionRecord]] = {}
+        posted_rev_targets: set[str] = set()
+        currencies: set[str] = set()
+        min_elig_dt: datetime | None = None
+        max_elig_dt: datetime | None = None
+        min_all_dt: datetime | None = None
+        max_all_dt: datetime | None = None
+
+        for tx_id in sorted(self.transactions):
+            tx = self.transactions[tx_id]
+            currencies.add(tx.currency)
+            if tx.fx_counter_currency:
+                currencies.add(tx.fx_counter_currency)
+            ev_dt = parse_utc_timestamp(tx.event_at)
+            if min_all_dt is None or ev_dt < min_all_dt:
+                min_all_dt = ev_dt
+            if max_all_dt is None or ev_dt > max_all_dt:
+                max_all_dt = ev_dt
+
+            src = tx.source_account_id
+            dst = tx.target_account_id
+            if src is not None:
+                txs_by_acct_mut.setdefault(src, []).append(tx)
+            if dst is not None and dst != src:
+                txs_by_acct_mut.setdefault(dst, []).append(tx)
+
+            if tx.event_type == "REVERSAL" and tx.related_event_id is not None:
+                reversals_by_target_mut.setdefault(tx.related_event_id, []).append(tx)
+                if tx.status == "POSTED":
+                    posted_rev_targets.add(tx.related_event_id)
+
+            elig_base, _ = base_analysis_eligibility(tx)
+            if elig_base and tx_id not in self._reversed_event_ids:
+                if min_elig_dt is None or ev_dt < min_elig_dt:
+                    min_elig_dt = ev_dt
+                if max_elig_dt is None or ev_dt > max_elig_dt:
+                    max_elig_dt = ev_dt
+                if tx.event_type in ("TRANSFER", "FX_CONVERSION") and src and dst:
+                    outgoing_transfers_mut.setdefault(src, []).append(tx)
+
+        self._txs_by_account: dict[str, tuple[TransactionRecord, ...]] = {
+            k: tuple(v) for k, v in txs_by_acct_mut.items()
+        }
+        self._eligible_outgoing_transfers: dict[str, tuple[TransactionRecord, ...]] = {
+            k: tuple(v) for k, v in outgoing_transfers_mut.items()
+        }
+        self._reversals_by_target: dict[str, tuple[TransactionRecord, ...]] = {
+            k: tuple(v) for k, v in reversals_by_target_mut.items()
+        }
+        self._posted_reversal_target_ids: frozenset[str] = frozenset(posted_rev_targets)
+        self._ledger_currencies: frozenset[str] = frozenset(currencies)
+        if min_elig_dt is not None and max_elig_dt is not None:
+            self._activity_window_bounds: tuple[datetime, datetime] | None = (min_elig_dt, max_elig_dt)
+        elif min_all_dt is not None and max_all_dt is not None:
+            self._activity_window_bounds = (min_all_dt, max_all_dt)
+        else:
+            self._activity_window_bounds = None
+
+        self._cached_serialized: tuple[tuple[Any, ...], dict[str, list[dict[str, Any]]]] | None = None
+        self._cached_base_digest: tuple[tuple[Any, ...], str] | None = None
+        self._cached_ledger_digest: tuple[tuple[Any, ...], str] | None = None
+
         if not self.reconciliation:
             tx_list = list(self.transactions.values())
             self.reconciliation = evaluate_reconciliation(tx_list, tx_list, self.namespace, None)
@@ -788,10 +991,26 @@ class CanonicalLedger:
         intake_public_key_pem: bytes | None = None,
         _allow_unkeyed_signed_sql_proof: bool = False,
     ) -> CanonicalLedger:
-        ent_objs = [e if isinstance(e, EntityRecord) else EntityRecord.model_validate(dict(e)) for e in entities]
-        acct_objs = [a if isinstance(a, AccountRecord) else AccountRecord.model_validate(dict(a)) for a in accounts]
-        rel_objs = [r if isinstance(r, RelationshipRecord) else RelationshipRecord.model_validate(dict(r)) for r in relationships]
-        raw_txs = [t if isinstance(t, TransactionRecord) else TransactionRecord.model_validate(dict(t)) for t in transactions]
+        ent_objs = [
+            e if isinstance(e, EntityRecord) else EntityRecord.model_validate(e if type(e) is dict else dict(e))
+            for e in entities
+        ]
+        acct_objs = [
+            a if isinstance(a, AccountRecord) else AccountRecord.model_validate(a if type(a) is dict else dict(a))
+            for a in accounts
+        ]
+        rel_objs = [
+            r
+            if isinstance(r, RelationshipRecord)
+            else RelationshipRecord.model_validate(r if type(r) is dict else dict(r))
+            for r in relationships
+        ]
+        raw_txs = [
+            t
+            if isinstance(t, TransactionRecord)
+            else TransactionRecord.model_validate(t if type(t) is dict else dict(t))
+            for t in transactions
+        ]
 
         ent_map: dict[str, EntityRecord] = {}
         for e in ent_objs:
@@ -853,29 +1072,18 @@ class CanonicalLedger:
             if verify_sql_ledger_parity:
                 verify_sql_certificate_ledger_parity(cert_obj, raw_txs)
             reconciliation["sql_proof"] = cert_obj.ledger_summary()
-        prov = dict(provenance or {})
-        # Populate canonical record digests if provenance wasn't externally supplied
+        prov = _LazyProvenanceDict(provenance)
+        # Defer RFC-8785 record provenance digest hashing lazily until accessed (exact bit-identical values)
         for kind, collection in (
             ("entities", ent_map),
             ("accounts", acct_map),
             ("transactions", tx_map),
         ):
+            sf_id = f"inline-{kind}"
             for rec_id, rec in collection.items():
-                if (kind, rec_id) not in prov:
-                    payload = rec.model_dump(exclude={"supersedes_hash"})
-                    prov[(kind, rec_id)] = RecordProvenance(
-                        source_file_id=f"inline-{kind}",
-                        row_number=0,
-                        record_digest=canonical_digest(payload),
-                    )
+                prov.add_lazy((kind, rec_id), rec, sf_id, 0)
         for idx, rel in enumerate(rel_objs, 1):
-            if ("relationships", rel.id) not in prov:
-                payload = rel.model_dump(exclude={"supersedes_hash"})
-                prov[("relationships", rel.id)] = RecordProvenance(
-                    source_file_id="inline-relationships",
-                    row_number=idx,
-                    record_digest=canonical_digest(payload),
-                )
+            prov.add_lazy(("relationships", rel.id), rel, "inline-relationships", idx)
 
         built = cls(
             namespace=namespace,
@@ -941,7 +1149,7 @@ class CanonicalLedger:
             raw_leg_aliases=dict(self.raw_leg_aliases),
             reconciliation=dict(self.reconciliation),
             source_files=list(self.source_files),
-            provenance=dict(self.provenance),
+            provenance=self.provenance.copy(),
             schema_version=self.schema_version,
         )
         clone.bind_intake_mapping(intake_mapping, public_key_pem=public_key_pem)
@@ -996,7 +1204,7 @@ class CanonicalLedger:
             raw_leg_aliases=dict(self.raw_leg_aliases),
             reconciliation=dict(self.reconciliation),
             source_files=list(self.source_files),
-            provenance=dict(self.provenance),
+            provenance=self.provenance.copy(),
             schema_version=self.schema_version,
         )
         clone.bind_settlement_anchor(
@@ -1081,23 +1289,49 @@ class CanonicalLedger:
             else:
                 visible_rels.append(rel)
 
-        projected_prov: dict[tuple[str, str], RecordProvenance] = {}
+        projected_prov = _LazyProvenanceDict()
         visible_tx_ids = {t.id for t in visible_txs}
         visible_rel_by_id = {r.id: r for r in visible_rels}
-        for (kind, rec_id), prov in self.provenance.items():
-            if kind == "transactions" and rec_id not in visible_tx_ids:
-                continue
-            if kind == "relationships":
-                rel_obj = visible_rel_by_id.get(rec_id)
-                if rel_obj is None:
+        if isinstance(self.provenance, _LazyProvenanceDict):
+            for (kind, rec_id), prov in dict.items(self.provenance):
+                if kind == "transactions" and rec_id not in visible_tx_ids:
                     continue
-                projected_prov[(kind, rec_id)] = RecordProvenance(
-                    source_file_id=prov.source_file_id,
-                    row_number=prov.row_number,
-                    record_digest=canonical_digest(rel_obj.model_dump(exclude={"supersedes_hash"})),
-                )
-            else:
-                projected_prov[(kind, rec_id)] = prov
+                if kind == "relationships":
+                    rel_obj = visible_rel_by_id.get(rec_id)
+                    if rel_obj is None:
+                        continue
+                    projected_prov[(kind, rec_id)] = RecordProvenance(
+                        source_file_id=prov.source_file_id,
+                        row_number=prov.row_number,
+                        record_digest=canonical_digest(rel_obj.model_dump(exclude={"supersedes_hash"})),
+                    )
+                else:
+                    projected_prov[(kind, rec_id)] = prov
+            for (kind, rec_id), (rec_obj, sf_id, row_num) in self.provenance._lazy_specs.items():
+                if kind == "transactions" and rec_id not in visible_tx_ids:
+                    continue
+                if kind == "relationships":
+                    rel_obj = visible_rel_by_id.get(rec_id)
+                    if rel_obj is None:
+                        continue
+                    projected_prov.add_lazy((kind, rec_id), rel_obj, sf_id, row_num)
+                else:
+                    projected_prov.add_lazy((kind, rec_id), rec_obj, sf_id, row_num)
+        else:
+            for (kind, rec_id), prov in self.provenance.items():
+                if kind == "transactions" and rec_id not in visible_tx_ids:
+                    continue
+                if kind == "relationships":
+                    rel_obj = visible_rel_by_id.get(rec_id)
+                    if rel_obj is None:
+                        continue
+                    projected_prov[(kind, rec_id)] = RecordProvenance(
+                        source_file_id=prov.source_file_id,
+                        row_number=prov.row_number,
+                        record_digest=canonical_digest(rel_obj.model_dump(exclude={"supersedes_hash"})),
+                    )
+                else:
+                    projected_prov[(kind, rec_id)] = prov
 
         projected = CanonicalLedger.build(
             namespace=self.namespace,
@@ -1142,12 +1376,76 @@ class CanonicalLedger:
                     projected.reconciliation.pop("settlement_anchor", None)
         return projected
 
+    def transactions_for_account(self, account_id: str) -> tuple[TransactionRecord, ...]:
+        """Return all transactions touching `account_id` (source or target), sorted deterministically by tx.id."""
+        return self._txs_by_account.get(account_id, ())
+
+    def transactions_touching_accounts(self, account_ids: Iterable[str]) -> list[TransactionRecord]:
+        """Return deduplicated transactions touching any account in `account_ids`, sorted deterministically by tx.id."""
+        acct_list = list(account_ids)
+        if not acct_list:
+            return []
+        if len(acct_list) == 1:
+            return list(self._txs_by_account.get(acct_list[0], ()))
+        seen: dict[str, TransactionRecord] = {}
+        for aid in acct_list:
+            for tx in self._txs_by_account.get(aid, ()):
+                seen[tx.id] = tx
+        if not seen:
+            return []
+        return [seen[tid] for tid in sorted(seen)]
+
+    def eligible_outgoing_transfers_by_source(self) -> Mapping[str, tuple[TransactionRecord, ...]]:
+        """Return pre-indexed eligible TRANSFER/FX_CONVERSION outgoing edges per source account (sorted by tx.id)."""
+        return self._eligible_outgoing_transfers
+
+    def relationships_for_entity(self, entity_id: str) -> tuple[RelationshipRecord, ...]:
+        """Return all RelationshipRecords belonging to `entity_id`."""
+        return tuple(rel for rel, _, _ in self._parsed_rels_by_entity.get(entity_id, ()))
+
+    def reversals_for_target(
+        self, event_id: str, *, posted_only: bool = False
+    ) -> tuple[TransactionRecord, ...]:
+        """Return all REVERSAL transactions referencing `event_id`."""
+        revs = self._reversals_by_target.get(event_id, ())
+        if not posted_only or not revs:
+            return revs
+        return tuple(tx for tx in revs if tx.status == "POSTED")
+
+    def has_posted_reversal(self, event_id: str) -> bool:
+        """Return True iff at least one POSTED REVERSAL transaction targets `event_id`."""
+        return event_id in self._posted_reversal_target_ids
+
+    def activity_window_bounds(self) -> tuple[datetime, datetime] | None:
+        """Return cached `[min(event_at), max(event_at)]` over eligible transactions (falling back to all txs)."""
+        return self._activity_window_bounds
+
+    def ever_ubo_candidate_accounts(self, subject_id: str) -> set[str]:
+        """Return the exact proven superset of accounts that can ever belong to `subject_id`'s UBO cluster."""
+        ever_subj: set[str] = set()
+        if subject_id in self.accounts:
+            ever_subj.add(subject_id)
+        for rel, _, _ in self._parsed_rels_by_entity.get(subject_id, ()):
+            if rel.account_id in self.accounts:
+                ever_subj.add(rel.account_id)
+        ever_coowners: set[str] = set()
+        if subject_id in self.entities:
+            ever_coowners.add(subject_id)
+        for aid in ever_subj:
+            for rel, _, _ in self._parsed_rels_by_account.get(aid, ()):
+                if rel.entity_id in self.entities:
+                    ever_coowners.add(rel.entity_id)
+        ever_ubo = set(ever_subj)
+        for eid in ever_coowners:
+            for rel, _, _ in self._parsed_rels_by_entity.get(eid, ()):
+                if rel.account_id in self.accounts:
+                    ever_ubo.add(rel.account_id)
+        return ever_ubo
+
     def owners_at(self, account_id: str, event_dt: datetime) -> list[str]:
         """Return sorted entity IDs holding an effective relationship on account_id at event_dt."""
         owners: set[str] = set()
-        for rel in self._rels_by_account.get(account_id, ()):
-            start = parse_utc_timestamp(rel.valid_from)
-            end = parse_utc_timestamp(rel.valid_to) if rel.valid_to else None
+        for rel, start, end in self._parsed_rels_by_account.get(account_id, ()):
             if start <= event_dt and (end is None or event_dt < end):
                 owners.add(rel.entity_id)
         return sorted(owners)
@@ -1183,22 +1481,50 @@ class CanonicalLedger:
         if s_dt > e_dt:
             raise LedgerError(f"Window start_dt ({s_dt.isoformat()}) must not follow end_dt ({e_dt.isoformat()})")
 
-        candidates = (
-            self._rels_by_account.get(account_id, [])
-            if account_id is not None
-            else self.relationships
-        )
+        if account_id is not None:
+            candidates = self._parsed_rels_by_account.get(account_id, ())
+        elif entity_id is not None:
+            candidates = self._parsed_rels_by_entity.get(entity_id, ())
+        else:
+            candidates = self._parsed_rels_all
         matched: list[RelationshipRecord] = []
-        for rel in candidates:
+        for rel, r_start, r_end in candidates:
             if entity_id is not None and rel.entity_id != entity_id:
                 continue
-            r_start = parse_utc_timestamp(rel.valid_from)
-            r_end = parse_utc_timestamp(rel.valid_to) if rel.valid_to else None
             starts_before_end = (r_start <= e_dt) if (s_dt == e_dt or inclusive_end) else (r_start < e_dt)
             ends_after_start = r_end is None or r_end > s_dt
             if starts_before_end and ends_after_start:
                 matched.append(rel)
         return sorted(matched, key=lambda r: r.id)
+
+    def _content_fingerprint(self) -> tuple[Any, ...]:
+        return (
+            _RECORD_MUTATION_EPOCH,
+            self.schema_version,
+            self.namespace,
+            tuple(id(v) for v in self.entities.values()),
+            tuple(id(v) for v in self.accounts.values()),
+            tuple(id(r) for r in self.relationships),
+            tuple(id(v) for v in self.transactions.values()),
+        )
+
+    def _serialized_collections_cached(self) -> tuple[tuple[Any, ...], dict[str, list[dict[str, Any]]]]:
+        fp = self._content_fingerprint()
+        cached = self._cached_serialized
+        if cached is not None and cached[0] == fp:
+            return fp, cached[1]
+        serialized = {
+            "entities": [self.entities[k].model_dump(exclude={"supersedes_hash"}) for k in sorted(self.entities)],
+            "accounts": [self.accounts[k].model_dump(exclude={"supersedes_hash"}) for k in sorted(self.accounts)],
+            "relationships": [
+                r.model_dump(exclude={"supersedes_hash"}) for r in sorted(self.relationships, key=lambda x: x.id)
+            ],
+            "transactions": [
+                self.transactions[k].model_dump(exclude={"supersedes_hash"}) for k in sorted(self.transactions)
+            ],
+        }
+        self._cached_serialized = (fp, serialized)
+        return fp, serialized
 
     def record_payload(self, kind: str, record_id: str) -> dict[str, Any]:
         if kind == "entities":
@@ -1215,54 +1541,94 @@ class CanonicalLedger:
 
     def base_ledger_digest(self) -> str:
         """Compute canonical RFC-8785 digest over ledger content + optional sql_proof (pre-settlement-anchor)."""
+        fp, cols = self._serialized_collections_cached()
+        recon_status = self.reconciliation.get("status", "UNVERIFIED")
+        sql_proof = self.reconciliation.get("sql_proof")
+        sql_digest = (
+            str(sql_proof["certificate_digest"])
+            if isinstance(sql_proof, Mapping) and sql_proof.get("certificate_digest")
+            else None
+        )
+        intake_mapping = self.reconciliation.get("intake_mapping")
+        intake_digest = (
+            str(intake_mapping["certificate_digest"])
+            if isinstance(intake_mapping, Mapping) and intake_mapping.get("certificate_digest")
+            else None
+        )
+        cache_key = (fp, recon_status, sql_digest, intake_digest)
+        if self._cached_base_digest is not None and self._cached_base_digest[0] == cache_key:
+            return self._cached_base_digest[1]
         canonical_view: dict[str, Any] = {
             "schema_version": self.schema_version,
             "namespace": self.namespace,
-            "entities": [self.entities[k].model_dump(exclude={"supersedes_hash"}) for k in sorted(self.entities)],
-            "accounts": [self.accounts[k].model_dump(exclude={"supersedes_hash"}) for k in sorted(self.accounts)],
-            "relationships": [r.model_dump(exclude={"supersedes_hash"}) for r in sorted(self.relationships, key=lambda x: x.id)],
-            "transactions": [self.transactions[k].model_dump(exclude={"supersedes_hash"}) for k in sorted(self.transactions)],
-            "reconciliation_status": self.reconciliation.get("status", "UNVERIFIED"),
+            "entities": cols["entities"],
+            "accounts": cols["accounts"],
+            "relationships": cols["relationships"],
+            "transactions": cols["transactions"],
+            "reconciliation_status": recon_status,
         }
-        sql_proof = self.reconciliation.get("sql_proof")
-        if isinstance(sql_proof, Mapping) and sql_proof.get("certificate_digest"):
-            canonical_view["sql_proof_digest"] = str(sql_proof["certificate_digest"])
-        intake_mapping = self.reconciliation.get("intake_mapping")
-        if isinstance(intake_mapping, Mapping) and intake_mapping.get("certificate_digest"):
-            canonical_view["intake_mapping_digest"] = str(intake_mapping["certificate_digest"])
-        return canonical_digest(canonical_view, domain=LEDGER_DIGEST_DOMAIN)
+        if sql_digest is not None:
+            canonical_view["sql_proof_digest"] = sql_digest
+        if intake_digest is not None:
+            canonical_view["intake_mapping_digest"] = intake_digest
+        digest = canonical_digest(canonical_view, domain=LEDGER_DIGEST_DOMAIN)
+        self._cached_base_digest = (cache_key, digest)
+        return digest
 
     def ledger_digest(self) -> str:
         """Compute deterministic RFC-8785 digest over the entire pinned canonical ledger (including pi_SETTLE)."""
+        fp, cols = self._serialized_collections_cached()
+        recon_status = self.reconciliation.get("status", "UNVERIFIED")
+        sql_proof = self.reconciliation.get("sql_proof")
+        sql_digest = (
+            str(sql_proof["certificate_digest"])
+            if isinstance(sql_proof, Mapping) and sql_proof.get("certificate_digest")
+            else None
+        )
+        intake_mapping = self.reconciliation.get("intake_mapping")
+        intake_digest = (
+            str(intake_mapping["certificate_digest"])
+            if isinstance(intake_mapping, Mapping) and intake_mapping.get("certificate_digest")
+            else None
+        )
+        settlement_anchor = self.reconciliation.get("settlement_anchor")
+        settlement_digest = (
+            str(settlement_anchor["anchor_digest"])
+            if isinstance(settlement_anchor, Mapping) and settlement_anchor.get("anchor_digest")
+            else None
+        )
+        cache_key = (fp, recon_status, sql_digest, intake_digest, settlement_digest)
+        if self._cached_ledger_digest is not None and self._cached_ledger_digest[0] == cache_key:
+            return self._cached_ledger_digest[1]
         canonical_view: dict[str, Any] = {
             "schema_version": self.schema_version,
             "namespace": self.namespace,
-            "entities": [self.entities[k].model_dump(exclude={"supersedes_hash"}) for k in sorted(self.entities)],
-            "accounts": [self.accounts[k].model_dump(exclude={"supersedes_hash"}) for k in sorted(self.accounts)],
-            "relationships": [r.model_dump(exclude={"supersedes_hash"}) for r in sorted(self.relationships, key=lambda x: x.id)],
-            "transactions": [self.transactions[k].model_dump(exclude={"supersedes_hash"}) for k in sorted(self.transactions)],
-            "reconciliation_status": self.reconciliation.get("status", "UNVERIFIED"),
+            "entities": cols["entities"],
+            "accounts": cols["accounts"],
+            "relationships": cols["relationships"],
+            "transactions": cols["transactions"],
+            "reconciliation_status": recon_status,
         }
-        sql_proof = self.reconciliation.get("sql_proof")
-        if isinstance(sql_proof, Mapping) and sql_proof.get("certificate_digest"):
-            canonical_view["sql_proof_digest"] = str(sql_proof["certificate_digest"])
-        intake_mapping = self.reconciliation.get("intake_mapping")
-        if isinstance(intake_mapping, Mapping) and intake_mapping.get("certificate_digest"):
-            canonical_view["intake_mapping_digest"] = str(intake_mapping["certificate_digest"])
-        settlement_anchor = self.reconciliation.get("settlement_anchor")
-        if isinstance(settlement_anchor, Mapping) and settlement_anchor.get("anchor_digest"):
-            canonical_view["settlement_anchor_digest"] = str(settlement_anchor["anchor_digest"])
-        return canonical_digest(canonical_view, domain=LEDGER_DIGEST_DOMAIN)
+        if sql_digest is not None:
+            canonical_view["sql_proof_digest"] = sql_digest
+        if intake_digest is not None:
+            canonical_view["intake_mapping_digest"] = intake_digest
+        if settlement_digest is not None:
+            canonical_view["settlement_anchor_digest"] = settlement_digest
+        digest = canonical_digest(canonical_view, domain=LEDGER_DIGEST_DOMAIN)
+        self._cached_ledger_digest = (cache_key, digest)
+        return digest
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize ledger to a plain JSON-safe dictionary."""
+        _, cols = self._serialized_collections_cached()
         return {
             "schema_version": self.schema_version,
             "namespace": self.namespace,
-            "entities": [self.entities[k].model_dump(exclude={"supersedes_hash"}) for k in sorted(self.entities)],
-            "accounts": [self.accounts[k].model_dump(exclude={"supersedes_hash"}) for k in sorted(self.accounts)],
-            "relationships": [r.model_dump(exclude={"supersedes_hash"}) for r in sorted(self.relationships, key=lambda x: x.id)],
-            "transactions": [self.transactions[k].model_dump(exclude={"supersedes_hash"}) for k in sorted(self.transactions)],
+            "entities": [dict(r) for r in cols["entities"]],
+            "accounts": [dict(r) for r in cols["accounts"]],
+            "relationships": [dict(r) for r in cols["relationships"]],
+            "transactions": [dict(r) for r in cols["transactions"]],
             "reconciliation": self.reconciliation,
             "source_files": [sf.to_dict() for sf in self.source_files],
         }

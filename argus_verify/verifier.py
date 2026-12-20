@@ -1377,7 +1377,8 @@ def _verify_completeness_and_policy(
         seed_frontier_accts: set[str] = set(tracked_accts)
 
         # Direct subject/UBO-owned eligible events
-        for tid, tx in ledger.transactions.items():
+        for tx in ledger.transactions_touching_accounts(tracked_accts):
+            tid = tx.id
             if not ledger.eligibility(tid)[0]:
                 continue
             ev_dt = parse_utc_timestamp(tx.event_at)
@@ -1409,10 +1410,7 @@ def _verify_completeness_and_policy(
                     seed_frontier_accts.add(tx.source_account_id)
 
         # Connected forward transfer chains originating from subject/UBO accounts (up to 4 hops, <=24h/hop)
-        by_src: dict[str, list[TransactionRecord]] = {}
-        for tid, tx in ledger.transactions.items():
-            if ledger.eligibility(tid)[0] and tx.event_type in ("TRANSFER", "FX_CONVERSION") and tx.source_account_id:
-                by_src.setdefault(tx.source_account_id, []).append(tx)
+        by_src = ledger.eligible_outgoing_transfers_by_source()
         frontier: list[tuple[str, Any, int]] = []
         for tid in list(allowed_witness_ids):
             cand_tx = ledger.transactions.get(tid)
@@ -1488,9 +1486,8 @@ def _build_prose_audit_context(
             for rid in claim.reversed_event_ids:
                 if rid in ledger.transactions:
                     allowed_date_bounds.append(parse_utc_timestamp(ledger.transactions[rid].event_at).date())
-                    for tobj in ledger.transactions.values():
-                        if tobj.event_type == "REVERSAL" and tobj.related_event_id == rid:
-                            allowed_date_bounds.append(parse_utc_timestamp(tobj.event_at).date())
+                    for tobj in ledger.reversals_for_target(rid):
+                        allowed_date_bounds.append(parse_utc_timestamp(tobj.event_at).date())
         elif isinstance(claim, NoThresholdBreachClaim):
             try:
                 allowed_date_bounds.append(parse_utc_timestamp(claim.window_start_utc).date())
@@ -1520,9 +1517,8 @@ def _build_prose_audit_context(
             for rid in claim.reversed_event_ids:
                 if ledger.eligibility(rid)[1] == "REVERSED_ORIGINAL_EVENT":
                     cleared_reversal_tx_ids.add(rid)
-                    for tid, tobj in ledger.transactions.items():
-                        if tobj.event_type == "REVERSAL" and tobj.status == "POSTED" and tobj.related_event_id == rid:
-                            cleared_reversal_tx_ids.add(tid)
+                    for tobj in ledger.reversals_for_target(rid, posted_only=True):
+                        cleared_reversal_tx_ids.add(tobj.id)
 
     allowed_geo_codes: set[str] = set()
     pinned_geo_exempt_names: list[str] = []
@@ -1656,15 +1652,14 @@ def _audit_single_prose_block(
             if excl_c_net is not None and excl_c_net > 0:
                 excl_extra_amts_by_cur.setdefault(excl_tx.fx_counter_currency, set()).add(excl_c_net)
         excl_extra_dates.add(parse_utc_timestamp(excl_tx.event_at).date())
-        for tid, tobj in ledger.transactions.items():
-            if tobj.event_type == "REVERSAL" and tobj.related_event_id == exclusion_event_id:
-                excl_allowed_tx_ids.add(tid)
-                excl_extra_amts_by_cur.setdefault(tobj.currency, set()).add(Decimal(tobj.amount))
-                if tobj.fx_counter_currency and tobj.fx_counter_amount:
-                    excl_extra_amts_by_cur.setdefault(tobj.fx_counter_currency, set()).add(
-                        Decimal(tobj.fx_counter_amount)
-                    )
-                excl_extra_dates.add(parse_utc_timestamp(tobj.event_at).date())
+        for tobj in ledger.reversals_for_target(exclusion_event_id):
+            excl_allowed_tx_ids.add(tobj.id)
+            excl_extra_amts_by_cur.setdefault(tobj.currency, set()).add(Decimal(tobj.amount))
+            if tobj.fx_counter_currency and tobj.fx_counter_amount:
+                excl_extra_amts_by_cur.setdefault(tobj.fx_counter_currency, set()).add(
+                    Decimal(tobj.fx_counter_amount)
+                )
+            excl_extra_dates.add(parse_utc_timestamp(tobj.event_at).date())
 
     for pat in ctx.tx_id_patterns:
         for m in pat.finditer(raw_text):
@@ -1955,10 +1950,7 @@ def verify_investigation(
         if kyc_acct.institution_name and len(kyc_acct.institution_name.strip()) >= 3:
             pinned_kyc_names.append(kyc_acct.institution_name.strip())
 
-    ledger_currencies: set[str] = {tx.currency for tx in ledger.transactions.values()}
-    for tx in ledger.transactions.values():
-        if tx.fx_counter_currency:
-            ledger_currencies.add(tx.fx_counter_currency)
+    ledger_currencies: set[str] = set(ledger._ledger_currencies)
 
     verified_ingestion_contract, verified_claim_ir_digest = _verify_claim_ir_trace_and_holes(
         proposal, ledger, pol, pinned_kyc_names, violations,
