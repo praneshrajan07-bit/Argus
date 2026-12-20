@@ -22,6 +22,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import copy
+import gzip
 import hashlib
 import hmac
 import json
@@ -2055,11 +2056,12 @@ def _build_ui_posture_summary(rt: _SidecarRuntime) -> dict[str, Any]:
     """Assemble zero-PII Sidecar cryptographic, SCITT STH, SMT, and runtime flight-recorder posture."""
     health = rt.health_payload()
     snap = rt.telemetry.snapshot()
-    sth_obj = None
+    log_tree_size_val = int(health.get("scitt_tree_size") or 0)
+    log_root_hash_val = "EMPTY_TREE"
     try:
-        sth_obj = rt.tlog.current_sth()
+        log_tree_size_val, log_root_hash_val = rt.tlog.current_tree_head_summary()
     except Exception:
-        sth_obj = None
+        pass
     return {
         "status": str(health.get("status") or "ok"),
         "version": str(health.get("version") or __version__),
@@ -2067,8 +2069,8 @@ def _build_ui_posture_summary(rt: _SidecarRuntime) -> dict[str, Any]:
         "compiler_key_id": rt.signer.key_id,
         "compiler_algorithm": rt.signer.algorithm,
         "log_id": rt.tlog.log_id,
-        "log_tree_size": int(sth_obj.tree_size) if sth_obj is not None else int(health.get("log_tree_size") or 0),
-        "log_root_hash": sth_obj.root_hash if sth_obj is not None else "EMPTY_TREE",
+        "log_tree_size": log_tree_size_val,
+        "log_root_hash": log_root_hash_val,
         "requests_total": int(snap.get("requests_total") or 0),
         "backpressure_rejections": int(snap.get("backpressure_rejections") or 0),
         "uptime_seconds": float(snap.get("uptime_seconds") or 0.0),
@@ -2114,6 +2116,12 @@ class _SidecarRuntime:
     max_replay_workpapers: int = 64
     canary_lock: threading.Lock = field(default_factory=threading.Lock)
     canary_cache: tuple[tuple[str, bool], Any] | None = None
+    workbench_cache_lock: threading.Lock = field(default_factory=threading.Lock)
+    workbench_case_cache: OrderedDict[str, tuple[str, bytes, bytes | None]] = field(default_factory=OrderedDict)
+    workbench_overview_cache: tuple[str, bytes, bytes | None] | None = None
+    max_workbench_case_cache: int = 144
+    env_cap_lock: threading.Lock = field(default_factory=threading.Lock)
+    env_cap_cache: tuple[tuple[Any, ...], tuple[bool, bool]] | None = None
     orchestrator_runs: OrderedDict[str, tuple[Any, CanonicalLedger, Any]] = field(default_factory=OrderedDict)
     active_run_tokens: dict[str, Any] = field(default_factory=dict)
     orchestrator_lock: threading.RLock = field(default_factory=threading.RLock)
@@ -2153,13 +2161,62 @@ class _SidecarRuntime:
 
     def get_canary_evaluation(self) -> Any:
         cache_key = (VERIFIER_VERSION, is_smt_available())
+        # Hold singleflight lock across cold evaluation to eliminate concurrent thundering-herd stampedes.
         with self.canary_lock:
             if self.canary_cache is not None and self.canary_cache[0] == cache_key:
                 return self.canary_cache[1]
-        rep = run_canary_evaluation()
-        with self.canary_lock:
+            rep = run_canary_evaluation()
             self.canary_cache = (cache_key, rep)
-        return rep
+            return rep
+
+    def get_optional_cloud_secret_flags(self) -> tuple[bool, bool]:
+        """Return `(nebius_configured, docker_sbx_configured)` without re-parsing `.env` on every GET."""
+        dotenv_path = Path.cwd() / ".env"
+        try:
+            st = dotenv_path.stat()
+            dotenv_sig: tuple[int, int] | None = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            dotenv_sig = None
+        key = (
+            bool(os.environ.get("NEBIUS_API_KEY", "").strip()),
+            bool(os.environ.get("DOCKER_API_PAT", "").strip()),
+            str(dotenv_path),
+            dotenv_sig,
+        )
+        with self.env_cap_lock:
+            if self.env_cap_cache is not None and self.env_cap_cache[0] == key:
+                return self.env_cap_cache[1]
+        from .llm_adapter import load_env_secret
+
+        flags = (bool(load_env_secret("NEBIUS_API_KEY")), bool(load_env_secret("DOCKER_API_PAT")))
+        with self.env_cap_lock:
+            self.env_cap_cache = (key, flags)
+        return flags
+
+    def get_or_build_workbench_case_payload(
+        self,
+        cache_key: str,
+        *,
+        etag: str,
+        builder: Callable[[], dict[str, Any]],
+    ) -> tuple[str, bytes, bytes | None]:
+        """Cache serialized zero-salt Workbench case JSON (+ gzip bytes when >= 4 KiB) in a bounded LRU."""
+        with self.workbench_cache_lock:
+            hit = self.workbench_case_cache.get(cache_key)
+            if hit is not None:
+                self.workbench_case_cache.move_to_end(cache_key)
+                return hit
+        payload = builder()
+        assert_zero_privileged_material(payload)
+        raw_json = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        gz_bytes = gzip.compress(raw_json, compresslevel=5) if len(raw_json) >= 4096 else None
+        entry = (etag, raw_json, gz_bytes)
+        with self.workbench_cache_lock:
+            self.workbench_case_cache[cache_key] = entry
+            self.workbench_case_cache.move_to_end(cache_key)
+            while len(self.workbench_case_cache) > self.max_workbench_case_cache:
+                self.workbench_case_cache.popitem(last=False)
+        return entry
 
     def put_replay_workpaper(self, rep_id: str, rep_obj: Any, pub_pem: bytes | None) -> None:
         with self.replay_lock:
@@ -5474,6 +5531,63 @@ def _serialize_workbench_view_model(vm: Any) -> dict[str, Any]:
     }
 
 
+def _etag_matches_if_none_match(if_none_match: str | None, etag: str) -> bool:
+    """RFC 9110 §13.1.2 ETag comparison supporting quoted, weak (`W/`), comma-separated, and `*` headers."""
+    if not if_none_match:
+        return False
+    norm_target = etag.strip().strip('"')
+    for raw_item in if_none_match.split(","):
+        cand = raw_item.strip()
+        if not cand:
+            continue
+        if cand == "*":
+            return True
+        if cand.startswith("W/"):
+            cand = cand[2:].strip()
+        if cand.strip('"') == norm_target:
+            return True
+    return False
+
+
+def _negotiate_etag_and_gzip_json_response(
+    request: Request,
+    *,
+    etag: str,
+    json_bytes: bytes,
+    precompressed_gzip: bytes | None = None,
+) -> Response:
+    """Serve zero-salt JSON with RFC 9110 `ETag` (`304`) and stdlib `gzip` while preserving `Cache-Control: no-store`."""
+    etag_hdr = f'"{etag}"'
+    if _etag_matches_if_none_match(request.headers.get("if-none-match"), etag):
+        return Response(
+            status_code=304,
+            headers={
+                "ETag": etag_hdr,
+                "Vary": "Accept, Accept-Encoding",
+            },
+        )
+    accept_enc = (request.headers.get("accept-encoding") or "").lower()
+    if "gzip" in accept_enc and len(json_bytes) >= 4096:
+        gz_body = precompressed_gzip if precompressed_gzip is not None else gzip.compress(json_bytes, compresslevel=5)
+        return Response(
+            content=gz_body,
+            media_type="application/json",
+            headers={
+                "Content-Encoding": "gzip",
+                "ETag": etag_hdr,
+                "Vary": "Accept, Accept-Encoding",
+            },
+        )
+    return Response(
+        content=json_bytes,
+        media_type="application/json",
+        headers={
+            "ETag": etag_hdr,
+            "Vary": "Accept, Accept-Encoding",
+        },
+    )
+
+
 def _register_workbench_routes(rt: _SidecarRuntime) -> None:
     """Register interactive Enterprise Graph Forensics & Investigation Workbench APIs (`ADR-023`)."""
     app = rt.app
@@ -5482,69 +5596,108 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
     inspector_store = rt.inspector_store
 
     @app.get("/v1/workbench/overview")
-    def workbench_overview_endpoint() -> dict[str, Any]:
+    def workbench_overview_endpoint(request: Request) -> Response:
         """Return enriched zero-salt Workbench overview, alert queue directory, cloud status & Canary metrics."""
-        entries = inspector_store.list_index_entries()
-        enriched_cases: list[dict[str, Any]] = []
-        for entry in entries:
-            tid = str(entry["target_id"])
-            vm = inspector_store.resolve_view_model(tid)
-            if vm is None:
-                continue
-            enriched_cases.append({
-                **entry,
-                "subject_id": vm.panel_crypto_cose.subject_id,
-                "totals_by_currency": dict(vm.panel_narrative_tour.computed_totals_by_currency),
-                "unresolved_typed_hole_count": vm.panel_governance.unresolved_typed_hole_count,
-                "tx_count": len(vm.panel_sql_ledger.transactions),
-                "entity_count": len(vm.panel_sql_ledger.entities),
-                "span_count": len(vm.panel_narrative_tour.all_spans),
-                "compiled_at_utc": vm.panel_crypto_cose.compiled_at_utc,
-                "first_failing_morphism": vm.first_failing_morphism,
-                "morphism_chain": [
-                    {"id": m.morphism_id, "label": m.title, "status": m.status, "detail": m.detail}
-                    for m in vm.morphism_chain
-                ],
-            })
         canary_rep = rt.get_canary_evaluation()
-        from .llm_adapter import load_env_secret
-
-        nebius_configured = bool(load_env_secret("NEBIUS_API_KEY"))
-        docker_sbx_configured = bool(load_env_secret("DOCKER_API_PAT"))
-        payload: dict[str, Any] = {
-            "deployment_profile": os.environ.get("ARGUS_DEPLOYMENT_PROFILE", "frontier-100usd"),
-            "cloud_capabilities": {
-                "azure_key_vault_configured": bool(
-                    os.environ.get("ARGUS_AZURE_KEYVAULT_URL") or os.environ.get("ARGUS_SIGNING_KMS_URI")
-                ),
-                "azure_openai_configured": bool(
-                    os.environ.get("ARGUS_AZURE_OPENAI_ENDPOINT") or os.environ.get("AZURE_OPENAI_ENDPOINT")
-                ),
-                "azure_openai_deployment": os.environ.get("ARGUS_AZURE_OPENAI_DEPLOYMENT", "gpt-4.1-mini"),
-                "nebius_glm54_configured": nebius_configured,
-                "nebius_glm54_model": "zai-org/GLM-5.4",
-                "docker_cloud_sandbox_configured": docker_sbx_configured,
-                "persistent_storage_active": bool(
-                    os.environ.get("ARGUS_BUNDLE_STORE_DIR") or os.environ.get("ARGUS_LOG_STORE_PATH")
-                ),
-                "smt_z3_available": is_smt_available(),
-            },
-            "posture": _build_ui_posture_summary(rt),
-            "canary": {
-                "total_cases": canary_rep.total_cases,
-                "true_negatives": canary_rep.true_negatives,
-                "true_positives": canary_rep.true_positives,
-                "false_positives": canary_rep.false_rejections,
-                "false_negatives": canary_rep.false_acceptances,
-                "passed": canary_rep.gate_passed,
-            },
-            "cases": enriched_cases,
+        nebius_configured, docker_sbx_configured = rt.get_optional_cloud_secret_flags()
+        deployment_profile = os.environ.get("ARGUS_DEPLOYMENT_PROFILE", "frontier-100usd")
+        cloud_capabilities: dict[str, Any] = {
+            "azure_key_vault_configured": bool(
+                os.environ.get("ARGUS_AZURE_KEYVAULT_URL") or os.environ.get("ARGUS_SIGNING_KMS_URI")
+            ),
+            "azure_openai_configured": bool(
+                os.environ.get("ARGUS_AZURE_OPENAI_ENDPOINT") or os.environ.get("AZURE_OPENAI_ENDPOINT")
+            ),
+            "azure_openai_deployment": os.environ.get("ARGUS_AZURE_OPENAI_DEPLOYMENT", "gpt-4.1-mini"),
+            "nebius_glm54_configured": nebius_configured,
+            "nebius_glm54_model": "zai-org/GLM-5.4",
+            "docker_cloud_sandbox_configured": docker_sbx_configured,
+            "persistent_storage_active": bool(
+                os.environ.get("ARGUS_BUNDLE_STORE_DIR") or os.environ.get("ARGUS_LOG_STORE_PATH")
+            ),
+            "smt_z3_available": is_smt_available(),
         }
-        assert_zero_privileged_material(payload)
-        return payload
+        posture = _build_ui_posture_summary(rt)
+        store_digest = inspector_store.overview_state_digest()
+        etag_seed = "|".join([
+            store_digest,
+            str(canary_rep.report_digest),
+            deployment_profile,
+            str(posture["status"]),
+            str(posture["log_tree_size"]),
+            str(posture["log_root_hash"]),
+            str(posture["compiler_key_id"]),
+            str(cloud_capabilities["azure_key_vault_configured"]),
+            str(cloud_capabilities["azure_openai_configured"]),
+            str(cloud_capabilities["azure_openai_deployment"]),
+            str(nebius_configured),
+            str(docker_sbx_configured),
+            str(cloud_capabilities["persistent_storage_active"]),
+            str(cloud_capabilities["smt_z3_available"]),
+        ])
+        overview_etag = hashlib.sha256(etag_seed.encode("utf-8")).hexdigest()[:32]
+        if _etag_matches_if_none_match(request.headers.get("if-none-match"), overview_etag):
+            return Response(
+                status_code=304,
+                headers={
+                    "ETag": f'"{overview_etag}"',
+                    "Vary": "Accept, Accept-Encoding",
+                },
+            )
+
+        def _build_overview_payload() -> dict[str, Any]:
+            enriched_cases: list[dict[str, Any]] = []
+            for entry, vm in inspector_store.list_overview_entries_with_vms():
+                enriched_cases.append({
+                    **entry,
+                    "subject_id": vm.panel_crypto_cose.subject_id,
+                    "totals_by_currency": dict(vm.panel_narrative_tour.computed_totals_by_currency),
+                    "unresolved_typed_hole_count": vm.panel_governance.unresolved_typed_hole_count,
+                    "tx_count": len(vm.panel_sql_ledger.transactions),
+                    "entity_count": len(vm.panel_sql_ledger.entities),
+                    "span_count": len(vm.panel_narrative_tour.all_spans),
+                    "compiled_at_utc": vm.panel_crypto_cose.compiled_at_utc,
+                    "first_failing_morphism": vm.first_failing_morphism,
+                    "morphism_chain": [
+                        {"id": m.morphism_id, "label": m.title, "status": m.status, "detail": m.detail}
+                        for m in vm.morphism_chain
+                    ],
+                })
+            return {
+                "deployment_profile": deployment_profile,
+                "cloud_capabilities": cloud_capabilities,
+                "posture": posture,
+                "canary": {
+                    "total_cases": canary_rep.total_cases,
+                    "true_negatives": canary_rep.true_negatives,
+                    "true_positives": canary_rep.true_positives,
+                    "false_positives": canary_rep.false_rejections,
+                    "false_negatives": canary_rep.false_acceptances,
+                    "passed": canary_rep.gate_passed,
+                },
+                "cases": enriched_cases,
+            }
+
+        with rt.workbench_cache_lock:
+            cached_ov = rt.workbench_overview_cache
+        if cached_ov is not None and cached_ov[0] == overview_etag:
+            _, raw_json, gz_bytes = cached_ov
+        else:
+            payload = _build_overview_payload()
+            assert_zero_privileged_material(payload)
+            raw_json = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            gz_bytes = gzip.compress(raw_json, compresslevel=5) if len(raw_json) >= 4096 else None
+            with rt.workbench_cache_lock:
+                rt.workbench_overview_cache = (overview_etag, raw_json, gz_bytes)
+        return _negotiate_etag_and_gzip_json_response(
+            request,
+            etag=overview_etag,
+            json_bytes=raw_json,
+            precompressed_gzip=gz_bytes,
+        )
 
     @app.get("/v1/workbench/case/{target_id}")
-    def workbench_case_endpoint(target_id: str) -> dict[str, Any]:
+    def workbench_case_endpoint(target_id: str, request: Request) -> Response:
         """Return single-source salt-free ViewModel + Interactive Graph Forensics payload for a case."""
         try:
             vm = inspector_store.resolve_view_model(target_id)
@@ -5553,23 +5706,48 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
         if vm is None:
             raise HTTPException(status_code=404, detail=f"Workbench case not found: {target_id}")
         p5 = vm.panel_crypto_cose
-        payload: dict[str, Any] = {
-            "target_id": target_id,
-            "view_model": _serialize_workbench_view_model(vm),
-            "graph": _build_workbench_graph_payload(vm),
-            "revisions": {
-                "revision_number": p5.revision_number,
-                "supersession_status": p5.supersession_status,
-                "supersedes_bundle_id": p5.supersedes_bundle_id,
-                "superseded_by_bundle_id": p5.superseded_by_bundle_id,
-            },
-            "links": {
-                "inspector_html": f"/inspector/{target_id}",
-                "inspector_md": f"/inspector/{target_id}/md",
-            },
-        }
-        assert_zero_privileged_material(payload)
-        return payload
+        case_cache_key = (
+            f"{target_id}|{vm.trusted_verdict_commitment_sha256}|{p5.bundle_id}|"
+            f"{p5.revision_number}|{p5.supersession_status}|{p5.superseded_by_bundle_id or ''}"
+        )
+        case_etag = hashlib.sha256(case_cache_key.encode("utf-8")).hexdigest()[:32]
+        if _etag_matches_if_none_match(request.headers.get("if-none-match"), case_etag):
+            return Response(
+                status_code=304,
+                headers={
+                    "ETag": f'"{case_etag}"',
+                    "Vary": "Accept, Accept-Encoding",
+                },
+            )
+
+        def _build_case_payload() -> dict[str, Any]:
+            return {
+                "target_id": target_id,
+                "view_model": _serialize_workbench_view_model(vm),
+                "graph": _build_workbench_graph_payload(vm),
+                "revisions": {
+                    "revision_number": p5.revision_number,
+                    "supersession_status": p5.supersession_status,
+                    "supersedes_bundle_id": p5.supersedes_bundle_id,
+                    "superseded_by_bundle_id": p5.superseded_by_bundle_id,
+                },
+                "links": {
+                    "inspector_html": f"/inspector/{target_id}",
+                    "inspector_md": f"/inspector/{target_id}/md",
+                },
+            }
+
+        etag_out, raw_json, gz_bytes = rt.get_or_build_workbench_case_payload(
+            case_cache_key,
+            etag=case_etag,
+            builder=_build_case_payload,
+        )
+        return _negotiate_etag_and_gzip_json_response(
+            request,
+            etag=etag_out,
+            json_bytes=raw_json,
+            precompressed_gzip=gz_bytes,
+        )
 
     @app.post("/v1/workbench/faq4-clear")
     def workbench_faq4_clear_endpoint(req: WorkbenchFaq4Request) -> dict[str, Any]:

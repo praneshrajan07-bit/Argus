@@ -13,16 +13,19 @@ Authoritative trust boundary:
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
 import stat
-import tempfile
 import threading
+import time
+import weakref
 import zipfile
 from collections import OrderedDict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -35,7 +38,6 @@ from ..bundle import (
     compute_bundle_payload_digest,
     read_hardened_bundle_zip,
     verify_bundle_files,
-    write_bundle_zip,
 )
 from ..canonical import atomic_write_bytes, canonical_digest, decimal_string, parse_utc_timestamp, sha256_hex
 from ..confidentiality import assert_zero_privileged_material
@@ -43,7 +45,9 @@ from ..federation import WitnessQuorumPolicy
 from ..ledger import CanonicalLedger, SourceFileMeta
 from ..policy import BankPolicyPack, evaluate_policy_pack_exact, extract_subject_policy_metrics
 from ..proposer import ProposedInvestigation
+from ..smt_policy import is_smt_available
 from ..trust_root import InstitutionalTrustRoot
+from ..verifier import VERIFIER_VERSION
 from .demo_seeds import build_raw_showcase_seeds
 from .security import make_safe_dom_id, validate_inspector_id
 from .spans import ResolvedProofSpan, SectionSegment, resolve_section_proof_spans
@@ -2197,6 +2201,120 @@ def _resolve_safe_store_zip_path(store_dir: Path, safe_id: str) -> Path | None:
     return None
 
 
+_DEFAULT_LIVE_TRUST_ROOT_VM_CACHE_TTL_SECONDS: float = 60.0
+_TRUST_ROOT_EXPIRY_SAFETY_MARGIN_SECONDS: float = 0.05
+_ARTIFACT_IDENTITY_CACHE_LOCK = threading.Lock()
+_ARTIFACT_IDENTITY_CACHE: weakref.WeakKeyDictionary[SealedInspectorArtifact, tuple[bool, str]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _hash_framed_opt_bytes(hasher: Any, label: bytes, data: bytes | None) -> None:
+    hasher.update(label)
+    if data is None:
+        hasher.update(b"\x00NONE\x00")
+        return
+    hasher.update(b"\x01")
+    hasher.update(str(len(data)).encode("ascii"))
+    hasher.update(b":")
+    hasher.update(data)
+    hasher.update(b"\x00")
+
+
+def _hash_framed_opt_str(hasher: Any, label: bytes, value: str | None) -> None:
+    _hash_framed_opt_bytes(hasher, label, value.encode("utf-8") if value is not None else None)
+
+
+def _artifact_cache_identity(artifact: SealedInspectorArtifact) -> str:
+    """Compute a collision-resistant content-addressed cache key over every audit-affecting artifact input."""
+    smt_now = is_smt_available()
+    with _ARTIFACT_IDENTITY_CACHE_LOCK:
+        cached = _ARTIFACT_IDENTITY_CACHE.get(artifact)
+        if cached is not None and cached[0] == smt_now:
+            return cached[1]
+    h = hashlib.sha256()
+    _hash_framed_opt_str(h, b"ver", VERIFIER_VERSION)
+    _hash_framed_opt_str(h, b"smt", "1" if smt_now else "0")
+    _hash_framed_opt_str(h, b"bid", artifact.bundle_id)
+    _hash_framed_opt_str(h, b"cid", artifact.case_id)
+    _hash_framed_opt_str(h, b"rev", str(artifact.revision_number))
+    _hash_framed_opt_bytes(h, b"nar", artifact.narrative_bytes)
+    _hash_framed_opt_bytes(h, b"man", artifact.manifest_bytes)
+    _hash_framed_opt_bytes(h, b"sig", artifact.signatures_bytes)
+    _hash_framed_opt_bytes(h, b"rec", artifact.audit_receipt_bytes)
+    _hash_framed_opt_bytes(h, b"xml", artifact.fincen_xml_bytes)
+    _hash_framed_opt_bytes(h, b"app", artifact.approval_bytes)
+    _hash_framed_opt_bytes(h, b"scr", artifact.scitt_receipt_bytes)
+    _hash_framed_opt_bytes(h, b"scc", artifact.scitt_cose_bytes)
+    _hash_framed_opt_bytes(h, b"scs", artifact.scitt_statement_bytes)
+    _hash_framed_opt_bytes(h, b"scq", artifact.scitt_quorum_bytes)
+    _hash_framed_opt_bytes(h, b"pol", artifact.policy_pack_bytes)
+    _hash_framed_opt_bytes(h, b"k_comp", artifact.compiler_public_key_pem)
+    _hash_framed_opt_bytes(h, b"k_rev", artifact.reviewer_public_key_pem)
+    _hash_framed_opt_bytes(h, b"k_log", artifact.log_public_key_pem)
+    _hash_framed_opt_bytes(h, b"k_sql", artifact.sql_public_key_pem)
+    _hash_framed_opt_bytes(h, b"k_set", artifact.settlement_public_key_pem)
+    _hash_framed_opt_bytes(h, b"k_int", artifact.intake_public_key_pem)
+    _hash_framed_opt_bytes(h, b"k_trc", artifact.agent_trace_public_key_pem)
+    wqp_dig = artifact.witness_quorum_policy.policy_digest() if artifact.witness_quorum_policy is not None else None
+    _hash_framed_opt_str(h, b"wqp", wqp_dig)
+    tr_dig = artifact.trust_root.trust_root_digest if artifact.trust_root is not None else None
+    _hash_framed_opt_str(h, b"tr", tr_dig)
+    _hash_framed_opt_str(h, b"tr_eval", artifact.trust_evaluation_time_utc)
+    flags = (
+        f"{int(artifact.require_approval)}:{int(artifact.require_scitt)}:{int(artifact.require_witness_quorum)}"
+    )
+    _hash_framed_opt_str(h, b"flags", flags)
+    _hash_framed_opt_str(h, b"err", artifact.archive_security_error)
+    _hash_framed_opt_str(h, b"slug", artifact.showcase_slug)
+    _hash_framed_opt_str(h, b"label", artifact.showcase_label)
+    _hash_framed_opt_str(h, b"sup_bid", artifact.superseded_by_bundle_id)
+    _hash_framed_opt_str(
+        h,
+        b"sup_rev",
+        str(artifact.superseded_by_revision) if artifact.superseded_by_revision is not None else None,
+    )
+    digest = h.hexdigest()
+    with _ARTIFACT_IDENTITY_CACHE_LOCK:
+        _ARTIFACT_IDENTITY_CACHE[artifact] = (smt_now, digest)
+    return digest
+
+
+def _artifact_vm_cache_expiry_monotonic(
+    artifact: SealedInspectorArtifact,
+    *,
+    now_monotonic: float,
+    now_utc: datetime,
+    max_live_trust_root_ttl_seconds: float = _DEFAULT_LIVE_TRUST_ROOT_VM_CACHE_TTL_SECONDS,
+) -> tuple[bool, float | None]:
+    """Compute fail-closed stated cache expiry for a `SealedInspectorArtifact`.
+
+    Returns `(cacheable, expires_at_monotonic)`:
+      - When `trust_root is None` or `trust_evaluation_time_utc is not None`, the audit is a pure
+        mathematical function of immutable artifact bytes + fixed evaluation time (`(True, None)`).
+      - When `trust_root` is evaluated against live wall-clock time (`trust_evaluation_time_utc is None`),
+        caps cache lifetime strictly before the earliest upcoming key validity transition (`valid_from`,
+        `valid_until`, `revoked_at`) and never beyond `max_live_trust_root_ttl_seconds`.
+    """
+    if artifact.trust_root is None or artifact.trust_evaluation_time_utc is not None:
+        return True, None
+    ttl = float(max(0.0, max_live_trust_root_ttl_seconds))
+    for rec in artifact.trust_root.records:
+        for ts_str in (rec.valid_from_utc, rec.valid_until_utc, rec.revoked_at_utc):
+            if not ts_str:
+                continue
+            try:
+                boundary = parse_utc_timestamp(ts_str)
+            except Exception:
+                return False, None
+            delta = (boundary - now_utc).total_seconds()
+            if 0.0 <= delta < ttl:
+                ttl = delta
+    if ttl <= _TRUST_ROOT_EXPIRY_SAFETY_MARGIN_SECONDS:
+        return False, None
+    return True, now_monotonic + max(0.0, ttl - _TRUST_ROOT_EXPIRY_SAFETY_MARGIN_SECONDS)
+
+
 class InspectorBundleStore:
     """Bounded, thread-safe, strictly zero-salt inspector store with showcase + optional `.zip` directory lookup."""
 
@@ -2213,11 +2331,15 @@ class InspectorBundleStore:
         intake_public_key_pem: bytes | None = None,
         agent_trace_public_key_pem: bytes | None = None,
         showcase_loader: Callable[[], dict[str, SealedInspectorArtifact]] | None = None,
+        live_trust_root_cache_ttl_seconds: float = _DEFAULT_LIVE_TRUST_ROOT_VM_CACHE_TTL_SECONDS,
     ) -> None:
         if max_entries < 1:
             raise ValueError("max_entries must be >= 1")
         self._lock = threading.Lock()
+        self._showcase_init_lock = threading.Lock()
         self._max_entries = int(max_entries)
+        self._max_vm_cache = max(16, self._max_entries + 16)
+        self._live_trust_root_cache_ttl_seconds = float(max(0.0, live_trust_root_cache_ttl_seconds))
         self._bundle_store_dir = bundle_store_dir
         self._compiler_pub = compiler_public_key_pem
         self._reviewer_pub = reviewer_public_key_pem
@@ -2233,7 +2355,10 @@ class InspectorBundleStore:
         self._case_latest: dict[str, tuple[int, int, str]] = {}
         self._superseded_by: dict[str, tuple[str, int | None]] = {}
         self._superseded_journal_offset: int = 0
+        self._vm_cache: OrderedDict[str, tuple[InspectorViewModel, float | None]] = OrderedDict()
+        self._inflight_vm_locks: dict[str, tuple[threading.Lock, int]] = {}
         self._seq = 0
+        self._state_generation = 0
 
     def _sync_superseded_from_disk_locked(self) -> None:
         if self._bundle_store_dir is None:
@@ -2272,7 +2397,9 @@ class InspectorBundleStore:
                 new_bid = str(rec["new_bundle_id"])
                 existing = self._superseded_by.get(src_bid)
                 new_rev = existing[1] if existing and existing[0] == new_bid else None
-                self._superseded_by[src_bid] = (new_bid, new_rev)
+                if existing != (new_bid, new_rev):
+                    self._superseded_by[src_bid] = (new_bid, new_rev)
+                    self._state_generation += 1
         self._superseded_journal_offset += len(complete)
 
     def mark_superseded(
@@ -2291,6 +2418,7 @@ class InspectorBundleStore:
             if eff_rev is None and new_clean in self._artifacts:
                 eff_rev = self._artifacts[new_clean].revision_number
             self._superseded_by[src_clean] = (new_clean, eff_rev)
+            self._state_generation += 1
 
     def _lookup_supersession_locked(self, art: SealedInspectorArtifact) -> tuple[str | None, int | None]:
         self._sync_superseded_from_disk_locked()
@@ -2305,13 +2433,117 @@ class InspectorBundleStore:
             return latest[2], latest[0]
         return None, None
 
+    def _ensure_showcase_loaded(self) -> dict[str, SealedInspectorArtifact]:
+        with self._lock:
+            if self._showcase_cache is not None:
+                return dict(self._showcase_cache)
+        with self._showcase_init_lock:
+            with self._lock:
+                if self._showcase_cache is not None:
+                    return dict(self._showcase_cache)
+            built = dict(self._showcase_loader()) if self._showcase_loader is not None else build_showcase_artifacts()
+            with self._lock:
+                if self._showcase_cache is None:
+                    self._showcase_cache = built
+                    self._state_generation += 1
+                return dict(self._showcase_cache)
+
     def _ensure_showcase_loaded_locked(self) -> dict[str, SealedInspectorArtifact]:
         if self._showcase_cache is None:
             if self._showcase_loader is not None:
                 self._showcase_cache = dict(self._showcase_loader())
             else:
                 self._showcase_cache = build_showcase_artifacts()
+            self._state_generation += 1
         return self._showcase_cache
+
+    def _store_cached_view_model(
+        self,
+        cache_key: str,
+        artifact: SealedInspectorArtifact,
+        vm: InspectorViewModel,
+    ) -> None:
+        now_mono = time.monotonic()
+        now_utc = datetime.now(UTC)
+        cacheable, expires_at = _artifact_vm_cache_expiry_monotonic(
+            artifact,
+            now_monotonic=now_mono,
+            now_utc=now_utc,
+            max_live_trust_root_ttl_seconds=self._live_trust_root_cache_ttl_seconds,
+        )
+        if not cacheable:
+            return
+        with self._lock:
+            self._vm_cache[cache_key] = (vm, expires_at)
+            self._vm_cache.move_to_end(cache_key)
+            while len(self._vm_cache) > self._max_vm_cache:
+                self._vm_cache.popitem(last=False)
+
+    def _get_or_build_view_model(self, artifact: SealedInspectorArtifact) -> InspectorViewModel:
+        """Return a verified `InspectorViewModel` via bounded singleflight content-addressed memoization."""
+        cache_key = _artifact_cache_identity(artifact)
+        now_mono = time.monotonic()
+        with self._lock:
+            cached = self._vm_cache.get(cache_key)
+            if cached is not None:
+                vm_obj, expires_at = cached
+                if expires_at is None or now_mono < expires_at:
+                    self._vm_cache.move_to_end(cache_key)
+                    return vm_obj
+                del self._vm_cache[cache_key]
+            lock_entry = self._inflight_vm_locks.get(cache_key)
+            if lock_entry is None:
+                key_lock = threading.Lock()
+                self._inflight_vm_locks[cache_key] = (key_lock, 1)
+            else:
+                key_lock, waiters = lock_entry
+                self._inflight_vm_locks[cache_key] = (key_lock, waiters + 1)
+
+        try:
+            with key_lock:
+                recheck_mono = time.monotonic()
+                with self._lock:
+                    cached_after = self._vm_cache.get(cache_key)
+                    if cached_after is not None:
+                        vm_obj, expires_at = cached_after
+                        if expires_at is None or recheck_mono < expires_at:
+                            self._vm_cache.move_to_end(cache_key)
+                            return vm_obj
+                        del self._vm_cache[cache_key]
+                vm_built = build_inspector_view_model(artifact)
+                self._store_cached_view_model(cache_key, artifact, vm_built)
+                return vm_built
+        finally:
+            with self._lock:
+                cur_entry = self._inflight_vm_locks.get(cache_key)
+                if cur_entry is not None:
+                    cur_lock, cur_waiters = cur_entry
+                    if cur_waiters <= 1:
+                        self._inflight_vm_locks.pop(cache_key, None)
+                    else:
+                        self._inflight_vm_locks[cache_key] = (cur_lock, cur_waiters - 1)
+
+    def overview_state_digest(self) -> str:
+        """Compute a fast deterministic state fingerprint for `ETag` revalidation across showcase & user artifacts."""
+        showcase = self._ensure_showcase_loaded()
+        with self._lock:
+            self._sync_superseded_from_disk_locked()
+            h = hashlib.sha256()
+            _hash_framed_opt_str(h, b"ver", VERIFIER_VERSION)
+            _hash_framed_opt_str(h, b"smt", "1" if is_smt_available() else "0")
+            _hash_framed_opt_str(h, b"gen", str(self._state_generation))
+            for slug in ("demo", "demo-hole-open", "demo-tampered"):
+                s_art = showcase.get(slug)
+                if s_art is not None:
+                    _hash_framed_opt_str(h, b"s", f"{slug}:{s_art.bundle_id}:{s_art.revision_number}")
+            for art in reversed(list(self._artifacts.values())):
+                succ_bid, succ_rev = self._lookup_supersession_locked(art)
+                _hash_framed_opt_str(
+                    h,
+                    b"u",
+                    f"{art.bundle_id}:{art.case_id}:{art.revision_number}:{succ_bid or ''}:{succ_rev or ''}",
+                )
+            return h.hexdigest()
 
     @property
     def max_entries(self) -> int:
@@ -2393,6 +2625,7 @@ class InspectorBundleStore:
             disk_sig = (st.st_mtime_ns, st.st_size)
         with self._lock:
             self._seq += 1
+            self._state_generation += 1
             bid = artifact.bundle_id
             if bid in self._artifacts:
                 self._artifacts.move_to_end(bid)
@@ -2448,10 +2681,7 @@ class InspectorBundleStore:
                 f"Uploaded proof bundle exceeds maximum allowed size ({max_zip_bytes} bytes)"
             )
         raw_bytes = bytes(raw_zip_bytes)
-        with tempfile.TemporaryDirectory(prefix="argus_intake_zip_") as tmp_dir:
-            tmp_zip = Path(tmp_dir) / "intake.zip"
-            tmp_zip.write_bytes(raw_bytes)
-            members = dict(read_hardened_bundle_zip(tmp_zip))
+        members = dict(read_hardened_bundle_zip(raw_bytes))
         # Unconditionally strip 31 U.S.C. § 5318(g)(2) selective-disclosure salts before UI projection
         members.pop("salts.json", None)
 
@@ -2508,62 +2738,72 @@ class InspectorBundleStore:
             intake_public_key_pem=eff_intake_pub,
             agent_trace_public_key_pem=eff_trace_pub,
         )
-        vm = build_inspector_view_model(artifact)
+        vm = self._get_or_build_view_model(artifact)
         self.put_artifact(artifact, persist_to_disk=False)
         return target_id, vm
 
-    def list_index_entries(self) -> list[dict[str, Any]]:
-        """List pinned showcase cases + recently compiled user bundles (salt-free metadata only)."""
+    def list_overview_entries_with_vms(self) -> list[tuple[dict[str, Any], InspectorViewModel]]:
+        """List pinned showcase + user bundle index entries alongside verified ViewModels in a single cached pass."""
+        showcase = self._ensure_showcase_loaded()
         with self._lock:
-            showcase = dict(self._ensure_showcase_loaded_locked())
             user_rows: list[tuple[SealedInspectorArtifact, str | None, int | None]] = []
             for art in reversed(list(self._artifacts.values())):
                 succ_bid, succ_rev = self._lookup_supersession_locked(art)
                 user_rows.append((art, succ_bid, succ_rev))
 
-        items: list[dict[str, Any]] = []
+        items: list[tuple[dict[str, Any], InspectorViewModel]] = []
         for slug in ("demo", "demo-hole-open", "demo-tampered"):
             showcase_art = showcase.get(slug)
             if showcase_art is not None:
-                vm = build_inspector_view_model(showcase_art)
-                items.append({
-                    "target_id": slug,
-                    "bundle_id": vm.panel_crypto_cose.bundle_id,
-                    "case_id": vm.panel_crypto_cose.case_id,
-                    "revision_number": vm.panel_crypto_cose.revision_number,
-                    "label": showcase_art.showcase_label or slug,
-                    "verdict": vm.verdict,
-                    "verdict_token": vm.verdict_token,
-                    "disposition": vm.panel_crypto_cose.disposition,
-                    "supersession_status": "HEAD",
-                    "superseded_by_bundle_id": None,
-                    "superseded_by_revision": None,
-                    "is_showcase": True,
-                })
+                vm = self._get_or_build_view_model(showcase_art)
+                items.append((
+                    {
+                        "target_id": slug,
+                        "bundle_id": vm.panel_crypto_cose.bundle_id,
+                        "case_id": vm.panel_crypto_cose.case_id,
+                        "revision_number": vm.panel_crypto_cose.revision_number,
+                        "label": showcase_art.showcase_label or slug,
+                        "verdict": vm.verdict,
+                        "verdict_token": vm.verdict_token,
+                        "disposition": vm.panel_crypto_cose.disposition,
+                        "supersession_status": "HEAD",
+                        "superseded_by_bundle_id": None,
+                        "superseded_by_revision": None,
+                        "is_showcase": True,
+                    },
+                    vm,
+                ))
         for art, succ_bid, succ_rev in user_rows:
             eff_art = (
                 replace(art, superseded_by_bundle_id=succ_bid, superseded_by_revision=succ_rev)
                 if succ_bid is not None
                 else art
             )
-            vm = build_inspector_view_model(eff_art)
-            items.append({
-                "target_id": art.bundle_id,
-                "bundle_id": art.bundle_id,
-                "case_id": art.case_id,
-                "revision_number": art.revision_number,
-                "label": f"{art.case_id} (rev {art.revision_number})",
-                "verdict": vm.verdict,
-                "verdict_token": vm.verdict_token,
-                "disposition": vm.panel_crypto_cose.disposition,
-                "supersession_status": "SUPERSEDED" if succ_bid is not None else "HEAD",
-                "superseded_by_bundle_id": succ_bid,
-                "superseded_by_revision": succ_rev,
-                "supersedes_bundle_id": vm.panel_crypto_cose.supersedes_bundle_id,
-                "is_ephemeral_upload": art.bundle_id.startswith("upload-"),
-                "is_showcase": False,
-            })
+            vm = self._get_or_build_view_model(eff_art)
+            items.append((
+                {
+                    "target_id": art.bundle_id,
+                    "bundle_id": art.bundle_id,
+                    "case_id": art.case_id,
+                    "revision_number": art.revision_number,
+                    "label": f"{art.case_id} (rev {art.revision_number})",
+                    "verdict": vm.verdict,
+                    "verdict_token": vm.verdict_token,
+                    "disposition": vm.panel_crypto_cose.disposition,
+                    "supersession_status": "SUPERSEDED" if succ_bid is not None else "HEAD",
+                    "superseded_by_bundle_id": succ_bid,
+                    "superseded_by_revision": succ_rev,
+                    "supersedes_bundle_id": vm.panel_crypto_cose.supersedes_bundle_id,
+                    "is_ephemeral_upload": art.bundle_id.startswith("upload-"),
+                    "is_showcase": False,
+                },
+                vm,
+            ))
         return items
+
+    def list_index_entries(self) -> list[dict[str, Any]]:
+        """List pinned showcase cases + recently compiled user bundles (salt-free metadata only)."""
+        return [entry for entry, _ in self.list_overview_entries_with_vms()]
 
     def _load_artifact_from_bundle_dir(self, safe_id: str) -> SealedInspectorArtifact | None:
         if self._bundle_store_dir is None or not self._bundle_store_dir.is_dir():
@@ -2655,12 +2895,14 @@ class InspectorBundleStore:
                     self._artifacts[refreshed.bundle_id] = refreshed
                     self._artifact_disk_sig[refreshed.bundle_id] = live_sig
                     self._artifacts.move_to_end(refreshed.bundle_id)
+                    self._state_generation += 1
                 return refreshed
         disk_art = self._load_artifact_from_bundle_dir(safe_id)
         if disk_art is not None:
             live_sig = self._disk_zip_sig(disk_art.bundle_id)
             with self._lock:
                 self._seq += 1
+                self._state_generation += 1
                 self._artifacts[disk_art.bundle_id] = disk_art
                 if live_sig is not None:
                     self._artifact_disk_sig[disk_art.bundle_id] = live_sig
@@ -2674,10 +2916,9 @@ class InspectorBundleStore:
     def resolve_view_model(self, raw_target_id: str) -> InspectorViewModel | None:
         """Resolve a showcase slug, `bundle_id`, `case_id`, or `ARGUS_BUNDLE_STORE_DIR` `.zip` into a verified VM."""
         safe_id = validate_inspector_id(raw_target_id)
-        with self._lock:
-            showcase = self._ensure_showcase_loaded_locked()
-            if safe_id in showcase:
-                return build_inspector_view_model(showcase[safe_id])
+        showcase = self._ensure_showcase_loaded()
+        if safe_id in showcase:
+            return self._get_or_build_view_model(showcase[safe_id])
         artifact = self.get_artifact(safe_id)
         if artifact is not None:
             with self._lock:
@@ -2687,7 +2928,7 @@ class InspectorBundleStore:
                 if succ_bid is not None
                 else artifact
             )
-            return build_inspector_view_model(eff_art)
+            return self._get_or_build_view_model(eff_art)
 
         if self._bundle_store_dir is not None and self._bundle_store_dir.is_dir():
             zip_file = _resolve_safe_store_zip_path(self._bundle_store_dir, safe_id)
@@ -2802,21 +3043,37 @@ def build_showcase_artifacts() -> dict[str, SealedInspectorArtifact]:
         showcase_label="Caught Tampered Bundle (Signature, Ledger Digest, Settlement & SQL Break)",
     )
 
-    # Confirm via a temporary hardened .zip round-trip that demo_artifact verifies identically from disk .zip
-    with tempfile.TemporaryDirectory(prefix="argus_showcase_") as tmp_dir:
-        zpath = write_bundle_zip(clean_bundle, Path(tmp_dir) / "demo.zip", approval=seeds.clean_approval)
-        vm_zip = build_inspector_view_model_from_zip(
-            zpath,
-            compiler_public_key_pem=seeds.compiler_public_key_pem,
-            reviewer_public_key_pem=seeds.reviewer_public_key_pem,
-            log_public_key_pem=seeds.log_public_key_pem,
-            sql_public_key_pem=seeds.sql_public_key_pem,
-            settlement_public_key_pem=seeds.settlement_public_key_pem,
-            require_approval=True,
-            require_scitt=True,
-        )
-        if vm_zip.verdict != "VERIFIED_MLRO_APPROVED":
-            raise RuntimeError(f"Showcase demo.zip failed self-audit: {vm_zip.verdict} {vm_zip.audit_report.errors}")
+    # Confirm via an in-memory hardened .zip round-trip that demo_artifact verifies identically (zero temp-disk I/O)
+    zip_buf = io.BytesIO()
+    demo_zip_members: dict[str, bytes] = {
+        "narrative.txt": clean_bundle.narrative_bytes,
+        "manifest.json": clean_bundle.manifest_bytes,
+        "signatures.json": clean_bundle.signatures_bytes,
+        "audit_receipt.json": clean_bundle.audit_receipt_bytes,
+        "salts.json": clean_bundle.salts_bytes,
+    }
+    if clean_bundle.fincen_xml_bytes is not None:
+        demo_zip_members["fincen_sar.xml"] = clean_bundle.fincen_xml_bytes
+    if seeds.clean_approval_bytes is not None:
+        demo_zip_members["approval.json"] = seeds.clean_approval_bytes
+    if demo_artifact.scitt_receipt_bytes is not None:
+        demo_zip_members["scitt_receipt.json"] = demo_artifact.scitt_receipt_bytes
+    if clean_bundle.scitt_cose_bytes is not None:
+        demo_zip_members["scitt_receipt.cose"] = clean_bundle.scitt_cose_bytes
+    if clean_bundle.scitt_statement_bytes is not None:
+        demo_zip_members["scitt_statement.cose"] = clean_bundle.scitt_statement_bytes
+    if clean_bundle.policy_pack_bytes is not None:
+        demo_zip_members["policy_pack.json"] = clean_bundle.policy_pack_bytes
+    with zipfile.ZipFile(zip_buf, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for arcname in sorted(demo_zip_members):
+            _write_deterministic_zip_member(zf, arcname, demo_zip_members[arcname])
+    zip_members = read_hardened_bundle_zip(zip_buf)
+    vm_zip = build_inspector_view_model(
+        demo_artifact,
+        salts_bytes_for_audit_only=zip_members.get("salts.json"),
+    )
+    if vm_zip.verdict != "VERIFIED_MLRO_APPROVED":
+        raise RuntimeError(f"Showcase demo.zip failed self-audit: {vm_zip.verdict} {vm_zip.audit_report.errors}")
 
     return {
         "demo": demo_artifact,

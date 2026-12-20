@@ -939,6 +939,12 @@ class TransparencyLog:
     def _sth_from_hashes(self, hashes: list[bytes], *, timestamp_utc: str | None = None) -> SignedTreeHead:
         return self._sth_from_root(len(hashes), compute_merkle_root(hashes).hex(), timestamp_utc=timestamp_utc)
 
+    def current_tree_head_summary(self) -> tuple[int, str]:
+        """Return `(tree_size, root_hash_hex)` from the O(log N) Merkle frontier without invoking KMS/signer."""
+        with self._lock:
+            size = self._sync_merkle_tree()
+            return size, self._merkle.root(size).hex()
+
     def current_sth(self, *, timestamp_utc: str | None = None) -> SignedTreeHead:
         with self._lock:
             size = self._sync_merkle_tree()
