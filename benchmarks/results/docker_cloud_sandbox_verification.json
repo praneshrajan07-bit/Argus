@@ -1,0 +1,90 @@
+{
+  "cloud_ci_verification": {
+    "attestation": {
+      "attestation_digest": "49b2a98c646c3915a464da6cde776cc4a58ee95b18815835f481c7f9975c5c02",
+      "attested_at_utc": "2026-12-20T12:28:17.066562+00:00",
+      "command_digest": "2ca377b01752f4c0c2ec4fb16674c9150e7311d5a762bd707bf2a301acc76dc7",
+      "cpus": 8,
+      "destroyed_cleanly": true,
+      "display_name": "argus-cloud-ci-verification",
+      "elapsed_seconds": "749.948",
+      "estimated_compute_usd": "0.1166586",
+      "exit_code": 0,
+      "memory_mib": 16384,
+      "network_policy_digest": "826fa529f9ce40b4ff4863304f023ea1a225d49b4d8d37d4ae3be9b9b0ae76d5",
+      "output_incomplete": false,
+      "sandbox_id": "sbx_001ma9p2ccjh5237bk5n9bs2gdr",
+      "signature": {
+        "algorithm": "Ed25519",
+        "domain": "argus.sandbox.attestation.sig.v1",
+        "key_id": "ed25519:82b18330071d5b84",
+        "signature_b64": "3-o8J8QF1l_gMBBaXN_c636Bs5GWpXT7sjkcn5g33XSxJ9JRg0e1htyvz0-ZDpsL9Z0c7tlf9-4HYIzezeOaDA==",
+        "signed_digest": "49b2a98c646c3915a464da6cde776cc4a58ee95b18815835f481c7f9975c5c02"
+      },
+      "spec_version": "argus-cloud-sandbox-attestation-v1",
+      "stderr_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_digest": "de4f1ac01616304397660b30e1ba09b3b0c5ad4f0a24d1395eadda0ed0d33b3c",
+      "workspace_input_digest": "d8b271293291726f7efdc676515ee44fbb63e7bc2d94fbf6188b1cdf66a5f517"
+    },
+    "attestation_digest": "49b2a98c646c3915a464da6cde776cc4a58ee95b18815835f481c7f9975c5c02",
+    "attestation_verified": true,
+    "ci_report": {
+      "all_gates_passed": true,
+      "canary_summary": [
+        "  ],",
+        "  \"total_cases\": 80,",
+        "  \"true_negatives\": 52,",
+        "  \"true_positives\": 28",
+        "}"
+      ],
+      "coverage_audit": {
+        "base_ref": null,
+        "below_floor_modules": [],
+        "diff_coverage_pct": 100.0,
+        "diff_covered_lines": 0,
+        "diff_executable_lines": 0,
+        "failures": [],
+        "min_diff_coverage": 0.0,
+        "min_module_coverage": 90.0,
+        "min_total_coverage": 90.0,
+        "missed_diff_lines": [],
+        "module_count": 62,
+        "modules_above_90": 62,
+        "passed": true,
+        "total_coverage_pct": 93.05
+      },
+      "e2e_summary": [
+        "[PASS] J32 |   46.0 ms | red=YES  | Adversarial Prober: TypedHole Cryptographic Binding & Empty-Window Truncation Fail-Closed Gate",
+        "[PASS] J33 |  154.0 ms | red=YES  | 3 a.m. Sidecar Operator: Hybrid PQC SCITT Continuity, Host Guard, Zero-PII Flight Recorder & pi_QUEUE SLA",
+        "[PASS] J34 |  333.0 ms | red=YES  | Decadal Custodian & 3 a.m. Operator: Crash-Convergent WAL, C2SP VerifiableSupersessionIndex & EU AMLR Crypto-Shredding",
+        "--------------------------------------------------------------------------------------------------------",
+        "OVERALL: ALL 34 JOURNEYS PROVEN (rc=0)"
+      ],
+      "mutation_summary": [
+        "  [KILLED     ] M331 ( 1.92s) argus_verify.verifier: v3.1 Witness-precision regression: disable enforce_witness_precision allowing unrelated bystander transactions in cited_event_ids",
+        "  [KILLED     ] M332 ( 1.75s) argus_verify.repair: v3.1 Stall-breaker regression: disable DUPLICATE_PROPOSAL_STALL early exit when proposer repeats identical failing proposal",
+        "  [KILLED     ] M333 ( 1.82s) argus_verify.orchestrator: v3.1 Idempotent delivery regression: disable run-level idempotency cache allowing duplicate re-execution",
+        "  [KILLED     ] M334 ( 2.39s) argus_verify.docker_sandbox: v3.1 Cloud FinOps circuit-breaker regression: bypass DockerSandboxBudgetError compute-credit cap prior to microVM provisioning",
+        "SUMMARY: 334/334 KILLED (100.0%), 0 SURVIVED, 0 INCOMPETENT in 110.64s wall time"
+      ],
+      "pytest_summary": [
+        "_______________ coverage: platform linux, python 3.14.11-final-0 _______________",
+        "",
+        "Coverage JSON written to file /tmp/coverage.json",
+        "Required test coverage of 90.0% reached. Total coverage: 93.05%",
+        "============ 488 passed, 1 skipped, 1 warning in 459.48s (0:07:39) ============="
+      ]
+    },
+    "cpus": 8,
+    "elapsed_seconds": 749.95,
+    "estimated_compute_usd": "0.1166586",
+    "memory_mib": 16384,
+    "sandbox_id": "sbx_001ma9p2ccjh5237bk5n9bs2gdr"
+  },
+  "executed_at_utc": "2026-12-20T12:15:46.814709+00:00",
+  "max_compute_usd": "5",
+  "remaining_active_sandboxes": 0,
+  "signer_public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAEjBYLR0OWGAvKXkDmyTXbMhJTqMXO7vXZ9GiPj6Hf7k=\n-----END PUBLIC KEY-----\n",
+  "spec_version": "argus-docker-cloud-offload-v1",
+  "total_spent_compute_usd": "0.1154746"
+}
