@@ -40,6 +40,8 @@ LEDGER_SCHEMA_VERSION = "argus-ledger-v1"
 LEDGER_DIGEST_DOMAIN = b"argus.ledger.snapshot.v1"
 
 _ISO_CURRENCY_RE = re.compile(r"^[A-Z]{3,5}$")
+_CTRL_CHAR_RE = re.compile(r"[\x00-\x1f]")
+_SHA256_HEX_RE = re.compile(r"[a-f0-9]{64}")
 _RECORD_MUTATION_EPOCH: int = 0
 _T = TypeVar("_T")
 
@@ -62,7 +64,7 @@ class _BaseRecord(BaseModel):
     @field_validator("id")
     @classmethod
     def _clean_id(cls, value: str) -> str:
-        if value != value.strip() or any(ord(ch) < 32 for ch in value):
+        if value != value.strip() or _CTRL_CHAR_RE.search(value) is not None:
             raise ValueError("Identifier cannot contain leading/trailing whitespace or control characters")
         return value
 
@@ -71,7 +73,7 @@ class _BaseRecord(BaseModel):
     def _clean_supersedes(cls, value: Any) -> str | None:
         if value in (None, ""):
             return None
-        if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value):
+        if not isinstance(value, str) or not _SHA256_HEX_RE.fullmatch(value):
             raise ValueError("supersedes_hash must be a 64-character lowercase SHA-256 hex digest")
         return value
 

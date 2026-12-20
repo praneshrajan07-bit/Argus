@@ -160,6 +160,80 @@ _FAST_JCS_ENCODER = json.JSONEncoder(
 )
 
 
+def _validate_and_check_jcs_fast(root: Any) -> bool:
+    """Iterative validator rejecting float/Decimal/non-str keys and checking C-JSON RFC-8785 fast-path eligibility."""
+    fast = True
+    stack: list[Any] = [root]
+    while stack:
+        value = stack.pop()
+        t = type(value)
+        if t is dict:
+            for k, v in value.items():
+                if type(k) is not str:
+                    if not isinstance(k, str):
+                        raise CanonicalError("Canonical JSON object keys must be strings")
+                    fast = False
+                elif not k.isascii():
+                    fast = False
+                vt = type(v)
+                if vt is str or v is None or vt is bool:
+                    continue
+                if vt is int:
+                    if v < _JCS_INT_MIN or v > _JCS_INT_MAX:
+                        fast = False
+                    continue
+                if vt is dict or vt is list or vt is tuple:
+                    stack.append(v)
+                    continue
+                if isinstance(v, (float, Decimal)):
+                    raise CanonicalError(
+                        "Authoritative decimal values must be serialized as plain strings, never float or raw Decimal"
+                    )
+                if isinstance(v, (dict, list, tuple)):
+                    stack.append(v)
+                fast = False
+        elif t is list or t is tuple:
+            for item in value:
+                it = type(item)
+                if it is str or item is None or it is bool:
+                    continue
+                if it is int:
+                    if item < _JCS_INT_MIN or item > _JCS_INT_MAX:
+                        fast = False
+                    continue
+                if it is dict or it is list or it is tuple:
+                    stack.append(item)
+                    continue
+                if isinstance(item, (float, Decimal)):
+                    raise CanonicalError(
+                        "Authoritative decimal values must be serialized as plain strings, never float or raw Decimal"
+                    )
+                if isinstance(item, (dict, list, tuple)):
+                    stack.append(item)
+                fast = False
+        elif t is str or value is None or t is bool:
+            continue
+        elif t is int:
+            if value < _JCS_INT_MIN or value > _JCS_INT_MAX:
+                fast = False
+        elif isinstance(value, (float, Decimal)):
+            raise CanonicalError(
+                "Authoritative decimal values must be serialized as plain strings, never float or raw Decimal"
+            )
+        elif isinstance(value, dict):
+            fast = False
+            for k, v in value.items():
+                if not isinstance(k, str):
+                    raise CanonicalError("Canonical JSON object keys must be strings")
+                stack.append(v)
+        elif isinstance(value, (list, tuple)):
+            fast = False
+            stack.extend(value)
+        else:
+            fast = False
+    return fast
+
+
 def canonical_json(payload: Any) -> bytes:
     """Serialize payload into deterministic RFC-8785 (JCS) UTF-8 bytes.
 
@@ -170,47 +244,7 @@ def canonical_json(payload: Any) -> bytes:
     (mathematically bit-identical to RFC-8785 Section 3.2), falling back to
     `rfc8785.dumps` for non-ASCII keys, subclasses, or edge cases.
     """
-    def _validate_and_check_fast(value: Any) -> bool:
-        t = type(value)
-        if t is str or value is None or t is bool:
-            return True
-        if t is int:
-            return bool(_JCS_INT_MIN <= value <= _JCS_INT_MAX)
-        if t is dict:
-            fast = True
-            for k, v in value.items():
-                if type(k) is not str:
-                    if not isinstance(k, str):
-                        raise CanonicalError("Canonical JSON object keys must be strings")
-                    fast = False
-                elif not k.isascii():
-                    fast = False
-                if not _validate_and_check_fast(v):
-                    fast = False
-            return fast
-        if t is list or t is tuple:
-            fast = True
-            for item in value:
-                if not _validate_and_check_fast(item):
-                    fast = False
-            return fast
-        if isinstance(value, (float, Decimal)):
-            raise CanonicalError(
-                "Authoritative decimal values must be serialized as plain strings, never float or raw Decimal"
-            )
-        if isinstance(value, dict):
-            for k, v in value.items():
-                if not isinstance(k, str):
-                    raise CanonicalError("Canonical JSON object keys must be strings")
-                _validate_and_check_fast(v)
-            return False
-        if isinstance(value, (list, tuple)):
-            for item in value:
-                _validate_and_check_fast(item)
-            return False
-        return False
-
-    if _validate_and_check_fast(payload):
+    if _validate_and_check_jcs_fast(payload):
         try:
             return _FAST_JCS_ENCODER.encode(payload).encode("utf-8")
         except (UnicodeEncodeError, TypeError, ValueError):

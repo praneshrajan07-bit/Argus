@@ -239,13 +239,23 @@ def resolve_section_proof_spans(
     txs_by_date: dict[str, list[str]] = {}
     tx_digest_map: dict[str, str] = {}
 
+    def _tx_digest(eid: str) -> str:
+        cached = tx_digest_map.get(eid)
+        if cached is not None:
+            return cached
+        assert ledger is not None
+        prov = ledger.provenance.get(("transactions", eid))
+        dig = (
+            prov.record_digest
+            if prov
+            else canonical_digest(ledger.transactions[eid].model_dump(exclude={"supersedes_hash"}))
+        )
+        tx_digest_map[eid] = dig
+        return dig
+
     if ledger is not None:
         for eid in eligible_cited_txs:
             tx = ledger.transactions[eid]
-            prov = ledger.provenance.get(("transactions", eid))
-            tx_digest_map[eid] = (
-                prov.record_digest if prov else canonical_digest(tx.model_dump(exclude={"supersedes_hash"}))
-            )
             ev_dt = parse_utc_timestamp(tx.event_at)
             date_iso = ev_dt.date().isoformat()
             txs_by_date.setdefault(date_iso, []).append(eid)
@@ -345,7 +355,7 @@ def resolve_section_proof_spans(
         if not isinstance(hole, Mapping):
             continue
         hid = str(hole.get("hole_id") or "")
-        if not hid:
+        if not hid or hid not in text:
             continue
         h_digest = canonical_digest(dict(hole))
         marker_pat = re.compile(rf"\[TYPED_HOLE:{re.escape(hid)}:[^\]]*\]")
@@ -390,9 +400,12 @@ def resolve_section_proof_spans(
     # Tier 2: Exact Transaction IDs, Entity `Name (ID)` / Name / ID, and Account IDs
     if ledger is not None:
         for eid in sorted(eligible_cited_txs, key=len, reverse=True):
+            if eid not in text:
+                continue
             tx = ledger.transactions[eid]
             net_str = decimal_string(ledger.net_amount(eid))
             rel_claims = tx_to_claims.get(eid, [])
+            tx_dig = _tx_digest(eid)
             for m in _compile_bounded_literal_re(eid).finditer(text):
                 candidates.append((
                     2,
@@ -401,7 +414,7 @@ def resolve_section_proof_spans(
                     m.group(0),
                     "transaction",
                     eid,
-                    tx_digest_map[eid],
+                    tx_dig,
                     (eid,),
                     rel_claims[0] if rel_claims else None,
                     triggered_rules_tuple,
@@ -424,14 +437,19 @@ def resolve_section_proof_spans(
 
         ent_items = sorted(ledger.entities.values(), key=lambda e: len(e.name) + len(e.id), reverse=True)
         for ent in ent_items:
+            name_ok = len(ent.name.strip()) >= 3
+            has_id = ent.id in text
+            has_name = name_ok and (ent.name in text)
+            if not has_id and not has_name:
+                continue
             prov = ledger.provenance.get(("entities", ent.id))
             ent_digest = (
                 prov.record_digest if prov else canonical_digest(ent.model_dump(exclude={"supersedes_hash"}))
             )
             ent_txs = tuple(sorted(set(txs_by_entity.get(ent.id, ()))))
             combo = f"{ent.name} ({ent.id})"
-            for surface in (combo, ent.name if len(ent.name.strip()) >= 3 else "", ent.id):
-                if not surface:
+            for surface in (combo, ent.name if name_ok else "", ent.id):
+                if not surface or surface not in text:
                     continue
                 for m in _compile_bounded_literal_re(surface).finditer(text):
                     candidates.append((
@@ -452,6 +470,8 @@ def resolve_section_proof_spans(
                     ))
 
         for aid in sorted(ledger.accounts, key=len, reverse=True):
+            if aid not in text:
+                continue
             acct = ledger.accounts[aid]
             prov = ledger.provenance.get(("accounts", aid))
             acct_digest = (
@@ -574,7 +594,9 @@ def resolve_section_proof_spans(
                 raw_tok,
                 "transaction_amount",
                 first_tx if len(bound_txs) == 1 else f"{cur}:{decimal_string(dec_amt)}",
-                tx_digest_map.get(first_tx, canonical_digest({"tx_ids": list(bound_txs)})),
+                _tx_digest(first_tx)
+                if (ledger is not None and first_tx in ledger.transactions)
+                else canonical_digest({"tx_ids": list(bound_txs)}),
                 bound_txs,
                 rel_claims[0] if rel_claims else None,
                 triggered_rules_tuple,
