@@ -28,7 +28,7 @@ import concurrent.futures
 import re
 import threading
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -461,27 +461,24 @@ def slice_subject_ego_ledger(
     Cuts proposer prompt tokens by ~70% on noisy warehouses while keeping 100% of relevant witness
     candidates. Final verification ALWAYS runs against the FULL unsliced `CanonicalLedger`.
     """
-    all_dts = sorted(parse_utc_timestamp(tx.event_at) for tx in ledger.transactions.values())
-    w_start = all_dts[0].isoformat() if all_dts else None
-    w_end = all_dts[-1].isoformat() if all_dts else None
+    bounds = ledger.activity_window_bounds()
+    w_start = bounds[0].isoformat() if bounds is not None else None
+    w_end = bounds[1].isoformat() if bounds is not None else None
 
     subj_accts = set(resolve_subject_accounts(subject_id, ledger, window_start=w_start, window_end=w_end))
     ubo_accts, ubo_owners = resolve_ubo_cluster_accounts(
         subject_id, ledger, window_start=w_start, window_end=w_end
     )
     # Also include accounts with expired/historical relationships to subject so the agent can inspect valid_to traps!
-    for rel in ledger.relationships:
-        if rel.entity_id == subject_id or rel.entity_id in ubo_owners:
+    for rel in ledger.relationships_for_entity(subject_id):
+        subj_accts.add(rel.account_id)
+    for owner_id in ubo_owners:
+        for rel in ledger.relationships_for_entity(owner_id):
             subj_accts.add(rel.account_id)
     tracked_accts = subj_accts | set(ubo_accts)
 
-    kept_tx_ids: set[str] = set()
-    by_src: dict[str, list[TransactionRecord]] = {}
-    for tid, tx in ledger.transactions.items():
-        if tx.event_type in ("TRANSFER", "FX_CONVERSION") and tx.source_account_id:
-            by_src.setdefault(tx.source_account_id, []).append(tx)
-        if tx.source_account_id in tracked_accts or tx.target_account_id in tracked_accts:
-            kept_tx_ids.add(tid)
+    by_src = ledger.eligible_outgoing_transfers_by_source()
+    kept_tx_ids: set[str] = {tx.id for tx in ledger.transactions_touching_accounts(tracked_accts)}
 
     # Bounded multi-hop forward transfer chain discovery (captures layering chains exiting subject/UBO accounts)
     frontier: list[tuple[str, datetime, int]] = []
@@ -495,8 +492,6 @@ def slice_subject_ego_ledger(
         if hop > max_hops:
             continue
         for ntx in by_src.get(acct_id, ()):
-            if not ledger.eligibility(ntx.id)[0]:
-                continue
             ndt = parse_utc_timestamp(ntx.event_at)
             dsec = (ndt - prev_dt).total_seconds()
             if 0.0 <= dsec <= hop_window_seconds:
@@ -506,17 +501,18 @@ def slice_subject_ego_ledger(
                     frontier.append((ntx.target_account_id, ndt, hop + 1))
 
     # Pull in all REVERSAL or related_event_id rows referencing any kept transaction (both directions)
-    changed = True
-    while changed:
-        changed = False
-        for tid, tx in ledger.transactions.items():
-            if tid in kept_tx_ids:
-                if tx.related_event_id and tx.related_event_id in ledger.transactions and tx.related_event_id not in kept_tx_ids:
-                    kept_tx_ids.add(tx.related_event_id)
-                    changed = True
-            elif tx.related_event_id and tx.related_event_id in kept_tx_ids:
-                kept_tx_ids.add(tid)
-                changed = True
+    rel_queue = list(kept_tx_ids)
+    while rel_queue:
+        cur_tid = rel_queue.pop()
+        cur_tx = ledger.transactions.get(cur_tid)
+        if cur_tx is not None and cur_tx.related_event_id:
+            if cur_tx.related_event_id in ledger.transactions and cur_tx.related_event_id not in kept_tx_ids:
+                kept_tx_ids.add(cur_tx.related_event_id)
+                rel_queue.append(cur_tx.related_event_id)
+        for rev_tx in ledger.reversals_for_target(cur_tid):
+            if rev_tx.id not in kept_tx_ids:
+                kept_tx_ids.add(rev_tx.id)
+                rel_queue.append(rev_tx.id)
 
     kept_acct_ids: set[str] = set(tracked_accts)
     for tid in kept_tx_ids:
@@ -757,15 +753,14 @@ def _build_partial_takeover_proposal(
     last_proposal: ProposedInvestigation | None,
 ) -> ProposedInvestigation | None:
     """Synthesize a clean, resumable `MLRO_HOLE_OPEN` draft preserving verified subject bindings on halt/failure."""
-    all_dts = sorted(parse_utc_timestamp(tx.event_at) for tx in ledger.transactions.values())
-    w_start = all_dts[0].isoformat() if all_dts else None
-    w_end = all_dts[-1].isoformat() if all_dts else None
+    bounds = ledger.activity_window_bounds()
+    w_start = bounds[0].isoformat() if bounds is not None else None
+    w_end = bounds[1].isoformat() if bounds is not None else None
     subj_accts = set(resolve_subject_accounts(subject_id, ledger, window_start=w_start, window_end=w_end))
     elig_txs: list[TransactionRecord] = []
-    for tid in sorted(ledger.transactions):
-        if not ledger.eligibility(tid)[0]:
+    for tx in ledger.transactions_touching_accounts(subj_accts):
+        if not ledger.eligibility(tx.id)[0]:
             continue
-        tx = ledger.transactions[tid]
         ev_dt = parse_utc_timestamp(tx.event_at)
         if (
             (tx.source_account_id is not None and _subject_owns_account_at(subject_id, tx.source_account_id, ev_dt, ledger, subj_accts))
@@ -916,6 +911,7 @@ class SurgicalOrchestrator:
         allow_exact_policy_fallback: bool = True,
         enable_faq4_fast_path: bool = True,
         prior_trace_steps: Sequence[tuple[str, str, str, str | None]] = (),
+        on_stage_event: Callable[[StageExecutionEvent], None] | None = None,
     ) -> InvestigationRunRecord:
         """Execute a bounded, idempotent, human-interruptible AML investigation and emit a 3 a.m. Flight Record."""
         t_start = time.perf_counter()
@@ -948,6 +944,15 @@ class SurgicalOrchestrator:
                 )
 
         stage_events: list[StageExecutionEvent] = []
+
+        def _record_stage(ev: StageExecutionEvent) -> None:
+            stage_events.append(ev)
+            if on_stage_event is not None:
+                try:
+                    on_stage_event(ev)
+                except Exception:
+                    pass
+
         agents_invoked: list[str] = []
         total_tokens = 0
         total_cost = Decimal("0")
@@ -1060,7 +1065,7 @@ class SurgicalOrchestrator:
             if mode == "single_agent_legacy"
             else slice_subject_ego_ledger(ledger, subject_id)
         )
-        stage_events.append(
+        _record_stage(
             StageExecutionEvent(
                 stage_id="stage0_ego_slice",
                 agent_role="deterministic_ego_slicer",
@@ -1108,7 +1113,7 @@ class SurgicalOrchestrator:
                     allow_exact_policy_fallback=allow_exact_policy_fallback,
                     agent_trace=trace,
                 )
-                stage_events.append(
+                _record_stage(
                     StageExecutionEvent(
                         stage_id="stage0_faq4_fast_path",
                         agent_role="deterministic_faq4_kernel",
@@ -1147,7 +1152,7 @@ class SurgicalOrchestrator:
                     ego_tx_count=len(prompt_ledger.transactions),
                 )
             except ClearanceRefutedError:
-                stage_events.append(
+                _record_stage(
                     StageExecutionEvent(
                         stage_id="stage0_faq4_fast_path",
                         agent_role="deterministic_faq4_kernel",
@@ -1428,7 +1433,8 @@ class SurgicalOrchestrator:
                         dup_absorbed += 1
                     total_tokens += tok_r + tok_p
                     total_cost += cost_r + cost_p
-                    stage_events.extend([ev_r, ev_p])
+                    _record_stage(ev_r)
+                    _record_stage(ev_p)
                     if admissible.typed_holes:
                         trace = trace.append_step(
                             "PROVISIONAL_TYPED_HOLE",
@@ -1460,7 +1466,7 @@ class SurgicalOrchestrator:
                         dup_absorbed += 1
                     total_tokens += tok_p
                     total_cost += cost_p
-                    stage_events.append(ev_p)
+                    _record_stage(ev_p)
             except LLMAdapterBudgetError as exc:
                 return _finalize(
                     "HALTED_BUDGET_EXCEEDED",
@@ -1482,7 +1488,7 @@ class SurgicalOrchestrator:
                 total_tokens += f_tok
                 total_cost += f_cost
                 # Feed strict schema / JSON validation error cleanly into next round if budget permits, else halt!
-                stage_events.append(
+                _record_stage(
                     StageExecutionEvent(
                         stage_id=f"worker_error_r{attempt}",
                         agent_role="proposer_boundary",
@@ -1634,7 +1640,7 @@ class SurgicalOrchestrator:
                 artifact_digest=ver.claim_ir_digest,
                 violation_codes=[v.code for v in ver.violations],
             )
-            stage_events.append(
+            _record_stage(
                 StageExecutionEvent(
                     stage_id=f"deterministic_verifier_r{attempt}",
                     agent_role="argus_7morphism_verifier",

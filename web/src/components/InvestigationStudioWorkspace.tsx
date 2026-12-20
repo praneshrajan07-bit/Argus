@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { ArrowRight, Cpu, OctagonX, Play, ShieldAlert, ShieldCheck, Sparkles, UserCheck } from "lucide-react";
-import { haltWorkbenchRun, runLiveInvestigation, takeoverWorkbenchRun } from "../api/client";
-import type { EvidenceDocumentInput, InvestigateResult, WorkbenchOverviewResponse, WorkspaceId } from "../types/argus";
+import { haltWorkbenchRun, streamLiveInvestigation, takeoverWorkbenchRun } from "../api/client";
+import type {
+  EvidenceDocumentInput,
+  InvestigateResult,
+  OrchestrationStageEvent,
+  WorkbenchOverviewResponse,
+  WorkspaceId,
+} from "../types/argus";
 
 interface InvestigationStudioProps {
   overview: WorkbenchOverviewResponse;
@@ -152,6 +158,7 @@ export function InvestigationStudioWorkspace({
   const [ledgerJson, setLedgerJson] = useState(() => JSON.stringify(PRESETS.structuring.ledger, null, 2));
   const [docsJson, setDocsJson] = useState(() => JSON.stringify(PRESETS.structuring.evidence_documents, null, 2));
   const [running, setRunning] = useState(false);
+  const [liveStages, setLiveStages] = useState<OrchestrationStageEvent[]>([]);
   const [result, setResult] = useState<InvestigateResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -166,6 +173,7 @@ export function InvestigationStudioWorkspace({
     if (key === "caml_injection_trap") {
       setProposerMode("nebius_glm54_surgical");
     }
+    setLiveStages([]);
     setResult(null);
     setErrorMsg(null);
   }
@@ -173,23 +181,29 @@ export function InvestigationStudioWorkspace({
   async function handleRun() {
     setRunning(true);
     setErrorMsg(null);
+    setLiveStages([]);
     setResult(null);
     const clientRunId = `run-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
     setActiveRunId(clientRunId);
     try {
       const parsedLedger = JSON.parse(ledgerJson) as Record<string, unknown>;
       const parsedDocs = docsJson.trim() ? (JSON.parse(docsJson) as EvidenceDocumentInput[]) : [];
-      const res = await runLiveInvestigation({
-        case_id: caseId.trim(),
-        subject_id: subjectId.trim(),
-        ledger: parsedLedger,
-        proposer_mode: proposerMode,
-        orchestration_mode: "adaptive_dual_plane_caml",
-        disposition,
-        evidence_documents: parsedDocs,
-        budget_max_cost_usd: budgetUsd.trim() || "0.25",
-        run_id: clientRunId,
-      });
+      const res = await streamLiveInvestigation(
+        {
+          case_id: caseId.trim(),
+          subject_id: subjectId.trim(),
+          ledger: parsedLedger,
+          proposer_mode: proposerMode,
+          orchestration_mode: "adaptive_dual_plane_caml",
+          disposition,
+          evidence_documents: parsedDocs,
+          budget_max_cost_usd: budgetUsd.trim() || "0.25",
+          run_id: clientRunId,
+        },
+        (stage) => {
+          setLiveStages((prev) => [...prev, stage]);
+        },
+      );
       setResult(res);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Investigation failed");
@@ -368,6 +382,32 @@ export function InvestigationStudioWorkspace({
           {errorMsg && (
             <div className="verdict-pill verdict-TAMPERED_OR_FAILED" style={{ whiteSpace: "normal", padding: 12 }}>
               <ShieldAlert size={16} /> {errorMsg}
+            </div>
+          )}
+          {liveStages.length > 0 && (
+            <div>
+              <div className="kpi-label" style={{ marginBottom: 6 }}>
+                Progressive NDJSON Stage Stream ({liveStages.length} event{liveStages.length === 1 ? "" : "s"})
+              </div>
+              {liveStages.map((st, idx) => (
+                <div key={`${st.stage_id}-${idx}`} className="kpi-card" style={{ padding: 9, marginBottom: 6 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <span className="mono" style={{ fontSize: 11.5, fontWeight: 700 }}>{st.stage_id}</span>
+                    <span
+                      className={`badge-neutral ${
+                        st.status === "PASSED" || st.status === "DEDUPLICATED"
+                          ? "badge-ok"
+                          : st.status === "FAILED"
+                            ? "badge-fail"
+                            : "badge-warn"
+                      }`}
+                    >
+                      {st.status} · {st.duration_ms} ms
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 12, color: "var(--ink-secondary)", marginTop: 3 }}>{st.detail}</div>
+                </div>
+              ))}
             </div>
           )}
           {result ? (

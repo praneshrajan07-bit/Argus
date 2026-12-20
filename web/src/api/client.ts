@@ -3,6 +3,7 @@ import type {
   EvidenceDocumentInput,
   Faq4ClearResult,
   InvestigateResult,
+  OrchestrationStageEvent,
   WorkbenchCaseResponse,
   WorkbenchOverviewResponse,
 } from "../types/argus";
@@ -12,13 +13,59 @@ export interface ApiResult<T> {
   isLiveBackend: boolean;
 }
 
+// Bounded in-tab RAM ETag cache (never persisted to localStorage/IndexedDB — 31 U.S.C. § 5318(g)(2))
+const MAX_ETAG_CACHE_ENTRIES = 32;
+const etagRamCache = new Map<string, { etag: string; data: unknown }>();
+
+function rememberEtagEntry(cacheKey: string, etag: string | null, data: unknown): void {
+  if (!etag) return;
+  if (etagRamCache.has(cacheKey)) {
+    etagRamCache.delete(cacheKey);
+  }
+  etagRamCache.set(cacheKey, { etag, data });
+  while (etagRamCache.size > MAX_ETAG_CACHE_ENTRIES) {
+    const oldest = etagRamCache.keys().next().value;
+    if (oldest !== undefined) etagRamCache.delete(oldest);
+  }
+}
+
+async function fetchWithJitteredBackoff(
+  input: string,
+  init: RequestInit,
+  maxRetries = 2,
+): Promise<Response> {
+  let attempt = 0;
+  while (true) {
+    const resp = await fetch(input, init);
+    if (resp.status !== 503 || attempt >= maxRetries) {
+      return resp;
+    }
+    const retryMsHeader = resp.headers.get("X-Retry-After-Ms");
+    const retrySecHeader = resp.headers.get("Retry-After");
+    const baseMs = retryMsHeader
+      ? Math.min(5000, Math.max(150, Number(retryMsHeader) || 400))
+      : retrySecHeader
+        ? Math.min(5000, Math.max(150, (Number(retrySecHeader) || 1) * 1000))
+        : 300 * (attempt + 1);
+    const jitteredMs = Math.round(baseMs * (0.5 + Math.random() * 0.5));
+    await new Promise((resolve) => setTimeout(resolve, jitteredMs));
+    attempt += 1;
+  }
+}
+
 export async function fetchWorkbenchOverview(): Promise<ApiResult<WorkbenchOverviewResponse>> {
+  const cacheKey = "overview";
+  const cached = etagRamCache.get(cacheKey);
   try {
-    const resp = await fetch("/v1/workbench/overview", {
-      headers: { Accept: "application/json" },
-    });
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (cached) headers["If-None-Match"] = cached.etag;
+    const resp = await fetchWithJitteredBackoff("/v1/workbench/overview", { headers });
+    if (resp.status === 304 && cached) {
+      return { data: cached.data as WorkbenchOverviewResponse, isLiveBackend: true };
+    }
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const data = (await resp.json()) as WorkbenchOverviewResponse;
+    rememberEtagEntry(cacheKey, resp.headers.get("ETag"), data);
     return { data, isLiveBackend: true };
   } catch {
     return { data: FALLBACK_OVERVIEW, isLiveBackend: false };
@@ -26,12 +73,21 @@ export async function fetchWorkbenchOverview(): Promise<ApiResult<WorkbenchOverv
 }
 
 export async function fetchWorkbenchCase(targetId: string): Promise<ApiResult<WorkbenchCaseResponse>> {
+  const cacheKey = `case:${targetId}`;
+  const cached = etagRamCache.get(cacheKey);
   try {
-    const resp = await fetch(`/v1/workbench/case/${encodeURIComponent(targetId)}`, {
-      headers: { Accept: "application/json" },
-    });
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (cached) headers["If-None-Match"] = cached.etag;
+    const resp = await fetchWithJitteredBackoff(
+      `/v1/workbench/case/${encodeURIComponent(targetId)}`,
+      { headers },
+    );
+    if (resp.status === 304 && cached) {
+      return { data: cached.data as WorkbenchCaseResponse, isLiveBackend: true };
+    }
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const data = (await resp.json()) as WorkbenchCaseResponse;
+    rememberEtagEntry(cacheKey, resp.headers.get("ETag"), data);
     return { data, isLiveBackend: true };
   } catch {
     const fallback = FALLBACK_CASES[targetId] ?? FALLBACK_CASES.demo;
@@ -39,7 +95,7 @@ export async function fetchWorkbenchCase(targetId: string): Promise<ApiResult<Wo
   }
 }
 
-export async function runLiveInvestigation(payload: {
+export interface LiveInvestigationPayload {
   case_id: string;
   subject_id: string;
   ledger: Record<string, unknown>;
@@ -53,7 +109,9 @@ export async function runLiveInvestigation(payload: {
   evidence_documents?: EvidenceDocumentInput[];
   budget_max_cost_usd?: string;
   run_id?: string;
-}): Promise<InvestigateResult> {
+}
+
+export async function runLiveInvestigation(payload: LiveInvestigationPayload): Promise<InvestigateResult> {
   const resp = await fetch("/v1/workbench/investigate", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -64,6 +122,74 @@ export async function runLiveInvestigation(payload: {
     throw new Error(String(body.detail ?? `HTTP ${resp.status}`));
   }
   return body as unknown as InvestigateResult;
+}
+
+export async function streamLiveInvestigation(
+  payload: LiveInvestigationPayload,
+  onStage: (stage: OrchestrationStageEvent) => void,
+): Promise<InvestigateResult> {
+  const resp = await fetch("/v1/workbench/investigate/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/x-ndjson, application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (resp.status === 404 || resp.status === 405) {
+    return runLiveInvestigation(payload);
+  }
+  if (!resp.ok) {
+    let detail = `HTTP ${resp.status}`;
+    try {
+      const errBody = (await resp.json()) as Record<string, unknown>;
+      detail = String(errBody.detail ?? detail);
+    } catch {
+      // Keep status message
+    }
+    throw new Error(detail);
+  }
+  if (!resp.body) {
+    return runLiveInvestigation(payload);
+  }
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let finalResult: InvestigateResult | null = null;
+  let streamError: string | null = null;
+
+  const consumeLine = (rawLine: string) => {
+    const line = rawLine.trim();
+    if (!line) return;
+    const msg = JSON.parse(line) as Record<string, unknown>;
+    if (msg.type === "stage" && msg.stage && typeof msg.stage === "object") {
+      onStage(msg.stage as OrchestrationStageEvent);
+    } else if (msg.type === "result" && msg.data && typeof msg.data === "object") {
+      finalResult = msg.data as InvestigateResult;
+    } else if (msg.type === "error") {
+      streamError = String(msg.detail ?? `HTTP ${msg.status_code ?? 500}`);
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let nlIdx = buffer.indexOf("\n");
+    while (nlIdx >= 0) {
+      consumeLine(buffer.slice(0, nlIdx));
+      buffer = buffer.slice(nlIdx + 1);
+      nlIdx = buffer.indexOf("\n");
+    }
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) {
+    consumeLine(buffer);
+  }
+  if (streamError) {
+    throw new Error(streamError);
+  }
+  if (!finalResult) {
+    throw new Error("Investigation stream ended without a terminal result");
+  }
+  return finalResult;
 }
 
 export async function haltWorkbenchRun(
@@ -107,7 +233,7 @@ export async function runLiveFaq4Clearance(payload: {
   subject_id: string;
   ledger: Record<string, unknown>;
 }): Promise<Faq4ClearResult> {
-  const resp = await fetch("/v1/workbench/faq4-clear", {
+  const resp = await fetchWithJitteredBackoff("/v1/workbench/faq4-clear", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify(payload),

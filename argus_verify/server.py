@@ -19,6 +19,7 @@ Layer-6 Hardening Guarantees:
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import contextlib
 import copy
@@ -36,7 +37,7 @@ import time
 import uuid
 import zipfile
 from collections import OrderedDict, deque
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -44,7 +45,7 @@ from typing import Any, Literal
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -956,17 +957,31 @@ class _HardenedSidecarASGIMiddleware:
         observed_status_code = 500
         buffered_strict_body: bytes | None = None
         replayed_buffered_body = False
+        saw_client_disconnect = False
+        response_finished = asyncio.Event()
         sec_header_names = frozenset(k.lower().encode("latin-1") for k, _ in SECURITY_RESPONSE_HEADERS) | {
             b"x-request-id"
         }
 
         async def bounded_receive() -> Message:
-            nonlocal bytes_received, too_large_triggered, replayed_buffered_body
+            nonlocal bytes_received, too_large_triggered, replayed_buffered_body, saw_client_disconnect
             if buffered_strict_body is not None:
                 if not replayed_buffered_body:
                     replayed_buffered_body = True
                     return {"type": "http.request", "body": buffered_strict_body, "more_body": False}
-                return {"type": "http.request", "body": b"", "more_body": False}
+                # ASGI 3.0 HTTP spec: after replaying buffered body once, delegate to raw_receive() so
+                # StreamingResponse.listen_for_disconnect suspends cleanly instead of spinning (M341 target).
+                if saw_client_disconnect:
+                    return {"type": "http.disconnect"}
+                msg = await raw_receive()
+                if msg.get("type") == "http.disconnect":
+                    saw_client_disconnect = True
+                    return msg
+                if not msg.get("more_body", False):
+                    await response_finished.wait()
+                    saw_client_disconnect = True
+                    return {"type": "http.disconnect"}
+                return msg
             if too_large_triggered:
                 raise _RequestBodyTooLargeError()
             message = await raw_receive()
@@ -977,6 +992,8 @@ class _HardenedSidecarASGIMiddleware:
                     if bytes_received > self.max_body_bytes:
                         too_large_triggered = True
                         raise _RequestBodyTooLargeError()
+            elif message.get("type") == "http.disconnect":
+                saw_client_disconnect = True
             return message
 
         # 2c. Stratum-S0 strict JSON boundary enforcement across HTTP JSON routes (duplicate keys, binary floats, NaN/Inf, NULs)
@@ -1050,6 +1067,8 @@ class _HardenedSidecarASGIMiddleware:
                 for sk, sv in SECURITY_RESPONSE_HEADERS:
                     existing.append((sk.encode("latin-1"), sv.encode("latin-1")))
                 message = {**message, "headers": existing}
+            elif message.get("type") == "http.response.body" and not message.get("more_body", False):
+                response_finished.set()
             await send(message)
 
         try:
@@ -1070,6 +1089,7 @@ class _HardenedSidecarASGIMiddleware:
                     started_monotonic=started_monotonic,
                 )
         finally:
+            response_finished.set()
             _release_admission_slots()
             is_ok_health_probe = (
                 method in ("GET", "HEAD") and path in _OPEN_HEALTH_PATHS and observed_status_code < 400
@@ -5926,9 +5946,12 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"FAQ-4 clearance failed: {exc}") from None
 
-    @app.post("/v1/workbench/investigate")
-    def workbench_investigate_endpoint(req: WorkbenchInvestigateRequest) -> dict[str, Any]:
-        """Run live Proposer -> 7-Morphism Verifier -> Sealed Bundle pipeline for the Investigation Studio."""
+    def _execute_workbench_investigation(
+        req: WorkbenchInvestigateRequest,
+        *,
+        on_stage_event: Callable[[dict[str, Any]], None] | None = None,
+    ) -> dict[str, Any]:
+        """Shared core implementation for synchronous and NDJSON streaming workbench investigations."""
         from .claim_ir import (
             AggregateMetricBinding,
             ClaimIR,
@@ -5948,6 +5971,10 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             ver_pol = VerificationPolicy(bank_policy_pack=pack, allow_exact_policy_fallback=True)
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"Invalid investigation input: {exc}") from None
+
+        def _emit_stage(stage_dict: dict[str, Any]) -> None:
+            if on_stage_event is not None:
+                on_stage_event(stage_dict)
 
         attempts_log: list[dict[str, Any]] = []
         extra_meta: dict[str, Any] = {}
@@ -6010,6 +6037,7 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                     mode=req.orchestration_mode,
                     run_id=eff_run_id,
                     cancellation_token=token,
+                    on_stage_event=(lambda ev: _emit_stage(ev.to_dict())) if on_stage_event is not None else None,
                 )
             finally:
                 rt.unregister_active_run_token(eff_run_id)
@@ -6070,6 +6098,25 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
 
                 tok_prov = _aoai_mi_token
             allow_loopback = os.environ.get("ARGUS_ALLOW_LOOPBACK_LLM", "").strip().lower() in ("1", "true", "yes")
+            if on_stage_event is not None:
+                from .orchestrator import slice_subject_ego_ledger
+
+                t_s0 = time.perf_counter()
+                ego_led = slice_subject_ego_ledger(led, req.subject_id)
+                _emit_stage({
+                    "stage_id": "stage0_ego_slice",
+                    "agent_role": "deterministic_ego_slicer",
+                    "round_number": 0,
+                    "status": "PASSED",
+                    "brief_digest": led.ledger_digest(),
+                    "output_digest": ego_led.ledger_digest(),
+                    "reasoning_digest": None,
+                    "tokens_used": 0,
+                    "cost_usd": "0",
+                    "duration_ms": round((time.perf_counter() - t_s0) * 1000.0, 2),
+                    "detail": f"Sliced {len(led.transactions)} -> {len(ego_led.transactions)} transactions",
+                    "recorded_at_utc": datetime.now(UTC).isoformat(),
+                })
             try:
                 adapter = AzureOpenAIAdapter(
                     endpoint=ep,
@@ -6106,6 +6153,7 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             # Deterministic ClaimIR investigator grounded strictly in eligible subject transactions
             from .canonical import parse_utc_timestamp
 
+            t_s0 = time.perf_counter()
             subj_ever_accts: set[str] = set()
             if req.subject_id in led.accounts:
                 subj_ever_accts.add(req.subject_id)
@@ -6132,6 +6180,20 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                     status_code=400,
                     detail=f"No eligible transactions found for subject_id={req.subject_id!r}",
                 )
+            _emit_stage({
+                "stage_id": "stage0_ego_slice",
+                "agent_role": "deterministic_ego_slicer",
+                "round_number": 0,
+                "status": "PASSED",
+                "brief_digest": led.ledger_digest(),
+                "output_digest": None,
+                "reasoning_digest": None,
+                "tokens_used": 0,
+                "cost_usd": "0",
+                "duration_ms": round((time.perf_counter() - t_s0) * 1000.0, 2),
+                "detail": f"Isolated {len(subj_txs)} eligible subject leg(s) from {len(led.transactions)} ledger transactions",
+                "recorded_at_utc": datetime.now(UTC).isoformat(),
+            })
             by_ccy: dict[str, list[str]] = {}
             for tx in subj_txs:
                 by_ccy.setdefault(tx.currency, []).append(tx.id)
@@ -6185,13 +6247,27 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                 contributors=["workbench-proposer"],
             )
             ver_res = verify_investigation(prop, led, policy=ver_pol)
+            _emit_stage({
+                "stage_id": "deterministic_verifier_r1",
+                "agent_role": "argus_7morphism_verifier",
+                "round_number": 1,
+                "status": "PASSED" if ver_res.passed else "FAILED",
+                "brief_digest": ver_res.ledger_digest,
+                "output_digest": ver_res.claim_ir_digest,
+                "reasoning_digest": None,
+                "tokens_used": 0,
+                "cost_usd": "0",
+                "duration_ms": round(ver_res.duration_ms, 2),
+                "detail": f"passed={ver_res.passed} smt={ver_res.smt_status or 'EXACT_4DEP'} violations={[v.code for v in ver_res.violations]}",
+                "recorded_at_utc": datetime.now(UTC).isoformat(),
+            })
             attempts_log.append({
                 "attempt": 1,
                 "passed": ver_res.passed,
                 "violation_codes": [v.code for v in ver_res.violations],
             })
             if not ver_res.passed:
-                return {
+                out_fail: dict[str, Any] = {
                     "verified": False,
                     "proposer_mode": req.proposer_mode,
                     "case_id": req.case_id,
@@ -6203,6 +6279,8 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                     ],
                     "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
                 }
+                assert_zero_privileged_material(out_fail)
+                return out_fail
 
         seal_pol = (
             VerificationPolicy(
@@ -6244,6 +6322,91 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
         }
         assert_zero_privileged_material(out_res)
         return out_res
+
+    @app.post("/v1/workbench/investigate")
+    def workbench_investigate_endpoint(req: WorkbenchInvestigateRequest) -> dict[str, Any]:
+        """Run live Proposer -> 7-Morphism Verifier -> Sealed Bundle pipeline for the Investigation Studio."""
+        return _execute_workbench_investigation(req)
+
+    @app.post("/v1/workbench/investigate/stream")
+    async def workbench_investigate_stream_endpoint(req: WorkbenchInvestigateRequest) -> StreamingResponse:
+        """Progressive NDJSON streaming investigation emitting Stage 0 ego-slice & live verification rounds."""
+        loop = asyncio.get_running_loop()
+        event_queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue(maxsize=64)
+        stream_cancelled = threading.Event()
+        chunk_idle_timeout_s = 130.0
+
+        def _put_nowait_safe(item: dict[str, Any] | None) -> None:
+            if stream_cancelled.is_set() and item is not None:
+                return
+            try:
+                event_queue.put_nowait(item)
+            except asyncio.QueueFull:
+                if item is None:
+                    with contextlib.suppress(asyncio.QueueEmpty):
+                        event_queue.get_nowait()
+                    with contextlib.suppress(asyncio.QueueFull):
+                        event_queue.put_nowait(None)
+
+        def _enqueue(payload: dict[str, Any]) -> None:
+            # 31 U.S.C. § 5318(g)(2) zero-salt confidentiality invariant on every streamed chunk (M340 target)
+            assert_zero_privileged_material(payload, context="workbench investigation stream")
+            if stream_cancelled.is_set():
+                return
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(_put_nowait_safe, payload)
+
+        def _worker() -> None:
+            try:
+                final_res = _execute_workbench_investigation(
+                    req,
+                    on_stage_event=lambda stage_dict: _enqueue({"type": "stage", "stage": stage_dict}),
+                )
+                _enqueue({"type": "result", "data": final_res})
+            except HTTPException as exc:
+                _enqueue({"type": "error", "status_code": exc.status_code, "detail": str(exc.detail)})
+            except Exception as exc:
+                _enqueue({"type": "error", "status_code": 500, "detail": f"Investigation stream error: {exc}"})
+            finally:
+                with contextlib.suppress(RuntimeError):
+                    loop.call_soon_threadsafe(_put_nowait_safe, None)
+
+        worker_thread = threading.Thread(target=_worker, name="argus-investigate-stream", daemon=True)
+        worker_thread.start()
+
+        async def _ndjson_chunks() -> AsyncIterator[bytes]:
+            try:
+                while True:
+                    try:
+                        async with asyncio.timeout(chunk_idle_timeout_s):
+                            item = await event_queue.get()
+                    except TimeoutError:
+                        timeout_frame = {
+                            "type": "error",
+                            "status_code": 504,
+                            "detail": f"Investigation stream exceeded per-chunk idle timeout ({chunk_idle_timeout_s:.0f}s)",
+                        }
+                        yield (json.dumps(timeout_frame, separators=(",", ":"), ensure_ascii=False) + "\n").encode(
+                            "utf-8"
+                        )
+                        break
+                    if item is None:
+                        break
+                    yield (json.dumps(item, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
+            finally:
+                stream_cancelled.set()
+                if req.run_id:
+                    rt.request_run_halt(
+                        req.run_id.strip(),
+                        reason="NDJSON stream closed or disconnected by client",
+                        operator_id="ndjson-stream-cleanup",
+                    )
+
+        return StreamingResponse(
+            _ndjson_chunks(),
+            media_type="application/x-ndjson",
+            headers={"X-Argus-Stream": "ndjson-v1"},
+        )
 
     @app.get("/v1/workbench/runs")
     def workbench_list_runs_endpoint() -> dict[str, Any]:

@@ -17,6 +17,8 @@ interface SarProofWorkbenchProps {
   caseData: WorkbenchCaseResponse;
 }
 
+const LEDGER_PAGE_SIZE = 100;
+
 export function SarProofWorkbench({ caseData }: SarProofWorkbenchProps) {
   const { view_model: vm, graph } = caseData;
   const p1 = vm.panel_sql_ledger;
@@ -27,12 +29,14 @@ export function SarProofWorkbench({ caseData }: SarProofWorkbenchProps) {
 
   const [selectedSpanId, setSelectedSpanId] = useState<string | null>(p4.all_spans[0]?.span_id ?? null);
   const [spanFilter, setSpanFilter] = useState<string>("ALL");
+  const [ledgerPage, setLedgerPage] = useState<number>(0);
   const [reviewerId, setReviewerId] = useState("");
   const [copiedCli, setCopiedCli] = useState(false);
   const [cryptoResults, setCryptoResults] = useState<DomainCryptoAuditResult[]>([]);
 
   useEffect(() => {
     setSelectedSpanId(p4.all_spans[0]?.span_id ?? null);
+    setLedgerPage(0);
     setReviewerId("");
     let active = true;
     void runBrowserWebCryptoAudit(vm.webcrypto_envelope).then((res) => {
@@ -50,6 +54,31 @@ export function SarProofWorkbench({ caseData }: SarProofWorkbenchProps) {
 
   const linkedTxSet = useMemo(() => new Set(activeSpan?.linked_tx_ids ?? []), [activeSpan]);
   const linkedRuleSet = useMemo(() => new Set(activeSpan?.linked_rule_ids ?? []), [activeSpan]);
+
+  // Pin active span's linked transactions at top and window rows to 100/page (<5ms DOM commit at T=2,000)
+  const orderedLedgerEdges = useMemo(() => {
+    if (linkedTxSet.size === 0 || graph.edges.length <= LEDGER_PAGE_SIZE) {
+      return graph.edges;
+    }
+    const pinned = [];
+    const rest = [];
+    for (const tx of graph.edges) {
+      if (linkedTxSet.has(tx.id)) pinned.push(tx);
+      else rest.push(tx);
+    }
+    return [...pinned, ...rest];
+  }, [graph.edges, linkedTxSet]);
+
+  const totalLedgerPages = Math.max(1, Math.ceil(orderedLedgerEdges.length / LEDGER_PAGE_SIZE));
+  const safeLedgerPage = Math.min(ledgerPage, totalLedgerPages - 1);
+  const pagedLedgerEdges = useMemo(
+    () =>
+      orderedLedgerEdges.slice(
+        safeLedgerPage * LEDGER_PAGE_SIZE,
+        (safeLedgerPage + 1) * LEDGER_PAGE_SIZE,
+      ),
+    [orderedLedgerEdges, safeLedgerPage],
+  );
 
   const sodConflict = useMemo(() => {
     const cleaned = reviewerId.trim().toLowerCase();
@@ -186,7 +215,10 @@ export function SarProofWorkbench({ caseData }: SarProofWorkbenchProps) {
                               activeSpan?.span_id === sp.span_id ? "is-active" : ""
                             } ${!sp.verified_binding ? "is-untrusted" : sp.hole_id ? "is-hole" : ""}`}
                             style={{ fontSize: 11 }}
-                            onClick={() => setSelectedSpanId(sp.span_id)}
+                            onClick={() => {
+                              setSelectedSpanId(sp.span_id);
+                              setLedgerPage(0);
+                            }}
                           >
                             {sp.rendered_text}
                           </button>
@@ -218,7 +250,7 @@ export function SarProofWorkbench({ caseData }: SarProofWorkbenchProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {graph.edges.map((tx) => {
+                  {pagedLedgerEdges.map((tx) => {
                     const hi = linkedTxSet.has(tx.id);
                     return (
                       <tr key={tx.id} className={hi ? "is-highlighted" : undefined}>
@@ -237,6 +269,43 @@ export function SarProofWorkbench({ caseData }: SarProofWorkbenchProps) {
                 </tbody>
               </table>
             </div>
+            {totalLedgerPages > 1 && (
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "8px 14px",
+                  borderTop: "1px solid var(--border-subtle)",
+                  fontSize: 11.5,
+                }}
+              >
+                <span className="mono" style={{ color: "var(--ink-muted)" }}>
+                  Page {safeLedgerPage + 1} / {totalLedgerPages} · Showing {pagedLedgerEdges.length} of {orderedLedgerEdges.length} legs
+                  {linkedTxSet.size > 0 && safeLedgerPage === 0 ? ` (${linkedTxSet.size} span-pinned at top)` : ""}
+                </span>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ padding: "3px 8px", fontSize: 11 }}
+                    disabled={safeLedgerPage === 0}
+                    onClick={() => setLedgerPage((p) => Math.max(0, p - 1))}
+                  >
+                    Prev
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ padding: "3px 8px", fontSize: 11 }}
+                    disabled={safeLedgerPage >= totalLedgerPages - 1}
+                    onClick={() => setLedgerPage((p) => Math.min(totalLedgerPages - 1, p + 1))}
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="panel-card">

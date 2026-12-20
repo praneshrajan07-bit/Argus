@@ -17,6 +17,41 @@ interface GraphForensicsCanvasProps {
   onOpenSarWorkbench: () => void;
 }
 
+const LOD_EDGE_THRESHOLD = 80;
+const LOD_LABEL_THRESHOLD = 60;
+const TIMELINE_MAX_BARS = 160;
+
+interface BundledRenderEdge {
+  kind: "single" | "bundle";
+  key: string;
+  source: string;
+  target: string;
+  currency: string;
+  net_amount: string;
+  eligible: boolean;
+  cited: boolean;
+  edge?: GraphEdge;
+  constituentEdges?: GraphEdge[];
+}
+
+function sumExactDecimalStrings(values: string[]): string {
+  // Exact 10^-6 scaled BigInt summation (zero IEEE-754 rounding drift on bundled context legs)
+  const SCALE = 1_000_000n;
+  let total = 0n;
+  for (const raw of values) {
+    const clean = raw.replace(/,/g, "").trim();
+    if (!/^[0-9]+(?:\.[0-9]+)?$/.test(clean)) continue;
+    const [whole, frac = ""] = clean.split(".");
+    const fracPadded = (frac + "000000").slice(0, 6);
+    total += BigInt(whole) * SCALE + BigInt(fracPadded);
+  }
+  const wholePart = total / SCALE;
+  const fracPart = total % SCALE;
+  if (fracPart === 0n) return wholePart.toString();
+  const fracStr = fracPart.toString().padStart(6, "0").replace(/0+$/, "");
+  return `${wholePart.toString()}.${fracStr}`;
+}
+
 export function GraphForensicsCanvas({ caseData, onOpenSarWorkbench }: GraphForensicsCanvasProps) {
   const { graph, view_model: vm } = caseData;
 
@@ -27,6 +62,7 @@ export function GraphForensicsCanvas({ caseData, onOpenSarWorkbench }: GraphFore
   const [draggingNode, setDraggingNode] = useState<{ id: string; startX: number; startY: number; origX: number; origY: number } | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [selectedBundleKey, setSelectedBundleKey] = useState<string | null>(null);
   const [edgeFilter, setEdgeFilter] = useState<"ALL" | "CITED" | "INELIGIBLE">("ALL");
   const [timelineCutoff, setTimelineCutoff] = useState<number>(Math.max(1, graph.timeline.length));
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -47,6 +83,7 @@ export function GraphForensicsCanvas({ caseData, onOpenSarWorkbench }: GraphFore
     setNodeOffsets({});
     setSelectedNodeId(graph.nodes[0]?.id ?? null);
     setSelectedEdgeId(null);
+    setSelectedBundleKey(null);
     setTimelineCutoff(Math.max(1, graph.timeline.length));
     setZoom(1);
     setPan({ x: 0, y: 0 });
@@ -87,17 +124,132 @@ export function GraphForensicsCanvas({ caseData, onOpenSarWorkbench }: GraphFore
     return maxVal;
   }, [graph.edges]);
 
+  const renderEdges = useMemo<BundledRenderEdge[]>(() => {
+    if (visibleEdges.length <= LOD_EDGE_THRESHOLD) {
+      return visibleEdges.map((e) => ({
+        kind: "single",
+        key: e.id,
+        source: e.source,
+        target: e.target,
+        currency: e.currency,
+        net_amount: e.net_amount,
+        eligible: e.eligible,
+        cited: e.cited,
+        edge: e,
+      }));
+    }
+    const out: BundledRenderEdge[] = [];
+    const contextGroups = new Map<string, GraphEdge[]>();
+    for (const e of visibleEdges) {
+      // 100% of cited and ineligible edges are ALWAYS rendered individually (zero evidence hiding)
+      if (e.cited || !e.eligible) {
+        out.push({
+          kind: "single",
+          key: e.id,
+          source: e.source,
+          target: e.target,
+          currency: e.currency,
+          net_amount: e.net_amount,
+          eligible: e.eligible,
+          cited: e.cited,
+          edge: e,
+        });
+      } else {
+        const gk = `${e.source}->${e.target}|${e.currency}`;
+        const list = contextGroups.get(gk);
+        if (list) list.push(e);
+        else contextGroups.set(gk, [e]);
+      }
+    }
+    for (const [gk, list] of contextGroups.entries()) {
+      if (list.length === 1) {
+        const e = list[0];
+        out.push({
+          kind: "single",
+          key: e.id,
+          source: e.source,
+          target: e.target,
+          currency: e.currency,
+          net_amount: e.net_amount,
+          eligible: e.eligible,
+          cited: e.cited,
+          edge: e,
+        });
+      } else {
+        const first = list[0];
+        out.push({
+          kind: "bundle",
+          key: `bundle:${gk}`,
+          source: first.source,
+          target: first.target,
+          currency: first.currency,
+          net_amount: sumExactDecimalStrings(list.map((item) => item.net_amount)),
+          eligible: true,
+          cited: false,
+          constituentEdges: list,
+        });
+      }
+    }
+    return out;
+  }, [visibleEdges]);
+
+  const lodActive = visibleEdges.length > LOD_EDGE_THRESHOLD;
+  const selectedBundle = useMemo(
+    () => renderEdges.find((re) => re.kind === "bundle" && re.key === selectedBundleKey),
+    [renderEdges, selectedBundleKey],
+  );
+
   const edgeGroupIndex = useMemo(() => {
     const counts: Record<string, number> = {};
     const offsets: Record<string, number> = {};
-    for (const e of visibleEdges) {
+    for (const e of renderEdges) {
       const pair = `${e.source}->${e.target}`;
       const idx = counts[pair] ?? 0;
       counts[pair] = idx + 1;
-      offsets[e.id] = idx;
+      offsets[e.key] = idx;
     }
     return { counts, offsets };
-  }, [visibleEdges]);
+  }, [renderEdges]);
+
+  const timelineBars = useMemo(() => {
+    if (graph.timeline.length <= TIMELINE_MAX_BARS) {
+      return graph.timeline.map((ev, idx) => ({
+        key: ev.tx_id,
+        txId: ev.tx_id,
+        maxIdx: idx,
+        amount: Number(ev.net_amount.replace(/,/g, "")) || 0,
+        currency: ev.currency,
+        eligible: ev.eligible,
+        title: `${ev.tx_id}: ${ev.currency} ${ev.net_amount} (${ev.event_at})`,
+      }));
+    }
+    const bucketSize = Math.ceil(graph.timeline.length / TIMELINE_MAX_BARS);
+    const bars = [];
+    for (let i = 0; i < graph.timeline.length; i += bucketSize) {
+      const slice = graph.timeline.slice(i, i + bucketSize);
+      let maxAmt = 0;
+      let anyInelig = false;
+      let rep = slice[0];
+      for (const ev of slice) {
+        const a = Number(ev.net_amount.replace(/,/g, "")) || 0;
+        if (a >= maxAmt) {
+          maxAmt = a;
+          rep = ev;
+        }
+        if (!ev.eligible) anyInelig = true;
+      }
+      bars.push({
+        key: `tb-${i}`,
+        txId: rep.tx_id,
+        maxIdx: i + slice.length - 1,
+        amount: maxAmt,
+        currency: rep.currency,
+        eligible: !anyInelig,
+        title: `${slice.length} events (peak ${rep.tx_id}: ${rep.currency} ${rep.net_amount})`,
+      });
+    }
+    return bars;
+  }, [graph.timeline]);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -148,6 +300,7 @@ export function GraphForensicsCanvas({ caseData, onOpenSarWorkbench }: GraphFore
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span className="mono" style={{ fontSize: 11, color: "var(--ink-muted)" }}>
                 {graph.nodes.length} accounts · {visibleEdges.length}/{graph.edges.length} legs
+                {lodActive ? ` (LOD: ${renderEdges.length} SVG paths)` : ""}
               </span>
               <button type="button" className="btn" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.15).toFixed(2)))}>
                 <ZoomOut size={14} />
@@ -219,14 +372,14 @@ export function GraphForensicsCanvas({ caseData, onOpenSarWorkbench }: GraphFore
             </defs>
 
             <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
-              {/* Directed Conserved Volume Edges */}
-              {visibleEdges.map((edge) => {
-                const src = nodePositions[edge.source];
-                const dst = nodePositions[edge.target];
+              {/* Directed Conserved Volume Edges (Adaptive LOD Bundling on Large Graphs) */}
+              {renderEdges.map((item) => {
+                const src = nodePositions[item.source];
+                const dst = nodePositions[item.target];
                 if (!src || !dst) return null;
-                const pairKey = `${edge.source}->${edge.target}`;
+                const pairKey = `${item.source}->${item.target}`;
                 const total = edgeGroupIndex.counts[pairKey] ?? 1;
-                const idx = edgeGroupIndex.offsets[edge.id] ?? 0;
+                const idx = edgeGroupIndex.offsets[item.key] ?? 0;
                 const centered = idx - (total - 1) / 2;
                 const portSpread = total > 1 ? Math.min(12, 52 / (total - 1)) : 0;
                 const portY = centered * portSpread;
@@ -241,24 +394,44 @@ export function GraphForensicsCanvas({ caseData, onOpenSarWorkbench }: GraphFore
                 const labelX = (x1 + 2 * cx + x2) / 4;
                 const labelY = (y1 + 2 * cy + y2) / 4;
 
-                const numericAmt = Number(edge.net_amount.replace(/,/g, "")) || 1000;
+                const numericAmt = Number(item.net_amount.replace(/,/g, "")) || 1000;
                 const strokeW = Math.max(1.8, Math.min(5, 1.8 + (numericAmt / maxAmount) * 3.2));
-                const isSelected = selectedEdgeId === edge.id;
-                const strokeColor = !edge.eligible
+                const isSelected =
+                  item.kind === "single"
+                    ? selectedEdgeId === item.key
+                    : selectedBundleKey === item.key;
+                const strokeColor = !item.eligible
                   ? "#ef4444"
                   : isSelected
                     ? "#f59e0b"
-                    : edge.cited
+                    : item.cited
                       ? "#3b82f6"
                       : "#64748b";
+                const showLabel =
+                  renderEdges.length <= LOD_LABEL_THRESHOLD ||
+                  isSelected ||
+                  item.cited ||
+                  !item.eligible ||
+                  item.kind === "bundle";
+                const labelText =
+                  item.kind === "bundle"
+                    ? `${item.constituentEdges?.length ?? 0} legs · ${item.currency} ${item.net_amount}`
+                    : `${item.currency} ${item.net_amount}`;
+                const pillWidth = item.kind === "bundle" ? 156 : 108;
 
                 return (
                   <g
-                    key={edge.id}
+                    key={item.key}
                     style={{ cursor: "pointer" }}
                     onClick={(e) => {
                       e.stopPropagation();
-                      setSelectedEdgeId(edge.id);
+                      if (item.kind === "bundle") {
+                        setSelectedBundleKey(item.key);
+                        setSelectedEdgeId(null);
+                      } else {
+                        setSelectedEdgeId(item.key);
+                        setSelectedBundleKey(null);
+                      }
                       setSelectedNodeId(null);
                     }}
                   >
@@ -268,37 +441,41 @@ export function GraphForensicsCanvas({ caseData, onOpenSarWorkbench }: GraphFore
                       stroke={strokeColor}
                       strokeWidth={isSelected ? strokeW + 1.5 : strokeW}
                       strokeOpacity={isSelected ? 1 : 0.85}
-                      className={edge.cited && edge.eligible ? "edge-flow-cited" : undefined}
-                      strokeDasharray={!edge.eligible ? "4 4" : undefined}
+                      className={item.cited && item.eligible ? "edge-flow-cited" : undefined}
+                      strokeDasharray={!item.eligible ? "4 4" : item.kind === "bundle" ? "8 3" : undefined}
                       markerEnd={
-                        !edge.eligible
+                        !item.eligible
                           ? "url(#arrow-inelig)"
-                          : edge.cited
+                          : item.cited
                             ? "url(#arrow-cited)"
                             : "url(#arrow-ctx)"
                       }
                     />
-                    <rect
-                      x={labelX - 54}
-                      y={labelY - 10}
-                      width={108}
-                      height={20}
-                      rx={4}
-                      fill="var(--bg-surface)"
-                      stroke={isSelected ? "#f59e0b" : "var(--border-subtle)"}
-                      strokeWidth={1}
-                    />
-                    <text
-                      x={labelX}
-                      y={labelY + 3.5}
-                      textAnchor="middle"
-                      fill="var(--ink-primary)"
-                      fontSize="10.5"
-                      fontFamily="var(--font-mono)"
-                      fontWeight="600"
-                    >
-                      {edge.currency} {edge.net_amount}
-                    </text>
+                    {showLabel && (
+                      <>
+                        <rect
+                          x={labelX - pillWidth / 2}
+                          y={labelY - 10}
+                          width={pillWidth}
+                          height={20}
+                          rx={4}
+                          fill="var(--bg-surface)"
+                          stroke={isSelected ? "#f59e0b" : "var(--border-subtle)"}
+                          strokeWidth={1}
+                        />
+                        <text
+                          x={labelX}
+                          y={labelY + 3.5}
+                          textAnchor="middle"
+                          fill="var(--ink-primary)"
+                          fontSize="10.5"
+                          fontFamily="var(--font-mono)"
+                          fontWeight="600"
+                        >
+                          {labelText}
+                        </text>
+                      </>
+                    )}
                   </g>
                 );
               })}
@@ -378,19 +555,19 @@ export function GraphForensicsCanvas({ caseData, onOpenSarWorkbench }: GraphFore
               aria-label="Scrub transaction timeline chronologically"
               style={{ width: "100%", accentColor: "var(--accent)" }}
             />
-            <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 48 }}>
-              {graph.timeline.map((ev, idx) => {
-                const amt = Number(ev.net_amount.replace(/,/g, "")) || 0;
-                const pct = Math.max(12, Math.min(100, (amt / maxAmount) * 100));
-                const active = idx < timelineCutoff;
-                const inNearMiss = ev.currency === "USD" && amt >= 8000 && amt < 10000;
+            <div style={{ display: "flex", alignItems: "flex-end", gap: 3, height: 48 }}>
+              {timelineBars.map((bar) => {
+                const pct = Math.max(12, Math.min(100, (bar.amount / maxAmount) * 100));
+                const active = bar.maxIdx < timelineCutoff;
+                const inNearMiss = bar.currency === "USD" && bar.amount >= 8000 && bar.amount < 10000;
                 return (
                   <button
-                    key={ev.tx_id}
+                    key={bar.key}
                     type="button"
-                    title={`${ev.tx_id}: ${ev.currency} ${ev.net_amount} (${ev.event_at})`}
+                    title={bar.title}
                     onClick={() => {
-                      setSelectedEdgeId(ev.tx_id);
+                      setSelectedEdgeId(bar.txId);
+                      setSelectedBundleKey(null);
                       setSelectedNodeId(null);
                     }}
                     style={{
@@ -401,7 +578,7 @@ export function GraphForensicsCanvas({ caseData, onOpenSarWorkbench }: GraphFore
                       border: "none",
                       cursor: "pointer",
                       opacity: active ? 1 : 0.22,
-                      background: !ev.eligible
+                      background: !bar.eligible
                         ? "#ef4444"
                         : inNearMiss
                           ? "#f59e0b"
@@ -419,11 +596,55 @@ export function GraphForensicsCanvas({ caseData, onOpenSarWorkbench }: GraphFore
           <div className="panel-header">
             <h3 className="panel-title">
               <Activity size={15} color="var(--accent-ink)" />
-              {selectedEdge ? `Transaction Leg ${selectedEdge.id}` : selectedNode ? `Account ${selectedNode.id}` : "Forensic Inspector"}
+              {selectedEdge
+                ? `Transaction Leg ${selectedEdge.id}`
+                : selectedBundle
+                  ? `Bundled Context Corridor (${selectedBundle.constituentEdges?.length ?? 0} legs)`
+                  : selectedNode
+                    ? `Account ${selectedNode.id}`
+                    : "Forensic Inspector"}
             </h3>
           </div>
           <div className="panel-body" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            {selectedEdge ? (
+            {selectedBundle && selectedBundle.constituentEdges ? (
+              <>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span className="badge-neutral">LOD CONTEXT SUPER-EDGE</span>
+                  <span className="mono" style={{ fontSize: 11.5 }}>{selectedBundle.constituentEdges.length} legs</span>
+                </div>
+                <div>
+                  <div className="kpi-label">Exact Conserved Bundle Total</div>
+                  <div className="kpi-value mono" style={{ fontSize: 22, marginTop: 4 }}>
+                    {selectedBundle.currency} {selectedBundle.net_amount}
+                  </div>
+                  <div className="kpi-sub mono">
+                    {selectedBundle.source} -&gt; {selectedBundle.target}
+                  </div>
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 280, overflowY: "auto" }}>
+                  {selectedBundle.constituentEdges.slice(0, 50).map((leg) => (
+                    <button
+                      key={leg.id}
+                      type="button"
+                      className="btn"
+                      style={{ justifyContent: "space-between", padding: "6px 10px", fontSize: 11.5 }}
+                      onClick={() => {
+                        setSelectedEdgeId(leg.id);
+                        setSelectedBundleKey(null);
+                      }}
+                    >
+                      <span className="mono">{leg.id}</span>
+                      <span className="mono" style={{ fontWeight: 700 }}>{leg.currency} {leg.net_amount}</span>
+                    </button>
+                  ))}
+                  {selectedBundle.constituentEdges.length > 50 && (
+                    <div className="mono" style={{ fontSize: 11, color: "var(--ink-muted)" }}>
+                      Showing first 50 of {selectedBundle.constituentEdges.length} legs (inspect full table in SAR Proof Studio).
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : selectedEdge ? (
               <>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <span className={`badge-neutral ${selectedEdge.eligible ? "badge-ok" : "badge-fail"}`}>

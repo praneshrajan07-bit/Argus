@@ -20,4 +20,10 @@ This repository is developed on a **14 GB RAM / NVIDIA RTX 3050** gaming laptop.
 - Fast static guards: `python -B scripts/pre_commit_guard.py --files <changed> --skip-tools`, `python -B scripts/generate_sbom.py --check`, `python -B scripts/verify_deployment.py --audit-iac`.
 - Optional 1–3 targeted mutant checks (`python -B scripts/mutation_gate.py --workers 1 --only MXX`) only when editing a specific mutant invariant.
 
+## 3. Anti-Hang, ASGI Streaming & Async Watchdog Law (Permanent — See `.agents/rules/anti-hang-and-async-watchdog.md`)
+- **Mandatory `NotificationTimeoutSeconds`:** Every non-daemon `run_command` MUST specify `NotificationTimeoutSeconds` (`15`–`30`s for diagnostics/probes, `45`–`90`s for targeted pytest/builds/commits).
+- **OS-Level Watchdog + Unbuffered I/O:** Run ad-hoc Python async/streaming probes with `python -B -u` and `faulthandler.dump_traceback_later(30, exit=True)`, and wrap async HTTP/stream awaits in `asyncio.timeout(...)`.
+- **ASGI 3.0 Body-Replay Law (`M341`):** Pure-ASGI middleware replaying a buffered request body MUST deliver `http.request` once and then suspend on `await raw_receive()` / `response_finished.wait()` — NEVER synchronously loop `{"type": "http.request", "body": b"", "more_body": False}` (which livelocks Starlette `StreamingResponse.listen_for_disconnect`).
+- **Event-Loop-Native Streaming:** Stream worker threads via `asyncio.Queue` + `loop.call_soon_threadsafe(...)` with explicit per-chunk `asyncio.timeout(...)` and `finally:` disconnect cancellation — never uninterruptible `asyncio.to_thread(queue.Queue.get)` and never swallow `asyncio.CancelledError`.
+
 See `CLAUDE.md` and `FRONTIER_CHARTER.md` for full architectural invariants (4-dep core verifier SDK purity, zero-LLM deterministic verification, strict `LF`).
