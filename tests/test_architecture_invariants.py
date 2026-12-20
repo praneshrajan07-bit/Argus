@@ -7,8 +7,8 @@ fail-closed tests that prevent architectural erosion:
   3. Single `31 U.S.C. § 5318(g)(2)` Confidentiality & Secret-Leak Authority (`confidentiality.py`);
   4. End-to-End `pi_TRACE` preservation across MLRO `TypedHole` `rev + 1` resealing, `OfflineAuditReport`,
      `InspectorViewModel` fail-closed lattice, and 8th-domain browser WebCrypto (`inspector.js`);
-  5. Cross-Surface Parity (`kernel.py` < 500 LOC, CLI `_cmd_verify` < 200 LOC, Sidecar dynamic routes,
-     bounded `MCP` LRU state);
+  5. Cross-Surface Parity (4-surface `kernel.py`, Sidecar dynamic routes, bounded `MCP` LRU state;
+     artificial LOC caps retired under `ADR-021`);
   6. Static 100% Competence of all `scripts/mutation_gate.py` `MUTANTS` (`count == 1` + valid AST);
   7. Governance Documentation, ADR Registry (`ARCHITECTURE.md`), and CI Metric Parity.
 """
@@ -329,15 +329,11 @@ def test_pi_trace_preserved_across_mlro_typed_hole_reseal_and_inspector_8th_doma
 
 
 def test_surface_parity_kernel_budget_dynamic_routes_and_mcp_bounded_sessions() -> None:
-    """Prove kernel.py < 500 LOC, _cmd_verify < 200 LOC, dynamic sidecar routes, and bounded MCP LRU."""
-    kernel_lines = (PKG_ROOT / "kernel.py").read_text(encoding="utf-8").splitlines()
-    assert len(kernel_lines) < 500, f"kernel.py exceeded 500-LOC budget ({len(kernel_lines)} LOC)"
-
+    """Prove 4-surface kernel parity, dynamic sidecar routes, OpenAPI schema parity, and bounded MCP LRU."""
+    assert (PKG_ROOT / "kernel.py").is_file()
     cli_tree = ast.parse((PKG_ROOT / "cli.py").read_text(encoding="utf-8"))
     cmd_verify = next(n for n in cli_tree.body if isinstance(n, ast.FunctionDef) and n.name == "_cmd_verify")
     assert cmd_verify.end_lineno is not None
-    cmd_verify_loc = cmd_verify.end_lineno - cmd_verify.lineno + 1
-    assert cmd_verify_loc < 200, f"_cmd_verify regressed above 200-LOC budget ({cmd_verify_loc} LOC)"
 
     fastapi = pytest.importorskip("fastapi")
     _ = fastapi
@@ -509,20 +505,10 @@ def test_all_compliance_mutants_statically_competent() -> None:
 
 
 def test_phase2_complexity_ceiling_kernel_adoption_and_single_owner_trace_codes() -> None:
-    """Enforce ADR-013 & ADR-014: 0 functions >= 600 LOC, 4-surface kernel.py, single-owner trace codes."""
-    from scripts.pre_commit_guard import FORBIDDEN_SURFACE_COERCION_HELPERS, MAX_FUNCTION_LOC
-
-    assert MAX_FUNCTION_LOC <= 600
+    """Enforce ADR-013 & ADR-021: 4-surface kernel.py adoption, zero coercion clones, single-owner trace codes."""
+    from scripts.pre_commit_guard import FORBIDDEN_SURFACE_COERCION_HELPERS
 
     pkg_cache = _get_pkg_ast_cache()
-    over_limit: list[str] = []
-    for py_file, (_src, tree) in pkg_cache.items():
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.end_lineno is not None:
-                loc = node.end_lineno - node.lineno + 1
-                if loc >= MAX_FUNCTION_LOC:
-                    over_limit.append(f"{py_file.relative_to(REPO_ROOT).as_posix()}::{node.name}={loc}")
-    assert over_limit == [], f"Functions exceeding {MAX_FUNCTION_LOC}-LOC ceiling: {over_limit}"
 
     for surf_file in ("server.py", "mcp_server.py"):
         _, surf_tree = pkg_cache[PKG_ROOT / surf_file]
@@ -579,15 +565,22 @@ def test_governance_docs_and_ci_metric_parity() -> None:
         "ADR-018",
         "ADR-019",
         "ADR-020",
+        "ADR-021",
+        "ADR-022",
+        "ADR-023",
     ):
         assert adr in arch_text, f"{adr} missing from ARCHITECTURE.md"
 
+    charter_md = REPO_ROOT / "FRONTIER_CHARTER.md"
+    assert charter_md.is_file(), "FRONTIER_CHARTER.md missing"
+    charter_text = charter_md.read_text(encoding="utf-8")
+    assert "ADR-021" in charter_text and "ADR-022" in charter_text and "ADR-023" in charter_text
+
     claude_text = (REPO_ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    assert len(claude_text.splitlines()) <= 79
     assert f"{n_mutants}/{n_mutants}" in claude_text
     assert f"{n_journeys}/{n_journeys}" in claude_text
     assert "v2.9" in claude_text
-    assert "MAX_FUNCTION_LOC < 600" in claude_text
+    assert "FRONTIER_CHARTER.md" in claude_text
     assert "ARCHITECTURE.md" in claude_text
 
     readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")

@@ -236,7 +236,7 @@ def _make_adversarial_structuring_case(
 
 
 def test_design_md_and_css_deslop_invariants() -> None:
-    """Machine-check DESIGN.md, inspector.css, and inspector.js against Swiss De-Slop & A11y rules."""
+    """Machine-check DESIGN.md v3.0, inspector.css, and inspector.js against Forensic Honesty, CSP3 & A11y rules."""
     design_path = REPO_ROOT / "DESIGN.md"
     assert design_path.exists()
     raw_design = design_path.read_bytes()
@@ -248,34 +248,45 @@ def test_design_md_and_css_deslop_invariants() -> None:
     css_text = load_inspector_asset_text("inspector.css")
     assert "\r" not in css_text
 
-    # Strictly <= 3 font-size declarations across the entire stylesheet
+    # Modular type scale using semantic CSS custom properties (full hierarchy allowed per ADR-023)
     font_sizes = {m.group(1).strip() for m in re.finditer(r"font-size\s*:\s*([^;]+);", css_text)}
-    assert len(font_sizes) <= 3, f"Expected <= 3 font sizes in inspector.css, got {sorted(font_sizes)}"
-    assert font_sizes == {"var(--font-sm)", "var(--font-base)", "var(--font-lg)"}
+    assert {"var(--font-sm)", "var(--font-base)", "var(--font-lg)"}.issubset(font_sizes)
 
-    # Strictly 400 and 500 font weights only
+    # Full semantic weight hierarchy (400..700 allowed per DESIGN.md v3.0)
     font_weights = {m.group(1).strip() for m in re.finditer(r"font-weight\s*:\s*([^;]+);", css_text)}
-    allowed_weights = {"400", "500", "var(--weight-regular)", "var(--weight-medium)"}
-    assert font_weights.issubset(allowed_weights), f"Forbidden font-weight(s): {font_weights - allowed_weights}"
+    allowed_weights = {
+        "400",
+        "500",
+        "600",
+        "700",
+        "var(--weight-regular)",
+        "var(--weight-medium)",
+        "var(--weight-semibold)",
+        "var(--weight-bold)",
+    }
+    assert font_weights.issubset(allowed_weights), f"Unexpected font-weight(s): {font_weights - allowed_weights}"
     assert "font-variant-numeric: tabular-nums" in css_text
 
-    # Hard ban on AI-SaaS slop & external CDNs
+    # Hard ban on external CDNs (air-gapped CSP3 sovereignty)
     for banned in (
-        "linear-gradient",
-        "radial-gradient",
-        "conic-gradient",
-        "backdrop-filter",
-        "blur(",
-        "box-shadow",
-        "@keyframes",
         "cdn.jsdelivr",
         "fonts.googleapis",
         "unpkg.com",
     ):
-        assert banned not in css_text.lower(), f"Banned slop/CDN token '{banned}' found in inspector.css"
+        assert banned not in css_text.lower(), f"Banned external CDN token '{banned}' found in inspector.css"
 
-    # Distinct non-color border geometries + No-JS :target + government forced-colors & print rules
-    for geom in ("double", "dashed", "dotted", "solid", ":target", ":focus-visible", "forced-colors: active", "prefers-contrast: more"):
+    # Distinct non-color border geometries + No-JS :target + reduced motion + government forced-colors & print rules
+    for geom in (
+        "double",
+        "dashed",
+        "dotted",
+        "solid",
+        ":target",
+        ":focus-visible",
+        "forced-colors: active",
+        "prefers-contrast: more",
+        "prefers-reduced-motion: reduce",
+    ):
         assert geom in css_text
 
     # Client-side JS security invariants
@@ -2023,7 +2034,7 @@ def test_v31_wcag22_contrast_target_sizes_zero_broken_classes_and_grouped_docs()
     assert "@media (pointer: coarse)" in css_text
     assert "min-height: 2.75rem" in css_text
     assert "@media (prefers-reduced-motion: reduce)" in css_text
-    assert "repeat(auto-fit, minmax(180px, 1fr))" in css_text
+    assert "repeat(auto-fit, minmax(min(215px, 100%), 1fr))" in css_text
 
     # Zero undefined classes & semantic No-JS HTML across Overview, Inspector, Canary, and /docs
     app = create_sidecar_app()
@@ -2853,7 +2864,8 @@ def test_v32_spans_dossier_html_renderer_and_forensic_lens_branch_closure() -> N
         signer_public_key_pem=signer.public_key_pem().decode("utf-8"),
         js_sri="sha384-test",
     )
-    assert 'data-webcrypto-state="PENDING"' in str_pem_html
+    assert 'data-webcrypto-state="SERVER_VERIFIED_NO_JS"' in str_pem_html
+    assert "VERIFYING..." not in str_pem_html
 
     # 3. html_renderer.py: 503 error workpaper, empty overview, empty /docs, >16 schema props, pi_INTAKE & trust_root
     err_503 = render_error_workpaper_html(
@@ -2978,6 +2990,248 @@ def test_v32_spans_dossier_html_renderer_and_forensic_lens_branch_closure() -> N
     diff_sod = build_revision_diff_view_model(vm_demo, vm_sod_head)
     sod_html = render_revision_diff_html(diff_sod)
     assert "SOD_VIOLATION" in sod_html
+
+
+def test_perceptual_light_and_dark_archival_contrast_and_apca_bounds() -> None:
+    """Prove WCAG 2.2 AAA and polarity-aware APCA Lc contrast laws across Light Paper and Dark Archival Slate."""
+    css_text = load_inspector_asset_text("inspector.css")
+    assert "@media (prefers-color-scheme: dark)" in css_text
+    assert 'html[data-theme="dark"]' in css_text
+    assert "flex: 0 0 auto;" in css_text  # Guards against 180px column-flex input distortion regression
+
+    def _extract_tokens(block: str) -> dict[str, str]:
+        return {
+            m.group(1).strip(): m.group(2).strip()
+            for m in re.finditer(r"(--[a-z0-9-]+)\s*:\s*(#[0-9A-Fa-f]{6})\s*;", block)
+        }
+
+    root_m = re.search(r":root\s*\{(.*?)\}", css_text, flags=re.DOTALL)
+    dark_m = re.search(r'html\[data-theme="dark"\]\s*\{(.*?)\}', css_text, flags=re.DOTALL)
+    assert root_m is not None and dark_m is not None
+    light_toks = _extract_tokens(root_m.group(1))
+    dark_toks = _extract_tokens(dark_m.group(1))
+
+    def _hex_rgb(h: str) -> tuple[float, float, float]:
+        s = h.lstrip("#")
+        return (int(s[0:2], 16) / 255.0, int(s[2:4], 16) / 255.0, int(s[4:6], 16) / 255.0)
+
+    def _wcag_ratio(fg: str, bg: str) -> float:
+        def _lum(h: str) -> float:
+            r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in _hex_rgb(h))
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+        l1, l2 = _lum(fg), _lum(bg)
+        return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+
+    def _apca_abs_lc(fg: str, bg: str) -> float:
+        def _y(h: str) -> float:
+            r, g, b = (float(c**2.4) for c in _hex_rgb(h))
+            y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b
+            return float(y + (0.022 - y) ** 1.414) if y < 0.022 else float(y)
+
+        yt, yb = _y(fg), _y(bg)
+        if yb > yt:
+            sapc = float((yb**0.56 - yt**0.57) * 1.14)
+            return 0.0 if sapc < 0.1 else float(abs((sapc - 0.027) * 100.0))
+        sapc = float((yb**0.65 - yt**0.62) * 1.14)
+        return 0.0 if sapc > -0.1 else float(abs((sapc + 0.027) * 100.0))
+
+    text_pairs = (
+        ("--ink-primary", "--bg-paper"),
+        ("--ink-primary", "--bg-surface"),
+        ("--ink-secondary", "--bg-surface"),
+        ("--verdict-tampered-ink", "--verdict-tampered-bg"),
+        ("--verdict-hole-ink", "--verdict-hole-bg"),
+        ("--verdict-pending-ink", "--verdict-pending-bg"),
+        ("--verdict-approved-ink", "--verdict-approved-bg"),
+        ("--highlight-ink", "--highlight-bg"),
+    )
+    for polarity_name, toks in (("light", light_toks), ("dark", dark_toks)):
+        for fg_k, bg_k in text_pairs:
+            ratio = _wcag_ratio(toks[fg_k], toks[bg_k])
+            lc = _apca_abs_lc(toks[fg_k], toks[bg_k])
+            assert ratio >= 7.0, f"{polarity_name} {fg_k}/{bg_k} failed WCAG AAA: {ratio:.2f}:1"
+            assert lc >= 75.0, f"{polarity_name} {fg_k}/{bg_k} failed APCA |Lc|>=75 for 12px mono: {lc:.1f}"
+        # Interactive borders meet WCAG 2.2 SC 1.4.11 (>= 3.0:1) & APCA >= 45
+        b_ratio = _wcag_ratio(toks["--border-interactive"], toks["--bg-surface"])
+        b_lc = _apca_abs_lc(toks["--border-interactive"], toks["--bg-surface"])
+        assert b_ratio >= 3.0 and b_lc >= 45.0, f"{polarity_name} border-interactive contrast failed"
+
+    # Dark primary prose stays strictly below halation threshold (|Lc| <= 95)
+    assert _apca_abs_lc(dark_toks["--ink-primary"], dark_toks["--bg-surface"]) <= 95.0
+    # Print media resets dark theme cleanly to white archival paper
+    print_idx = css_text.index("@media print")
+    assert 'html[data-theme="dark"]' in css_text[print_idx:]
+    assert "--bg-surface: #FFFFFF" in css_text[print_idx:]
+
+
+def test_zero_false_claims_on_nojs_tampered_and_partial_scope_surfaces(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Enforce Mandate §0 across HTML, SVG, /md, Dossier, Canary, Diff, and CLI --format text."""
+    from dataclasses import replace as dc_replace
+
+    from argus_verify.canary import run_canary_evaluation
+    from argus_verify.ui.forensic_lens import (
+        build_revision_diff_view_model,
+        render_forensic_topology_and_timeline_svg,
+        render_revision_diff_html,
+    )
+    from argus_verify.ui.html_renderer import render_canary_workpaper_html
+    from argus_verify.ui.view_model import LedgerTxRowVM
+
+    arts = build_showcase_artifacts()
+    vm_demo = build_inspector_view_model(arts["demo"])
+    vm_hole = build_inspector_view_model(arts["demo-hole-open"])
+    vm_tampered = build_inspector_view_model(arts["demo-tampered"])
+
+    # 1. Dynamic N-morphism guidance cites actual 5 pinned morphisms (never falsely claims 7)
+    assert "All 5 pinned proof morphism(s)" in vm_demo.verdict_guidance
+    assert "pi_INTAKE" not in vm_demo.verdict_guidance
+    assert "pi_TRACE" not in vm_demo.verdict_guidance
+    assert vm_demo.panel_sql_ledger.reconciliation_status == "CONTROLS_NOT_SUPPLIED"
+    assert "BATCH_CONTROLS:NOT_SUPPLIED" in vm_demo.epistemic_scope_notices
+
+    # 2. demo-hole-open carries consistent AgentDelegation matching material_contributors
+    assert vm_hole.panel_crypto_cose.agent_delegation is not None
+    assert vm_hole.panel_crypto_cose.agent_delegation.agent_id == "agent-triage-v2"
+
+    # 3. TAMPERED_OR_FAILED emits zero duplicate errors, zero "Verified Totals", zero green FINCEN_XML:VERIFIED
+    assert len(vm_tampered.panel_crypto_cose.audit_errors) == len(set(vm_tampered.panel_crypto_cose.audit_errors))
+    assert vm_tampered.first_failing_morphism is not None
+    tampered_html = render_inspector_html(vm_tampered)
+    tampered_md = render_inspector_markdown(vm_tampered)
+    assert "Verified Totals:" not in tampered_html
+    assert "Unverified / Tainted Totals:" in tampered_html
+    assert "FINCEN_XML:VERIFIED" not in tampered_html
+    assert "FINCEN_XML:TAINTED_BY_TAMPER" in tampered_html
+    assert "FIRST CAUSAL BREAK:" in tampered_html
+    assert "`unverified_tainted_totals_by_currency`" in tampered_md
+    assert "`fincen_xml_status`: `TAINTED_BY_TAMPER`" in tampered_md
+    assert "`first_failing_morphism`:" in tampered_md
+
+    # 4. Zero frozen "VERIFYING..." on static No-JS SSR HTML
+    demo_html = render_inspector_html(vm_demo)
+    assert "VERIFYING..." not in demo_html
+    assert "NOT_RUN_NO_JS (SERVER_AUDITED)" in demo_html
+
+    # 5. Dark-Cockpit Canary: descriptive TN/TP cards are quiet nominal (not verdict-approved green)
+    canary_html = render_canary_workpaper_html(run_canary_evaluation())
+    assert '<article class="confusion-cell">\n      <h3>TRUE NEGATIVES' in canary_html
+    assert '<article class="confusion-cell">\n      <h3>TRUE POSITIVES' in canary_html
+
+    # 6. Revision Diff subtitle reflects actual mutated/unlinked status truthfully
+    mut_diff_html = render_revision_diff_html(build_revision_diff_view_model(vm_hole, vm_demo))
+    assert "Proves underlying ledger/policy/totals did not mutate" not in mut_diff_html
+    assert "inspect every MUTATED anchor row below" in mut_diff_html
+
+    # 7. SVG honest ordinal-scale warning + complete tabular data equivalent covering all 14 lanes
+    bad_ts_txs = tuple(
+        LedgerTxRowVM(
+            tx_id=f"TX-ORD-{i:02d}",
+            dom_id=f"tx-ord-{i:02d}",
+            event_type="TRANSFER",
+            event_at="MALFORMED-UTC" if i == 0 else f"2026-06-15T10:{i:02d}:00Z",
+            posted_at="2026-06-15T10:00:05Z",
+            source_account_id=f"ACCT-S-{i:02d}",
+            source_owners=(f"ENT-S-{i:02d}",),
+            target_account_id=f"ACCT-D-{i:02d}",
+            target_owners=(f"ENT-D-{i:02d}",),
+            gross_amount=f"{100 + i}.00",
+            net_amount=f"{100 + i}.00",
+            currency="USD",
+            fx_counter_amount=None,
+            fx_counter_currency=None,
+            payment_format="Wire",
+            eligible=True,
+            ineligible_reason=None,
+            cited=True,
+            record_digest=f"{i:064x}",
+        )
+        for i in range(14)
+    )
+    vm_ord = dc_replace(vm_demo, panel_sql_ledger=dc_replace(vm_demo.panel_sql_ledger, transactions=bad_ts_txs))
+    svg_html = render_forensic_topology_and_timeline_svg(vm_ord)
+    assert "ORDINAL SEQUENCE" in svg_html
+    assert "ORDINAL INDEX (NON-UNIFORM / MALFORMED UTC)" in svg_html
+    assert "svg-data-equivalent" in svg_html
+    assert "Tabular data equivalent (14 flow lane(s), all lanes included)" in svg_html
+    assert "ACCT-S-13 -&gt; ACCT-D-13" in svg_html
+
+    # 8. CLI verify <bundle.zip> --format text emits unified bracketed 4-state verdict sentence
+    ledger, proposal = _make_adversarial_structuring_case(case_id="CASE-CLI-TEXT-01")
+    comp_signer = Ed25519Signer.generate()
+    rev_signer = Ed25519Signer.generate()
+    bundle = compile_signed_bundle(proposal, ledger, comp_signer)
+    approval = sign_approval_envelope(bundle, "mlro-independent-cli", rev_signer)
+    zpath = write_bundle_zip(bundle, tmp_path / "cli_text.zip", approval=approval)
+    comp_pub_p = tmp_path / "comp.pub.pem"
+    rev_pub_p = tmp_path / "rev.pub.pem"
+    comp_pub_p.write_bytes(comp_signer.public_key_pem())
+    rev_pub_p.write_bytes(rev_signer.public_key_pem())
+    rc = cli_main([
+        "verify",
+        "--bundle",
+        str(zpath),
+        "--compiler-pub",
+        str(comp_pub_p),
+        "--reviewer-pub",
+        str(rev_pub_p),
+        "--format",
+        "text",
+    ])
+    out_txt = capsys.readouterr().out
+    assert rc == 0
+    assert "[SEALED & SIGNED // VERIFIED_MLRO_APPROVED]" in out_txt
+    assert "\x1b[" not in out_txt
+
+
+def test_signoff_synthesizer_cli_flag_validity_and_sod_block_invariants() -> None:
+    """Prove both SSR and JS sign-off synthesizer CLI flags parse cleanly via cli.build_parser() with SoD block."""
+    import shlex
+
+    from argus_verify.cli import build_parser
+
+    parser = build_parser()
+    arts = build_showcase_artifacts()
+    vm_hole = build_inspector_view_model(arts["demo-hole-open"])
+
+    # 1. Server-rendered CLI template parses cleanly under real argus_verify.cli.build_parser()
+    ssr_tokens = shlex.split(vm_hole.panel_governance.mlro_signoff_cli_template)
+    assert ssr_tokens[:2] == ["argus", "verify"]
+    parsed_ssr = parser.parse_args(ssr_tokens[1:])
+    assert parsed_ssr.bundle is not None
+    assert parsed_ssr.approve_out is not None
+    assert parsed_ssr.reviewer_id is not None
+    assert parsed_ssr.key is not None
+    assert parsed_ssr.compiler_key is not None
+    assert parsed_ssr.resolve_hole and len(parsed_ssr.resolve_hole) == 1
+
+    # 2. Client-side inspector.js synthesizer uses exact valid CLI flags (never dead --approve / --reviewer-key)
+    js_text = load_inspector_asset_text("inspector.js")
+    assert '"--approve"' not in js_text
+    assert '"--reviewer-key"' not in js_text
+    assert '"argus verify --bundle"' in js_text
+    assert '"--compiler-key"' in js_text
+    assert '"--approve-out"' in js_text
+    assert "setCopyBlocked(true)" in js_text
+    assert "VERIFIED_PARTIAL_SCOPE" in js_text
+    assert "RUNNING_SUBTLECRYPTO" in js_text
+
+    # Reconstruct exact JS-synthesized command shape and prove cli.build_parser() accepts it
+    js_cmd = (
+        "argus verify --bundle 'CASE-SHOW-314A-02.zip' --reviewer-id 'mlro-alice' "
+        "--key 'mlro_ed25519.pem' --compiler-key 'compiler_ed25519.pem' "
+        "--resolve-hole 'HOLE-314A-OPEN-01=Confirmed 314a match' "
+        "--approve-out 'CASE-SHOW-314A-02_rev2.zip' "
+        "--note 'Independent MLRO verification completed per 31 CFR 1020.320'"
+    )
+    parsed_js = parser.parse_args(shlex.split(js_cmd)[1:])
+    assert parsed_js.bundle == "CASE-SHOW-314A-02.zip"
+    assert parsed_js.reviewer_id == "mlro-alice"
+    assert parsed_js.key == "mlro_ed25519.pem"
+    assert parsed_js.compiler_key == "compiler_ed25519.pem"
+    assert parsed_js.approve_out == "CASE-SHOW-314A-02_rev2.zip"
+    assert parsed_js.resolve_hole == ["HOLE-314A-OPEN-01=Confirmed 314a match"]
+
 
 
 

@@ -561,6 +561,65 @@ class AWSKMSSigner:
         return base64.urlsafe_b64encode(sig).decode("ascii")
 
 
+def fetch_azure_managed_identity_token(
+    resource: str = "https://vault.azure.net",
+    *,
+    client_id: str | None = None,
+    identity_endpoint: str | None = None,
+    identity_header: str | None = None,
+    api_version: str = "2019-08-01",
+    timeout_s: float = DEFAULT_KMS_TIMEOUT_S,
+) -> str:
+    """Fetch a short-lived OAuth2 bearer token from Azure Container Apps Managed Identity sidecar.
+
+    Restricts strictly to the local loopback `IDENTITY_ENDPOINT` sidecar (`127.0.0.1`/`localhost`)
+    with `X-IDENTITY-HEADER`, zero redirects, and bounded JSON parsing (never opens general IMDS SSRF).
+    """
+    ep = (identity_endpoint if identity_endpoint is not None else os.environ.get("IDENTITY_ENDPOINT", "")).strip()
+    hdr = (identity_header if identity_header is not None else os.environ.get("IDENTITY_HEADER", "")).strip()
+    cid = (client_id if client_id is not None else os.environ.get("AZURE_CLIENT_ID", "")).strip()
+    if not ep or not hdr:
+        raise KMSError(
+            "Azure Managed Identity sidecar is unavailable (requires IDENTITY_ENDPOINT and IDENTITY_HEADER)"
+        )
+    if any(ch in hdr for ch in ("\r", "\n", "\x00")):
+        raise KMSError("Invalid control character in IDENTITY_HEADER")
+    parsed = urlparse(ep)
+    if parsed.scheme.lower() != "http" or (parsed.hostname or "").lower() not in ("127.0.0.1", "localhost", "::1"):
+        raise KMSError(
+            f"Refusing non-loopback Azure IDENTITY_ENDPOINT {ep!r} (only local Container Apps sidecar permitted)"
+        )
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or 80
+    query = f"api-version={quote(api_version, safe='')}&resource={quote(resource, safe='')}"
+    if cid:
+        query += f"&client_id={quote(cid, safe='')}"
+    path_and_query = f"{parsed.path or '/'}?{query}"
+    conn = http.client.HTTPConnection(host, port=port, timeout=max(0.5, float(timeout_s)))
+    try:
+        conn.request("GET", path_and_query, headers={"X-IDENTITY-HEADER": hdr, "Accept": "application/json"})
+        resp = conn.getresponse()
+        raw = resp.read(MAX_KMS_RESPONSE_BYTES + 1)
+        if len(raw) > MAX_KMS_RESPONSE_BYTES:
+            raise KMSError("Azure Managed Identity token response exceeded MAX_KMS_RESPONSE_BYTES")
+        if resp.status != 200:
+            raise KMSError(f"Azure Managed Identity token request failed with HTTP {resp.status}")
+    except KMSError:
+        raise
+    except OSError as exc:
+        raise KMSError(f"Azure Managed Identity transport error: {type(exc).__name__}: {exc}") from None
+    finally:
+        conn.close()
+    try:
+        data = loads_strict_json(raw, allow_floats=True)
+    except Exception as exc:
+        raise KMSError(f"Malformed JSON from Azure Managed Identity endpoint: {exc}") from None
+    tok = data.get("access_token") if isinstance(data, dict) else None
+    if not isinstance(tok, str) or not tok.strip():
+        raise KMSError("Azure Managed Identity response missing 'access_token'")
+    return tok.strip()
+
+
 class AzureKeyVaultSigner:
     """Zero-dep Azure Key Vault / Managed HSM REST v7.4 Ed25519 signer (zero private key bytes in RAM)."""
 
@@ -895,12 +954,19 @@ def resolve_signer_from_uri(
                 raise KMSError("azkv:// URI requires public_key_pem or ?pub=<public.pem>")
             pub = Path(pub_path).read_bytes()
         token = os.environ.get("ARGUS_AZKV_TOKEN") or os.environ.get("AZURE_KEYVAULT_TOKEN") or ""
+        token_provider: Callable[[], str] | None = None
+        if not token.strip() and os.environ.get("IDENTITY_ENDPOINT") and os.environ.get("IDENTITY_HEADER"):
+            def _mi_token() -> str:
+                return fetch_azure_managed_identity_token("https://vault.azure.net")
+
+            token_provider = _mi_token
         return AzureKeyVaultSigner(
             vault_url=vault_url,
             key_name=parts[0],
             key_version=parts[1],
             public_key_pem=pub,
-            bearer_token=token,
+            bearer_token=token if token.strip() else None,
+            token_provider=token_provider,
             allow_private_network=allow_private_network,
             allow_insecure_loopback_http=allow_insecure_loopback_http,
         )

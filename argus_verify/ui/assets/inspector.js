@@ -17,6 +17,54 @@
     }
   }
 
+  function initThemeToggle() {
+    document.documentElement.classList.add("has-js");
+    var stored = "";
+    try {
+      stored = window.sessionStorage ? String(window.sessionStorage.getItem("argus-theme") || "") : "";
+    } catch (_stErr) {
+      stored = "";
+    }
+    var btn = document.getElementById("theme-toggle-btn");
+    var liveEl = document.getElementById("clipboard-live-status");
+
+    function applyTheme(mode, announce) {
+      if (mode === "dark" || mode === "light") {
+        document.documentElement.dataset.theme = mode;
+      } else {
+        delete document.documentElement.dataset.theme;
+        mode = "auto";
+      }
+      if (btn) {
+        btn.textContent = mode === "dark" ? "Theme: Slate Dark" : (mode === "light" ? "Theme: Paper Light" : "Theme: Auto");
+      }
+      try {
+        if (window.sessionStorage) {
+          if (mode === "auto") {
+            window.sessionStorage.removeItem("argus-theme");
+          } else {
+            window.sessionStorage.setItem("argus-theme", mode);
+          }
+        }
+      } catch (_saveErr) {
+        // Ignore storage restrictions under sandboxed origins
+      }
+      if (announce && liveEl) {
+        liveEl.textContent = "Workpaper theme set to " + (mode === "dark" ? "Dark Archival Slate." : (mode === "light" ? "Light Archival Paper." : "System Auto."));
+      }
+    }
+
+    applyTheme(stored === "dark" || stored === "light" ? stored : "auto", false);
+    if (!btn) {
+      return;
+    }
+    btn.addEventListener("click", function () {
+      var cur = document.documentElement.dataset.theme || "auto";
+      var next = cur === "auto" ? "dark" : (cur === "dark" ? "light" : "auto");
+      applyTheme(next, true);
+    });
+  }
+
   function bytesToHex(bytes) {
     var out = "";
     for (var i = 0; i < bytes.length; i++) {
@@ -294,11 +342,18 @@
     }
     if (!window.crypto || !window.crypto.subtle) {
       badgeEl.dataset.webcryptoState = "UNAVAILABLE";
+      badgeEl.className = "state-token state-scope";
       badgeEl.textContent = "WEBCRYPTO: UNAVAILABLE_NON_SECURE_CONTEXT";
       return;
     }
 
+    badgeEl.dataset.webcryptoState = "RUNNING_SUBTLECRYPTO";
+    badgeEl.className = "state-token state-scope";
+    badgeEl.setAttribute("aria-busy", "true");
+    badgeEl.textContent = "WEBCRYPTO_CLIENT_AUDIT: RUNNING_SUBTLECRYPTO";
+
     var failures = [];
+    var partialScopes = [];
     var compilerState = "MISSING";
     var mlroState = "NOT_ATTACHED";
     var receiptState = "NOT_ATTACHED";
@@ -307,6 +362,14 @@
     var intakeState = "NOT_ATTACHED";
     var traceState = "NOT_ATTACHED";
     var witnessState = "NOT_ATTACHED";
+
+    function trackPartialScope(domainLabel, sigState) {
+      if (sigState === "KEY_NOT_SUPPLIED") {
+        partialScopes.push(domainLabel + ":KEY_NOT_SUPPLIED");
+      } else if (sigState === "MLDSA65_PQC_SERVER_AUDITED") {
+        partialScopes.push(domainLabel + ":PQC_SERVER_AUDITED");
+      }
+    }
 
     try {
       if (wc.archive_security_error) {
@@ -542,13 +605,16 @@
     } catch (err) {
       var errName = err && err.name ? String(err.name) : "CRYPTO_ERROR";
       if (errName === "NotSupportedError") {
+        badgeEl.removeAttribute("aria-busy");
         badgeEl.dataset.webcryptoState = "UNAVAILABLE";
+        badgeEl.className = "state-token state-scope";
         badgeEl.textContent = "WEBCRYPTO: ED25519_UNSUPPORTED_IN_BROWSER";
         return;
       }
       failures.push("WEBCRYPTO_" + errName);
     }
 
+    badgeEl.removeAttribute("aria-busy");
     if (failures.length > 0) {
       badgeEl.dataset.webcryptoState = "TAMPER_CAUGHT";
       badgeEl.className = "state-token state-fail";
@@ -568,11 +634,23 @@
       return;
     }
 
-    badgeEl.dataset.webcryptoState = "VERIFIED";
+    trackPartialScope("COMPILER", compilerState);
+    trackPartialScope("MLRO", mlroState);
+    trackPartialScope("RECEIPT", receiptState);
+    trackPartialScope("SQL", sqlState);
+    trackPartialScope("SETTLE", settleState);
+    trackPartialScope("INTAKE", intakeState);
+    trackPartialScope("TRACE", traceState);
+    if (witnessState === "KEY_NOT_SUPPLIED") {
+      partialScopes.push("WITNESS:KEY_NOT_SUPPLIED");
+    }
+
+    var isPartialScope = partialScopes.length > 0;
+    badgeEl.dataset.webcryptoState = isPartialScope ? "VERIFIED_PARTIAL_SCOPE" : "VERIFIED";
     badgeEl.className =
       model.verdict === "TAMPERED_OR_FAILED"
         ? "state-token state-fail"
-        : model.verdict === "MLRO_HOLE_OPEN"
+        : (model.verdict === "MLRO_HOLE_OPEN" || isPartialScope)
           ? "state-token state-warn"
           : "state-token state-ok";
     badgeEl.textContent =
@@ -589,7 +667,8 @@
       " | WITNESS_QUORUM=" +
       witnessState +
       (intakeState !== "NOT_ATTACHED" ? " | INTAKE_ED25519=" + intakeState : "") +
-      (traceState !== "NOT_ATTACHED" ? " | TRACE_ED25519=" + traceState : "");
+      (traceState !== "NOT_ATTACHED" ? " | TRACE_ED25519=" + traceState : "") +
+      (isPartialScope ? " | SCOPE_LIMITS=" + partialScopes.join(",") : "");
   }
 
   function initDeclarativeFiltersAndSearch() {
@@ -839,11 +918,16 @@
     }
     if (!window.crypto || !window.crypto.subtle) {
       badgeEl.dataset.webcryptoState = "UNAVAILABLE";
-      badgeEl.className = "state-token state-neutral";
+      badgeEl.className = "state-token state-scope";
       badgeEl.textContent = "WEBCRYPTO BTL: UNAVAILABLE";
       return;
     }
+    badgeEl.dataset.webcryptoState = "RUNNING_SUBTLECRYPTO";
+    badgeEl.className = "state-token state-scope";
+    badgeEl.setAttribute("aria-busy", "true");
+    badgeEl.textContent = "WEBCRYPTO BTL: RUNNING_SUBTLECRYPTO";
     var failures = [];
+    var btlSigReason = "VERIFIED";
     try {
       if (
         typeof btlModel.report_digest !== "string" ||
@@ -857,6 +941,7 @@
           btlModel.signature,
           "argus.replay.btl.sig.v1"
         );
+        btlSigReason = btlRes.reason;
         if (!btlRes.ok) {
           failures.push("BTL_" + btlRes.reason);
         }
@@ -865,10 +950,17 @@
       failures.push("BTL_WEBCRYPTO_EXCEPTION");
     }
 
+    badgeEl.removeAttribute("aria-busy");
     if (failures.length === 0) {
-      badgeEl.dataset.webcryptoState = "VERIFIED";
-      badgeEl.className = "state-token state-ok";
-      badgeEl.textContent = "WEBCRYPTO BTL: VERIFIED (argus.replay.btl.sig.v1)";
+      if (btlSigReason === "MLDSA65_PQC_SERVER_AUDITED") {
+        badgeEl.dataset.webcryptoState = "VERIFIED_PARTIAL_SCOPE";
+        badgeEl.className = "state-token state-warn";
+        badgeEl.textContent = "WEBCRYPTO BTL: PQC_SERVER_AUDITED (argus.replay.btl.sig.v1)";
+      } else {
+        badgeEl.dataset.webcryptoState = "VERIFIED";
+        badgeEl.className = "state-token state-ok";
+        badgeEl.textContent = "WEBCRYPTO BTL: VERIFIED (argus.replay.btl.sig.v1)";
+      }
     } else {
       badgeEl.dataset.webcryptoState = "TAMPER_CAUGHT";
       badgeEl.className = "state-token state-fail";
@@ -932,12 +1024,18 @@
     }
     if (!window.crypto || !window.crypto.subtle) {
       badgeEl.dataset.webcryptoState = "UNAVAILABLE";
-      badgeEl.className = "state-token state-neutral";
+      badgeEl.className = "state-token state-scope";
       badgeEl.textContent = "WEBCRYPTO DOSSIER: UNAVAILABLE";
       return;
     }
 
+    badgeEl.dataset.webcryptoState = "RUNNING_SUBTLECRYPTO";
+    badgeEl.className = "state-token state-scope";
+    badgeEl.setAttribute("aria-busy", "true");
+    badgeEl.textContent = "WEBCRYPTO DOSSIER: RUNNING_SUBTLECRYPTO";
+
     var failures = [];
+    var dosSigReason = "VERIFIED";
     try {
       if (
         typeof dossierModel.dossier_digest !== "string" ||
@@ -951,6 +1049,7 @@
           dossierModel.signature,
           "argus.mrm.dossier.sig.v1"
         );
+        dosSigReason = dRes.reason;
         if (!dRes.ok) {
           failures.push("DOSSIER_" + dRes.reason);
         }
@@ -959,10 +1058,17 @@
       failures.push("DOSSIER_WEBCRYPTO_EXCEPTION");
     }
 
+    badgeEl.removeAttribute("aria-busy");
     if (failures.length === 0) {
-      badgeEl.dataset.webcryptoState = "VERIFIED";
-      badgeEl.className = "state-token state-ok";
-      badgeEl.textContent = "WEBCRYPTO DOSSIER: VERIFIED (argus.mrm.dossier.sig.v1)";
+      if (dosSigReason === "MLDSA65_PQC_SERVER_AUDITED") {
+        badgeEl.dataset.webcryptoState = "VERIFIED_PARTIAL_SCOPE";
+        badgeEl.className = "state-token state-warn";
+        badgeEl.textContent = "WEBCRYPTO DOSSIER: PQC_SERVER_AUDITED (argus.mrm.dossier.sig.v1)";
+      } else {
+        badgeEl.dataset.webcryptoState = "VERIFIED";
+        badgeEl.className = "state-token state-ok";
+        badgeEl.textContent = "WEBCRYPTO DOSSIER: VERIFIED (argus.mrm.dossier.sig.v1)";
+      }
     } else {
       failDossier(failures);
     }
@@ -992,18 +1098,35 @@
       return;
     }
     var droppedFile = null;
+    var activeAbort = null;
 
-    function setStatus(text, isError) {
+    function syncSubmitReady() {
+      if (!submitBtn) {
+        return;
+      }
+      var hasFile = Boolean((fileInput.files && fileInput.files.length > 0) || droppedFile);
+      submitBtn.disabled = !hasFile;
+      submitBtn.setAttribute("aria-disabled", hasFile ? "false" : "true");
+    }
+
+    function setStatus(text, isError, isBusy) {
       if (!statusEl) {
         return;
       }
       statusEl.textContent = text;
+      if (isBusy) {
+        statusEl.setAttribute("aria-busy", "true");
+      } else {
+        statusEl.removeAttribute("aria-busy");
+      }
       if (isError) {
         statusEl.setAttribute("role", "alert");
       } else {
         statusEl.removeAttribute("role");
       }
     }
+
+    syncSubmitReady();
 
     form.addEventListener("dragover", function (ev) {
       ev.preventDefault();
@@ -1017,6 +1140,10 @@
       form.classList.remove("is-dragover");
       var files = ev.dataTransfer && ev.dataTransfer.files ? ev.dataTransfer.files : null;
       if (files && files.length > 0) {
+        if (activeAbort && typeof activeAbort.abort === "function") {
+          activeAbort.abort();
+          activeAbort = null;
+        }
         droppedFile = files[0];
         try {
           if (typeof DataTransfer === "function") {
@@ -1027,15 +1154,23 @@
         } catch (_dtErr) {
           // Keep droppedFile reference if browser disallows synthetic FileList assignment
         }
-        setStatus("Ready to verify '" + droppedFile.name + "' (" + String(droppedFile.size) + " bytes) via Python kernel.", false);
+        syncSubmitReady();
+        setStatus("[STAGED] Ready to verify '" + droppedFile.name + "' (" + String(droppedFile.size) + " bytes) via Python kernel.", false, false);
       }
     });
 
     fileInput.addEventListener("change", function () {
+      if (activeAbort && typeof activeAbort.abort === "function") {
+        activeAbort.abort();
+        activeAbort = null;
+      }
       droppedFile = null;
+      syncSubmitReady();
       if (fileInput.files && fileInput.files.length > 0) {
         var f = fileInput.files[0];
-        setStatus("Selected '" + f.name + "' (" + String(f.size) + " bytes). Submit to verify via Python kernel.", false);
+        setStatus("[STAGED] Selected '" + f.name + "' (" + String(f.size) + " bytes). Submit to verify via Python kernel.", false, false);
+      } else {
+        setStatus("INTAKE IDLE: Select or drop a sealed .zip bundle (ephemeral memory verification; salts unconditionally stripped).", false, false);
       }
     });
 
@@ -1046,28 +1181,33 @@
     form.addEventListener("submit", function (ev) {
       var targetFile = (fileInput.files && fileInput.files[0]) || droppedFile;
       if (!targetFile) {
+        ev.preventDefault();
+        setStatus("[REJECTED] Select or drop a sealed .zip bundle before verifying.", true, false);
         return;
       }
       ev.preventDefault();
       if (targetFile.size <= 0) {
-        setStatus("Rejected: selected .zip file is empty.", true);
+        setStatus("[REJECTED] Selected .zip file is empty (0 bytes).", true, false);
         return;
       }
       if (targetFile.size > 10 * 1024 * 1024) {
-        setStatus("Rejected: file exceeds 10 MiB streaming intake limit.", true);
+        setStatus("[REJECTED] File exceeds 10 MiB streaming intake limit.", true, false);
         return;
       }
+      if (activeAbort && typeof activeAbort.abort === "function") {
+        activeAbort.abort();
+      }
+      activeAbort = typeof AbortController === "function" ? new AbortController() : null;
       if (submitBtn) {
         submitBtn.disabled = true;
+        submitBtn.setAttribute("aria-disabled", "true");
       }
-      setStatus("Verifying sealed .zip in authoritative Python kernel (stripping salts)...", false);
+      setStatus("[STEP 1/3 // READING_LOCAL_ZIP] Reading '" + targetFile.name + "'...", false, true);
 
       var reader = new FileReader();
       reader.onerror = function () {
-        if (submitBtn) {
-          submitBtn.disabled = false;
-        }
-        setStatus("Failed to read local file bytes.", true);
+        syncSubmitReady();
+        setStatus("[REJECTED] Failed to read local file bytes.", true, false);
       };
       reader.onload = function () {
         var compPemEl = document.getElementById("zip-intake-comp-pem");
@@ -1081,37 +1221,43 @@
         if (revPemEl && revPemEl.value && revPemEl.value.trim()) {
           payload.reviewer_public_key_pem = revPemEl.value.trim();
         }
+        setStatus("[STEP 2/3 // KERNEL_VERIFYING_STRIPPING_SALTS] Auditing sealed .zip in Python kernel...", false, true);
+        var fetchOpts = {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(payload),
+        };
+        if (activeAbort) {
+          fetchOpts.signal = activeAbort.signal;
+        }
         window
-          .fetch("/v1/inspector/verify-zip", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Accept: "application/json",
-            },
-            body: JSON.stringify(payload),
-          })
+          .fetch("/v1/inspector/verify-zip", fetchOpts)
           .then(function (resp) {
             return resp.json().then(function (body) {
               return { ok: resp.ok, status: resp.status, body: body };
             });
           })
           .then(function (res) {
-            if (submitBtn) {
-              submitBtn.disabled = false;
-            }
+            activeAbort = null;
+            syncSubmitReady();
             if (!res.ok || !res.body || !res.body.inspector_url) {
               var msg = (res.body && res.body.detail) ? String(res.body.detail) : ("HTTP " + String(res.status));
-              setStatus("Verification intake rejected: " + msg, true);
+              setStatus("[REJECTED_FAIL_CLOSED] Verification intake rejected: " + msg, true, false);
               return;
             }
-            setStatus("Verified (" + String(res.body.verdict || "DONE") + "). Opening 5-panel workpaper...", false);
+            setStatus("[STEP 3/3 // OPENING_WORKPAPER] Verified (" + String(res.body.verdict || "DONE") + "). Opening 5-panel workpaper...", false, false);
             window.location.assign(String(res.body.inspector_url));
           })
           .catch(function (err) {
-            if (submitBtn) {
-              submitBtn.disabled = false;
+            if (err && err.name === "AbortError") {
+              return;
             }
-            setStatus("Network/sidecar intake error: " + String(err), true);
+            activeAbort = null;
+            syncSubmitReady();
+            setStatus("[REJECTED_FAIL_CLOSED] Network/sidecar intake error: " + String(err), true, false);
           });
       };
       reader.readAsArrayBuffer(targetFile);
@@ -1119,6 +1265,7 @@
   }
 
   ready(function initInspector() {
+    initThemeToggle();
     initDeclarativeFiltersAndSearch();
     initCopyButtons();
     initZipIntakeDropzone();
@@ -1278,6 +1425,7 @@
     var mainWorkpaperEl = document.getElementById("main-workpaper");
     var prevBtn = document.getElementById("defractor-prev");
     var nextBtn = document.getElementById("defractor-next");
+    var jumpWitnessBtn = document.getElementById("defractor-jump-witness");
     var jumpSpanBtn = document.getElementById("defractor-jump-span");
     var splitToggleBtn = document.getElementById("defractor-split-toggle");
     var clearBtn = document.getElementById("defractor-clear");
@@ -1285,6 +1433,7 @@
 
     var activeIndex = -1;
     var highlightedNodes = [];
+    var lastForwardTargetNode = null;
     var lastReverseSpanNode = null;
 
     var svgByTxMap = new Map();
@@ -1499,8 +1648,12 @@
         spanNodes[s].removeAttribute("aria-current");
       }
       activeIndex = -1;
+      lastForwardTargetNode = null;
       lastReverseSpanNode = null;
       clearProofGoalCard();
+      if (jumpWitnessBtn) {
+        jumpWitnessBtn.classList.add("is-hidden");
+      }
       if (jumpSpanBtn) {
         jumpSpanBtn.classList.add("is-hidden");
       }
@@ -1591,6 +1744,10 @@
       }
 
       renderProofGoalCard(span);
+      lastForwardTargetNode = firstTarget;
+      if (jumpWitnessBtn) {
+        jumpWitnessBtn.classList.toggle("is-hidden", !firstTarget);
+      }
 
       if (drawerEl) {
         var spanBounds = Array.isArray(span.span) && span.span.length === 2
@@ -1615,10 +1772,14 @@
         if (span.hole_id) {
           parts.push("hole=" + String(span.hole_id));
         }
+        parts.push("illuminated=" + String(highlightedNodes.length) + " node(s)");
         drawerEl.textContent = parts.join(" | ");
       }
 
-      if (shouldScroll && firstTarget && typeof firstTarget.scrollIntoView === "function") {
+      // Preserve spatial stability in stacked mode so the newly opened Proof-Goal Card stays under
+      // the user's cursor; auto-align the backing witness only when Split Proof Lens is side-by-side.
+      var isSplitMode = Boolean(mainWorkpaperEl && mainWorkpaperEl.classList.contains("is-split-lens"));
+      if (shouldScroll && isSplitMode && firstTarget && typeof firstTarget.scrollIntoView === "function") {
         firstTarget.scrollIntoView({ block: "nearest", behavior: "auto" });
       }
     }
@@ -1744,7 +1905,9 @@
     function initSignoffSynthesizer() {
       var revInput = document.getElementById("synth-reviewer-id");
       var keyInput = document.getElementById("synth-key-path");
+      var compKeyInput = document.getElementById("synth-compiler-key-path");
       var resetBtn = document.getElementById("synth-reset-btn");
+      var copySignoffBtn = document.getElementById("copy-signoff-cli-btn");
       var sodBanner = document.getElementById("sod-alert-banner");
       var cliBox = document.getElementById("mlro-signoff-cli");
       var noteInputs = document.querySelectorAll(".synth-hole-note");
@@ -1762,11 +1925,21 @@
         }
       }
 
+      function setCopyBlocked(isBlocked) {
+        if (!copySignoffBtn) {
+          return;
+        }
+        copySignoffBtn.disabled = Boolean(isBlocked);
+        copySignoffBtn.setAttribute("aria-disabled", isBlocked ? "true" : "false");
+      }
+
       function rebuildCli() {
         var revId = revInput.value.trim();
         var keyPath = (keyInput && keyInput.value.trim()) ? keyInput.value.trim() : "mlro_ed25519.pem";
+        var compKeyPath = (compKeyInput && compKeyInput.value.trim()) ? compKeyInput.value.trim() : "compiler_ed25519.pem";
+        var isSodConflict = Boolean(revId && excludedSet.has(revId.toLowerCase()));
         if (sodBanner) {
-          if (revId && excludedSet.has(revId.toLowerCase())) {
+          if (isSodConflict) {
             sodBanner.textContent =
               "[CRITICAL SOD VIOLATION // SELF-APPROVAL FORBIDDEN] '" +
               revId +
@@ -1777,32 +1950,50 @@
             sodBanner.classList.add("is-hidden");
           }
         }
-        var effRev = revId || "<INDEPENDENT_MLRO_ID>";
+        if (isSodConflict) {
+          setCopyBlocked(true);
+          cliBox.textContent =
+            "# BLOCKED (SR 11-7 / ADR-011 SEPARATION-OF-DUTIES VIOLATION): '" +
+            revId +
+            "' appears in material_contributors and cannot self-approve this package.";
+          return;
+        }
+        setCopyBlocked(false);
+        var effRev = revId || "<independent-mlro-id>";
+        var safeCase = String(model.case_id || "case").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 48) || "case";
         var args = [
-          "argus verify",
-          shellQuoteArg(String(model.case_id || "case") + ".zip"),
-          "--approve",
+          "argus verify --bundle",
+          shellQuoteArg(safeCase + ".zip"),
           "--reviewer-id",
           shellQuoteArg(effRev),
-          "--reviewer-key",
+          "--key",
           shellQuoteArg(keyPath),
-          "--out",
-          shellQuoteArg(String(model.case_id || "case") + "_rev" + String((model.revision_number || 1) + 1) + ".zip"),
         ];
-        for (var ni = 0; ni < noteInputs.length; ni++) {
-          var hid = noteInputs[ni].getAttribute("data-hole-id") || "";
-          var note = noteInputs[ni].value.trim() || "<OFF_LEDGER_VERIFICATION_NOTE>";
-          if (hid) {
-            args.push("--resolve-hole");
-            args.push(shellQuoteArg(hid + "=" + note));
+        if (noteInputs.length > 0) {
+          args.push("--compiler-key");
+          args.push(shellQuoteArg(compKeyPath));
+          for (var ni = 0; ni < noteInputs.length; ni++) {
+            var hid = noteInputs[ni].getAttribute("data-hole-id") || "";
+            var note = noteInputs[ni].value.trim() || "<independent MLRO rationale>";
+            if (hid) {
+              args.push("--resolve-hole");
+              args.push(shellQuoteArg(hid + "=" + note));
+            }
           }
         }
+        args.push("--approve-out");
+        args.push(shellQuoteArg(safeCase + "_rev" + String((model.revision_number || 1) + 1) + ".zip"));
+        args.push("--note");
+        args.push(shellQuoteArg("Independent MLRO verification completed per 31 CFR 1020.320"));
         cliBox.textContent = args.join(" ");
       }
 
       revInput.addEventListener("input", rebuildCli);
       if (keyInput) {
         keyInput.addEventListener("input", rebuildCli);
+      }
+      if (compKeyInput) {
+        compKeyInput.addEventListener("input", rebuildCli);
       }
       for (var nj = 0; nj < noteInputs.length; nj++) {
         noteInputs[nj].addEventListener("input", rebuildCli);
@@ -1813,6 +2004,9 @@
           if (keyInput) {
             keyInput.value = "mlro_ed25519.pem";
           }
+          if (compKeyInput) {
+            compKeyInput.value = "compiler_ed25519.pem";
+          }
           for (var nk = 0; nk < noteInputs.length; nk++) {
             noteInputs[nk].value = "";
           }
@@ -1820,6 +2014,7 @@
             sodBanner.textContent = "";
             sodBanner.classList.add("is-hidden");
           }
+          setCopyBlocked(false);
           cliBox.textContent = defaultTemplate;
         });
       }
@@ -1894,6 +2089,18 @@
         activateSpanByIndex(idx, true, true);
       });
     }
+    if (jumpWitnessBtn) {
+      jumpWitnessBtn.addEventListener("click", function () {
+        if (lastForwardTargetNode) {
+          if (typeof lastForwardTargetNode.focus === "function") {
+            lastForwardTargetNode.focus();
+          }
+          if (typeof lastForwardTargetNode.scrollIntoView === "function") {
+            lastForwardTargetNode.scrollIntoView({ block: "center", behavior: "auto" });
+          }
+        }
+      });
+    }
     if (jumpSpanBtn) {
       jumpSpanBtn.addEventListener("click", function () {
         if (lastReverseSpanNode) {
@@ -1933,6 +2140,14 @@
         if (searchEl && typeof searchEl.focus === "function") {
           ev.preventDefault();
           searchEl.focus();
+        }
+      } else if (ev.key === "j" || ev.key === "J") {
+        if (lastForwardTargetNode && typeof lastForwardTargetNode.scrollIntoView === "function") {
+          ev.preventDefault();
+          if (typeof lastForwardTargetNode.focus === "function") {
+            lastForwardTargetNode.focus();
+          }
+          lastForwardTargetNode.scrollIntoView({ block: "center", behavior: "auto" });
         }
       } else if (ev.key === "d" || ev.key === "D") {
         ev.preventDefault();

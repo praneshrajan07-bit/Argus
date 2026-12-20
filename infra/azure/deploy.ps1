@@ -1,19 +1,29 @@
 <#
 .SYNOPSIS
-    Zero-Burn ($0.00/mo) Azure Always Free operator deployment script for argus-verify v2.0.
+    Frontier ($100 Azure Credit, <= $95 guarded) & Always-Free operator deployment script for argus-verify v3.0.
 .DESCRIPTION
-    - PowerShell 5.1 / 7+ compatible, zero local Node/npm/swa dependency.
+    - PowerShell 5.1 / 7+ compatible.
     - Installs standalone Bicep CLI automatically if absent and validates main.bicep.
+    - Supports `frontier-100usd` (default <= $95 enterprise stack: Container Apps 1 vCPU/2 GiB,
+      Cosmos DB Free Tier, Storage WORM Blob + Azure Files, Key Vault RBAC, 0.15 GB/day capped
+      Log Analytics, optional Azure OpenAI gpt-4.1-mini) and `always-free` ($0.00/mo fallback).
     - Exports static Dual-Surface UI via `argus demo --export-ui` and verifies <= 20 KB SWA config.
-    - Passes optional secrets (`ARGUS_API_TOKEN`, `ARGUS_SIGNING_KEY_PEM`, `ARGUS_LOG_KEY_PEM`)
-      strictly via an owner-ACL-restricted temporary ARM parameter JSON file deleted in `finally`
-      (ZERO secret material on command-line argv or console logs).
+    - Passes optional secrets strictly via an owner-ACL-restricted temporary ARM parameter JSON
+      file deleted in `finally` (ZERO secret material on command-line argv or console logs).
     - Supports `-DryRun` / `-WhatIf` preview mode and runs `scripts/verify_deployment.py` post-deploy.
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
     [Parameter(Mandatory = $false)]
-    [string]$ResourceGroup = 'rg-argus-verify-free',
+    [ValidateSet('frontier-100usd', 'always-free')]
+    [string]$DeploymentProfile = 'frontier-100usd',
+
+    [Parameter(Mandatory = $false)]
+    [ValidateRange(1, 100)]
+    [int]$BudgetAmountUsd = 95,
+
+    [Parameter(Mandatory = $false)]
+    [string]$ResourceGroup = 'rg-argus-verify-frontier',
 
     [Parameter(Mandatory = $false)]
     [string]$Location = 'eastus2',
@@ -21,6 +31,10 @@ param(
     [Parameter(Mandatory = $false)]
     [ValidateSet('centralus', 'eastus2', 'eastasia', 'westeurope', 'westus2')]
     [string]$SwaLocation = 'eastus2',
+
+    [Parameter(Mandatory = $false)]
+    [ValidateSet('Free', 'Standard')]
+    [string]$SwaSku = 'Free',
 
     [Parameter(Mandatory = $false)]
     [string]$NamePrefix = 'argus-verify',
@@ -33,6 +47,15 @@ param(
 
     [Parameter(Mandatory = $false)]
     [bool]$DeployContainerApp = $true,
+
+    [Parameter(Mandatory = $false)]
+    [bool]$EnableWarmReplica = $false,
+
+    [Parameter(Mandatory = $false)]
+    [bool]$EnableCosmosFreeTier = $true,
+
+    [Parameter(Mandatory = $false)]
+    [bool]$EnableAzureOpenAI = $true,
 
     [Parameter(Mandatory = $false)]
     [switch]$DryRun,
@@ -55,7 +78,7 @@ if (-not (Get-Command az -ErrorAction SilentlyContinue)) {
     throw 'Azure CLI (`az`) was not found on PATH. Install Azure CLI first.'
 }
 
-# 1. Ensure standalone Bicep CLI is installed (zero Node/npm) and compile AST
+# 1. Ensure standalone Bicep CLI is installed and compile AST
 $null = & az bicep version 2>&1
 if ($LASTEXITCODE -ne 0) {
     Write-Host '[argus-deploy] Installing standalone Azure Bicep CLI...'
@@ -71,7 +94,7 @@ if ($LASTEXITCODE -ne 0) {
     throw 'Bicep compilation failed for infra/azure/main.bicep.'
 }
 
-# 2. Export zero-CDN static Glass Proof Inspector bundle & verify SWA 20 KB ceiling
+# 2. Export static Dual-Surface UI bundle & verify SWA 20 KB ceiling
 $SwaDistDir = Join-Path ([System.IO.Path]::GetTempPath()) ("argus_swa_dist_" + [System.Guid]::NewGuid().ToString('N').Substring(0, 8))
 $TempParamsFile = Join-Path ([System.IO.Path]::GetTempPath()) ("argus_arm_params_" + [System.Guid]::NewGuid().ToString('N') + '.json')
 
@@ -99,12 +122,15 @@ try {
     $GhcrPass = if ($env:GHCR_PULL_TOKEN) { $env:GHCR_PULL_TOKEN.Trim() } else { '' }
 
     $ArmParams = [ordered]@{
-        '$schema'        = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#'
-        contentVersion   = '1.0.0.0'
-        parameters       = [ordered]@{
+        '$schema'      = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#'
+        contentVersion = '1.0.0.0'
+        parameters     = [ordered]@{
+            deploymentProfile    = @{ value = $DeploymentProfile }
+            budgetAmountUsd      = @{ value = $BudgetAmountUsd }
             namePrefix           = @{ value = $NamePrefix }
             location             = @{ value = $Location }
             swaLocation          = @{ value = $SwaLocation }
+            swaSku               = @{ value = $SwaSku }
             deployContainerApp   = @{ value = $DeployContainerApp }
             containerImage       = @{ value = $ContainerImage }
             ghcrUsername         = @{ value = $GhcrUser }
@@ -114,7 +140,9 @@ try {
             argusSigningKeyPem   = @{ value = $SigningKeyPem }
             argusLogKeyPem       = @{ value = $LogKeyPem }
             budgetAlertEmails    = @{ value = @($BudgetAlertEmails) }
-            enableCosmosFreeTier = @{ value = $false }
+            enableWarmReplica    = @{ value = $EnableWarmReplica }
+            enableCosmosFreeTier = @{ value = $EnableCosmosFreeTier }
+            enableAzureOpenAI    = @{ value = $EnableAzureOpenAI }
         }
     }
 
@@ -127,7 +155,7 @@ try {
     }
 
     if ($DryRun -or $WhatIfPreference) {
-        Write-Host "[argus-deploy] DryRun/WhatIf mode enabled; validating against resource group '$ResourceGroup'..."
+        Write-Host "[argus-deploy] DryRun/WhatIf mode enabled ($DeploymentProfile, <= `$$BudgetAmountUsd USD); validating against '$ResourceGroup'..."
         $null = & az account show -o none 2>$null
         if ($LASTEXITCODE -eq 0) {
             $RgExists = & az group exists --name $ResourceGroup -o tsv
@@ -145,12 +173,17 @@ try {
         return
     }
 
-    if (-not $PSCmdlet.ShouldProcess($ResourceGroup, 'Provision Azure Always Free Container App + Static Web App')) {
+    if (-not $PSCmdlet.ShouldProcess($ResourceGroup, "Provision Azure $DeploymentProfile stack (<= `$$BudgetAmountUsd USD)")) {
         return
     }
 
-    # 4. Ensure required free providers are registered on fresh Azure subscriptions
-    foreach ($Ns in @('Microsoft.App', 'Microsoft.Web')) {
+    # 4. Ensure required Azure resource providers are registered on fresh subscriptions
+    $Providers = if ($DeploymentProfile -eq 'frontier-100usd') {
+        @('Microsoft.App', 'Microsoft.Web', 'Microsoft.Storage', 'Microsoft.KeyVault', 'Microsoft.OperationalInsights', 'Microsoft.Insights', 'Microsoft.DocumentDB', 'Microsoft.CognitiveServices', 'Microsoft.ManagedIdentity')
+    } else {
+        @('Microsoft.App', 'Microsoft.Web')
+    }
+    foreach ($Ns in $Providers) {
         $State = & az provider show --namespace $Ns --query registrationState -o tsv 2>$null
         if ($State -ne 'Registered') {
             Write-Host "[argus-deploy] Registering resource provider $Ns ..."
@@ -164,7 +197,7 @@ try {
         throw "Failed to create resource group $ResourceGroup."
     }
 
-    Write-Host '[argus-deploy] Deploying infra/azure/main.bicep ($0.00/mo Always Free)...'
+    Write-Host "[argus-deploy] Deploying infra/azure/main.bicep ($DeploymentProfile, budget <= `$$BudgetAmountUsd USD)..."
     $DeployJson = & az deployment group create `
         --resource-group $ResourceGroup `
         --template-file $BicepFile `
@@ -178,9 +211,13 @@ try {
     $Outputs = $DeployJson | ConvertFrom-Json
     $SidecarUrl = $Outputs.sidecarHttpsUrl.value
     $SwaUrl = $Outputs.swaHttpsUrl.value
+    $KvUri = $Outputs.keyVaultUri.value
+    $AoaiEndpoint = $Outputs.azureOpenAiEndpoint.value
     Write-Host "[argus-deploy] Sidecar HTTPS URL : $SidecarUrl"
     Write-Host "[argus-deploy] SWA HTTPS URL     : $SwaUrl"
-    Write-Host "[argus-deploy] Static bundle dir : $SwaDistDir (upload via GitHub Actions Azure/static-web-apps-deploy@v1 with skip_app_build: true)"
+    if ($KvUri) { Write-Host "[argus-deploy] Azure Key Vault   : $KvUri" }
+    if ($AoaiEndpoint) { Write-Host "[argus-deploy] Azure OpenAI      : $AoaiEndpoint" }
+    Write-Host "[argus-deploy] Static bundle dir : $SwaDistDir (upload via GitHub Actions Azure/static-web-apps-deploy@v1)"
 
     if (-not $SkipPostDeployVerify) {
         Write-Host "[argus-deploy] Running scripts/verify_deployment.py against $SidecarUrl ..."

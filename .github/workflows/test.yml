@@ -155,3 +155,42 @@ jobs:
         with:
           name: argus-verify-sbom
           path: sbom.cdx.json
+
+  verify-web-workbench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+      - name: Install Enterprise Workbench dependencies, type-check & build production bundle
+        working-directory: web
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
+          npm run typecheck
+          npm run build
+      - name: Verify zero external CDN URLs in production web/dist bundle
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import sys
+          forbidden = ("cdn.jsdelivr.net", "fonts.googleapis.com", "unpkg.com", "cdnjs.cloudflare.com")
+          bad = []
+          for p in sorted(Path("web/dist").rglob("*")):
+              if p.is_file() and p.suffix in (".html", ".js", ".css"):
+                  txt = p.read_text(encoding="utf-8", errors="ignore")
+                  for tok in forbidden:
+                      if tok in txt:
+                          bad.append(f"{p}: {tok}")
+          if bad:
+              print("FORBIDDEN_EXTERNAL_CDN_IN_WEB_DIST:", bad, file=sys.stderr)
+              sys.exit(1)
+          print("WEB_WORKBENCH_ZERO_CDN_VERIFIED")
+          PY

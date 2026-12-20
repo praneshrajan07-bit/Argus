@@ -199,7 +199,7 @@ def _run_swa_emulator(
 
 
 def test_azure_bicep_zero_burn_finops_and_arm_schema_audit(tmp_path: Path) -> None:
-    """Verify $0.00/mo Azure Bicep policy, argv-clean deploy.ps1, falsifiers (M144/M145), and live Bicep AST build."""
+    """Verify $100 Frontier Azure Bicep FinOps policy (ADR-022), argv-clean deploy.ps1, falsifiers (M144/M145), and live Bicep AST build."""
     bicep_path = REPO_ROOT / "infra" / "azure" / "main.bicep"
     bicepparam_example = REPO_ROOT / "infra" / "azure" / "main.bicepparam.example"
     deploy_ps1 = REPO_ROOT / "infra" / "azure" / "deploy.ps1"
@@ -209,23 +209,29 @@ def test_azure_bicep_zero_burn_finops_and_arm_schema_audit(tmp_path: Path) -> No
     assert audit_bicep_zero_burn_policy(bicep_text) == []
     assert verify_deploy_cli_main(["--audit-iac"]) == 0
 
-    # Falsifier 1 (kills M144): sneaking minReplicas: 1 or Multiple active revisions MUST fail
-    bad_replicas = bicep_text.replace("minReplicas: 0", "minReplicas: 1")
-    assert any("BICEP_COMPUTE_BURN_RISK" in e for e in audit_bicep_zero_burn_policy(bad_replicas))
-    bad_revisions = bicep_text.replace("activeRevisionsMode: 'Single'", "activeRevisionsMode: 'Multiple'")
-    assert any("BICEP_COMPUTE_BURN_RISK" in e for e in audit_bicep_zero_burn_policy(bad_revisions))
+    # Falsifier 1 (kills M144): sneaking unbounded replicas (minReplicas: 2 or maxReplicas: 20) MUST fail
+    bad_min_replicas = bicep_text.replace("minReplicas: (isFrontier && enableWarmReplica) ? 1 : 0", "minReplicas: 2")
+    assert any("BICEP_COMPUTE_BURN_RISK" in e for e in audit_bicep_zero_burn_policy(bad_min_replicas))
+    bad_max_replicas = bicep_text.replace("maxReplicas: isFrontier ? 5 : 1", "maxReplicas: 20")
+    assert any("BICEP_COMPUTE_BURN_RISK" in e for e in audit_bicep_zero_burn_policy(bad_max_replicas))
 
-    # Falsifier 2 (kills M145): sneaking billable ACR, Log Analytics, or ARM-invalid appLogsConfiguration MUST fail
+    # Falsifier 2 (kills M145): sneaking billable ACR, AI ProvisionedThroughput PTU, uncapped logs, or destination:'none' MUST fail
     bad_acr = bicep_text + "\nresource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' = {}\n"
     assert any("BICEP_FORBIDDEN_BILLABLE_RESOURCE" in e for e in audit_bicep_zero_burn_policy(bad_acr))
-    bad_logs = bicep_text.replace("zoneRedundant: false", "appLogsConfiguration: { destination: 'log-analytics', logAnalyticsConfiguration: {} }\n    zoneRedundant: false", 1)
-    assert any("BICEP_FORBIDDEN_BILLABLE_RESOURCE" in e for e in audit_bicep_zero_burn_policy(bad_logs))
-    bad_none_logs = bicep_text.replace("zoneRedundant: false", "appLogsConfiguration: { destination: 'none' }\n    zoneRedundant: false", 1)
+    bad_ptu = bicep_text.replace("name: 'GlobalStandard'", "name: 'ProvisionedThroughput'")
+    assert any("BICEP_FORBIDDEN_BILLABLE_RESOURCE" in e for e in audit_bicep_zero_burn_policy(bad_ptu))
+    bad_none_logs = bicep_text.replace("destination: 'log-analytics'", "destination: 'none'")
     assert any("BICEP_LOGS_MISCONFIGURED" in e for e in audit_bicep_zero_burn_policy(bad_none_logs))
+    bad_uncapped_logs = bicep_text.replace("workspaceCapping: {", "removedCapping: {")
+    assert any("BICEP_LOGS_UNCAPPED" in e for e in audit_bicep_zero_burn_policy(bad_uncapped_logs))
+    bad_over_budget = bicep_text.replace("param budgetAmountUsd int = 95", "param budgetAmountUsd int = 250")
+    assert any("BICEP_BUDGET_GUARD_INVALID" in e for e in audit_bicep_zero_burn_policy(bad_over_budget))
 
-    # Falsifier 3: insecure ingress, Cosmos enabled by default, or stripped @secure() MUST fail
-    assert audit_bicep_zero_burn_policy(bicep_text.replace("allowInsecure: false", "allowInsecure: true", 1))
-    assert audit_bicep_zero_burn_policy(bicep_text.replace("enableCosmosFreeTier bool = false", "enableCosmosFreeTier bool = true", 1))
+    # Falsifier 3: insecure ingress, Cosmos unbounded RU, Key Vault RBAC disabled, Storage public blobs, or stripped @secure() MUST fail
+    assert audit_bicep_zero_burn_policy(bicep_text.replace("allowInsecure: false", "allowInsecure: true"))
+    assert audit_bicep_zero_burn_policy(bicep_text.replace("totalThroughputLimit: 1000", "totalThroughputLimit: 4000"))
+    assert audit_bicep_zero_burn_policy(bicep_text.replace("enableRbacAuthorization: true", "enableRbacAuthorization: false"))
+    assert audit_bicep_zero_burn_policy(bicep_text.replace("allowBlobPublicAccess: false", "allowBlobPublicAccess: true"))
     assert audit_bicep_zero_burn_policy(bicep_text.replace("@secure()\n@description('Optional bearer", "@description('Optional bearer", 1))
 
     # Audit deploy.ps1 for zero argv secret exposure, finally cleanup, and zero local Node/swa dependency
@@ -252,15 +258,19 @@ def test_azure_bicep_zero_burn_finops_and_arm_schema_audit(tmp_path: Path) -> No
             arm = json.loads(built.stdout)
             res_types = [r["type"] for r in arm["resources"]]
             assert "Microsoft.ContainerRegistry/registries" not in res_types
-            assert "Microsoft.OperationalInsights/workspaces" not in res_types
+            assert "Microsoft.KeyVault/managedHSMs" not in res_types
             assert "Microsoft.Web/staticSites" in res_types
             assert "Microsoft.App/managedEnvironments" in res_types
-            env_res = next(r for r in arm["resources"] if r["type"] == "Microsoft.App/managedEnvironments")
-            assert "appLogsConfiguration" not in env_res["properties"]
             assert "Microsoft.App/containerApps" in res_types
+            assert "Microsoft.KeyVault/vaults" in res_types
+            assert "Microsoft.Storage/storageAccounts" in res_types
+            assert "Microsoft.OperationalInsights/workspaces" in res_types
+            assert "Microsoft.DocumentDB/databaseAccounts" in res_types
+            assert "Microsoft.CognitiveServices/accounts" in res_types
             assert "Microsoft.Consumption/budgets" in res_types
             assert arm["parameters"]["argusApiToken"]["type"] == "securestring"
             assert arm["parameters"]["argusSigningKeyPem"]["type"] == "securestring"
+            assert arm["parameters"]["budgetAmountUsd"]["maxValue"] == 100
 
             # Also verify main.bicepparam.example compiles cleanly as a real .bicepparam
             shutil.copy2(bicep_path, tmp_path / "main.bicep")
@@ -501,13 +511,13 @@ def test_pass2_red_team_finops_wheel_sri_wrong_token_and_slsa_workflow(tmp_path:
     """Pass-2 Adversarial Self-Attack: paid Azure SKUs, forbidden wheel leaks, wrong-token auth, and SLSA CD policy (M153-M154)."""
     bicep_text = (REPO_ROOT / "infra" / "azure" / "main.bicep").read_text(encoding="utf-8")
 
-    # EXPLOIT_L7_1 (kills M153): sneaking paid Log Analytics workspace, NAT Gateway, or Standard SWA tier MUST fail
-    with_law = bicep_text + "\nresource law 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {}\n"
-    assert any("BICEP_FORBIDDEN_PAID_SERVICE" in e for e in audit_bicep_zero_burn_policy(with_law))
+    # EXPLOIT_L7_1 (kills M153): sneaking runaway Managed HSM, NAT Gateway, or AKS cluster MUST fail
+    with_hsm = bicep_text + "\nresource hsm 'Microsoft.KeyVault/managedHSMs@2023-07-01' = {}\n"
+    assert any("BICEP_FORBIDDEN_PAID_SERVICE" in e for e in audit_bicep_zero_burn_policy(with_hsm))
     with_nat = bicep_text + "\nresource nat 'Microsoft.Network/natGateways@2024-01-01' = {}\n"
     assert any("BICEP_FORBIDDEN_PAID_SERVICE" in e for e in audit_bicep_zero_burn_policy(with_nat))
-    with_std_swa = bicep_text.replace("tier: 'Free'", "tier: 'Standard'")
-    assert any("BICEP_SWA_PAID_STANDARD_SKU" in e for e in audit_bicep_zero_burn_policy(with_std_swa))
+    with_aks = bicep_text + "\nresource aks 'Microsoft.ContainerService/managedClusters@2024-01-01' = {}\n"
+    assert any("BICEP_FORBIDDEN_PAID_SERVICE" in e for e in audit_bicep_zero_burn_policy(with_aks))
 
     # EXPLOIT_L7_2 (kills M154): server rejecting missing auth with 401 BUT accepting any arbitrary Bearer token MUST fail!
     swa_dist = tmp_path / "swa_auth_dist"

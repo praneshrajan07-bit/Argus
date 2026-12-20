@@ -2522,6 +2522,7 @@ def create_sidecar_app(
     _register_approval_and_bundle_routes(rt)
     _register_federation_and_interbank_routes(rt)
     _register_cohort_and_governance_routes(rt)
+    _register_workbench_routes(rt)
     telemetry.register_static_paths(
         [
             str(getattr(route, "path", ""))
@@ -5049,3 +5050,648 @@ def _register_cohort_and_governance_routes(rt: _SidecarRuntime) -> None:
 
         res = validate_goaml_str_xml(req.xml_text.encode("utf-8"))
         return res.to_dict()
+
+
+class WorkbenchFaq4Request(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    case_id: str
+    subject_id: str
+    ledger: dict[str, Any]
+    policy_pack: dict[str, Any] | None = None
+
+
+class WorkbenchInvestigateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    case_id: str
+    subject_id: str
+    ledger: dict[str, Any]
+    policy_pack: dict[str, Any] | None = None
+    proposer_mode: Literal["deterministic_claim_ir", "azure_openai"] = "deterministic_claim_ir"
+    disposition: Literal["SAR_ESCALATION_DRAFT", "ESCALATE_HUMAN_REVIEW", "AUTO_DISPOSITION_NO_SAR"] = (
+        "SAR_ESCALATION_DRAFT"
+    )
+    max_retries: int = Field(default=2, ge=1, le=5)
+
+
+def _build_workbench_graph_payload(vm: Any) -> dict[str, Any]:
+    """Build deterministic, zero-salt multi-hop graph & chronological timeline data from InspectorViewModel."""
+    from decimal import Decimal
+
+    from .canonical import decimal_string, exact_sum
+
+    p1 = vm.panel_sql_ledger
+    ent_by_id = {e.entity_id: e for e in p1.entities}
+    subject_id = vm.panel_crypto_cose.subject_id
+
+    node_meta: dict[str, dict[str, Any]] = {}
+    inflow_by_acct: dict[tuple[str, str], list[Decimal]] = {}
+    outflow_by_acct: dict[tuple[str, str], list[Decimal]] = {}
+    edges: list[dict[str, Any]] = []
+    timeline: list[dict[str, Any]] = []
+
+    def _ensure_node(acct_id: str, owners: Sequence[str], *, is_source: bool) -> None:
+        rec = node_meta.get(acct_id)
+        if rec is None:
+            owner_list = sorted(set(owners))
+            primary_ent = ent_by_id.get(owner_list[0]) if owner_list else None
+            is_subj = subject_id in owner_list
+            role = (
+                "SUBJECT"
+                if is_subj
+                else ("EXTERNAL" if acct_id.startswith("EXT") else "COUNTERPARTY")
+            )
+            rec = {
+                "id": acct_id,
+                "label": acct_id,
+                "owners": owner_list,
+                "owner_names": [ent_by_id[o].name if o in ent_by_id else o for o in owner_list],
+                "entity_type": primary_ent.entity_type if primary_ent is not None else "ACCOUNT",
+                "country": primary_ent.country if primary_ent is not None else "N/A",
+                "role": role,
+                "tx_count": 0,
+                "has_cited_tx": False,
+                "has_ineligible_tx": False,
+                "tier": 0 if is_subj else (1 if is_source else 2),
+            }
+            node_meta[acct_id] = rec
+        else:
+            merged_owners = sorted(set(rec["owners"]) | set(owners))
+            rec["owners"] = merged_owners
+            rec["owner_names"] = [ent_by_id[o].name if o in ent_by_id else o for o in merged_owners]
+            if subject_id in merged_owners:
+                rec["role"] = "SUBJECT"
+                rec["tier"] = 0
+
+    for tx in p1.transactions:
+        src = tx.source_account_id or "EXT-SOURCE"
+        dst = tx.target_account_id or "EXT-TARGET"
+        _ensure_node(src, tx.source_owners, is_source=True)
+        _ensure_node(dst, tx.target_owners, is_source=False)
+        node_meta[src]["tx_count"] += 1
+        node_meta[dst]["tx_count"] += 1
+        if tx.cited:
+            node_meta[src]["has_cited_tx"] = True
+            node_meta[dst]["has_cited_tx"] = True
+        if not tx.eligible:
+            node_meta[src]["has_ineligible_tx"] = True
+            node_meta[dst]["has_ineligible_tx"] = True
+
+        net_dec = Decimal(str(tx.net_amount).replace(",", ""))
+        outflow_by_acct.setdefault((src, tx.currency), []).append(net_dec)
+        inflow_by_acct.setdefault((dst, tx.currency), []).append(net_dec)
+
+        edges.append({
+            "id": tx.tx_id,
+            "dom_id": tx.dom_id,
+            "source": src,
+            "target": dst,
+            "gross_amount": tx.gross_amount,
+            "net_amount": tx.net_amount,
+            "currency": tx.currency,
+            "payment_format": tx.payment_format or "Transfer",
+            "event_at": tx.event_at,
+            "eligible": tx.eligible,
+            "ineligible_reason": tx.ineligible_reason,
+            "cited": tx.cited,
+            "record_digest": tx.record_digest,
+            "fx_counter_currency": tx.fx_counter_currency,
+            "fx_counter_amount": tx.fx_counter_amount,
+        })
+        timeline.append({
+            "tx_id": tx.tx_id,
+            "event_at": tx.event_at,
+            "source": src,
+            "target": dst,
+            "net_amount": tx.net_amount,
+            "currency": tx.currency,
+            "eligible": tx.eligible,
+            "cited": tx.cited,
+            "payment_format": tx.payment_format or "Transfer",
+        })
+
+    timeline.sort(key=lambda item: (str(item["event_at"]), str(item["tx_id"])))
+
+    # Deterministic tiered layout coordinates for instant zero-overlap rendering in web/ Graph Canvas
+    tier_buckets: dict[int, list[str]] = {0: [], 1: [], 2: []}
+    for nid in sorted(node_meta):
+        t = int(node_meta[nid]["tier"])
+        tier_buckets.setdefault(t, []).append(nid)
+
+    nodes: list[dict[str, Any]] = []
+    tier_x = {0: 110, 1: 420, 2: 730}
+    for tier_idx, nids in sorted(tier_buckets.items()):
+        for row_idx, nid in enumerate(nids):
+            rec = node_meta[nid]
+            inflows = {
+                ccy: decimal_string(exact_sum(vals))
+                for (acct, ccy), vals in sorted(inflow_by_acct.items())
+                if acct == nid
+            }
+            outflows = {
+                ccy: decimal_string(exact_sum(vals))
+                for (acct, ccy), vals in sorted(outflow_by_acct.items())
+                if acct == nid
+            }
+            nodes.append({
+                **rec,
+                "inflow_by_currency": inflows,
+                "outflow_by_currency": outflows,
+                "x": tier_x.get(tier_idx, 420),
+                "y": 80 + row_idx * 135,
+            })
+
+    return {
+        "nodes": nodes,
+        "edges": edges,
+        "timeline": timeline,
+        "statutory_floor_usd": "10000.00",
+        "near_miss_band_usd": ["8000.00", "10000.00"],
+        "entities": [
+            {
+                "entity_id": e.entity_id,
+                "name": e.name,
+                "entity_type": e.entity_type,
+                "country": e.country,
+                "is_subject": e.entity_id == subject_id,
+            }
+            for e in p1.entities
+        ],
+    }
+
+
+def _serialize_workbench_view_model(vm: Any) -> dict[str, Any]:
+    """Serialize rich, salt-free 5-panel ViewModel + public WebCrypto envelope for the React Enterprise Workbench."""
+    p1 = vm.panel_sql_ledger
+    p2 = vm.panel_policy_matrix
+    p3 = vm.panel_governance
+    p4 = vm.panel_narrative_tour
+    p5 = vm.panel_crypto_cose
+    wc = vm.webcrypto_envelope.to_dict()
+
+    def _ser_span(sp: Any) -> dict[str, Any]:
+        raw = sp.to_dict()
+        claim_id = raw.get("claim_id")
+        return {
+            **raw,
+            "span_start": sp.span_start,
+            "span_end": sp.span_end,
+            "linked_tx_ids": list(sp.tx_ids),
+            "linked_rule_ids": list(sp.rule_ids),
+            "linked_claim_ids": [claim_id] if claim_id else [],
+        }
+
+    return {
+        "view_model_version": "argus-inspector-vm-v1",
+        "verdict": vm.verdict,
+        "verdict_token": vm.verdict_token,
+        "verdict_guidance": vm.verdict_guidance,
+        "first_failing_morphism": vm.first_failing_morphism,
+        "trusted_verdict_commitment_sha256": vm.trusted_verdict_commitment_sha256,
+        "morphism_chain": [m.to_dict() for m in vm.morphism_chain],
+        "material_contributors": list(p3.material_contributors),
+        "panel_sql_ledger": {
+            "ledger_namespace": p1.ledger_namespace,
+            "ledger_digest": p1.ledger_digest,
+            "sql_proof_status": p1.sql_proof_status,
+            "settlement_anchor_status": p1.settlement_anchor_status,
+            "intake_mapping_status": p1.intake_mapping_status,
+            "reconciliation_status": p1.reconciliation_status,
+            "settlement_rails": list(p1.settlement_rails),
+            "camt053_conservation": p1.camt053_conservation,
+            "fedwire_imad_range": p1.fedwire_imad_range,
+            "sql_violation_codes": list(p1.sql_violation_codes),
+        },
+        "panel_policy_matrix": {
+            "policy_id": p2.policy_id,
+            "policy_version": p2.policy_version,
+            "policy_digest": p2.policy_digest,
+            "policy_status": p2.policy_status,
+            "rules": [
+                {
+                    "rule_id": r.rule_id,
+                    "dom_id": r.dom_id,
+                    "effect": r.effect,
+                    "citation": r.citation,
+                    "description": r.description,
+                    "currency": r.currency,
+                    "triggered": r.triggered,
+                }
+                for r in p2.rules
+            ],
+        },
+        "panel_governance": {
+            "smt_status": p3.smt_status,
+            "smt_unsat_core": list(p3.smt_unsat_core),
+            "smt_triggered_rule_ids": list(p3.smt_triggered_rule_ids),
+            "smt_witness_event_ids": list(p3.smt_witness_event_ids),
+            "material_contributors": list(p3.material_contributors),
+            "unresolved_typed_hole_count": p3.unresolved_typed_hole_count,
+            "typed_holes": [
+                {
+                    "hole_id": h.hole_id,
+                    "dom_id": h.dom_id,
+                    "hole_kind": h.hole_kind,
+                    "section": h.section,
+                    "summary": h.summary,
+                    "required_approver_role": h.required_approver_role,
+                    "statutory_basis": h.statutory_basis,
+                    "is_resolved": h.is_resolved,
+                    "resolved_by": h.resolved_by,
+                    "resolution_rationale": h.resolution_rationale,
+                }
+                for h in p3.typed_holes
+            ],
+            "mlro_signoff_cli_template": p3.mlro_signoff_cli_template,
+            "ingestion_contract": p3.ingestion_contract,
+            "claim_ir_status": p3.claim_ir_status,
+            "claim_ir_digest": p3.claim_ir_digest,
+            "agent_trace_status": p3.agent_trace_status,
+            "agent_trace_step_count": p3.agent_trace_step_count,
+            "agent_trace_red_flag_count": p3.agent_trace_red_flag_count,
+        },
+        "panel_narrative_tour": {
+            "computed_totals_by_currency": dict(p4.computed_totals_by_currency),
+            "all_spans": [_ser_span(sp) for sp in p4.all_spans],
+            "sections": [
+                {
+                    "section": sec.section,
+                    "raw_text": sec.raw_text,
+                    "spans": [_ser_span(sp) for sp in sec.spans],
+                }
+                for sec in p4.sections
+            ],
+        },
+        "panel_crypto_cose": {
+            "bundle_id": p5.bundle_id,
+            "case_id": p5.case_id,
+            "subject_id": p5.subject_id,
+            "revision_number": p5.revision_number,
+            "disposition": p5.disposition,
+            "compiled_at_utc": p5.compiled_at_utc,
+            "proposer_model": p5.proposer_model,
+            "payload_digest": p5.payload_digest,
+            "compiler_key_id": p5.compiler_key_id,
+            "compiler_signature_status": p5.compiler_signature_status,
+            "reviewer_id": p5.reviewer_id,
+            "reviewer_signature_status": p5.reviewer_signature_status,
+            "scitt_log_status": p5.scitt_log_status,
+            "witness_quorum_status": p5.witness_quorum_status,
+            "fincen_xml_status": p5.fincen_xml_status,
+            "fincen_whole_dollar_total": p5.fincen_whole_dollar_total,
+            "bsa_tipping_off_redacted": p5.bsa_tipping_off_redacted,
+            "audit_errors": list(p5.audit_errors),
+        },
+        "webcrypto_envelope": {
+            "payload_digest": wc.get("expected_payload_digest"),
+            "compiler_signature": wc.get("compiler_signature"),
+            "compiler_public_key_pem": wc.get("compiler_public_key_pem"),
+            "approval_digest": wc.get("approval_envelope_digest"),
+            "reviewer_signature": wc.get("approval_signature"),
+            "reviewer_public_key_pem": wc.get("reviewer_public_key_pem"),
+            "receipt_digest": wc.get("audit_receipt_digest"),
+            "receipt_signature": wc.get("audit_receipt_signature"),
+            "sql_proof_digest": wc.get("sql_proof_digest"),
+            "sql_proof_signature": wc.get("sql_proof_signature"),
+            "sql_public_key_pem": wc.get("sql_public_key_pem"),
+            "settlement_anchor_digest": wc.get("settlement_anchor_digest"),
+            "settlement_anchor_signature": wc.get("settlement_anchor_signature"),
+            "settlement_public_key_pem": wc.get("settlement_public_key_pem"),
+            "intake_mapping_digest": wc.get("intake_mapping_digest"),
+            "intake_mapping_signature": wc.get("intake_mapping_signature"),
+            "intake_public_key_pem": wc.get("intake_public_key_pem"),
+            "agent_trace_digest": wc.get("agent_trace_digest"),
+            "agent_trace_signature": wc.get("agent_trace_signature"),
+            "agent_trace_public_key_pem": wc.get("agent_trace_public_key_pem"),
+        },
+    }
+
+
+def _register_workbench_routes(rt: _SidecarRuntime) -> None:
+    """Register interactive Enterprise Graph Forensics & Investigation Workbench APIs (`ADR-023`)."""
+    app = rt.app
+    signer = rt.signer
+    tlog = rt.tlog
+    inspector_store = rt.inspector_store
+
+    @app.get("/v1/workbench/overview")
+    def workbench_overview_endpoint() -> dict[str, Any]:
+        """Return enriched zero-salt Workbench overview, alert queue directory, cloud status & Canary metrics."""
+        entries = inspector_store.list_index_entries()
+        enriched_cases: list[dict[str, Any]] = []
+        for entry in entries:
+            tid = str(entry["target_id"])
+            vm = inspector_store.resolve_view_model(tid)
+            if vm is None:
+                continue
+            enriched_cases.append({
+                **entry,
+                "subject_id": vm.panel_crypto_cose.subject_id,
+                "totals_by_currency": dict(vm.panel_narrative_tour.computed_totals_by_currency),
+                "unresolved_typed_hole_count": vm.panel_governance.unresolved_typed_hole_count,
+                "tx_count": len(vm.panel_sql_ledger.transactions),
+                "entity_count": len(vm.panel_sql_ledger.entities),
+                "span_count": len(vm.panel_narrative_tour.all_spans),
+                "compiled_at_utc": vm.panel_crypto_cose.compiled_at_utc,
+                "first_failing_morphism": vm.first_failing_morphism,
+                "morphism_chain": [
+                    {"id": m.morphism_id, "label": m.title, "status": m.status, "detail": m.detail}
+                    for m in vm.morphism_chain
+                ],
+            })
+        canary_rep = rt.get_canary_evaluation()
+        payload: dict[str, Any] = {
+            "deployment_profile": os.environ.get("ARGUS_DEPLOYMENT_PROFILE", "frontier-100usd"),
+            "cloud_capabilities": {
+                "azure_key_vault_configured": bool(
+                    os.environ.get("ARGUS_AZURE_KEYVAULT_URL") or os.environ.get("ARGUS_SIGNING_KMS_URI")
+                ),
+                "azure_openai_configured": bool(
+                    os.environ.get("ARGUS_AZURE_OPENAI_ENDPOINT") or os.environ.get("AZURE_OPENAI_ENDPOINT")
+                ),
+                "azure_openai_deployment": os.environ.get("ARGUS_AZURE_OPENAI_DEPLOYMENT", "gpt-4.1-mini"),
+                "persistent_storage_active": bool(
+                    os.environ.get("ARGUS_BUNDLE_STORE_DIR") or os.environ.get("ARGUS_LOG_STORE_PATH")
+                ),
+                "smt_z3_available": is_smt_available(),
+            },
+            "posture": _build_ui_posture_summary(rt),
+            "canary": {
+                "total_cases": canary_rep.total_cases,
+                "true_negatives": canary_rep.true_negatives,
+                "true_positives": canary_rep.true_positives,
+                "false_positives": canary_rep.false_rejections,
+                "false_negatives": canary_rep.false_acceptances,
+                "passed": canary_rep.gate_passed,
+            },
+            "cases": enriched_cases,
+        }
+        assert_zero_privileged_material(payload)
+        return payload
+
+    @app.get("/v1/workbench/case/{target_id}")
+    def workbench_case_endpoint(target_id: str) -> dict[str, Any]:
+        """Return single-source salt-free ViewModel + Interactive Graph Forensics payload for a case."""
+        try:
+            vm = inspector_store.resolve_view_model(target_id)
+        except (BundleStoreSecurityError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        if vm is None:
+            raise HTTPException(status_code=404, detail=f"Workbench case not found: {target_id}")
+        p5 = vm.panel_crypto_cose
+        payload: dict[str, Any] = {
+            "target_id": target_id,
+            "view_model": _serialize_workbench_view_model(vm),
+            "graph": _build_workbench_graph_payload(vm),
+            "revisions": {
+                "revision_number": p5.revision_number,
+                "supersession_status": p5.supersession_status,
+                "supersedes_bundle_id": p5.supersedes_bundle_id,
+                "superseded_by_bundle_id": p5.superseded_by_bundle_id,
+            },
+            "links": {
+                "inspector_html": f"/inspector/{target_id}",
+                "inspector_md": f"/inspector/{target_id}/md",
+            },
+        }
+        assert_zero_privileged_material(payload)
+        return payload
+
+    @app.post("/v1/workbench/faq4-clear")
+    def workbench_faq4_clear_endpoint(req: WorkbenchFaq4Request) -> dict[str, Any]:
+        """Execute FinCEN Oct 9, 2025 FAQ-4 zero-token deterministic NO_SAR clearance (<3 ms)."""
+        from .claim_ir import ClearanceRefutedError, compile_faq4_no_sar_clearance
+        from .policy import us_bsa_institutional_policy_pack
+        from .verifier import VerificationPolicy
+
+        t0 = time.monotonic()
+        try:
+            led = CanonicalLedger.from_dict(req.ledger)
+            pack = coerce_policy_pack(policy_pack=req.policy_pack) or us_bsa_institutional_policy_pack()
+            ver_pol = VerificationPolicy(bank_policy_pack=pack, allow_exact_policy_fallback=True)
+            prop, _ = compile_faq4_no_sar_clearance(
+                req.case_id,
+                req.subject_id,
+                led,
+                policy_pack=pack,
+                allow_exact_policy_fallback=True,
+            )
+            bundle = compile_signed_bundle(prop, led, signer, policy=ver_pol, transparency_log=tlog)
+            art = SealedInspectorArtifact.from_compiled_bundle(
+                bundle,
+                compiler_public_key_pem=signer.public_key_pem(),
+                log_public_key_pem=tlog.signer.public_key_pem(),
+            )
+            inspector_store.put_artifact(art)
+            elapsed_ms = round((time.monotonic() - t0) * 1000.0, 2)
+            out: dict[str, Any] = {
+                "cleared": True,
+                "bundle_id": bundle.bundle_id,
+                "case_id": req.case_id,
+                "disposition": prop.disposition,
+                "payload_digest": bundle.payload_digest,
+                "elapsed_ms": elapsed_ms,
+                "tokens_used": 0,
+                "workbench_case_url": f"/v1/workbench/case/{bundle.bundle_id}",
+            }
+            assert_zero_privileged_material(out)
+            return out
+        except ClearanceRefutedError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=f"FAQ-4 zero-token clearance refuted fail-closed: {exc}",
+            ) from None
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"FAQ-4 clearance failed: {exc}") from None
+
+    @app.post("/v1/workbench/investigate")
+    def workbench_investigate_endpoint(req: WorkbenchInvestigateRequest) -> dict[str, Any]:
+        """Run live Proposer -> 7-Morphism Verifier -> Sealed Bundle pipeline for the Investigation Studio."""
+        from .claim_ir import (
+            AggregateMetricBinding,
+            ClaimIR,
+            EventLegBinding,
+            TemporalOwnershipBinding,
+            compile_claim_ir_to_proposal,
+        )
+        from .kms import fetch_azure_managed_identity_token
+        from .llm_adapter import AzureOpenAIAdapter, LLMAdapterError, propose_with_repair
+        from .policy import us_bsa_institutional_policy_pack
+        from .verifier import VerificationPolicy, verify_investigation
+
+        t0 = time.monotonic()
+        try:
+            led = CanonicalLedger.from_dict(req.ledger)
+            pack = coerce_policy_pack(policy_pack=req.policy_pack) or us_bsa_institutional_policy_pack()
+            ver_pol = VerificationPolicy(bank_policy_pack=pack, allow_exact_policy_fallback=True)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid investigation input: {exc}") from None
+
+        attempts_log: list[dict[str, Any]] = []
+        if req.proposer_mode == "azure_openai":
+            ep = (
+                os.environ.get("ARGUS_AZURE_OPENAI_ENDPOINT") or os.environ.get("AZURE_OPENAI_ENDPOINT") or ""
+            ).strip()
+            if not ep:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Azure OpenAI endpoint is not configured (set ARGUS_AZURE_OPENAI_ENDPOINT or deploy frontier-100usd)",
+                )
+            api_key = os.environ.get("AZURE_OPENAI_API_KEY", "").strip() or None
+            tok_prov: Callable[[], str] | None = None
+            if api_key is None and os.environ.get("IDENTITY_ENDPOINT") and os.environ.get("IDENTITY_HEADER"):
+                def _aoai_mi_token() -> str:
+                    return fetch_azure_managed_identity_token("https://cognitiveservices.azure.com")
+
+                tok_prov = _aoai_mi_token
+            allow_loopback = os.environ.get("ARGUS_ALLOW_LOOPBACK_LLM", "").strip().lower() in ("1", "true", "yes")
+            try:
+                adapter = AzureOpenAIAdapter(
+                    endpoint=ep,
+                    api_key=api_key,
+                    token_provider=tok_prov,
+                    use_claim_ir_json_schema=True,
+                    allow_loopback_http=allow_loopback,
+                )
+                run = propose_with_repair(
+                    adapter,
+                    led,
+                    case_id=req.case_id,
+                    subject_id=req.subject_id,
+                    max_retries=req.max_retries,
+                    policy=ver_pol,
+                    ingestion_mode="claim_ir",
+                )
+            except LLMAdapterError as exc:
+                raise HTTPException(status_code=503, detail=f"Azure OpenAI proposer failed: {exc}") from None
+            for h_idx, hist in enumerate(run.history, start=1):
+                attempts_log.append({
+                    "attempt": int(hist.get("attempt", h_idx)),
+                    "passed": bool(hist.get("passed", False)),
+                    "violation_codes": list(hist.get("violation_codes", [])),
+                })
+            if not run.succeeded or run.proposal is None:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Proposer failed verification after {run.attempts_used} attempt(s)",
+                )
+            prop = run.proposal
+            ver_res = run.final_verification
+        else:
+            # Deterministic ClaimIR investigator grounded strictly in eligible subject transactions
+            from .canonical import parse_utc_timestamp
+
+            subj_txs = [
+                tx
+                for tx in led.transactions.values()
+                if led.eligibility(tx.id)[0]
+                and (
+                    (
+                        tx.source_account_id is not None
+                        and req.subject_id in led.owners_at(tx.source_account_id, parse_utc_timestamp(tx.event_at))
+                    )
+                    or (
+                        tx.target_account_id is not None
+                        and req.subject_id in led.owners_at(tx.target_account_id, parse_utc_timestamp(tx.event_at))
+                    )
+                )
+            ]
+            if not subj_txs:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"No eligible transactions found for subject_id={req.subject_id!r}",
+                )
+            by_ccy: dict[str, list[str]] = {}
+            for tx in subj_txs:
+                by_ccy.setdefault(tx.currency, []).append(tx.id)
+            own_bindings: list[TemporalOwnershipBinding] = []
+            seen_accts: set[str] = set()
+            for tx in subj_txs:
+                ev_dt = parse_utc_timestamp(tx.event_at)
+                for acct in (tx.source_account_id, tx.target_account_id):
+                    if acct is not None and acct not in seen_accts and req.subject_id in led.owners_at(acct, ev_dt):
+                        seen_accts.add(acct)
+                        own_bindings.append(
+                            TemporalOwnershipBinding(
+                                binding_id=f"OWN-{len(own_bindings) + 1}",
+                                entity_id=req.subject_id,
+                                account_id=acct,
+                                event_id=tx.id,
+                                claim_id=f"CLM-OWN-{len(own_bindings) + 1}",
+                            )
+                        )
+            ir = ClaimIR(
+                case_id=req.case_id,
+                subject_id=req.subject_id,
+                event_legs=tuple(
+                    EventLegBinding(binding_id=f"LEG-{i}", event_id=tx.id)
+                    for i, tx in enumerate(subj_txs, 1)
+                ),
+                aggregates=tuple(
+                    AggregateMetricBinding(
+                        binding_id=f"AGG-{ccy}",
+                        metric="SUM_BY_CURRENCY",
+                        currency=ccy,
+                        event_ids=tuple(eids),
+                        claim_id=f"CLM-SUM-{ccy}",
+                    )
+                    for ccy, eids in sorted(by_ccy.items())
+                ),
+                ownerships=tuple(own_bindings),
+                methodology_note="Deterministic ClaimIR graph forensic synthesis verified by argus-verify.",
+            )
+            prop, _ = compile_claim_ir_to_proposal(
+                ir,
+                led,
+                disposition=req.disposition,
+                classification=(
+                    "BSA_PRIVILEGED_SAR_DRAFT"
+                    if req.disposition == "SAR_ESCALATION_DRAFT"
+                    else "PRE_SAR_INVESTIGATION"
+                ),
+                typologies=["STRUCTURING"],
+                proposer_model="deterministic:claim-ir-workbench",
+                contributors=["workbench-proposer"],
+            )
+            ver_res = verify_investigation(prop, led, policy=ver_pol)
+            attempts_log.append({
+                "attempt": 1,
+                "passed": ver_res.passed,
+                "violation_codes": [v.code for v in ver_res.violations],
+            })
+            if not ver_res.passed:
+                return {
+                    "verified": False,
+                    "proposer_mode": req.proposer_mode,
+                    "case_id": req.case_id,
+                    "disposition": prop.disposition,
+                    "attempts": attempts_log,
+                    "violations": [
+                        {"code": v.code, "field": v.field, "message": v.message}
+                        for v in ver_res.violations
+                    ],
+                    "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                }
+
+        bundle = compile_signed_bundle(prop, led, signer, policy=ver_pol, transparency_log=tlog)
+        art = SealedInspectorArtifact.from_compiled_bundle(
+            bundle,
+            compiler_public_key_pem=signer.public_key_pem(),
+            log_public_key_pem=tlog.signer.public_key_pem(),
+        )
+        inspector_store.put_artifact(art)
+        out_res: dict[str, Any] = {
+            "verified": True,
+            "proposer_mode": req.proposer_mode,
+            "bundle_id": bundle.bundle_id,
+            "case_id": req.case_id,
+            "disposition": prop.disposition,
+            "payload_digest": bundle.payload_digest,
+            "attempts": attempts_log,
+            "smt_status": ver_res.smt_status or "EXACT_4DEP",
+            "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
+            "workbench_case_url": f"/v1/workbench/case/{bundle.bundle_id}",
+        }
+        assert_zero_privileged_material(out_res)
+        return out_res

@@ -1,6 +1,6 @@
 # Architecture Decision Records (`ARCHITECTURE.md`) — `argus-verify`
 
-> Canonical architectural record of the structural invariants, stratified module DAG (`S0..S6`), single-authority boundaries, and revisit conditions governing `argus-verify`. All structural rules recorded here are machine-enforced on every commit by `scripts/pre_commit_guard.py` (`Exit Code 2`), `tests/test_architecture_invariants.py`, and `scripts/mutation_gate.py` (`295/295`).
+> Canonical architectural record of the structural invariants, stratified module DAG (`S0..S6`), single-authority boundaries, and revisit conditions governing `argus-verify`. All structural rules recorded here are machine-enforced on every commit by `scripts/pre_commit_guard.py` (`Exit Code 2`), `tests/test_architecture_invariants.py`, and `scripts/mutation_gate.py` (`326/326`). See [FRONTIER_CHARTER.md](FRONTIER_CHARTER.md) for the permanent unlimited-LOC, `$100` Azure frontier, and enterprise UI craft constitution (`ADR-021`–`ADR-023`).
 
 ---
 
@@ -13,7 +13,7 @@ S6 Gateway & CLI      argus_verify/__init__.py (PEP 562 lazy, 0 eager), argus_ve
          │
 S5 Delivery Surfaces  argus_verify/server.py, argus_verify/mcp_server.py, argus_verify/llm_adapter.py, argus_verify/demo.py
          │
-S4 Kernel & Inspector argus_verify/kernel.py (<500 LOC), argus_verify/dossier.py, argus_verify/ui/{security,negotiation,spans,demo_seeds,view_model,html_renderer,markdown_renderer,showcase}
+S4 Kernel & Inspector argus_verify/kernel.py (shared 4-surface kernel), argus_verify/dossier.py, argus_verify/ui/{security,negotiation,spans,demo_seeds,view_model,forensic_lens,html_renderer,markdown_renderer,showcase}
          │
 S3 Archival & Replay  argus_verify/bundle.py, queue_completeness.py, longitudinal.py, replay.py, drift.py, canary.py
          │
@@ -64,7 +64,7 @@ S0 Foundation         argus_verify/_version.py, canonical.py, confidentiality.py
 
 ## ADR-004: Stratum-`S4` Shared Application Kernel (`kernel.py`) & Surface Parity
 
-- **Status:** Accepted & Enforced (`tests/test_architecture_invariants.py`, `< 500` LOC cap on `kernel.py`, `< 200` LOC cap on `_cmd_verify`)
+- **Status:** Accepted & Enforced (`tests/test_architecture_invariants.py`; LOC caps superseded by `ADR-021`, surface parity & bounded MCP LRU retained)
 - **Context & Evidence:** Release git history (`v2.1`–`v2.8`) showed median `29` files touched per feature release with the top 6 co-changing file pairs all surface-to-surface (`cli <-> server`, `__init__ <-> cli`, `__init__ <-> server`). Meanwhile `argus_verify/cli.py::_cmd_verify` had grown to `1,463 LOC`, `server.py` hardcoded a stale 36-item `GET /` endpoint list missing 7 live `/v1/*` routes, `VerifyBundleRequest` omitted `scitt_quorum_b64` and `agent_trace_public_key_pem`, and `ArgusMCPServer._session_traces` was an unbounded `dict`.
 - **Decision:** Extract Stratum-`S4` `argus_verify/kernel.py` (`< 500` LOC) as the single coercion & orchestration service behind thin PEP 562 lazy delegates in `__init__.py` (preserving `0` eager submodules and `< 60 ms` cold import); decompose `_cmd_verify` (`1,463 LOC` -> `135 LOC`) into declarative `_VerifyModeHandlers` + `_VERIFY_MODE_DISPATCH`; derive sidecar `GET /` endpoints dynamically from `app.routes`; close `VerifyRequest`/`CompileRequest`/`ApproveBundleRequest`/`VerifyBundleRequest` schema parity; and bound `ArgusMCPServer._session_traces` with a thread-safe `OrderedDict` LRU (`max_session_traces=256`, fail-closed `max_steps_per_session=128`).
 - **Rejected Alternatives:**
@@ -178,7 +178,7 @@ S0 Foundation         argus_verify/_version.py, canonical.py, confidentiality.py
 
 ## ADR-014: AST Function Complexity Ceiling (`MAX_FUNCTION_LOC = 800`, 0 Exemptions) & Single-Owner `TRAJECTORY_VIOLATION_CODES`
 
-- **Status:** Accepted & Enforced (`scripts/pre_commit_guard.py::AST_FUNCTION_LOC_CEILING_EXCEEDED`, `SINGLE_OWNER_TRAJECTORY_CODES_VIOLATION`, `tests/test_architecture_invariants.py`)
+- **Status:** Partially Superseded by `ADR-021` (Single-owner `TRAJECTORY_VIOLATION_CODES` retained & enforced; artificial `MAX_FUNCTION_LOC` hard cap permanently retired)
 - **Context & Evidence:** Five core functions had accreted past `1,100 LOC` (`server.py::create_sidecar_app` `2,048`, `canary.py::_build_all_canary_results` `1,275`, `sql_proof.py::audit_sql_query` `1,181`, `bundle.py::verify_bundle_files` `1,161`, `verifier.py::verify_investigation` `1,147`), and `bundle.py` duplicated `trajectory.py`'s violation code set as a local `_trace_viol_codes` literal, risking silent drift whenever new trajectory violations (`TRACE_UPSTREAM_PROOF_SWAP`) were added.
 - **Decision:** Decompose all 5 mega-functions in-place into cohesive stage helpers with typed state containers (`_BundleAuditState`, `_SQLAuditContext`, `_SidecarRuntime`), export canonical `TRAJECTORY_VIOLATION_CODES` from `trajectory.py` (imported by `bundle.py` and `__init__.py`), and enforce a strict AST fitness ceiling of **`MAX_FUNCTION_LOC = 800`** (`0` exemptions) across `100%` of `argus_verify/**/*.py` in both `scripts/pre_commit_guard.py` and `tests/test_architecture_invariants.py`.
 - **Rejected Alternatives:** Setting a soft lint warning or exempting legacy mega-functions (allowlists permanently normalize complexity erosion).
@@ -222,7 +222,7 @@ S0 Foundation         argus_verify/_version.py, canonical.py, confidentiality.py
 
 ## ADR-018: Ratcheted `MAX_FUNCTION_LOC = 600`, 18x Faster Static Invariants & Single-Build Wheel-to-OCI Promotion with Exercised Rollback
 
-- **Status:** Accepted & Enforced (`scripts/{pre_commit_guard,generate_sbom,verify_deployment}.py`, `Dockerfile`, `.github/workflows/{test,release-and-deploy}.yml`, `tests/{test_architecture_invariants,test_layer7_release_sovereignty}.py`)
+- **Status:** Partially Superseded by `ADR-021` (18x faster static AST invariants, single-build wheel-to-OCI promotion, Hybrid PQC SCITT release provenance & exercised rollback retained; artificial `MAX_FUNCTION_LOC = 600` cap permanently retired)
 - **Context & Evidence:** Decomposition of `settlement_anchor.py::prove_upstream_settlement_completeness` (`803 -> ~125 LOC`), `ui/view_model.py::build_inspector_view_model` (`748 -> ~165 LOC`), and `cli.py::build_parser` (`617 -> ~35 LOC`) satisfied `ADR-014`'s tightening trigger. Meanwhile `tests/test_architecture_invariants.py` took `42.16s` due to full-module reparsing per mutant (`22.26s`), `Dockerfile` rebuilt a fresh wheel instead of promoting the SLSA-attested reproducible wheel, `release-and-deploy.yml` rebuilt OCI images twice without separated exposure or automated rollback, and release provenance defaulted to classical Ed25519 SCITT logs.
 - **Decision:** (1) Ratchet `MAX_FUNCTION_LOC = 600` (`0` exemptions) across `scripts/pre_commit_guard.py` and `tests/test_architecture_invariants.py`; (2) Cache parsed package ASTs and parse top-level AST slices per mutant (cutting `test_all_compliance_mutants_statically_competent` from `22.26s` to `1.18s`, `18.9x` faster) while adding a negative `SyntaxError` self-test; (3) Promote the exact SLSA-attested wheel via BuildKit `wheel-builder` context + `ARG EXPECTED_WHEEL_SHA256` verification in `Dockerfile`, eliminate duplicate OCI rebuilds via tag-and-push of the loopback-verified image, gate release on CI status (`verify-ci-gate`), separate rollout from production exposure (`expose_production`), add `rollback_to_image` + automatic `PRIOR_IMAGE` rollback + re-probe on failure, upgrade release SCITT logs to Hybrid `Ed25519 + ML-DSA-65` (`alg=-49`), and prove rollback via a live loopback fault-injected Uvicorn drill (`execute_verified_rollout_with_rollback`).
 - **Rejected Alternatives:** Running duplicate `docker/build-push-action` invocations (breaks build-once/verify-exact-digest provenance) or treating rollback as an untested manual runbook.
@@ -248,3 +248,45 @@ S0 Foundation         argus_verify/_version.py, canonical.py, confidentiality.py
   2. Commit zero-PII `revision_number`, `parent_bundle_digest`, and `supersedes_bundle_id` inside `argus-audit-receipt-v1.1` (cross-checked against `manifest.json`), publish an STH-bound signed `VerifiableSupersessionIndex` (`supersession_index.json` pinned in C2SP `tile_manifest.json`) enforced fail-closed in `verify_bundle_zip` / `verify_c2sp_tile_inclusion` / CLI `--supersession-index`, and honor server-configured or `GOVERNANCE_ROOT`-signed `InstitutionalTrustRoot` rotated `COMPILER` keys on `/v1/transparency/append`.
   3. Add pure-stdlib Stratum-`S0` `CustodianVaultManager` (`1,825`-day statutory floor, signed `LegalHoldRecord`, wall-clock anti-manipulation guard, fail-closed `PrematureCryptoShredError`), zero-overwrite + `fsync` + `unlink` post-retention salt destruction emitting SCITT-anchorable zero-PII `CryptoShreddingCertificate`, `/v1/vault/{legal-hold,shred,verify-shred}`, and `HTTP 410 CUSTODIAN_SALTS_CRYPTO_SHREDDED` on `/v1/disclose` while keeping historical SCITT Merkle trees unbroken.
 - **Condition for Revisiting:** Revisit if hardware HSM/KMS per-bundle key-wrapping (envelope KEK deletion) replaces local encrypted-volume zero-overwrite for physical flash sanitization.
+
+---
+
+## ADR-021: Abolition of Artificial LOC Ceilings & Structural DAG Governance (`FRONTIER_CHARTER.md`)
+
+- **Status:** Accepted & Enforced (`FRONTIER_CHARTER.md`, `CLAUDE.md`, `scripts/pre_commit_guard.py`, `tests/test_architecture_invariants.py`)
+- **Context & Evidence:** Prior iterations introduced four hard line-count ceilings (`CLAUDE_MD_MAX_LINES = 79`, `MAX_FUNCTION_LOC = 600`, `kernel.py < 500 LOC`, and `_cmd_verify < 200 LOC`). While originally intended to prevent single-file monoliths during early prototyping, hard line-count ceilings force cryptic abbreviations in governance docs, penalize rich domain models and full-featured enterprise UIs, and conflate file size with coupling.
+- **Decision:** Permanently abolish all repository-wide, file-wide, function-wide, and documentation LOC ceilings across `scripts/pre_commit_guard.py`, `tests/test_architecture_invariants.py`, `CLAUDE.md`, and `AGENTS.md`. Govern code quality strictly through structural invariants: zero-cycle `S0..S6` Tarjan DAG, strict static typing (`mypy --strict = 0`, `tsc --noEmit`), zero-mock tests, `>= 90.0%` CI coverage, and `100%` compliance mutation kill rate.
+- **Rejected Alternatives:** Raising arbitrary numeric caps (e.g., `600 -> 1200`) which still institutionalizes line counting as a proxy for architectural quality.
+- **Sacrifice:** Contributors rely on DAG strata, type signatures, and domain modularity reviews rather than mechanical line-count blockers.
+- **Condition for Revisiting:** Never reintroduce arbitrary LOC ceilings; introduce structural cohesion metrics only if measurable architectural drift occurs.
+
+---
+
+## ADR-022: `$100` Azure Free Trial Frontier FinOps Envelope (`infra/azure/main.bicep`, `scripts/verify_deployment.py`)
+
+- **Status:** Accepted & Enforced (`infra/azure/main.bicep`, `infra/azure/deploy.ps1`, `scripts/verify_deployment.py`, `tests/test_layer7_release_sovereignty.py`)
+- **Context & Evidence:** The prior `$0.00/mo` (`$1.00` budget cap) "Zero-Burn" Bicep template banned Log Analytics (leaving the live cloud container completely blind despite Azure's `5 GB/mo` free grant), banned persistent Azure Storage and Azure Key Vault, disabled Cosmos DB Free Tier (`1,000 RU/s`, `25 GB` lifetime free), throttled compute to `0.25 vCPU / 0.5 GiB` `Single` revision with ephemeral `/tmp` amnesia across scale-to-zero restarts, and omitted Azure AI Foundry live proposer endpoints.
+- **Decision:** Introduce a two-profile Azure Bicep architecture (`deploymentProfile = 'frontier-100usd'` default + `'always-free'` fallback) guarded strictly beneath `$100` (`budgetAmountUsd <= 100`, default `95`):
+  1. Provision User-Assigned Managed Identity RBAC (`Microsoft.ManagedIdentity/userAssignedIdentities`) + Standard **Azure Key Vault** (`enableRbacAuthorization: true`) for secret/key custody.
+  2. Provision **Azure Storage (`Standard_LRS`)** with private Blob WORM-ready bundle vault (`argus-worm-bundles`), C2SP tile container (`argus-c2sp-tiles`), and **Azure Files (`argus-state`)** mounted at `/var/lib/argus` inside Container Apps so SCITT logs, WALs, and sealed bundles survive restarts.
+  3. Enable **Azure Cosmos DB Free Tier** (`1,000 RU/s`, `25 GB`, `totalThroughputLimit: 1000` hard cap = `$0.00/mo`) in `frontier-100usd` for durable alert queues and case state.
+  4. Enable **Azure Monitor Log Analytics + Application Insights** with mandatory `dailyQuotaGb: 0.15` (`4.5 GB/mo <= 5 GB/mo` free grant = `$0.00/mo`, zero-PII redacted).
+  5. Upgrade **Azure Container Apps** in `frontier-100usd` to `1.0 vCPU / 2.0 GiB`, `activeRevisionsMode: 'Multiple'`, `maxReplicas: 5`, and optional `minReplicas: 1` warm responsiveness.
+  6. Support opt-in serverless pay-per-token **Azure AI Foundry / Azure OpenAI** (`gpt-4.1-mini` `GlobalStandard`) wired into stdlib `AzureOpenAIAdapter` (`argus_verify/llm_adapter.py`).
+  7. Continue machine-forbidding runaway hourly services (AKS, NAT Gateway, Redis, Azure SQL, ACR, Managed HSM, AI PTUs, uncapped Log Analytics) in `scripts/verify_deployment.py --audit-iac`.
+- **Rejected Alternatives:** Keeping `$0.00/mo` ephemeral austerity (cripples real-world persistence, observability, and live AI investigation) or provisioning uncapped enterprise SKUs (risks exhausting `$100` trial credits in days).
+- **Sacrifice:** Deploying `frontier-100usd` utilizes a small portion (`~$6–$35/mo` depending on AI token volume & warm replicas) of the `$100` Azure credit; operators seeking strictly `$0.00` post-trial can switch to `deploymentProfile = 'always-free'`.
+- **Condition for Revisiting:** Revisit if the subscription upgrades beyond the `$100` trial budget to dedicated enterprise VPC/HSM tiers.
+
+---
+
+## ADR-023: Dual-Tier Human Experience — Enterprise React Graph Forensics Workbench (`web/`) & Archival Regulatory Workpaper (`argus_verify/ui/`)
+
+- **Status:** Accepted & Enforced (`DESIGN.md` v3.0, `web/`, `argus_verify/ui/`, `argus_verify/server.py`, `.github/workflows/test.yml`, `.github/workflows/release-and-deploy.yml`)
+- **Context & Evidence:** Enforcing a zero-build, `<= 3`-font-size, no-bold, no-shadow, no-motion static HTML workpaper rule as the *only* user interface produced a visually flat, raw-HTML experience that masked ARGUS's frontier 7-Morphism Z3/PQC verification engine and lacked interactive multi-hop graph forensics, timeline scrubbing, live AI-to-Z3 investigation streaming, and alert queue triage.
+- **Decision:** Separate the two human use cases cleanly:
+  1. **Primary Interactive Product (`web/` — React 19 + TypeScript + Vite):** Tri-pane enterprise AML Graph Forensics & SAR Proof Workbench inspired by Palantir Foundry, Chainalysis Reactor, Sardine, Unit21, and Linear — featuring full modular typography (`400`–`700`), subtle depth tokens, collapsible left rail, `Cmd+K` command palette, Alert Queue (`pi_QUEUE` + FinCEN FAQ-4), Interactive Pan/Zoom Money-Flow & UBO Graph Canvas + Chronological Timeline Scrubber, Live Azure AI -> Z3 Repair Studio, Tri-Pane Defractor SAR & MLRO TypedHole Studio with native 9-Domain WebCrypto verification, and Canary/Drift Observatory — deployed to Azure Static Web Apps and linked to Container Apps `/v1/*`.
+  2. **Offline Air-Gapped Examiner Surface (`argus_verify/ui/`):** Preserves 100% No-JS `--export-workpaper` HTML, `/inspector/{id}/md` OWASP LLM01 CSPRNG 128-bit Spotlighting Markdown, and `/llms.txt` inside the 4-dep pure-Python wheel, upgraded with executive typographic hierarchy (`DESIGN.md` v3.0).
+- **Rejected Alternatives:** Forcing React inside the 4-dep Python verifier wheel (violates air-gapped CLI/SDK simplicity) or keeping raw static Python-string HTML as the flagship web application (makes the product feel toy-like).
+- **Sacrifice:** CI adds a fast `verify-web-workbench` Node 24 job (`tsc --noEmit` + Vite build + CSP3 check) while keeping local laptop workflows lightweight.
+- **Condition for Revisiting:** Revisit if a native desktop Electron/Tauri air-gapped MLRO workstation shell is packaged directly from `web/`.

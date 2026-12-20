@@ -50,13 +50,59 @@ def _safe_relative_href(href: str) -> str:
 
 def _status_token_class(status: str) -> str:
     upper = status.upper()
-    if upper in ("VERIFIED", "RECONCILED", "PASSED", "ELIGIBLE", "RESOLVED", "TRUE", "COMPLIANT", "HEAD"):
+    head = upper.split(":", 1)[0]
+    if head in ("VERIFIED", "RECONCILED", "PASSED", "RESOLVED", "TRUE", "COMPLIANT"):
         return "state-token state-ok"
-    if upper in ("FAILED", "INVALID", "MISSING", "MISMATCH", "FALSE", "INELIGIBLE", "BREACH", "TAMPERED"):
+    if head in ("ELIGIBLE", "HEAD", "NOT_TRIGGERED", "TN", "TP", "IDENTICAL"):
+        return "state-token state-nominal"
+    if head in (
+        "FAILED",
+        "FAIL",
+        "INVALID",
+        "MISSING",
+        "MISMATCH",
+        "FALSE",
+        "INELIGIBLE",
+        "BREACH",
+        "TAMPERED",
+        "TAINTED_BY_TAMPER",
+        "HISTORICAL_SAR_SUPPRESSED_CRITICAL",
+        "FALSE_DISMISSAL_CAUGHT",
+        "SOD_VIOLATION",
+    ):
         return "state-token state-fail"
-    if upper in ("OPEN", "UNRESOLVED", "UNVERIFIED", "NOT_SUPPLIED", "PINNED_NOT_RECHECKED", "SUPERSEDED"):
+    if head in (
+        "OPEN",
+        "UNRESOLVED",
+        "UNVERIFIED",
+        "NOT_SUPPLIED",
+        "PINNED_NOT_RECHECKED",
+        "KEY_NOT_SUPPLIED",
+        "SUPERSEDED",
+        "DEGRADED",
+        "MLRO_TYPED_HOLE_REQUIRED",
+        "GROUNDING_DEFECT_CAUGHT",
+    ):
         return "state-token state-warn"
+    if head in (
+        "CONTROLS_NOT_SUPPLIED",
+        "CORE_4DEP_EXACT_LATTICE",
+        "EXACT_4DEP",
+        "NOT_PINNED",
+        "NOT_ATTACHED",
+        "NOT_INCLUDED",
+        "NOT_CHECKED",
+    ):
+        return "state-token state-scope"
     return "state-token state-neutral"
+
+
+def _theme_toggle_button_html() -> str:
+    return (
+        '<button type="button" id="theme-toggle-btn" class="tour-btn theme-toggle-btn js-only" '
+        'aria-label="Cycle workpaper color theme (Auto, Archival Slate Dark, Archival Paper Light)">'
+        "Theme: Auto</button>"
+    )
 
 
 def _render_state_badge(status: str, *, prefix: str = "") -> str:
@@ -170,11 +216,12 @@ def _render_panel_4_defractor(vm: InspectorViewModel) -> str:
             "</section>"
         )
 
+    totals_label = "Unverified / Tainted Totals" if vm.verdict == "TAMPERED_OR_FAILED" else "Verified Totals"
     return (
         '    <section id="panel-4-defractor" class="panel panel-span-12" aria-labelledby="h-panel-4">\n'
         '      <div class="panel-head">\n'
         '        <h2 id="h-panel-4">Panel 4 — Defractor Click-to-Source Narrative Proof Tour (pi_IR)</h2>\n'
-        f'        <span class="panel-kicker">Verified Totals: {esc(totals_str)} | Bound Spans: {len(p4.all_spans)}</span>\n'
+        f'        <span class="panel-kicker">{totals_label}: {esc(totals_str)} | Bound Spans: {len(p4.all_spans)}</span>\n'
         "      </div>\n"
         '      <div class="provenance-bar" aria-label="ClaimIR structural provenance">\n'
         f'        <span>Ingestion Contract: {_render_state_badge("VERIFIED" if p3.ingestion_contract == "STRUCTURAL_CLAIM_IR_V1" else "UNVERIFIED", prefix=f"{p3.ingestion_contract}:")} {_render_state_badge(p3.claim_ir_status, prefix="CLAIM_IR_PROOF:")}</span>\n'
@@ -190,15 +237,16 @@ def _render_panel_4_defractor(vm: InspectorViewModel) -> str:
         f'        <span id="span-filter-count" class="panel-kicker" aria-live="polite">{len(p4.all_spans)}/{len(p4.all_spans)} shown</span>\n'
         "      </div>\n"
         '      <div class="defractor-toolbar">\n'
-        '        <span class="mono">Select any underlined span to illuminate backing ledger rows, claims, and statutory rules (URL #fragment deep links restore state; works without JS via anchors).</span>\n'
+        '        <span class="mono">Select any underlined span to inspect the Proof-Goal Card in place and illuminate linked rows/SVGs (press J to jump to backing row; works without JS via anchors).</span>\n'
         '        <div class="defractor-controls">\n'
         '          <button type="button" id="defractor-prev" class="tour-btn">Prev Span</button>\n'
         '          <button type="button" id="defractor-next" class="tour-btn">Next Span</button>\n'
+        '          <button type="button" id="defractor-jump-witness" class="tour-btn is-hidden">Jump to Witness [J]</button>\n'
         '          <button type="button" id="defractor-jump-span" class="tour-btn is-hidden">Jump to Narrative</button>\n'
         '          <button type="button" id="defractor-split-toggle" class="tour-btn" aria-pressed="false">Split Proof Lens [D]</button>\n'
         '          <button type="button" id="defractor-clear" class="tour-btn">Clear [Esc]</button>\n'
         '          <details class="kbd-help"><summary class="tour-btn">Keys [?]</summary>'
-        '<div class="kbd-help-body mono"><code>[</code> / <code>]</code> or <code>&larr;</code> / <code>&rarr;</code>: Prev/Next span · <code>/</code>: Search · <code>D</code>: Split Proof Lens · <code>Esc</code>: Clear</div>'
+        '<div class="kbd-help-body mono"><code>[</code> / <code>]</code> or <code>&larr;</code> / <code>&rarr;</code>: Prev/Next span · <code>J</code>: Jump to witness · <code>/</code>: Search · <code>D</code>: Split Proof Lens · <code>Esc</code>: Clear</div>'
         "</details>\n"
         "        </div>\n"
         "      </div>\n"
@@ -273,11 +321,13 @@ def _render_panel_1_ledger(vm: InspectorViewModel) -> str:
         else ""
     )
 
+    recon_prefix = "BATCH_CONTROLS:" if p1.reconciliation_status == "CONTROLS_NOT_SUPPLIED" else "RECON:"
+
     return (
         '    <section id="panel-1-ledger" class="panel panel-span-12" aria-labelledby="h-panel-1">\n'
         '      <div class="panel-head">\n'
         '        <h2 id="h-panel-1">Panel 1 — pi_INTAKE / pi_SETTLE Multi-Rail Anchor, pi_SQL Warehouse Completeness &amp; Bi-Temporal Ledger</h2>\n'
-        f'        <span>{intake_badge} {_render_state_badge(p1.settlement_anchor_status, prefix="SETTLE:")} {_render_state_badge(p1.sql_proof_status, prefix="SQL:")} {_render_state_badge(p1.reconciliation_status, prefix="RECON:")}</span>\n'
+        f'        <span>{intake_badge} {_render_state_badge(p1.settlement_anchor_status, prefix="SETTLE:")} {_render_state_badge(p1.sql_proof_status, prefix="SQL:")} {_render_state_badge(p1.reconciliation_status, prefix=recon_prefix)}</span>\n'
         "      </div>\n"
         '      <div class="conservation-strip" aria-label="pi_SETTLE upstream multi-rail settlement conservation waterfall">\n'
         f'        <span>pi_SETTLE Rails: {esc(", ".join(p1.settlement_rails) if p1.settlement_rails else "NOT_PINNED")} | Anchor: {esc(_short_digest(p1.settlement_anchor_digest))}</span>\n'
@@ -302,6 +352,7 @@ def _render_panel_1_ledger(vm: InspectorViewModel) -> str:
         f'        <span id="ledger-filter-count" class="panel-kicker" aria-live="polite">{len(p1.transactions)}/{len(p1.transactions)} rows</span>\n'
         "      </div>\n"
         f'      <p class="mono panel-kicker">Entities in Snapshot: {ent_summary_html}</p>\n'
+        '      <p class="table-scroll-hint" aria-hidden="true">[Scroll table horizontally for Gross, Conserved Net, Rail, Eligibility &amp; Record SHA-256 -&gt;]</p>\n'
         '      <div class="table-scroll">\n'
         '        <table class="forensic-table" aria-label="Canonical ledger transactions">\n'
         "          <thead>\n"
@@ -462,8 +513,10 @@ def _render_panel_3_governance(vm: InspectorViewModel, *, subject_display: str) 
             for it in p3.analyst_interpretations
         )
         interp_html = (
-            "<h3>Analyst Interpretations (Quarantined Human Judgment — Not Machine-Verified Fact)</h3>"
+            '<div class="quarantine-box" role="region" aria-label="Quarantined human analyst interpretations">'
+            "<h3>[QUARANTINED HUMAN JUDGMENT — NOT KERNEL-VERIFIED] Analyst Interpretations</h3>"
             f'<ul class="error-list">{interp_rows}</ul>'
+            "</div>"
         )
 
     trace_badge = (
@@ -502,8 +555,12 @@ def _render_panel_3_governance(vm: InspectorViewModel, *, subject_display: str) 
             '<input type="text" id="synth-reviewer-id" class="workpaper-search" placeholder="mlro-independent-alice">'
             "</label>\n"
             '          <label class="synth-field">'
-            '<span class="mono">Offline Private Key Path (stays local; never uploaded)</span>'
+            '<span class="mono">Offline MLRO Private Key Path (stays local; never uploaded)</span>'
             '<input type="text" id="synth-key-path" class="workpaper-search" value="mlro_ed25519.pem">'
+            "</label>\n"
+            '          <label class="synth-field">'
+            '<span class="mono">Compiler Key Path (required for rev+1 TypedHole reseal)</span>'
+            '<input type="text" id="synth-compiler-key-path" class="workpaper-search" value="compiler_ed25519.pem">'
             "</label>\n"
             f"          {hole_input_rows}\n"
             "        </div>\n"
@@ -545,7 +602,7 @@ def _render_panel_3_governance(vm: InspectorViewModel, *, subject_display: str) 
         '      <div class="cli-box-wrap">\n'
         '        <div class="cli-box-bar">\n'
         '          <span class="panel-kicker">Offline CLI Template (requires independent Ed25519/PQC private key)</span>\n'
-        '          <button type="button" class="copy-btn" data-copy-target="mlro-signoff-cli" aria-label="Copy MLRO offline sign-off CLI command">Copy Sign-Off CLI</button>\n'
+        '          <button type="button" id="copy-signoff-cli-btn" class="copy-btn" data-copy-target="mlro-signoff-cli" aria-label="Copy MLRO offline sign-off CLI command">Copy Sign-Off CLI</button>\n'
         "        </div>\n"
         f'        <pre id="mlro-signoff-cli" class="cli-box">{esc(p3.mlro_signoff_cli_template)}</pre>\n'
         "      </div>\n"
@@ -565,7 +622,7 @@ def _render_panel_3_governance(vm: InspectorViewModel, *, subject_display: str) 
 def _render_panel_5_cose(vm: InspectorViewModel) -> str:
     esc = escape_html_text
     p5 = vm.panel_crypto_cose
-    deleg_summary = "NONE (Direct / Non-Delegated)"
+    p3 = vm.panel_governance
     if p5.agent_delegation is not None:
         ad = p5.agent_delegation
         deleg_summary = (
@@ -573,12 +630,26 @@ def _render_panel_5_cose(vm: InspectorViewModel) -> str:
             f"scopes={','.join(ad.allowed_scopes)}"
             + (f" | expires={ad.expires_at_utc}" if ad.expires_at_utc else "")
         )
+    elif p3.material_contributors:
+        deleg_summary = f"KYA_MANDATE_NOT_ATTACHED (contributors: {', '.join(p3.material_contributors)})"
+    else:
+        deleg_summary = "NONE (Direct / Non-Delegated)"
 
-    fincen_detail = (
-        f"whole_dollar=${p5.fincen_whole_dollar_total} (exact=${p5.fincen_exact_usd_total}, ROUND_CEILING)"
-        if p5.fincen_whole_dollar_total is not None
-        else (p5.fincen_xml_withheld_reason or p5.fincen_xml_status)
+    bundle_tampered = vm.verdict == "TAMPERED_OR_FAILED"
+    effective_fincen_status = (
+        "TAINTED_BY_TAMPER"
+        if bundle_tampered and p5.fincen_xml_status == "VERIFIED"
+        else p5.fincen_xml_status
     )
+    if effective_fincen_status == "TAINTED_BY_TAMPER":
+        fincen_detail = (
+            "UNTRUSTED — XML structure parsed, but bundle cryptographic/conservation verification FAILED; "
+            "do NOT extract or file."
+        )
+    elif p5.fincen_whole_dollar_total is not None:
+        fincen_detail = f"whole_dollar=${p5.fincen_whole_dollar_total} (exact=${p5.fincen_exact_usd_total}, ROUND_CEILING)"
+    else:
+        fincen_detail = p5.fincen_xml_withheld_reason or p5.fincen_xml_status
     scitt_detail = (
         f"log={p5.scitt_log_id or 'embedded'} | leaf={p5.scitt_leaf_index} | tree={p5.scitt_tree_size} | "
         f"COSE_Sign1={'YES' if p5.has_cose_receipt else 'NO'} | RFC9943_Stmt={'YES' if p5.has_scitt_statement else 'NO'} | "
@@ -612,7 +683,7 @@ def _render_panel_5_cose(vm: InspectorViewModel) -> str:
         '    <section id="panel-5-cose" class="panel panel-span-12" aria-labelledby="h-panel-5">\n'
         '      <div class="panel-head">\n'
         '        <h2 id="h-panel-5">Panel 5 — pi_COSE Sovereign Non-Repudiation, FinCEN XML 2.0 &amp; 31 U.S.C. § 5318(g)(2) Confidentiality</h2>\n'
-        f'        <span>{_render_state_badge(p5.compiler_signature_status, prefix="COMPILER:")} {_render_state_badge(p5.reviewer_signature_status, prefix="MLRO:")} {_render_state_badge(p5.scitt_log_status, prefix="SCITT:")} {_render_state_badge(p5.witness_quorum_status, prefix="QUORUM:")} {_render_state_badge(p5.fincen_xml_status, prefix="FINCEN_XML:")}</span>\n'
+        f'        <span>{_render_state_badge(p5.compiler_signature_status, prefix="COMPILER:")} {_render_state_badge(p5.reviewer_signature_status, prefix="MLRO:")} {_render_state_badge(p5.scitt_log_status, prefix="SCITT:")} {_render_state_badge(p5.witness_quorum_status, prefix="QUORUM:")} {_render_state_badge(effective_fincen_status, prefix="FINCEN_XML:")}</span>\n'
         "      </div>\n"
         '      <dl class="kv-grid">\n'
         f'        <div class="kv-item"><dt>Bundle ID (RFC 9562 UUID v7)</dt><dd>{_render_digest_field(p5.bundle_id, label="bundle UUIDv7")}</dd></div>\n'
@@ -626,7 +697,7 @@ def _render_panel_5_cose(vm: InspectorViewModel) -> str:
         f'        <div class="kv-item"><dt>AgentDelegation (AI-Agent-ID)</dt><dd>{esc(deleg_summary)}</dd></div>\n'
         f'        <div class="kv-item"><dt>31 U.S.C. § 5318(g)(2) Tipping-Off Isolation</dt><dd>bsa_tipping_off_redacted={str(p5.bsa_tipping_off_redacted)} | salts_in_view=0 | committed_fields={p5.total_committed_fields if p5.total_committed_fields is not None else "N/A"} | merkle_root={esc(_short_digest(p5.field_merkle_root))}</dd></div>\n'
         f'        <div class="kv-item"><dt>CaMeL Verdict Commitment (argus.inspector.verdict.v1)</dt><dd>{_render_digest_field(vm.trusted_verdict_commitment_sha256, label="CaMeL verdict commitment")}</dd></div>\n'
-        '        <div class="kv-item"><dt>Browser Zero-Trust 6-Domain WebCrypto (+Intake/Trace = 8-Domain) Ed25519/PQC Re-Audit</dt><dd><span id="webcrypto-audit-status" class="state-token state-neutral" data-webcrypto-state="SERVER_VERIFIED_NO_JS">WEBCRYPTO_CLIENT_AUDIT: SERVER_VERIFIED_NO_JS</span></dd></div>\n'
+        '        <div class="kv-item"><dt>Browser Zero-Trust 6-Domain WebCrypto (+Intake/Trace = 8-Domain) Ed25519/PQC Re-Audit</dt><dd><span id="webcrypto-audit-status" class="state-token state-scope" data-webcrypto-state="SERVER_VERIFIED_NO_JS">WEBCRYPTO_CLIENT_AUDIT: NOT_RUN_NO_JS (SERVER_AUDITED)</span></dd></div>\n'
         "      </dl>\n"
         "    </section>\n"
     )
@@ -673,10 +744,39 @@ def render_inspector_html(
         )
 
     verdict_role = "alert" if vm.verdict == "TAMPERED_OR_FAILED" else "status"
+    first_break_html = ""
+    if vm.first_failing_morphism:
+        first_break_html = (
+            '<div class="first-break-callout">'
+            f"FIRST CAUSAL BREAK: {esc(vm.first_failing_morphism)} "
+            f"({len(p5.audit_errors)} unique finding(s) recorded below)"
+            "</div>\n"
+        )
+    scope_strip_html = ""
+    if vm.epistemic_scope_notices:
+        scope_pills = " ".join(
+            f'<span class="state-token {"state-warn" if "UNKEYED" in notice else "state-scope"}">{esc(notice)}</span>'
+            for notice in vm.epistemic_scope_notices
+        )
+        scope_strip_html = (
+            '<div class="scope-strip" aria-label="Bounded verification scope notices">'
+            f'<span class="switcher-label">Scope:</span> {scope_pills}'
+            "</div>\n"
+        )
     errors_html = ""
     if p5.audit_errors:
-        err_items = "".join(f"<li>{esc(err)}</li>" for err in p5.audit_errors)
+        primary_errs = p5.audit_errors[:6]
+        overflow_errs = p5.audit_errors[6:]
+        err_items = "".join(f"<li>{esc(err)}</li>" for err in primary_errs)
         errors_html = f'<ul class="error-list" aria-label="Cryptographic verification findings">{err_items}</ul>'
+        if overflow_errs:
+            extra_items = "".join(f"<li>{esc(err)}</li>" for err in overflow_errs)
+            errors_html += (
+                '<details class="schema-details">'
+                f"<summary>Show {len(overflow_errs)} additional verification finding(s) ({len(p5.audit_errors)} total)</summary>"
+                f'<ul class="error-list">{extra_items}</ul>'
+                "</details>"
+            )
 
     entity_lookup: dict[str, EntityRowVM] = {e.entity_id: e for e in p1.entities}
     subject_display = p5.subject_id
@@ -693,7 +793,7 @@ def render_inspector_html(
         morphism_cards_parts.append(
             f'<a class="morphism-card {esc(step.css_class)}" href="#{esc(step.target_panel_id)}">'
             '<div class="morphism-head">'
-            f"<span>[{idx}] {esc(step.morphism_id)} ({esc(step.symbol)})</span>"
+            f'<span>[{idx}] {esc(step.morphism_id)} <span class="morphism-symbol">({esc(step.symbol)})</span></span>'
             f"<span>{esc(step.status)}</span>"
             "</div>"
             f'<p class="morphism-title">{esc(step.title)}</p>'
@@ -728,7 +828,7 @@ def render_inspector_html(
         f"        <h1>ARGUS-VERIFY GLASS PROOF INSPECTOR ({morphism_count}-MORPHISM WORKPAPER)</h1>\n"
         f'        <p class="masthead-subtitle mono">Case: {esc(p5.case_id)} | Bundle UUIDv7: {esc(p5.bundle_id)} | Subject: {esc(subject_display)} | Rev {p5.revision_number}</p>\n'
         "      </div>\n"
-        f'      <div class="mono panel-kicker">Filing Status: {esc(p5.filing_status)} | Zero-LLM Deterministic Verifier</div>\n'
+        f'      <div class="mono panel-kicker">Filing Status: {esc(p5.filing_status)} | Zero-LLM Deterministic Verifier {_theme_toggle_button_html()}</div>\n'
         "    </div>\n"
         '    <nav class="case-switcher" aria-label="Contrastive proof cases">\n'
         '      <span class="switcher-label">Showcase / Surface:</span>\n'
@@ -742,6 +842,8 @@ def render_inspector_html(
         f'      <span class="verdict-meta">Disposition: {esc(p5.disposition)} | Classification: {esc(p5.classification)} | Unresolved Holes: {p3.unresolved_typed_hole_count}</span>\n'
         "    </div>\n"
         f'    <p class="verdict-guidance">{esc(vm.verdict_guidance)}</p>\n'
+        f"    {first_break_html}"
+        f"    {scope_strip_html}"
         f"    {errors_html}\n"
         "  </section>\n"
         f'  <nav class="morphism-strip" aria-label="Compositional {morphism_count}-Morphism proof chain">\n'
@@ -889,7 +991,7 @@ def render_inspector_overview_html(
             '<textarea id="zip-intake-rev-pem" name="reviewer_public_key_pem" class="workpaper-search" rows="3" placeholder="-----BEGIN PUBLIC KEY-----"></textarea></label>\n'
             "          </div>\n"
             "        </details>\n"
-            '        <p id="zip-intake-status" class="mono panel-kicker" aria-live="polite">Ephemeral verification: uploaded bundles are audited in memory without mutating curated disk storage.</p>\n'
+            '        <p id="zip-intake-status" class="mono panel-kicker" aria-live="polite">INTAKE IDLE: Select or drop a sealed .zip bundle (ephemeral memory verification; salts unconditionally stripped).</p>\n'
             "      </form>\n"
             "    </section>\n"
         )
@@ -916,7 +1018,7 @@ def render_inspector_overview_html(
         "        <h1>ARGUS-VERIFY v2.0–v3.0 — HUMAN &amp; AGENT GLASS PROOF INSPECTOR</h1>\n"
         '        <p class="masthead-subtitle mono">Zero-LLM Compositional 7-Morphism Verification Firewall (pi_QUEUE -&gt; pi_INTAKE -&gt; pi_SETTLE -&gt; pi_SQL -&gt; pi_TRACE + pi_Z3 -&gt; pi_IR -&gt; pi_COSE) | Zero CDNs | Zero Salts</p>\n'
         "      </div>\n"
-        '      <div class="mono panel-kicker">31 U.S.C. § 5318(g)(2) · SR 26-2 Fn. 3 · RFC 9942/9964 PQC COSE SCITT</div>\n'
+        f'      <div class="mono panel-kicker">31 U.S.C. § 5318(g)(2) · SR 26-2 Fn. 3 · RFC 9942/9964 PQC COSE SCITT {_theme_toggle_button_html()}</div>\n'
         "    </div>\n"
         "  </header>\n"
         '  <main id="overview-workpaper" class="bento-grid">\n'
@@ -1368,7 +1470,7 @@ def render_canary_workpaper_html(
         "        <h1>ARGUS-VERIFY OPERATIONAL CANARY &amp; CONFUSION-MATRIX WORKPAPER</h1>\n"
         f'        <p class="masthead-subtitle mono">Suite: {esc(report.report_version)} | Digest (argus.canary.telemetry.v1): {esc(_short_digest(report.report_digest))} | Runtime: {report.elapsed_ms:.1f} ms</p>\n'
         "      </div>\n"
-        '      <div class="mono panel-kicker">Benign Messy KYC + Paired Adversarial Gate · Zero LLM</div>\n'
+        f'      <div class="mono panel-kicker">Benign Messy KYC + Paired Adversarial Gate · Zero LLM {_theme_toggle_button_html()}</div>\n'
         "    </div>\n"
         '    <nav class="case-switcher" aria-label="Contrastive proof cases and canary workpaper">\n'
         '      <span class="switcher-label">Showcase / Surface:</span>\n'
@@ -1383,15 +1485,15 @@ def render_canary_workpaper_html(
         '    <p class="verdict-guidance">Operational counterweight to scripts/mutation_gate.py: proves every new security tightening passes honest compliance officers, messy multi-script KYC names, US postal homonyms, FinCEN Form 111 citations, and ClaimIR compilations with zero false rejections while rejecting paired adversaries fail-closed.</p>\n'
         "  </section>\n"
         '  <section class="confusion-grid" aria-label="2x2 operational confusion matrix">\n'
-        '    <article class="confusion-cell verdict-approved">\n'
+        '    <article class="confusion-cell">\n'
         "      <h3>TRUE NEGATIVES (TN — HONEST ACCEPTED)</h3>\n"
         f'      <p class="confusion-value">{report.true_negatives} / {report.benign_total}</p>\n'
-        '      <p class="confusion-meta">Benign messy KYC, analyst notes &amp; ClaimIR</p>\n'
+        '      <p class="confusion-meta">Nominal count · Benign messy KYC, analyst notes &amp; ClaimIR</p>\n'
         "    </article>\n"
-        '    <article class="confusion-cell verdict-approved">\n'
+        '    <article class="confusion-cell">\n'
         "      <h3>TRUE POSITIVES (TP — ATTACKS CAUGHT)</h3>\n"
         f'      <p class="confusion-value">{report.true_positives} / {report.adversarial_total}</p>\n'
-        '      <p class="confusion-meta">Paired adversarial &amp; pi_SETTLE attacks</p>\n'
+        '      <p class="confusion-meta">Nominal count · Paired adversarial &amp; pi_SETTLE attacks</p>\n'
         "    </article>\n"
         f'    <article class="confusion-cell {"verdict-approved" if report.false_rejections == 0 else "verdict-tampered"}">\n'
         "      <h3>FALSE REJECTIONS (FP — MUST BE 0)</h3>\n"
@@ -1573,8 +1675,8 @@ def render_replay_workpaper_html(
             else '<tr><td colspan="5" class="mono">NONE — Zero auto-cleared cases fell inside the [80%, 100%) BTL margin band.</td></tr>'
         )
         webcrypto_badge = (
-            '<span id="btl-webcrypto-status" class="state-token state-neutral" data-webcrypto-state="PENDING">'
-            "WEBCRYPTO BTL: VERIFYING...</span>"
+            '<span id="btl-webcrypto-status" class="state-token state-scope" data-webcrypto-state="SERVER_VERIFIED_NO_JS">'
+            "WEBCRYPTO BTL: NOT_RUN_NO_JS (SERVER_AUDITED)</span>"
             if report.signature is not None and pub_pem_str is not None
             else '<span id="btl-webcrypto-status" class="state-token state-warn" data-webcrypto-state="UNSIGNED">'
             "WEBCRYPTO BTL: UNSIGNED_REPORT</span>"
@@ -1609,7 +1711,7 @@ def render_replay_workpaper_html(
             "        <h1>ARGUS-VERIFY BELOW-THE-LINE (BTL) POLICY GOVERNANCE WORKPAPER</h1>\n"
             f'        <p class="masthead-subtitle mono">Report ID: {esc(report.report_id)} | Engine: {esc(report.policy_engine)} | Digest (argus.replay.btl.v1): {esc(_short_digest(report.report_digest))}</p>\n'
             "      </div>\n"
-            f'      <div class="mono panel-kicker">SR 26-2 Fn.3 / OCC BTL Validation · {webcrypto_badge}</div>\n'
+            f'      <div class="mono panel-kicker">SR 26-2 Fn.3 / OCC BTL Validation · {webcrypto_badge} {_theme_toggle_button_html()}</div>\n'
             "    </div>\n"
             '    <nav class="case-switcher" aria-label="Governance workpaper navigation">\n'
             '      <span class="switcher-label">Surface:</span>\n'
@@ -1769,7 +1871,7 @@ def render_replay_workpaper_html(
         "        <h1>ARGUS-VERIFY HISTORICAL COHORT SHADOW-AUDIT WORKPAPER</h1>\n"
         f'        <p class="masthead-subtitle mono">Cohort ID: {esc(report.cohort_id)} | Policy Digest: {esc(_short_digest(report.policy_digest))} | Report Digest: {esc(_short_digest(report.report_digest))}</p>\n'
         "      </div>\n"
-        '      <div class="mono panel-kicker">Read-Only Shadow Replay · $0 LLM Tokens</div>\n'
+        f'      <div class="mono panel-kicker">Read-Only Shadow Replay · $0 LLM Tokens {_theme_toggle_button_html()}</div>\n'
         "    </div>\n"
         '    <nav class="case-switcher" aria-label="Shadow replay navigation">\n'
         '      <span class="switcher-label">Surface:</span>\n'

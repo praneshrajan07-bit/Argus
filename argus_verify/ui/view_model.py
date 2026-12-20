@@ -647,6 +647,8 @@ class InspectorViewModel:
     panel_governance: GovernancePanelVM
     panel_narrative_tour: NarrativeTourPanelVM
     panel_crypto_cose: CryptoCosePanelVM
+    first_failing_morphism: str | None = None
+    epistemic_scope_notices: tuple[str, ...] = ()
 
     def to_public_dict(self) -> dict[str, Any]:
         """Serialize salt-free, machine-verifiable public proof state (for JSON API & HTML Defractor/WebCrypto)."""
@@ -656,6 +658,8 @@ class InspectorViewModel:
             "verdict_token": self.verdict_token,
             "verdict_short_label": self.verdict_short_label,
             "verdict_border_geometry": self.verdict_border_geometry,
+            "first_failing_morphism": self.first_failing_morphism,
+            "epistemic_scope_notices": list(self.epistemic_scope_notices),
             "trusted_verdict_commitment_sha256": self.trusted_verdict_commitment_sha256,
             "morphism_chain": [m.to_dict() for m in self.morphism_chain],
             "webcrypto_audit": self.webcrypto_envelope.to_dict(),
@@ -966,6 +970,107 @@ def _derive_morphism_chain(
     )
 
 
+def _deduplicate_errors(errors: list[str] | tuple[str, ...]) -> tuple[str, ...]:
+    """Deduplicate audit error strings deterministically while preserving first causal order."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for raw in errors:
+        text = str(raw)
+        if text not in seen:
+            seen.add(text)
+            out.append(text)
+    return tuple(out)
+
+
+def _derive_first_failing_morphism(
+    morphism_chain: tuple[MorphismStepVM, ...],
+    *,
+    verdict: InspectorVerdict,
+    archive_security_error: str | None,
+) -> str | None:
+    """Identify the earliest causal morphism failure along the compositional verification chain."""
+    if verdict != "TAMPERED_OR_FAILED":
+        return None
+    if archive_security_error is not None:
+        return "ARCHIVE_PERIMETER"
+    for step in morphism_chain:
+        if step.status == "FAILED":
+            return step.morphism_id
+    return "BUNDLE_INTEGRITY"
+
+
+def _derive_epistemic_scope_notices(
+    audit: OfflineAuditReport,
+    *,
+    smt_status: str | None,
+    reconciliation_status: str,
+) -> tuple[str, ...]:
+    """Surface bounded verification scope transparently so partial/fallback checks never masquerade as full proof."""
+    notices: list[str] = []
+    if audit.policy_status == "NOT_PINNED":
+        notices.append("POLICY:NOT_PINNED")
+    elif smt_status is None:
+        notices.append("ENGINE:CORE_4DEP_EXACT_LATTICE")
+    unkeyed_checks: tuple[tuple[str, str], ...] = (
+        ("INTAKE", audit.intake_mapping_status),
+        ("SETTLE", audit.settlement_anchor_status),
+        ("SQL", audit.sql_proof_status),
+        ("TRACE", audit.agent_trace_status),
+        ("SCITT", audit.scitt_log_status),
+        ("QUORUM", audit.witness_quorum_status),
+    )
+    for domain_label, st_val in unkeyed_checks:
+        if st_val in ("PINNED_NOT_RECHECKED", "NOT_VERIFIED_PUBLIC_KEY_NOT_SUPPLIED"):
+            notices.append(f"{domain_label}:PINNED_UNKEYED")
+    if reconciliation_status == "CONTROLS_NOT_SUPPLIED":
+        notices.append("BATCH_CONTROLS:NOT_SUPPLIED")
+    return tuple(notices)
+
+
+def _format_verdict_guidance(
+    verdict: InspectorVerdict,
+    morphism_chain: tuple[MorphismStepVM, ...],
+    *,
+    unresolved_count: int,
+    first_failing_morphism: str | None,
+    epistemic_scope_notices: tuple[str, ...],
+) -> str:
+    """Construct truthful verdict guidance citing strictly the actually pinned morphisms and bounded scope."""
+    pinned_ids = ", ".join(step.morphism_id for step in morphism_chain)
+    m_count = len(morphism_chain)
+    if verdict == "TAMPERED_OR_FAILED":
+        root_prefix = (
+            f"First causal break at {first_failing_morphism}. "
+            if first_failing_morphism
+            else ""
+        )
+        return (
+            f"{root_prefix}Cryptographic, SQL completeness, policy, claim, or archive verification failed. "
+            "Do NOT rely on narrative claims, totals, or embedded XML from this package."
+        )
+    if verdict == "MLRO_HOLE_OPEN":
+        return (
+            f"{m_count} pinned proof morphism(s) ({pinned_ids}) passed machine checks, but "
+            f"{unresolved_count} Cyrus Omar TypedHole(s) (MLRO) remain unresolved. "
+            "FinCEN SAR XML 2.0 is withheld pending independent MLRO judgment."
+        )
+    scope_clause = (
+        f" Bounded scope notices: {', '.join(epistemic_scope_notices)}."
+        if epistemic_scope_notices
+        else ""
+    )
+    if verdict == "VERIFIED_PENDING_REVIEW":
+        return (
+            f"All {m_count} pinned proof morphism(s) ({pinned_ids}) passed with zero unresolved TypedHoles, "
+            "but independent reviewer Ed25519 approval (approval.json) is not yet attached. "
+            f"REVIEW_PACKAGE_NOT_FILED.{scope_clause}"
+        )
+    return (
+        f"All {m_count} pinned proof morphism(s) ({pinned_ids}) and independent MLRO approval verified "
+        f"offline with zero unresolved TypedHoles. Filing remains an institutional act.{scope_clause}"
+    )
+
+
 def _compute_trusted_verdict_commitment(
     *,
     verdict: InspectorVerdict,
@@ -1221,7 +1326,12 @@ def _build_sql_ledger_panel(
         sql_violation_codes=sql_violation_codes,
         ledger_namespace=str(ledger_meta.get("namespace") or "unknown"),
         ledger_digest=audit.ledger_digest,
-        reconciliation_status=str(recon_meta.get("status") or "UNVERIFIED"),
+        reconciliation_status=(
+            "CONTROLS_NOT_SUPPLIED"
+            if str(recon_meta.get("status") or "UNVERIFIED") == "UNVERIFIED"
+            and recon_meta.get("reason") == "no_independent_controls_supplied"
+            else str(recon_meta.get("status") or "UNVERIFIED")
+        ),
         entities=tuple(entity_rows),
         transactions=tuple(tx_rows),
         settlement_anchor_status=audit.settlement_anchor_status,
@@ -1598,7 +1708,7 @@ def _build_crypto_and_webcrypto_panels(
         fincen_xml_withheld_reason=fincen_withheld_reason,
         agent_delegation=deleg_vm,
         bsa_tipping_off_redacted=bool(audit_receipt.get("bsa_tipping_off_redacted") is True),
-        audit_errors=tuple(audit.errors),
+        audit_errors=_deduplicate_errors(audit.errors),
         verification_limits=audit.verification_limits,
         witness_quorum_status=audit.witness_quorum_status,
         witness_cosignature_count=audit.witness_cosignature_count,
@@ -1940,6 +2050,23 @@ def build_inspector_view_model(
         settlement_rails=settlement_rails,
         intake_vendor=intake_vendor_str,
     )
+    first_failing_morphism = _derive_first_failing_morphism(
+        morphism_chain,
+        verdict=verdict,
+        archive_security_error=artifact.archive_security_error,
+    )
+    epistemic_scope_notices = _derive_epistemic_scope_notices(
+        audit,
+        smt_status=panel_governance.smt_status,
+        reconciliation_status=panel_sql_ledger.reconciliation_status,
+    )
+    verdict_guidance = _format_verdict_guidance(
+        verdict,
+        morphism_chain,
+        unresolved_count=unresolved_count,
+        first_failing_morphism=first_failing_morphism,
+        epistemic_scope_notices=epistemic_scope_notices,
+    )
     trusted_verdict_commitment = _compute_trusted_verdict_commitment(
         verdict=verdict,
         audit=audit,
@@ -1953,7 +2080,7 @@ def build_inspector_view_model(
         verdict_short_label=vmeta["short_label"],
         verdict_border_geometry=vmeta["border_geometry"],
         verdict_css_class=vmeta["css_class"],
-        verdict_guidance=vmeta["guidance"],
+        verdict_guidance=verdict_guidance,
         trusted_verdict_commitment_sha256=trusted_verdict_commitment,
         morphism_chain=morphism_chain,
         webcrypto_envelope=webcrypto_envelope,
@@ -1965,6 +2092,8 @@ def build_inspector_view_model(
         panel_governance=panel_governance,
         panel_narrative_tour=panel_narrative_tour,
         panel_crypto_cose=panel_crypto_cose,
+        first_failing_morphism=first_failing_morphism,
+        epistemic_scope_notices=epistemic_scope_notices,
     )
 
 

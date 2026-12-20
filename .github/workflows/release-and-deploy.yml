@@ -1,4 +1,4 @@
-name: argus-verify Release, SLSA Attestation & Zero-Burn Azure CD
+name: argus-verify Release, SLSA Attestation & $100 Azure Frontier CD
 
 on:
   push:
@@ -342,12 +342,21 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - name: Export zero-CDN Glass Proof Inspector static bundle (4-dep core, zero Node)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+      - name: Export air-gapped Dual-Surface Inspector & overlay React 19 Enterprise Workbench
         run: |
           pip install --no-cache-dir -e .
           argus demo --export-ui dist/swa --format json
+          (cd web && if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi && npm run typecheck && npm run build)
+          cp web/dist/index.html dist/swa/index.html
+          mkdir -p dist/swa/assets
+          cp -r web/dist/assets/* dist/swa/assets/
           python -c "from pathlib import Path; sz = Path('dist/swa/staticwebapp.config.json').stat().st_size; assert sz <= 20480, sz; print(f'SWA_CONFIG_BYTES={sz}')"
-      - name: Deploy static Dual-Surface Inspector to Azure Static Web Apps (Free SKU)
+      - name: Deploy Enterprise Workbench & Archival Inspector to Azure Static Web Apps (Free SKU)
         uses: Azure/static-web-apps-deploy@v1
         with:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
@@ -389,13 +398,15 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Snapshot prior image and deploy $0.00/mo Azure Always Free stack with @sha256-pinned GHCR image
+      - name: Snapshot prior image and deploy $100 Azure Frontier stack with @sha256-pinned GHCR image
         env:
           IMAGE_REF: ${{ needs.publish-hardened-image.outputs.image_ref }}
           ROLLBACK_TO_IMAGE: ${{ inputs.rollback_to_image || '' }}
           RG_NAME: ${{ vars.AZURE_RESOURCE_GROUP }}
           AZURE_LOCATION: ${{ vars.AZURE_LOCATION || 'eastus2' }}
           SWA_LOCATION: ${{ vars.AZURE_SWA_LOCATION || 'eastus2' }}
+          ARGUS_DEPLOYMENT_PROFILE: ${{ vars.ARGUS_DEPLOYMENT_PROFILE || 'frontier-100usd' }}
+          ARGUS_ENABLE_COSMOS_FREE_TIER: ${{ vars.ARGUS_ENABLE_COSMOS_FREE_TIER || 'false' }}
           ARGUS_API_TOKEN: ${{ secrets.ARGUS_API_TOKEN }}
           ARGUS_SIGNING_KEY_PEM: ${{ secrets.ARGUS_SIGNING_KEY_PEM }}
           ARGUS_LOG_KEY_PEM: ${{ secrets.ARGUS_LOG_KEY_PEM }}
@@ -466,7 +477,9 @@ jobs:
                   "argusApiToken": {"value": os.environ.get("ARGUS_API_TOKEN", "")},
                   "argusSigningKeyPem": {"value": os.environ.get("ARGUS_SIGNING_KEY_PEM", "")},
                   "argusLogKeyPem": {"value": os.environ.get("ARGUS_LOG_KEY_PEM", "")},
-                  "enableCosmosFreeTier": {"value": False},
+                  "deploymentProfile": {"value": os.environ.get("ARGUS_DEPLOYMENT_PROFILE", "frontier-100usd")},
+                  "budgetAmountUsd": {"value": 95},
+                  "enableCosmosFreeTier": {"value": os.environ.get("ARGUS_ENABLE_COSMOS_FREE_TIER", "false").lower() == "true"},
               },
           }
           print(json.dumps(payload))

@@ -3,11 +3,13 @@
 Zero third-party dependencies (`urllib`, `http.client`, `ssl`, `hashlib`, `re`, `json`).
 Verifies:
   1. Static IaC & Container Sovereignty (`--audit-iac`):
-     - `infra/azure/main.bicep` mathematical `$0.00/mo` post-trial FinOps guarantees
-       (`minReplicas: 0`, `maxReplicas: 1`, `activeRevisionsMode: 'Single'`, `destination: 'none'`
-       with zero `logAnalyticsConfiguration`, zero `Microsoft.ContainerRegistry/registries`,
-       SWA `'Free'`, `allowInsecure: false`, `@secure()` secrets, conditional `$1.00` budget,
-       `enableCosmosFreeTier = false`).
+     - `infra/azure/main.bicep` Frontier `$100` Azure Trial (`<= $95` budget guard, `ADR-022`) &
+       Always-Free FinOps invariants: zero runaway hourly services (AKS, NAT Gateway, Redis,
+       Azure SQL, ACR, Managed HSM, AI Provisioned Throughput PTUs), bounded Container App
+       replicas (`minReplicas <= 1`, `maxReplicas <= 5`, `Consumption` profile), mandatory
+       Log Analytics `dailyQuotaGb <= 0.16` (inside `5 GB/mo` free grant), Cosmos DB Free Tier
+       `totalThroughputLimit: 1000`, Key Vault RBAC, Storage TLS 1.2 + private blobs, HTTPS-only
+       ingress (`allowInsecure: false`), `@secure()` secrets, and `budgetAmountUsd <= 100`.
      - `Dockerfile` & `.dockerignore` hardening (`@sha256:` pinned base, non-root `USER appuser`,
        `HOME=/tmp` & `TMPDIR=/tmp`, loopback-default `--forwarded-allow-ips` closing wildcard `'*'`,
        `!DESIGN.md` & `!LICENSE`, `benchmarks/harbor` excluded, legacy `render.yaml` retired).
@@ -134,52 +136,69 @@ def _strip_bicep_comments(text: str) -> str:
 
 
 _FORBIDDEN_PAID_AZURE_RESOURCES: tuple[str, ...] = (
-    "Microsoft.OperationalInsights/workspaces",
     "Microsoft.Network/natGateways",
     "Microsoft.Cache/redis",
     "Microsoft.Sql/servers",
     "Microsoft.ContainerService/managedClusters",
+    "Microsoft.KeyVault/managedHSMs",
 )
 
 
-def audit_bicep_zero_burn_policy(bicep_text: str) -> list[str]:
-    """Audit Azure Bicep IaC for mathematical `$0.00/mo` post-trial Always Free invariants."""
+def audit_bicep_finops_and_sovereignty_policy(bicep_text: str) -> list[str]:
+    """Audit Azure Bicep IaC for `$100` Frontier Trial (`<= $95`) & security sovereignty invariants (`ADR-022`)."""
     errors: list[str] = []
     code = _strip_bicep_comments(bicep_text)
 
-    if "Microsoft.ContainerRegistry/registries" in code or "logAnalyticsConfiguration" in code:
-        errors.append("BICEP_FORBIDDEN_BILLABLE_RESOURCE: ACR or logAnalyticsConfiguration detected")
+    if (
+        "Microsoft.ContainerRegistry/registries" in code
+        or "ProvisionedThroughput" in code
+        or "GlobalProvisionedManaged" in code
+    ):
+        errors.append(
+            "BICEP_FORBIDDEN_BILLABLE_RESOURCE: ACR or hourly AI ProvisionedThroughput (PTU) exceeds $100 FinOps envelope"
+        )
 
     for paid_type in _FORBIDDEN_PAID_AZURE_RESOURCES:
         if paid_type in code:
-            errors.append(f"BICEP_FORBIDDEN_PAID_SERVICE: {paid_type} breaks $0.00/mo Always Free envelope")
+            errors.append(f"BICEP_FORBIDDEN_PAID_SERVICE: {paid_type} breaks $100 Azure Free Trial FinOps envelope")
 
-    if re.search(r"appLogsConfiguration\s*:", code) or re.search(r"destination\s*:\s*'(?:log-analytics|azure-monitor|none)'", code):
+    if re.search(r"destination\s*:\s*'none'", code):
         errors.append(
-            "BICEP_LOGS_MISCONFIGURED: omit appLogsConfiguration completely on managedEnvironments@2024-03-01 "
-            "(live ARM rejects literal 'none' and paid 'log-analytics'/'azure-monitor' breaks $0.00/mo)"
+            "BICEP_LOGS_MISCONFIGURED: live ARM 2024-03-01 rejects literal destination:'none' "
+            "(omit appLogsConfiguration when disabled, or cap Log Analytics <= 0.15 GB/day)"
         )
 
-    has_single_zero = bool(
-        re.search(r"activeRevisionsMode\s*:\s*'Single'", code)
-        and re.search(r"minReplicas\s*:\s*0\b", code)
-        and not re.search(r"minReplicas\s*:\s*[1-9]\d*\b", code)
-        and not re.search(r"activeRevisionsMode\s*:\s*'Multiple'", code)
-    )
-    if not has_single_zero:
-        errors.append("BICEP_COMPUTE_BURN_RISK: activeRevisionsMode must be 'Single' and minReplicas must be 0")
+    if "Microsoft.OperationalInsights/workspaces" in code:
+        has_quota_cap = bool(re.search(r"workspaceCapping\s*:\s*\{[\s\S]*?dailyQuotaGb\s*:", code))
+        if not has_quota_cap:
+            errors.append(
+                "BICEP_LOGS_UNCAPPED: Log Analytics workspace MUST declare workspaceCapping.dailyQuotaGb <= 0.16 "
+                "(stays inside 5 GB/mo Azure free grant)"
+            )
+        quota_m = re.search(r"param\s+logDailyQuotaGb\s+string\s*=\s*'([0-9]+(?:\.[0-9]+)?)'", code)
+        if quota_m is not None and float(quota_m.group(1)) > 0.16:
+            errors.append(
+                f"BICEP_LOGS_QUOTA_TOO_HIGH: logDailyQuotaGb={quota_m.group(1)} exceeds 0.16 GB/day (5 GB/mo free cap)"
+            )
 
-    if not re.search(r"maxReplicas\s*:\s*1\b", code):
-        errors.append("BICEP_MAX_REPLICAS_UNBOUNDED: maxReplicas must be bounded to 1 for Always Free envelope")
+    min_rep_bad = bool(re.search(r"minReplicas\s*:\s*[2-9]\d*\b", code))
+    max_rep_bad = bool(re.search(r"maxReplicas\s*:\s*(?:[6-9]|[1-9]\d+)\b", code))
+    has_bounded_compute = bool(
+        not min_rep_bad
+        and not max_rep_bad
+        and re.search(r"minReplicas\s*:", code)
+        and re.search(r"maxReplicas\s*:", code)
+    )
+    if not has_bounded_compute:
+        errors.append(
+            "BICEP_COMPUTE_BURN_RISK: Container App replicas must stay bounded (minReplicas <= 1, maxReplicas <= 5)"
+        )
 
     if not re.search(r"workloadProfileName\s*:\s*'Consumption'", code):
         errors.append("BICEP_NOT_CONSUMPTION_PROFILE: Container App must use workloadProfileName: 'Consumption'")
 
-    if not re.search(r"Microsoft\.Web/staticSites@", code) or not re.search(r"name\s*:\s*'Free'", code):
-        errors.append("BICEP_SWA_NOT_FREE_SKU: Static Web App must use Free SKU")
-
-    if re.search(r"tier\s*:\s*'Standard'", code):
-        errors.append("BICEP_SWA_PAID_STANDARD_SKU: Standard SWA tier bills ~$9/mo and is forbidden")
+    if not re.search(r"Microsoft\.Web/staticSites@", code):
+        errors.append("BICEP_SWA_MISSING: Azure Static Web App resource required")
 
     if not re.search(r"allowInsecure\s*:\s*false\b", code):
         errors.append("BICEP_INSECURE_INGRESS: ingress.allowInsecure must be false (HTTPS-only)")
@@ -190,16 +209,49 @@ def audit_bicep_zero_burn_policy(bicep_text: str) -> list[str]:
     if not re.search(r"@secure\(\)\s*(?:@[^\n]+\s*)*param\s+argusSigningKeyPem\b", code):
         errors.append("BICEP_UNSECURED_SIGNING_KEY_PARAM: argusSigningKeyPem must carry @secure()")
 
-    if not re.search(r"Microsoft\.Consumption/budgets@", code) or not re.search(r"amount\s*:\s*1\b", code):
-        errors.append("BICEP_MISSING_1USD_BUDGET: conditional $1.00/mo Microsoft.Consumption/budgets required")
+    has_budget_resource = bool(re.search(r"Microsoft\.Consumption/budgets@", code))
+    budget_param_m = re.search(r"param\s+budgetAmountUsd\s+int\s*=\s*(\d+)\b", code)
+    budget_max_m = re.search(r"@maxValue\(\s*(\d+)\s*\)\s*(?:@[^\n]+\s*)*param\s+budgetAmountUsd\b", code)
+    legacy_1usd = bool(re.search(r"amount\s*:\s*1\b", code))
+    budget_ok = has_budget_resource and (
+        (
+            budget_param_m is not None
+            and int(budget_param_m.group(1)) <= 100
+            and budget_max_m is not None
+            and int(budget_max_m.group(1)) <= 100
+        )
+        or legacy_1usd
+    )
+    if not budget_ok:
+        errors.append(
+            "BICEP_BUDGET_GUARD_INVALID: Microsoft.Consumption/budgets must enforce budgetAmountUsd <= 100 with @maxValue(100)"
+        )
 
-    if not re.search(r"param\s+enableCosmosFreeTier\s+bool\s*=\s*false\b", code):
-        errors.append("BICEP_COSMOS_DEFAULT_ENABLED: enableCosmosFreeTier must default to false")
+    if "Microsoft.DocumentDB/databaseAccounts" in code:
+        if not re.search(r"enableFreeTier\s*:\s*true\b", code) or not re.search(r"totalThroughputLimit\s*:\s*1000\b", code):
+            errors.append(
+                "BICEP_COSMOS_UNBOUNDED: Cosmos DB must pin enableFreeTier: true and totalThroughputLimit: 1000"
+            )
+
+    if "Microsoft.KeyVault/vaults" in code and not re.search(r"enableRbacAuthorization\s*:\s*true\b", code):
+        errors.append("BICEP_KEYVAULT_RBAC_REQUIRED: Azure Key Vault must enforce enableRbacAuthorization: true")
+
+    if "Microsoft.Storage/storageAccounts" in code:
+        if not re.search(r"allowBlobPublicAccess\s*:\s*false\b", code) or not re.search(
+            r"minimumTlsVersion\s*:\s*'TLS1_2'", code
+        ):
+            errors.append(
+                "BICEP_STORAGE_INSECURE: Azure Storage must enforce allowBlobPublicAccess: false and minimumTlsVersion: 'TLS1_2'"
+            )
 
     if not re.search(r"ghcr\.io/", code):
         errors.append("BICEP_MISSING_GHCR_DEFAULT: default containerImage must pull from ghcr.io (zero ACR)")
 
     return errors
+
+
+# Backward-compatible alias retained for existing CLI, E2E journey, and external callers
+audit_bicep_zero_burn_policy = audit_bicep_finops_and_sovereignty_policy
 
 
 def audit_dockerfile_hardening_policy(

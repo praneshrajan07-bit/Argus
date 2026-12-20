@@ -8,9 +8,10 @@ exit code `2` on any non-negotiable `CLAUDE.md` architectural or hygiene violati
      GitHub/AWS tokens, `salts.json`, `.pem`, `.key`);
   4. `unittest.mock` imports in `tests/*.py` (zero-mock test law);
   5. Blanket `# type: ignore` without explicit `[error-code]` in Python modules;
-  6. `CLAUDE.md` exceeding the `< 80`-line concise agent constitution budget;
+  6. `FORECASTS.md` machine-readable schema integrity;
   7. Core 4-dependency drift in `pyproject.toml`;
   8. `ruff check` lint violation or `mypy --strict` static typing violation.
+  (Artificial LOC ceilings were permanently retired under `FRONTIER_CHARTER.md` / `ADR-021`.)
 """
 from __future__ import annotations
 
@@ -111,8 +112,6 @@ REQUIRED_CORE_DEPS: tuple[str, ...] = (
     "tzdata>=2024.1",
 )
 
-CLAUDE_MD_MAX_LINES: int = 79
-MAX_FUNCTION_LOC: int = 600
 KERNEL_SURFACES: tuple[str, ...] = (
     "argus_verify",
     "argus_verify.cli",
@@ -131,6 +130,9 @@ TEXT_SUFFIXES: frozenset[str] = frozenset({
     ".html",
     ".css",
     ".js",
+    ".ts",
+    ".tsx",
+    ".mjs",
     ".toml",
     ".yml",
     ".yaml",
@@ -375,10 +377,6 @@ def check_files_hygiene(
 
         text = raw.decode("utf-8", errors="replace")
 
-        if path.name == "CLAUDE.md" and len(text.splitlines()) > CLAUDE_MD_MAX_LINES:
-            violations.append(
-                f"CLAUDE_MD_LINE_BUDGET_EXCEEDED: {path} has {len(text.splitlines())} lines (max {CLAUDE_MD_MAX_LINES})"
-            )
         if path.name == "FORECASTS.md":
             violations.extend(_check_forecasts_md_schema(text, path))
 
@@ -582,15 +580,10 @@ def check_architecture_invariants(
             violations.append(
                 f"SINGLE_CONFIDENTIALITY_AUTHORITY_VIOLATION: ad-hoc salt/key guard table in {py_file}"
             )
-        # Single-pass AST walk for complexity ceiling, forbidden surface clones, and dynamic import bypasses
+        # Single-pass AST walk for forbidden surface clones and dynamic import bypasses
         check_dyn_import = me != "argus_verify" and "import_module" in src
         for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.end_lineno is not None:
-                fn_loc = node.end_lineno - node.lineno + 1
-                if fn_loc >= MAX_FUNCTION_LOC:
-                    violations.append(
-                        f"AST_FUNCTION_LOC_CEILING_EXCEEDED: {me}::{node.name} is {fn_loc} LOC (must be < {MAX_FUNCTION_LOC})"
-                    )
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 if me in ("argus_verify.server", "argus_verify.mcp_server") and node.name in FORBIDDEN_SURFACE_COERCION_HELPERS:
                     violations.append(
                         f"HEXAGONAL_KERNEL_COERCION_CLONE_FORBIDDEN: {me}::{node.name} must delegate to argus_verify.kernel"

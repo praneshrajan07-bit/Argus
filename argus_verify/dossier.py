@@ -841,8 +841,8 @@ def render_dossier_index_html(
     )
 
     webcrypto_badge = (
-        '<span id="dossier-webcrypto-status" class="state-token state-neutral" data-webcrypto-state="PENDING">'
-        "WEBCRYPTO DOSSIER: VERIFYING...</span>"
+        '<span id="dossier-webcrypto-status" class="state-token state-scope" data-webcrypto-state="SERVER_VERIFIED_NO_JS">'
+        "WEBCRYPTO DOSSIER: NOT_RUN_NO_JS (SERVER_AUDITED)</span>"
         if is_signed and pub_pem_str is not None
         else (
             '<span id="dossier-webcrypto-status" class="state-token state-warn" data-webcrypto-state="KEY_NOT_SUPPLIED">'
@@ -889,7 +889,9 @@ def render_dossier_index_html(
         "        <h1>ARGUS-VERIFY MRM EXAMINATION DOSSIER</h1>\n"
         f'        <p class="masthead-subtitle mono">Institution: {esc(dossier.institution_id)} | Dossier UUIDv7: {esc(dossier.dossier_id)} | Compiled: {esc(dossier.compiled_at_utc)}</p>\n'
         "      </div>\n"
-        f'      <div class="mono panel-kicker">Audience: {esc(dossier.audience)} · {webcrypto_badge}</div>\n'
+        f'      <div class="mono panel-kicker">Audience: {esc(dossier.audience)} · {webcrypto_badge} '
+        '<button type="button" id="theme-toggle-btn" class="tour-btn theme-toggle-btn js-only" '
+        'aria-label="Cycle workpaper color theme (Auto, Archival Slate Dark, Archival Paper Light)">Theme: Auto</button></div>\n'
         "    </div>\n"
         '    <nav class="case-switcher" aria-label="Dossier surfaces">\n'
         '      <span class="switcher-label">Offline Archive Surfaces:</span>\n'

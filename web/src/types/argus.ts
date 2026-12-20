@@ -1,0 +1,325 @@
+export type VerdictState =
+  | "VERIFIED_MLRO_APPROVED"
+  | "MLRO_HOLE_OPEN"
+  | "VERIFIED_PENDING_REVIEW"
+  | "TAMPERED_OR_FAILED";
+
+export type WorkspaceId =
+  | "queue"
+  | "graph"
+  | "studio"
+  | "sar"
+  | "observatory";
+
+export interface MorphismStep {
+  id?: string;
+  morphism_id?: string;
+  label: string;
+  status: string;
+  detail?: string;
+}
+
+export interface OverviewCaseEntry {
+  target_id: string;
+  bundle_id: string;
+  case_id: string;
+  subject_id: string;
+  revision_number: number;
+  label: string;
+  verdict: VerdictState;
+  verdict_token: string;
+  disposition: string;
+  supersession_status: string;
+  superseded_by_bundle_id: string | null;
+  superseded_by_revision: number | null;
+  is_showcase: boolean;
+  totals_by_currency: Record<string, string>;
+  unresolved_typed_hole_count: number;
+  tx_count: number;
+  entity_count: number;
+  span_count: number;
+  compiled_at_utc: string | null;
+  first_failing_morphism: string | null;
+  morphism_chain: MorphismStep[];
+}
+
+export interface WorkbenchOverviewResponse {
+  deployment_profile: string;
+  cloud_capabilities: {
+    azure_key_vault_configured: boolean;
+    azure_openai_configured: boolean;
+    azure_openai_deployment: string;
+    persistent_storage_active: boolean;
+    smt_z3_available: boolean;
+  };
+  posture: Record<string, unknown>;
+  canary: {
+    total_cases: number;
+    true_negatives: number;
+    true_positives: number;
+    false_positives: number;
+    false_negatives: number;
+    passed: boolean;
+  };
+  cases: OverviewCaseEntry[];
+}
+
+export interface GraphNode {
+  id: string;
+  label: string;
+  owners: string[];
+  owner_names: string[];
+  entity_type: string;
+  country: string;
+  role: "SUBJECT" | "COUNTERPARTY" | "EXTERNAL";
+  tx_count: number;
+  has_cited_tx: boolean;
+  has_ineligible_tx: boolean;
+  tier: number;
+  inflow_by_currency: Record<string, string>;
+  outflow_by_currency: Record<string, string>;
+  x: number;
+  y: number;
+}
+
+export interface GraphEdge {
+  id: string;
+  dom_id: string;
+  source: string;
+  target: string;
+  gross_amount: string;
+  net_amount: string;
+  currency: string;
+  payment_format: string;
+  event_at: string;
+  eligible: boolean;
+  ineligible_reason: string | null;
+  cited: boolean;
+  record_digest: string;
+  fx_counter_currency: string | null;
+  fx_counter_amount: string | null;
+}
+
+export interface TimelineEvent {
+  tx_id: string;
+  event_at: string;
+  source: string;
+  target: string;
+  net_amount: string;
+  currency: string;
+  eligible: boolean;
+  cited: boolean;
+  payment_format: string;
+}
+
+export interface GraphEntity {
+  entity_id: string;
+  name: string;
+  entity_type: string;
+  country: string | null;
+  is_subject: boolean;
+}
+
+export interface WorkbenchGraphPayload {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  timeline: TimelineEvent[];
+  statutory_floor_usd: string;
+  near_miss_band_usd: [string, string];
+  entities: GraphEntity[];
+}
+
+export interface ProofSpan {
+  span_id: string;
+  section: string;
+  span_start: number;
+  span_end: number;
+  rendered_text: string;
+  source_kind: string;
+  summary_label: string;
+  primary_anchor_id: string;
+  linked_tx_ids: string[];
+  linked_claim_ids: string[];
+  linked_rule_ids: string[];
+  hole_id: string | null;
+  verified_binding: boolean;
+}
+
+export interface NarrativeSegment {
+  text: string;
+  span: ProofSpan | null;
+}
+
+export interface NarrativeSection {
+  section: string;
+  raw_text: string;
+  spans: ProofSpan[];
+  segments?: NarrativeSegment[];
+}
+
+export interface TypedHoleVM {
+  hole_id: string;
+  dom_id: string;
+  hole_kind: string;
+  section: string;
+  summary: string;
+  required_approver_role: string;
+  statutory_basis: string | null;
+  is_resolved: boolean;
+  resolved_by: string | null;
+  resolution_rationale: string | null;
+}
+
+export interface PolicyRuleVM {
+  rule_id: string;
+  dom_id: string;
+  effect: string;
+  citation: string;
+  description: string;
+  currency: string | null;
+  triggered: boolean;
+}
+
+export interface WebCryptoEnvelope {
+  payload_digest?: string | null;
+  compiler_signature?: string | Record<string, unknown> | null;
+  compiler_public_key_pem?: string | null;
+  approval_digest?: string | null;
+  reviewer_signature?: string | Record<string, unknown> | null;
+  reviewer_public_key_pem?: string | null;
+  receipt_digest?: string | null;
+  receipt_signature?: string | Record<string, unknown> | null;
+  sql_proof_digest?: string | null;
+  sql_proof_signature?: string | Record<string, unknown> | null;
+  sql_public_key_pem?: string | null;
+  settlement_anchor_digest?: string | null;
+  settlement_anchor_signature?: string | Record<string, unknown> | null;
+  settlement_public_key_pem?: string | null;
+  intake_mapping_digest?: string | null;
+  intake_mapping_signature?: string | Record<string, unknown> | null;
+  intake_public_key_pem?: string | null;
+  agent_trace_digest?: string | null;
+  agent_trace_signature?: string | Record<string, unknown> | null;
+  agent_trace_public_key_pem?: string | null;
+}
+
+export interface WorkbenchViewModel {
+  verdict: VerdictState;
+  verdict_token: string;
+  verdict_guidance?: string;
+  first_failing_morphism: string | null;
+  trusted_verdict_commitment_sha256: string;
+  morphism_chain: MorphismStep[];
+  material_contributors?: string[];
+  panel_sql_ledger: {
+    ledger_namespace: string;
+    ledger_digest: string;
+    sql_proof_status: string;
+    settlement_anchor_status: string;
+    intake_mapping_status: string;
+    reconciliation_status: string;
+    settlement_rails?: string[];
+    camt053_conservation?: string | null;
+    fedwire_imad_range?: string | null;
+    sql_violation_codes?: string[];
+    transactions: GraphEdge[];
+  };
+  panel_policy_matrix: {
+    policy_id: string | null;
+    policy_version: string | null;
+    policy_digest: string | null;
+    policy_status: string;
+    rules: PolicyRuleVM[];
+  };
+  panel_governance: {
+    smt_status: string | null;
+    smt_unsat_core: string[];
+    smt_triggered_rule_ids: string[];
+    smt_witness_event_ids: string[];
+    material_contributors: string[];
+    unresolved_typed_hole_count: number;
+    typed_holes: TypedHoleVM[];
+    mlro_signoff_cli_template: string;
+    ingestion_contract: string;
+    claim_ir_status: string;
+    claim_ir_digest: string | null;
+    agent_trace_status: string;
+    agent_trace_step_count: number;
+    agent_trace_red_flag_count: number;
+  };
+  panel_narrative_tour: {
+    computed_totals_by_currency: Record<string, string>;
+    all_spans: ProofSpan[];
+    sections: NarrativeSection[];
+  };
+  panel_crypto_cose: {
+    bundle_id: string;
+    case_id: string;
+    subject_id: string;
+    revision_number: number;
+    disposition: string;
+    compiled_at_utc: string | null;
+    proposer_model: string;
+    payload_digest: string | null;
+    compiler_key_id: string | null;
+    compiler_signature_status: string;
+    reviewer_id: string | null;
+    reviewer_signature_status: string;
+    scitt_log_status: string;
+    witness_quorum_status: string;
+    fincen_xml_status: string;
+    fincen_whole_dollar_total: string | null;
+    bsa_tipping_off_redacted: boolean;
+    audit_errors: string[];
+  };
+  webcrypto_envelope?: WebCryptoEnvelope;
+}
+
+export interface WorkbenchCaseResponse {
+  target_id: string;
+  view_model: WorkbenchViewModel;
+  graph: WorkbenchGraphPayload;
+  revisions: {
+    revision_number: number;
+    supersession_status: string;
+    supersedes_bundle_id: string | null;
+    superseded_by_bundle_id: string | null;
+  };
+  links: {
+    inspector_html: string;
+    inspector_md: string;
+  };
+}
+
+export interface DomainCryptoAuditResult {
+  domain: string;
+  label: string;
+  status: "VERIFIED" | "FAILED" | "KEY_NOT_SUPPLIED" | "NOT_ATTACHED" | "PQC_SERVER_ONLY";
+  detail: string;
+}
+
+export interface InvestigateResult {
+  verified: boolean;
+  proposer_mode: string;
+  bundle_id?: string;
+  case_id: string;
+  disposition: string;
+  payload_digest?: string;
+  smt_status?: string;
+  elapsed_ms: number;
+  workbench_case_url?: string;
+  attempts: { attempt: number; passed: boolean; violation_codes: string[] }[];
+  violations?: { code: string; field?: string; severity?: string; message: string }[];
+}
+
+export interface Faq4ClearResult {
+  cleared: boolean;
+  bundle_id?: string;
+  case_id?: string;
+  disposition?: string;
+  payload_digest?: string;
+  elapsed_ms?: number;
+  tokens_used?: number;
+  workbench_case_url?: string;
+  detail?: string;
+}

@@ -457,6 +457,13 @@ def build_raw_showcase_seeds() -> RawShowcaseSeedBundle:
         typologies=["OFF_LEDGER_314A"],
         proposer_model="argus-showcase-claim-ir-v2",
         contributors=["agent-triage-v2"],
+        agent_delegation=AgentDelegation(
+            agent_id="agent-triage-v2",
+            delegator_principal_id="svc-aml-intake",
+            allowed_scopes=["DRAFT_INVESTIGATION", "COMPILE_CLAIM_IR"],
+            session_id="sess-showcase-02",
+            expires_at_utc="2026-06-16T00:00:00Z",
+        ),
     )
     hole_bundle = compile_signed_bundle(
         hole_prop,

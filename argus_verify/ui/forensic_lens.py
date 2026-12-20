@@ -251,6 +251,29 @@ def _render_bipartite_flow_svg(txs: tuple[LedgerTxRowVM, ...]) -> str:
     extra_note = f" · +{hidden_lane_count} additional lane(s) in table" if hidden_lane_count else ""
     svg_parts.append("</svg>")
 
+    lane_table_rows = "".join(
+        "<tr>"
+        f'<td class="mono">{esc(src)} -&gt; {esc(dst)}</td>'
+        f'<td class="mono">{esc(scope_cls.upper())}</td>'
+        f'<td class="num">{len(lane_tx_ids[(src, dst, ccy, scope_cls)])}</td>'
+        f'<td class="num amount">{esc(ccy)} {esc(decimal_string(amt))}</td>'
+        f'<td class="mono">{esc(", ".join(lane_tx_ids[(src, dst, ccy, scope_cls)][:6]))}'
+        f'{"…" if len(lane_tx_ids[(src, dst, ccy, scope_cls)]) > 6 else ""}</td>'
+        "</tr>"
+        for (src, dst, ccy, scope_cls), amt in sorted_lanes
+    )
+    data_equiv_html = (
+        '<details class="svg-data-equivalent">'
+        f"<summary>Tabular data equivalent ({len(sorted_lanes)} flow lane(s), all lanes included)</summary>"
+        '<div class="table-scroll">'
+        '<table class="forensic-table" aria-label="Directed money-flow conservation lanes tabular equivalent">'
+        '<thead><tr><th scope="col">Lane (Source -&gt; Target)</th><th scope="col">Scope</th>'
+        '<th scope="col" class="num">Tx Count</th><th scope="col" class="num">Conserved Net</th>'
+        '<th scope="col">Ledger TX IDs</th></tr></thead>'
+        f"<tbody>{lane_table_rows}</tbody>"
+        "</table></div></details>"
+    )
+
     return (
         '<figure class="forensic-svg-card">'
         '<figcaption class="forensic-svg-head">'
@@ -262,7 +285,9 @@ def _render_bipartite_flow_svg(txs: tuple[LedgerTxRowVM, ...]) -> str:
         + '<span><span class="legend-line-solid"></span> Cited Eligible</span>'
         + '<span><span class="legend-line-dashed"></span> Context / Excluded</span>'
         + f'<span><span class="legend-line-dotted"></span> Ineligible / Reversed{esc(extra_note)}</span>'
-        + "</div></figure>"
+        + "</div>"
+        + data_equiv_html
+        + "</figure>"
     )
 
 
@@ -326,6 +351,7 @@ def _render_temporal_threshold_svg(vm: InspectorViewModel) -> str:
 
     valid_dts = [dt for _, _, dt in plotted if dt is not None]
     use_time_axis = len(valid_dts) == len(plotted) and len(plotted) >= 2
+    ordinal_fallback = len(valid_dts) != len(plotted)
     t_min_s = 0.0
     t_span_s = 1.0
     window_badge = f"{len(plotted)} event(s)"
@@ -335,6 +361,8 @@ def _render_temporal_threshold_svg(vm: InspectorViewModel) -> str:
         t_max_s = max(ts_vals)
         t_span_s = max(t_max_s - t_min_s, 1.0)
         window_badge = f"Δt = {_format_duration_compact(t_max_s - t_min_s)} ({len(plotted)} {primary_ccy} legs)"
+    elif ordinal_fallback:
+        window_badge = f"[ORDINAL SEQUENCE — NON-PROPORTIONAL UTC AXIS] ({len(plotted)} {primary_ccy} leg(s))"
     elif valid_dts:
         window_badge = f"Single timestamp ({len(plotted)} {primary_ccy} leg)"
 
@@ -409,13 +437,42 @@ def _render_temporal_threshold_svg(vm: InspectorViewModel) -> str:
             "</g>"
         )
 
-    # Start & end UTC labels
+    # Start & end UTC labels (plus explicit non-proportional axis banner on malformed timestamps)
     first_ts = plotted[0][0].event_at[:19]
     last_ts = plotted[-1][0].event_at[:19]
-    svg_parts.append(
-        f'<text class="svg-axis-label" x="{plot_l}" y="{plot_b + 16}">{esc(first_ts)}</text>'
-        f'<text class="svg-axis-label" x="{plot_r}" y="{plot_b + 16}" text-anchor="end">{esc(last_ts)}</text>'
-        "</svg>"
+    if ordinal_fallback:
+        svg_parts.append(
+            f'<text class="svg-scale-warning" x="{int((plot_l + plot_r) / 2)}" y="{plot_b + 16}" text-anchor="middle">'
+            "ORDINAL INDEX (NON-UNIFORM / MALFORMED UTC)</text>"
+        )
+    else:
+        svg_parts.append(
+            f'<text class="svg-axis-label" x="{plot_l}" y="{plot_b + 16}">{esc(first_ts)}</text>'
+            f'<text class="svg-axis-label" x="{plot_r}" y="{plot_b + 16}" text-anchor="end">{esc(last_ts)}</text>'
+        )
+    svg_parts.append("</svg>")
+
+    timeline_table_rows = "".join(
+        "<tr>"
+        f'<td class="mono">{esc(tx.tx_id)}</td>'
+        f'<td class="timestamp">{esc(tx.event_at)}</td>'
+        f'<td class="num amount">{esc(primary_ccy)} {esc(decimal_string(amt))}</td>'
+        f'<td class="mono">{"INELIGIBLE" if not tx.eligible else ("CITED" if tx.cited else "CONTEXT")}</td>'
+        f'<td class="mono">{"IN_[80%,100%)_BAND" if (floor_val is not None and floor_val * Decimal("0.80") <= amt < floor_val and tx.eligible) else ("AT_OR_ABOVE_FLOOR" if (floor_val is not None and amt >= floor_val and tx.eligible) else "-")}</td>'
+        "</tr>"
+        for tx, amt, _ in plotted
+    )
+    timeline_equiv_html = (
+        '<details class="svg-data-equivalent">'
+        f"<summary>Tabular data equivalent ({len(plotted)} {esc(primary_ccy)} event(s)"
+        f"{', ordinal fallback' if ordinal_fallback else ''})</summary>"
+        '<div class="table-scroll">'
+        '<table class="forensic-table" aria-label="Chronological structuring and statutory floor tabular equivalent">'
+        '<thead><tr><th scope="col">TX ID</th><th scope="col">Event At (UTC)</th>'
+        '<th scope="col" class="num">Conserved Net</th><th scope="col">Scope</th>'
+        '<th scope="col">Threshold Band</th></tr></thead>'
+        f"<tbody>{timeline_table_rows}</tbody>"
+        "</table></div></details>"
     )
 
     extra_ccy_txt = f" · +{len(other_ccys)} other ccy in table" if other_ccys else ""
@@ -432,7 +489,9 @@ def _render_temporal_threshold_svg(vm: InspectorViewModel) -> str:
         + '<span><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle class="legend-dot" cx="5" cy="5" r="4"/></svg> Cited Eligible</span>'
         + '<span><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect class="legend-sq" x="1" y="1" width="8" height="8"/></svg> Context / Excluded</span>'
         + '<span><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><polygon class="legend-dia" points="5,1 9,5 5,9 1,5"/></svg> Ineligible</span>'
-        + "</div></figure>"
+        + "</div>"
+        + timeline_equiv_html
+        + "</figure>"
     )
 
 
@@ -787,7 +846,7 @@ def render_revision_diff_html(
             else:
                 tok_html.append(esc(tok.text, allow_newlines=True))
         state_lbl = "CHANGED" if sec.changed else "IDENTICAL"
-        st_cls = "state-token state-warn" if sec.changed else "state-token state-ok"
+        st_cls = "state-token state-warn" if sec.changed else "state-token state-nominal"
         sec_blocks.append(
             '<section class="narrative-section">'
             f'<h3>{esc(sec.section)} <span class="{st_cls}">{state_lbl}</span></h3>'
@@ -799,6 +858,20 @@ def render_revision_diff_html(
         f'<a class="case-tab case-tab-md" href="{_safe_rel_href(md_href)}">AGENT /MD DIFF</a>'
         if md_href
         else ""
+    )
+
+    invariance_kicker = (
+        "Verified bit-invariance of ledger, policy, certificates &amp; totals across linked MLRO revision"
+        if (diff_vm.evidence_invariant_preserved and diff_vm.lineage_linked)
+        else (
+            "Tampered revision detected — evidence invariance CANNOT be attested"
+            if either_tampered
+            else (
+                "Unlinked comparison with preserved evidence anchors"
+                if diff_vm.evidence_invariant_preserved
+                else "Comparison across unlinked or mutated bundles — inspect every MUTATED anchor row below"
+            )
+        )
     )
 
     return (
@@ -830,7 +903,7 @@ def render_revision_diff_html(
         f"      {md_tab}\n"
         "    </nav>\n"
         "  </header>\n"
-        f'  <section id="verdict-banner" class="verdict-banner {banner_cls}" role="status" aria-label="Evidence invariance verdict">\n'
+        f'  <section id="verdict-banner" class="verdict-banner {banner_cls}" role="{"alert" if either_tampered else "status"}" aria-label="Evidence invariance verdict">\n'
         '    <div class="verdict-header">\n'
         f'      <span id="verdict-token" class="verdict-token">{esc(banner_token)}</span>\n'
         f'      <span class="verdict-meta">CaMeL Diff Commitment: {esc(diff_vm.trusted_diff_commitment_sha256[:16])}…</span>\n'
@@ -841,7 +914,7 @@ def render_revision_diff_html(
         '    <section class="panel panel-span-12" aria-labelledby="h-diff-digests">\n'
         '      <div class="panel-head">\n'
         '        <h2 id="h-diff-digests">Cryptographic Evidence Invariance &amp; Governance Progression Matrix</h2>\n'
-        '        <span class="panel-kicker">Proves underlying ledger/policy/totals did not mutate across MLRO sign-off</span>\n'
+        f'        <span class="panel-kicker">{invariance_kicker}</span>\n'
         "      </div>\n"
         '      <div class="table-scroll">\n'
         '        <table class="forensic-table" aria-label="Cryptographic revision digest invariance comparison">\n'

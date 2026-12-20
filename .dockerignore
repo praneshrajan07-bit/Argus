@@ -16,9 +16,10 @@ knowledge_base/
 benchmarks/harbor/
 benchmarks/results/
 
-# Cloud IaC, local scripts & generated SBOM (built/run outside runtime container)
+# Cloud IaC, local scripts, frontend SPA & generated SBOM (built/run outside runtime container)
 infra/
 scripts/
+web/
 sbom.cdx.json
 
 # Virtual environments & caches

@@ -1354,14 +1354,37 @@ class _VerifyModeHandlers:
             )
             rep_out["workpaper_export"] = wp_summary
             wp_note = f" | workpaper={wp_summary['out_dir']}"
+        text_out: str | None = None
+        if fmt == "text":
+            from .ui.view_model import (
+                _UNRESOLVED_HOLE_APPROVAL_GATE_PREFIX,
+                VERDICT_METADATA,
+                _deduplicate_errors,
+                derive_verdict_lattice,
+            )
+
+            hole_gate_hit = any(
+                err.startswith(_UNRESOLVED_HOLE_APPROVAL_GATE_PREFIX) for err in report.errors
+            )
+            verdict_key = derive_verdict_lattice(
+                report,
+                unresolved_typed_hole_count=1 if hole_gate_hit else 0,
+            )
+            v_token = VERDICT_METADATA[verdict_key]["token"]
+            dedup_errs = _deduplicate_errors(report.errors)
+            if report.verified:
+                text_out = (
+                    f"{v_token} (policy={report.policy_status}, scitt={report.scitt_log_status}, "
+                    f"mlro={report.reviewer_signature_status}){wp_note}"
+                )
+            else:
+                text_out = (
+                    f"{v_token} ({len(dedup_errs)} finding(s): {list(dedup_errs[:3])}){wp_note}"
+                )
         _emit(
             rep_out,
             fmt=fmt,
-            text_summary=(
-                f"BUNDLE VERIFIED (policy={report.policy_status}, scitt={report.scitt_log_status}){wp_note}"
-                if report.verified
-                else f"BUNDLE FAILED ({len(report.errors)} error(s): {report.errors[:3]}){wp_note}"
-            ),
+            text_summary=text_out,
         )
         return 0 if report.verified else 1
 

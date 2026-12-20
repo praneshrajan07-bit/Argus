@@ -56,7 +56,7 @@ from .proposer import ClaimIRSubmission, ProposedInvestigation
 from .repair import RepairFeedback, RepairRunResult, verify_and_repair
 from .verifier import VerificationPolicy
 
-MAX_LLM_RESPONSE_BYTES: int = 256 * 1024  # 256 KiB hard response cap
+MAX_LLM_RESPONSE_BYTES: int = 2 * 1024 * 1024  # 2 MiB bounded response cap (supports large multi-hop ClaimIR)
 _READ_CHUNK_BYTES: int = 16 * 1024  # 16 KiB bounded chunk size for deadline checks
 DEFAULT_TIMEOUT_SECONDS: float = 30.0
 MAX_TIMEOUT_SECONDS: float = 300.0
@@ -1284,6 +1284,150 @@ class OpenAICompatibleAdapter(_BaseProposerAdapter):
             return content
         except (KeyError, IndexError, TypeError) as exc:
             raise LLMAdapterValidationError(f"Malformed OpenAI-compatible response envelope: {exc}") from None
+
+
+class AzureOpenAIAdapter(_BaseProposerAdapter):
+    """Stdlib adapter for Azure AI Foundry / Azure OpenAI `/openai/deployments/{deployment}/chat/completions`.
+
+    Supports both Azure Managed Identity RBAC (`bearer_token` / `token_provider` via `Authorization: Bearer`)
+    and Azure API key (`api_key` / `AZURE_OPENAI_API_KEY` via `api-key` header) with zero extra dependencies,
+    socket-pinned anti-SSRF, zero redirects, and strict `ClaimIR` JSON Schema structured output support.
+    """
+
+    def __init__(
+        self,
+        *,
+        endpoint: str | None = None,
+        deployment: str | None = None,
+        api_version: str = "2025-01-01-preview",
+        api_key: str | None = None,
+        api_key_env: str = "AZURE_OPENAI_API_KEY",
+        bearer_token: str | None = None,
+        token_provider: Callable[[], str] | None = None,
+        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+        max_response_bytes: int = MAX_LLM_RESPONSE_BYTES,
+        allow_loopback_http: bool = False,
+        allow_private_network: bool = False,
+        temperature: int = 0,
+        use_claim_ir_json_schema: bool = False,
+    ) -> None:
+        raw_ep = (
+            endpoint
+            if endpoint is not None
+            else (
+                os.environ.get("ARGUS_AZURE_OPENAI_ENDPOINT")
+                or os.environ.get("AZURE_OPENAI_ENDPOINT")
+                or ""
+            )
+        ).strip()
+        raw_dep = (
+            deployment
+            if deployment is not None
+            else (os.environ.get("ARGUS_AZURE_OPENAI_DEPLOYMENT") or "gpt-4.1-mini")
+        ).strip()
+        if not raw_ep:
+            raise LLMAdapterConfigError(
+                "AzureOpenAIAdapter requires endpoint= or ARGUS_AZURE_OPENAI_ENDPOINT / AZURE_OPENAI_ENDPOINT"
+            )
+        if not raw_dep:
+            raise LLMAdapterConfigError("AzureOpenAIAdapter requires non-empty deployment name")
+        clean_dep = _validate_no_ctl_chars("deployment", raw_dep)
+        clean_ver = _validate_no_ctl_chars("api_version", api_version.strip())
+        if not clean_ver:
+            raise LLMAdapterConfigError("AzureOpenAIAdapter requires non-empty api_version")
+        super().__init__(
+            provider_name="azure_openai",
+            model_name=clean_dep,
+            max_response_bytes=max_response_bytes,
+        )
+        full_url = (
+            f"{raw_ep.rstrip('/')}/openai/deployments/{urllib.parse.quote(clean_dep, safe='')}"
+            f"/chat/completions?api-version={urllib.parse.quote(clean_ver, safe='')}"
+        )
+        self._endpoint_url = _validate_endpoint_url(
+            full_url,
+            allow_loopback_http=allow_loopback_http,
+            allow_private_network=allow_private_network,
+        )
+        self._timeout_seconds = _validate_timeout(timeout_seconds)
+        self._allow_loopback_http = allow_loopback_http
+        self._allow_private_network = allow_private_network
+        self._api_key = _validate_no_ctl_chars("api_key", api_key) if api_key is not None else None
+        self._api_key_env = api_key_env
+        self._bearer_token = (
+            _validate_no_ctl_chars("bearer_token", bearer_token) if bearer_token is not None else None
+        )
+        self._token_provider = token_provider
+        self._temperature = int(temperature)
+        self._use_claim_ir_json_schema = bool(use_claim_ir_json_schema)
+
+    def _resolve_auth_headers(self) -> tuple[dict[str, str], tuple[str, ...]]:
+        if self._token_provider is not None:
+            tok = _validate_no_ctl_chars("bearer_token", self._token_provider()).strip()
+            if not tok:
+                raise LLMAdapterConfigError("AzureOpenAIAdapter token_provider returned an empty bearer token")
+            return {"Authorization": f"Bearer {tok}"}, (tok,)
+        if self._bearer_token is not None and self._bearer_token.strip():
+            tok = self._bearer_token.strip()
+            return {"Authorization": f"Bearer {tok}"}, (tok,)
+        key = self._api_key if self._api_key is not None else os.environ.get(self._api_key_env, "")
+        cleaned = _validate_no_ctl_chars("api_key", key).strip()
+        if not cleaned:
+            raise LLMAdapterConfigError(
+                f"Missing Azure OpenAI credential (pass bearer_token/token_provider, api_key=, or set {self._api_key_env})"
+            )
+        return {"api-key": cleaned}, (cleaned,)
+
+    def __repr__(self) -> str:
+        return (
+            f"AzureOpenAIAdapter(deployment={self._model_name!r}, "
+            f"endpoint_url={self._endpoint_url!r}, credentials='***')"
+        )
+
+    def _invoke_raw(
+        self,
+        prompt: str,
+        *,
+        attempt: int,
+        feedback: RepairFeedback | None,
+    ) -> str:
+        headers, secrets = self._resolve_auth_headers()
+        response_format: dict[str, Any] = (
+            {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "argus_claim_ir_submission",
+                    "strict": True,
+                    "schema": build_claim_ir_json_schema(),
+                },
+            }
+            if self._use_claim_ir_json_schema
+            else {"type": "json_object"}
+        )
+        body = _post_json_bounded(
+            self._endpoint_url,
+            headers=headers,
+            payload={
+                "temperature": self._temperature,
+                "response_format": response_format,
+                "messages": [{"role": "user", "content": prompt}],
+            },
+            timeout_seconds=self._timeout_seconds,
+            max_response_bytes=self._max_response_bytes,
+            allow_loopback_http=self._allow_loopback_http,
+            allow_private_network=self._allow_private_network,
+            secret_tokens=secrets,
+        )
+        try:
+            choices = body["choices"]
+            if not isinstance(choices, list) or not choices:
+                raise KeyError("choices")
+            content = choices[0]["message"]["content"]
+            if not isinstance(content, str):
+                raise TypeError("message.content must be str")
+            return content
+        except (KeyError, IndexError, TypeError) as exc:
+            raise LLMAdapterValidationError(f"Malformed Azure OpenAI response envelope: {exc}") from None
 
 
 class AnthropicAdapter(_BaseProposerAdapter):

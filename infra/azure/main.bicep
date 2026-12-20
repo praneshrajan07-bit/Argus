@@ -1,30 +1,51 @@
 // =============================================================================
-// argus-verify v2.0 — Zero-Burn ($0.00/mo Post-Trial) Azure Always Free IaC
+// argus-verify v3.0 — Frontier $100 Azure Credit IaC (+ $0.00 Always-Free Mode)
 //
-// FinOps Guarantees (Machine-Audited by scripts/verify_deployment.py):
-//   1. ZERO Azure Container Registry (Basic ACR costs ~$5/mo post-trial) ->
-//      pulls immutable OCI images directly from ghcr.io.
-//   2. ZERO Log Analytics Workspace -> omit appLogsConfiguration entirely on
-//      managedEnvironments@2024-03-01 (live ARM preflight rejects literal
-//      destination:'none' with InvalidRequestParameterWithDetails; omitting
-//      appLogsConfiguration disables log ingestion at $0.00/mo).
-//   3. Single-Revision Scale-to-Zero -> activeRevisionsMode = 'Single',
-//      minReplicas = 0, maxReplicas = 1 on Consumption (0.25 vCPU / 0.5 GiB =>
-//      200 active compute hours/mo inside the 180k vCPU-s / 360k GiB-s grant).
-//   4. Azure Static Web Apps Free SKU in a validated SWA control-plane region.
-//   5. Conditional $1.00/mo Microsoft.Consumption/budgets alert when emails are
-//      supplied; optional Cosmos DB Free Tier strictly opt-in (false by default)
-//      and hard-capped at 1,000 RU/s.
+// Governed by FRONTIER_CHARTER.md (ADR-022) & audited by scripts/verify_deployment.py:
+//   Default Profile (`frontier-100usd`, hard-guarded <= $95 / $100 Azure Free Trial):
+//     1. ZERO Azure Container Registry (pulls immutable @sha256 images from ghcr.io).
+//     2. User-Assigned Managed Identity RBAC (zero raw cloud credentials in env vars).
+//     3. Azure Container Apps Consumption: 1.0 vCPU / 2.0 GiB, Multiple revisions
+//        (blue/green zero-downtime traffic splitting), maxReplicas: 5, persistent
+//        Azure Files `/var/lib/argus` volume mount for durable SCITT logs & bundles
+//        (first 180k vCPU-s, 360k GiB-s & 2M HTTP requests FREE every month).
+//     4. Azure Static Web Apps hosting the compiled `web/` React 19 + TS Interactive
+//        Graph Forensics Workbench + archival `/inspector/*` & `/llms.txt` (Free SKU
+//        default $0.00/mo, 100 GB bandwidth, global TLS).
+//     5. Azure Cosmos DB Free Tier (1,000 RU/s, 25 GB SSD, totalThroughputLimit: 1000
+//        hard cap = $0.00/mo lifetime free) for durable Alert Queues & Case Lineage.
+//     6. Azure Storage Standard_LRS (private WORM-ready Blob containers + Azure Files
+//        share, TLS 1.2+, allowBlobPublicAccess: false, ~$0.50-$1.50/mo).
+//     7. Azure Key Vault Standard RBAC (azkv:// hardware/vault custody, $0.03/10k ops;
+//        Managed HSM ~$3.20/hr strictly forbidden).
+//     8. Azure Monitor Log Analytics + Application Insights hard-capped at 0.15 GB/day
+//        (4.5 GB/mo <= 5 GB/mo free grant = $0.00/mo, BSA 31 U.S.C. 5318(g)(2) zero-PII).
+//     9. Optional Serverless Azure AI Foundry / Azure OpenAI (`gpt-4.1-mini`
+//        GlobalStandard pay-per-token; PTU hourly provisioning strictly forbidden).
+//    10. Conditional Microsoft.Consumption/budgets guard capped strictly <= $100
+//        (default $95 in `frontier-100usd`, $1 in `always-free`) at 50/80/90/100%.
 // =============================================================================
 
 targetScope = 'resourceGroup'
+
+@allowed([
+  'frontier-100usd'
+  'always-free'
+])
+@description('Deployment FinOps profile: frontier-100usd (default <=$95 enterprise stack) or always-free ($0.00/mo minimal stack).')
+param deploymentProfile string = 'frontier-100usd'
+
+@minValue(1)
+@maxValue(100)
+@description('Hard monthly Azure Cost Management budget ceiling in USD (must be <= 100 for Azure Free Trial protection).')
+param budgetAmountUsd int = 95
 
 @minLength(3)
 @maxLength(20)
 @description('Lowercase alphanumeric/hyphen prefix for Azure resource names.')
 param namePrefix string = 'argus-verify'
 
-@description('Primary Azure region for Container Apps Managed Environment & optional Cosmos DB.')
+@description('Primary Azure region for Container Apps, Storage, Key Vault, Cosmos DB, Monitor, and Azure OpenAI.')
 param location string = resourceGroup().location
 
 @allowed([
@@ -36,6 +57,13 @@ param location string = resourceGroup().location
 ])
 @description('Azure Static Web Apps control-plane region (restricted to Azure SWA supported regions).')
 param swaLocation string = 'eastus2'
+
+@allowed([
+  'Free'
+  'Standard'
+])
+@description('Azure Static Web Apps SKU (Free = $0.00/mo default; Standard = ~$9/mo inside $100 credit).')
+param swaSku string = 'Free'
 
 @description('OCI container image reference (public or private GHCR @sha256-pinned release image; zero ACR).')
 param containerImage string = 'ghcr.io/praneshrajan07-bit/argus-verify:latest'
@@ -55,14 +83,14 @@ param forwardedAllowIps string = '127.0.0.1'
 param argusApiToken string = ''
 
 @secure()
-@description('Optional persistent Ed25519 private PEM for ARGUS_SIGNING_KEY_PEM across scale-to-zero cold starts.')
+@description('Optional persistent Ed25519 private PEM for ARGUS_SIGNING_KEY_PEM across cold starts.')
 param argusSigningKeyPem string = ''
 
 @secure()
 @description('Optional separate Ed25519 private PEM for ARGUS_LOG_KEY_PEM (defaults to compiler key when omitted).')
 param argusLogKeyPem string = ''
 
-@description('Optional notification emails to arm the $1.00/mo Azure Consumption budget alert (leave empty for CI/what-if).')
+@description('Optional notification emails to arm the Azure Consumption budget alert (leave empty for CI/what-if).')
 param budgetAlertEmails array = []
 
 @description('First day of current UTC month in ISO-8601 format for Microsoft.Consumption/budgets.')
@@ -71,14 +99,40 @@ param budgetStartDate string = '${utcNow('yyyy-MM')}-01T00:00:00Z'
 @description('Deploy the Container App sidecar (set false to pre-provision SWA + Environment + Budget before attaching a private GHCR pull token).')
 param deployContainerApp bool = true
 
-@description('Opt-in only (Azure permits strictly 1 enableFreeTier Cosmos DB account per subscription).')
-param enableCosmosFreeTier bool = false
+@description('Keep 1 warm Container App replica in frontier-100usd for zero cold-start latency (~$8-$10/mo idle; false = scale-to-zero).')
+param enableWarmReplica bool = false
 
+@description('Provision Cosmos DB Free Tier (1,000 RU/s + 25 GB lifetime free; Azure allows 1 enableFreeTier account per subscription).')
+param enableCosmosFreeTier bool = true
+
+@description('Provision serverless pay-per-token Azure AI Foundry / Azure OpenAI (gpt-4.1-mini GlobalStandard; $0 idle cost) in frontier-100usd.')
+param enableAzureOpenAI bool = true
+
+@description('Azure OpenAI serverless deployment name for the untrusted AML graph proposer.')
+param openAiDeploymentName string = 'gpt-4.1-mini'
+
+@description('Daily Log Analytics ingestion cap in GB (0.15 GB/day = 4.5 GB/mo <= 5 GB/mo Azure free grant).')
+param logDailyQuotaGb string = '0.15'
+
+var isFrontier = deploymentProfile == 'frontier-100usd'
+var effectiveBudgetUsd = isFrontier ? budgetAmountUsd : 1
+var effectiveSwaSku = isFrontier ? swaSku : 'Free'
 var suffix = take(uniqueString(resourceGroup().id), 6)
+var cleanPrefix = toLower(replace(namePrefix, '-', ''))
 var envName = toLower('${namePrefix}-env-${suffix}')
 var appName = toLower('${namePrefix}-api-${suffix}')
 var swaName = toLower('${namePrefix}-ui-${suffix}')
 var cosmosName = toLower('${namePrefix}-db-${suffix}')
+var identityName = toLower('${namePrefix}-id-${suffix}')
+var logWorkspaceName = toLower('${namePrefix}-logs-${suffix}')
+var appInsightsName = toLower('${namePrefix}-appi-${suffix}')
+var storageName = take('${cleanPrefix}st${suffix}', 24)
+var keyVaultName = take('${cleanPrefix}-kv-${suffix}', 24)
+var openAiName = toLower('${namePrefix}-ai-${suffix}')
+
+var keyVaultCryptoUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '12338af0-0e69-4776-bea7-57ae8d297424')
+var keyVaultSecretsUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458b-17de-408a-b874-0445c86b69e6')
+var openAiUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd')
 
 var containerSecrets = concat(
   !empty(argusApiToken) ? [
@@ -115,28 +169,66 @@ var containerRegistries = !empty(ghcrPassword) && !empty(ghcrUsername) ? [
   }
 ] : []
 
-var baseEnv = [
-  {
-    name: 'PORT'
-    value: '8000'
-  }
-  {
-    name: 'PYTHONHASHSEED'
-    value: '0'
-  }
-  {
-    name: 'HOME'
-    value: '/tmp'
-  }
-  {
-    name: 'TMPDIR'
-    value: '/tmp'
-  }
-  {
-    name: 'ARGUS_FORWARDED_ALLOW_IPS'
-    value: forwardedAllowIps
-  }
-]
+var baseEnv = concat(
+  [
+    {
+      name: 'PORT'
+      value: '8000'
+    }
+    {
+      name: 'PYTHONHASHSEED'
+      value: '0'
+    }
+    {
+      name: 'HOME'
+      value: '/tmp'
+    }
+    {
+      name: 'TMPDIR'
+      value: '/tmp'
+    }
+    {
+      name: 'ARGUS_FORWARDED_ALLOW_IPS'
+      value: forwardedAllowIps
+    }
+    {
+      name: 'ARGUS_DEPLOYMENT_PROFILE'
+      value: deploymentProfile
+    }
+  ],
+  isFrontier ? [
+    {
+      name: 'ARGUS_LOG_STORE_PATH'
+      value: '/var/lib/argus/scitt_log.jsonl'
+    }
+    {
+      name: 'ARGUS_BUNDLE_STORE_DIR'
+      value: '/var/lib/argus/bundles'
+    }
+    {
+      name: 'ARGUS_VAULT_DIR'
+      value: '/var/lib/argus/vault'
+    }
+    {
+      name: 'ARGUS_AZURE_KEYVAULT_URL'
+      value: keyVault.?properties.vaultUri ?? ''
+    }
+    {
+      name: 'AZURE_CLIENT_ID'
+      value: managedIdentity.?properties.clientId ?? ''
+    }
+  ] : [],
+  isFrontier && enableAzureOpenAI ? [
+    {
+      name: 'ARGUS_AZURE_OPENAI_ENDPOINT'
+      value: openAiAccount.?properties.endpoint ?? ''
+    }
+    {
+      name: 'ARGUS_AZURE_OPENAI_DEPLOYMENT'
+      value: openAiDeploymentName
+    }
+  ] : []
+)
 
 var secretEnv = concat(
   !empty(argusApiToken) ? [
@@ -159,47 +251,208 @@ var secretEnv = concat(
   ] : []
 )
 
-// 1. Azure Static Web Apps — Free SKU ($0.00/mo, 100 GB/mo bandwidth, global TLS)
+// 1. User-Assigned Managed Identity (Zero static cloud credentials in frontier-100usd)
+resource managedIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = if (isFrontier) {
+  name: identityName
+  location: location
+}
+
+// 2. Azure Static Web Apps — Hosts React 19 + TS Interactive Graph Forensics Workbench + Archival Inspector
 resource staticWebApp 'Microsoft.Web/staticSites@2023-12-01' = {
   name: swaName
   location: swaLocation
   sku: {
-    name: 'Free'
-    tier: 'Free'
+    name: effectiveSwaSku
+    tier: effectiveSwaSku
   }
   properties: {
-    stagingEnvironmentPolicy: 'Disabled'
+    stagingEnvironmentPolicy: effectiveSwaSku == 'Standard' ? 'Enabled' : 'Disabled'
     allowConfigFileUpdates: true
     enterpriseGradeCdnStatus: 'Disabled'
   }
 }
 
-// 2. Azure Container Apps Managed Environment — Consumption only, ZERO Log Analytics
-//    (appLogsConfiguration intentionally omitted: live ARM 2024-03-01 rejects literal 'none'
-//    and defaults cleanly to disabled logging with zero Log Analytics workspace when omitted).
-resource containerAppEnv 'Microsoft.App/managedEnvironments@2024-03-01' = {
-  name: envName
+// 3. Azure Monitor Log Analytics + Application Insights (Hard-capped 0.15 GB/day <= 5 GB/mo FREE grant)
+resource logWorkspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = if (isFrontier) {
+  name: logWorkspaceName
   location: location
   properties: {
-    zoneRedundant: false
-    workloadProfiles: [
-      {
-        name: 'Consumption'
-        workloadProfileType: 'Consumption'
-      }
-    ]
+    sku: {
+      name: 'PerGB2018'
+    }
+    retentionInDays: 30
+    workspaceCapping: {
+      dailyQuotaGb: json(logDailyQuotaGb)
+    }
+    publicNetworkAccessForIngestion: 'Enabled'
+    publicNetworkAccessForQuery: 'Enabled'
   }
 }
 
-// 3. Azure Container App — Single Revision, Scale-to-Zero (minReplicas: 0, maxReplicas: 1)
+resource appInsights 'Microsoft.Insights/components@2020-02-02' = if (isFrontier) {
+  name: appInsightsName
+  location: location
+  kind: 'web'
+  properties: {
+    Application_Type: 'web'
+    WorkspaceResourceId: logWorkspace.id
+    RetentionInDays: 30
+  }
+}
+
+// 4. Azure Storage (Standard_LRS): Private WORM-Ready Blob Vault + C2SP Tiles + Azure Files Persistent Mount
+resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = if (isFrontier) {
+  name: storageName
+  location: location
+  sku: {
+    name: 'Standard_LRS'
+  }
+  kind: 'StorageV2'
+  properties: {
+    accessTier: 'Hot'
+    allowBlobPublicAccess: false
+    allowSharedKeyAccess: true
+    minimumTlsVersion: 'TLS1_2'
+    supportsHttpsTrafficOnly: true
+  }
+}
+
+resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = if (isFrontier) {
+  parent: storageAccount
+  name: 'default'
+  properties: {
+    isVersioningEnabled: true
+  }
+}
+
+resource wormBundleContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = if (isFrontier) {
+  parent: blobService
+  name: 'argus-worm-bundles'
+  properties: {
+    publicAccess: 'None'
+    immutableStorageWithVersioning: {
+      enabled: true
+    }
+  }
+}
+
+resource c2spTilesContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = if (isFrontier) {
+  parent: blobService
+  name: 'argus-c2sp-tiles'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
+resource fileService 'Microsoft.Storage/storageAccounts/fileServices@2023-05-01' = if (isFrontier) {
+  parent: storageAccount
+  name: 'default'
+}
+
+resource stateFileShare 'Microsoft.Storage/storageAccounts/fileServices/shares@2023-05-01' = if (isFrontier) {
+  parent: fileService
+  name: 'argus-state'
+  properties: {
+    shareQuota: 5
+    enabledProtocols: 'SMB'
+  }
+}
+
+// 5. Azure Key Vault (Standard RBAC — ~$0.03/10k ops; zero Managed HSM hourly burn)
+resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = if (isFrontier) {
+  name: keyVaultName
+  location: location
+  properties: {
+    tenantId: subscription().tenantId
+    sku: {
+      family: 'A'
+      name: 'standard'
+    }
+    enableRbacAuthorization: true
+    enableSoftDelete: true
+    softDeleteRetentionInDays: 7
+    publicNetworkAccess: 'Enabled'
+  }
+}
+
+resource kvCryptoRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (isFrontier) {
+  name: guid(keyVault.id, managedIdentity.id, keyVaultCryptoUserRoleId)
+  scope: keyVault
+  properties: {
+    roleDefinitionId: keyVaultCryptoUserRoleId
+    principalId: managedIdentity.?properties.principalId ?? ''
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource kvSecretsRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (isFrontier) {
+  name: guid(keyVault.id, managedIdentity.id, keyVaultSecretsUserRoleId)
+  scope: keyVault
+  properties: {
+    roleDefinitionId: keyVaultSecretsUserRoleId
+    principalId: managedIdentity.?properties.principalId ?? ''
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// 6. Azure Container Apps Managed Environment + Persistent Azure Files Volume
+resource containerAppEnv 'Microsoft.App/managedEnvironments@2024-03-01' = {
+  name: envName
+  location: location
+  properties: union(
+    {
+      zoneRedundant: false
+      workloadProfiles: [
+        {
+          name: 'Consumption'
+          workloadProfileType: 'Consumption'
+        }
+      ]
+    },
+    isFrontier ? {
+      appLogsConfiguration: {
+        destination: 'log-analytics'
+        logAnalyticsConfiguration: {
+          customerId: logWorkspace.?properties.customerId ?? ''
+          #disable-next-line BCP422
+          sharedKey: logWorkspace.listKeys().primarySharedKey
+        }
+      }
+    } : {}
+  )
+}
+
+resource envStateStorage 'Microsoft.App/managedEnvironments/storages@2024-03-01' = if (isFrontier) {
+  parent: containerAppEnv
+  name: 'argus-state-vol'
+  properties: {
+    azureFile: {
+      accountName: storageAccount.name
+      #disable-next-line BCP422
+      accountKey: storageAccount.listKeys().keys[0].value
+      shareName: stateFileShare.name
+      accessMode: 'ReadWrite'
+    }
+  }
+}
+
+// 7. Azure Container App — Frontier (1.0 vCPU / 2.0 GiB, Multiple Revisions, maxReplicas: 5) or Always-Free
 resource containerApp 'Microsoft.App/containerApps@2024-03-01' = if (deployContainerApp) {
   name: appName
   location: location
+  identity: isFrontier ? {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${managedIdentity.id}': {}
+    }
+  } : {
+    type: 'None'
+  }
   properties: {
     managedEnvironmentId: containerAppEnv.id
     workloadProfileName: 'Consumption'
     configuration: {
-      activeRevisionsMode: 'Single'
+      activeRevisionsMode: isFrontier ? 'Multiple' : 'Single'
       ingress: {
         external: true
         targetPort: 8000
@@ -210,14 +463,27 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = if (deployConta
       secrets: containerSecrets
     }
     template: {
+      volumes: isFrontier ? [
+        {
+          name: 'argus-state'
+          storageType: 'AzureFile'
+          storageName: envStateStorage.name
+        }
+      ] : []
       containers: [
         {
           name: 'argus-verify'
           image: containerImage
           env: concat(baseEnv, secretEnv)
+          volumeMounts: isFrontier ? [
+            {
+              volumeName: 'argus-state'
+              mountPath: '/var/lib/argus'
+            }
+          ] : []
           resources: {
-            cpu: json('0.25')
-            memory: '0.5Gi'
+            cpu: isFrontier ? json('1.0') : json('0.25')
+            memory: isFrontier ? '2.0Gi' : '0.5Gi'
           }
           probes: [
             {
@@ -257,14 +523,14 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = if (deployConta
         }
       ]
       scale: {
-        minReplicas: 0
-        maxReplicas: 1
+        minReplicas: (isFrontier && enableWarmReplica) ? 1 : 0
+        maxReplicas: isFrontier ? 5 : 1
         rules: [
           {
             name: 'http-concurrency'
             http: {
               metadata: {
-                concurrentRequests: '10'
+                concurrentRequests: isFrontier ? '25' : '10'
               }
             }
           }
@@ -274,44 +540,8 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = if (deployConta
   }
 }
 
-// 4. Conditional $1.00/mo Cost Management Budget Alert (armed when emails are provided)
-resource costBudget 'Microsoft.Consumption/budgets@2023-05-01' = if (!empty(budgetAlertEmails)) {
-  name: '${namePrefix}-monthly-1usd-guard'
-  properties: {
-    category: 'Cost'
-    amount: 1
-    timeGrain: 'Monthly'
-    timePeriod: {
-      startDate: budgetStartDate
-    }
-    notifications: {
-      Actual_GreaterThan_80_Percent: {
-        enabled: true
-        operator: 'GreaterThan'
-        threshold: 80
-        thresholdType: 'Actual'
-        contactEmails: budgetAlertEmails
-      }
-      Actual_GreaterThan_100_Percent: {
-        enabled: true
-        operator: 'GreaterThanOrEqualTo'
-        threshold: 100
-        thresholdType: 'Actual'
-        contactEmails: budgetAlertEmails
-      }
-      Forecasted_GreaterThan_90_Percent: {
-        enabled: true
-        operator: 'GreaterThan'
-        threshold: 90
-        thresholdType: 'Forecasted'
-        contactEmails: budgetAlertEmails
-      }
-    }
-  }
-}
-
-// 5. Optional Cosmos DB Free Tier (strictly opt-in, hard-capped at 1,000 RU/s)
-resource cosmosAccount 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' = if (enableCosmosFreeTier) {
+// 8. Azure Cosmos DB Free Tier (1,000 RU/s + 25 GB lifetime FREE; hard-capped totalThroughputLimit: 1000)
+resource cosmosAccount 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' = if (isFrontier && enableCosmosFreeTier) {
   name: cosmosName
   location: location
   kind: 'GlobalDocumentDB'
@@ -336,6 +566,133 @@ resource cosmosAccount 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' = if (
   }
 }
 
+resource cosmosDatabase 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2024-05-15' = if (isFrontier && enableCosmosFreeTier) {
+  parent: cosmosAccount
+  name: 'argus'
+  properties: {
+    resource: {
+      id: 'argus'
+    }
+    options: {
+      throughput: 400
+    }
+  }
+}
+
+resource cosmosCasesContainer 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = if (isFrontier && enableCosmosFreeTier) {
+  parent: cosmosDatabase
+  name: 'cases'
+  properties: {
+    resource: {
+      id: 'cases'
+      partitionKey: {
+        paths: ['/case_id']
+        kind: 'Hash'
+      }
+    }
+  }
+}
+
+resource cosmosQueueContainer 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = if (isFrontier && enableCosmosFreeTier) {
+  parent: cosmosDatabase
+  name: 'queue_alerts'
+  properties: {
+    resource: {
+      id: 'queue_alerts'
+      partitionKey: {
+        paths: ['/queue_id']
+        kind: 'Hash'
+      }
+    }
+  }
+}
+
+// 9. Serverless Azure AI Foundry / Azure OpenAI (GlobalStandard pay-per-token; zero hourly PTU burn)
+resource openAiAccount 'Microsoft.CognitiveServices/accounts@2024-10-01' = if (isFrontier && enableAzureOpenAI) {
+  name: openAiName
+  location: location
+  kind: 'OpenAI'
+  sku: {
+    name: 'S0'
+  }
+  properties: {
+    customSubDomainName: openAiName
+    publicNetworkAccess: 'Enabled'
+  }
+}
+
+resource openAiDeployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = if (isFrontier && enableAzureOpenAI) {
+  parent: openAiAccount
+  name: openAiDeploymentName
+  sku: {
+    name: 'GlobalStandard'
+    capacity: 30
+  }
+  properties: {
+    model: {
+      format: 'OpenAI'
+      name: 'gpt-4.1-mini'
+      version: '2025-04-14'
+    }
+  }
+}
+
+resource openAiUserRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (isFrontier && enableAzureOpenAI) {
+  name: guid(openAiAccount.id, managedIdentity.id, openAiUserRoleId)
+  scope: openAiAccount
+  properties: {
+    roleDefinitionId: openAiUserRoleId
+    principalId: managedIdentity.?properties.principalId ?? ''
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// 10. Conditional Azure Cost Management Budget Guard (<= $95 in frontier-100usd, $1 in always-free)
+resource costBudget 'Microsoft.Consumption/budgets@2023-05-01' = if (!empty(budgetAlertEmails)) {
+  name: '${namePrefix}-monthly-${effectiveBudgetUsd}usd-guard'
+  properties: {
+    category: 'Cost'
+    amount: effectiveBudgetUsd
+    timeGrain: 'Monthly'
+    timePeriod: {
+      startDate: budgetStartDate
+    }
+    notifications: {
+      Actual_GreaterThan_50_Percent: {
+        enabled: true
+        operator: 'GreaterThan'
+        threshold: 50
+        thresholdType: 'Actual'
+        contactEmails: budgetAlertEmails
+      }
+      Actual_GreaterThan_80_Percent: {
+        enabled: true
+        operator: 'GreaterThan'
+        threshold: 80
+        thresholdType: 'Actual'
+        contactEmails: budgetAlertEmails
+      }
+      Forecasted_GreaterThan_90_Percent: {
+        enabled: true
+        operator: 'GreaterThan'
+        threshold: 90
+        thresholdType: 'Forecasted'
+        contactEmails: budgetAlertEmails
+      }
+      Actual_GreaterThan_100_Percent: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 100
+        thresholdType: 'Actual'
+        contactEmails: budgetAlertEmails
+      }
+    }
+  }
+}
+
+@description('Active deployment FinOps profile.')
+output activeDeploymentProfile string = deploymentProfile
+
 @description('Deployed Azure Container App name (empty when deployContainerApp is false).')
 output containerAppName string = deployContainerApp ? containerApp.name : ''
 
@@ -353,3 +710,9 @@ output swaDefaultHostname string = staticWebApp.properties.defaultHostname
 
 @description('Deployed Azure Static Web App HTTPS URL.')
 output swaHttpsUrl string = 'https://${staticWebApp.properties.defaultHostname}'
+
+@description('Deployed Azure Key Vault URI (empty in always-free profile).')
+output keyVaultUri string = isFrontier ? (keyVault.?properties.vaultUri ?? '') : ''
+
+@description('Deployed Azure OpenAI endpoint URI (empty when disabled or always-free).')
+output azureOpenAiEndpoint string = (isFrontier && enableAzureOpenAI) ? (openAiAccount.?properties.endpoint ?? '') : ''

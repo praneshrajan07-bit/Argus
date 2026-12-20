@@ -1060,6 +1060,9 @@ if TYPE_CHECKING:
         compute_aws_sigv4_headers as compute_aws_sigv4_headers,
     )
     from .kms import (
+        fetch_azure_managed_identity_token as fetch_azure_managed_identity_token,
+    )
+    from .kms import (
         resolve_signer_from_uri as resolve_signer_from_uri,
     )
     from .ledger import (
@@ -1112,6 +1115,9 @@ if TYPE_CHECKING:
     )
     from .llm_adapter import (
         AnthropicAdapter as AnthropicAdapter,
+    )
+    from .llm_adapter import (
+        AzureOpenAIAdapter as AzureOpenAIAdapter,
     )
     from .llm_adapter import (
         CallableProposerAdapter as CallableProposerAdapter,
@@ -2669,6 +2675,7 @@ _LAZY_MODULE_EXPORTS: dict[str, tuple[str, ...]] = {
     ".kms": (
         "AWSKMSSigner",
         "AzureKeyVaultSigner",
+        "fetch_azure_managed_identity_token",
         "CustodyMode",
         "HttpEnclaveSigner",
         "KMSError",
@@ -2704,6 +2711,7 @@ _LAZY_MODULE_EXPORTS: dict[str, tuple[str, ...]] = {
         "LLMAdapterTransportError",
         "LLMAdapterValidationError",
         "OllamaAdapter",
+        "AzureOpenAIAdapter",
         "OpenAICompatibleAdapter",
         "ProposerAdapter",
         "build_claim_ir_prompt",

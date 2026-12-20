@@ -66,6 +66,12 @@ def render_inspector_markdown(
         f"- `verdict`: `{vm.verdict}`",
         f"- `verdict_token`: `{vm.verdict_token}`",
         f"- `offline_audit_verified`: `{str(vm.audit_report.verified).lower()}`",
+        *(
+            [f"- `first_failing_morphism`: `{_c(vm.first_failing_morphism)}`"]
+            if vm.first_failing_morphism
+            else []
+        ),
+        f"- `epistemic_scope_notices`: `{_c(', '.join(vm.epistemic_scope_notices) if vm.epistemic_scope_notices else 'NONE')}`",
         f"- `disposition`: `{_c(p5.disposition)}`",
         f"- `classification`: `{_c(p5.classification)}`",
         f"- `filing_status`: `{_c(p5.filing_status)}`",
@@ -231,13 +237,18 @@ def render_inspector_markdown(
     totals_serialized = ", ".join(
         f"{_c(k)}={_c(v)}" for k, v in sorted(p4.computed_totals_by_currency.items())
     ) or "NONE"
+    totals_key = (
+        "unverified_tainted_totals_by_currency"
+        if vm.verdict == "TAMPERED_OR_FAILED"
+        else "computed_totals_by_currency"
+    )
     lines.extend([
         "## PANEL 4 — DEFRACTOR NARRATIVE SECTIONS & EXACT SPAN LINEAGE (pi_IR)",
         f"- `ingestion_contract`: `{_c(p3.ingestion_contract)}`",
         f"- `claim_ir_status`: `{_c(p3.claim_ir_status)}`",
         f"- `claim_ir_digest`: `{_c(p3.claim_ir_digest or 'NONE')}`",
         f"- `bound_span_count`: `{len(p4.all_spans)}`",
-        f"- `computed_totals_by_currency`: `{totals_serialized}`",
+        f"- `{totals_key}`: `{totals_serialized}`",
         "",
     ])
     for sec in p4.sections:
@@ -252,6 +263,11 @@ def render_inspector_markdown(
     lines.append("")
 
     # Panel 5: Sovereign Non-Repudiation & 5318(g)(2)
+    effective_fincen_md_status = (
+        "TAINTED_BY_TAMPER"
+        if vm.verdict == "TAMPERED_OR_FAILED" and p5.fincen_xml_status == "VERIFIED"
+        else p5.fincen_xml_status
+    )
     lines.extend([
         "## PANEL 5 — pi_COSE SOVEREIGN NON-REPUDIATION & 31 U.S.C. § 5318(g)(2)",
         f"- `payload_digest`: `{_c(p5.payload_digest or 'UNAVAILABLE')}`",
@@ -266,7 +282,7 @@ def render_inspector_markdown(
         + (f" (reviewer={_u(p5.reviewer_id)}, note={_u(p5.reviewer_note)})" if p5.reviewer_id else ""),
         f"- `scitt_log_status`: `{_c(p5.scitt_log_status)}` (`cose_receipt={str(p5.has_cose_receipt).lower()}`, `rfc9943_statement={str(p5.has_scitt_statement).lower()}`)",
         f"- `witness_quorum_status`: `{_c(p5.witness_quorum_status)}` (`cosignatures={p5.witness_cosignature_count}`)",
-        f"- `fincen_xml_status`: `{_c(p5.fincen_xml_status)}`",
+        f"- `fincen_xml_status`: `{_c(effective_fincen_md_status)}`",
         f"- `proposer_model`: {_u(p5.proposer_model)}",
     ])
     if p5.agent_delegation is not None:
