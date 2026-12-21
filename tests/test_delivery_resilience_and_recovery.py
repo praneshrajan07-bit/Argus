@@ -6,6 +6,7 @@ backup/restore archives, real CLI round-trips, and real adversarial falsifiers k
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import http.server
@@ -47,7 +48,7 @@ from argus_verify.crypto import Ed25519Signer, serialize_signature_envelope
 from argus_verify.emergency_halt import EmergencyHaltController
 from argus_verify.ledger import CanonicalLedger
 from argus_verify.proposer import NarrativeSections, ProposedInvestigation, SumByCurrencyClaim
-from argus_verify.server import create_sidecar_app
+from argus_verify.server import _HardenedSidecarASGIMiddleware, create_sidecar_app
 from argus_verify.transparency import JsonlFileLogStore, TransparencyLog
 from argus_verify.trust_root import InstitutionalTrustRoot, KeyGovernanceRecord
 from argus_verify.ui.showcase import export_static_inspector_bundle
@@ -309,6 +310,38 @@ def test_non_loopback_fail_closed_and_runtime_config_validation(monkeypatch: pyt
     with pytest.raises(RuntimeConfigError):
         create_sidecar_app()
 
+    # Defense-in-depth per-request ASGI middleware guard on 0.0.0.0 socket with zero tokens
+    monkeypatch.delenv("ARGUS_DEPLOYMENT_PROFILE", raising=False)
+    monkeypatch.delenv("ARGUS_BIND_HOST", raising=False)
+
+    async def _probe_0000_guard() -> int:
+        sent_status = 0
+
+        async def _inner(_scope: Any, _receive: Any, _send: Any) -> None:
+            raise AssertionError("Inner ASGI app must not run on unauth 0.0.0.0 mutation")
+
+        async def _recv() -> dict[str, Any]:
+            return {"type": "http.request", "body": b"{}", "more_body": False}
+
+        async def _send(msg: Any) -> None:
+            nonlocal sent_status
+            if msg.get("type") == "http.response.start":
+                sent_status = int(msg["status"])
+
+        mw = _HardenedSidecarASGIMiddleware(_inner)
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/v1/compile",
+            "server": ("0.0.0.0", 8000),
+            "client": ("203.0.113.10", 54321),
+            "headers": [(b"content-type", b"application/json")],
+        }
+        await mw(scope, _recv, _send)
+        return sent_status
+
+    assert asyncio.run(_probe_0000_guard()) == 403
+
 
 def test_same_origin_workbench_serving_sri_and_path_traversal_guard(tmp_path: Path) -> None:
     """Prove same-origin React 19 /workbench + /assets/* serving with live SHA-384 SRI & path confinement."""
@@ -498,6 +531,68 @@ def test_enclave_backup_and_clean_machine_restore_roundtrip_and_tamper_falsifier
         ])
         == 0
     )
+
+    # CLI error boundaries (--backup-state / --restore-state missing --out -> rc=2; invalid inputs -> rc=1)
+    assert cli_main(["verify", "--backup-state", str(state_dir), "--format", "json"]) == 2
+    assert cli_main(["verify", "--restore-state", str(cli_archive), "--format", "json"]) == 2
+    assert (
+        cli_main([
+            "verify",
+            "--backup-state",
+            str(tmp_path / "missing_enclave_dir"),
+            "--out",
+            str(tmp_path / "nope.zip"),
+            "--key",
+            str(priv_pem_path),
+            "--format",
+            "json",
+        ])
+        == 1
+    )
+    assert (
+        cli_main([
+            "verify",
+            "--restore-state",
+            str(tmp_path / "missing_archive.zip"),
+            "--out",
+            str(tmp_path / "nope_restore"),
+            "--compiler-pub",
+            str(pub_pem_path),
+            "--format",
+            "json",
+        ])
+        == 1
+    )
+
+    # Backup/restore structural error edges
+    with pytest.raises(EnclaveBackupError, match="does not exist"):
+        create_enclave_backup_archive(tmp_path / "no_such_state", tmp_path / "x.zip", signer=compiler_signer)
+    with pytest.raises(EnclaveBackupError, match="not found"):
+        restore_and_verify_enclave_backup(tmp_path / "no_such.zip", tmp_path / "r1", public_key_pem=compiler_signer.public_key_pem())
+
+    no_man_zip = tmp_path / "no_manifest.zip"
+    with zipfile.ZipFile(no_man_zip, "w") as zout:
+        zout.writestr("scitt_log.jsonl", b"{}\n")
+    with pytest.raises(EnclaveBackupError, match="BACKUP_MANIFEST_MISSING"):
+        restore_and_verify_enclave_backup(no_man_zip, tmp_path / "r_noman", public_key_pem=compiler_signer.public_key_pem())
+
+    bad_man_zip = tmp_path / "bad_manifest.zip"
+    with zipfile.ZipFile(bad_man_zip, "w") as zout:
+        zout.writestr("backup_manifest.json", b"{not-json")
+    with pytest.raises(EnclaveBackupError, match="BACKUP_MANIFEST_INVALID_JSON"):
+        restore_and_verify_enclave_backup(bad_man_zip, tmp_path / "r_badman", public_key_pem=compiler_signer.public_key_pem())
+
+    bad_ver_zip = tmp_path / "bad_ver.zip"
+    with zipfile.ZipFile(bad_ver_zip, "w") as zout:
+        zout.writestr("backup_manifest.json", json.dumps({"backup_version": "v999"}).encode("utf-8"))
+    with pytest.raises(EnclaveBackupError, match="BACKUP_MANIFEST_VERSION_INVALID"):
+        restore_and_verify_enclave_backup(bad_ver_zip, tmp_path / "r_badver", public_key_pem=compiler_signer.public_key_pem())
+
+    trav_zip = tmp_path / "traversal.zip"
+    with zipfile.ZipFile(trav_zip, "w") as zout:
+        zout.writestr("../escape.txt", b"boom")
+    with pytest.raises(EnclaveBackupError, match="BACKUP_UNSAFE_MEMBER_PATH"):
+        restore_and_verify_enclave_backup(trav_zip, tmp_path / "r_trav", public_key_pem=compiler_signer.public_key_pem())
 
     # Falsifier 1 (kills M362): cleartext non-AEAD .salts.json MUST be refused fail-closed!
     cleartext_dir = tmp_path / "cleartext_state"

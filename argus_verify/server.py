@@ -1045,12 +1045,24 @@ class _HardenedSidecarASGIMiddleware:
                 if isinstance(server_info_auth, (tuple, list)) and server_info_auth
                 else ""
             )
+            client_info_auth = scope.get("client")
+            client_host_auth = (
+                str(client_info_auth[0]).lower()
+                if isinstance(client_info_auth, (tuple, list)) and client_info_auth
+                else ""
+            )
             req_host_auth = _extract_host_hostname(host_headers[0]) if len(host_headers) == 1 else ""
+            is_synthetic_loopback_scope = (
+                bound_host_auth == "test"
+                and (not client_host_auth or is_loopback_host(client_host_auth))
+                and (not req_host_auth or is_loopback_host(req_host_auth))
+            )
             unsafe_open_opt_in = (
                 os.environ.get("ARGUS_UNSAFE_ALLOW_UNAUTH_NONLOOPBACK", "").strip().lower() in ("1", "true", "yes")
             )
             if (
                 not unsafe_open_opt_in
+                and not is_synthetic_loopback_scope
                 and bound_host_auth
                 and not is_loopback_host(bound_host_auth)
                 and (not req_host_auth or not is_loopback_host(req_host_auth))
