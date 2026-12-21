@@ -93,9 +93,12 @@ from .capabilities import (
     AuthenticatedPrincipal,
     EndpointCapability,
     SidecarAccessPolicy,
+    is_loopback_host,
+    is_non_loopback_runtime,
     open_vault_salts_envelope,
     resolve_vault_kek,
     seal_vault_salts_envelope,
+    validate_runtime_environment_config,
 )
 from .claim_ir import build_claim_ir_json_schema
 from .confidentiality import assert_zero_privileged_material
@@ -306,6 +309,7 @@ _KNOWN_STATIC_TELEMETRY_PATHS: frozenset[str] = frozenset({
     "/openapi.json",
     "/llms.txt",
     "/mcp",
+    "/workbench",
     "/inspector",
     "/inspector/canary",
     "/inspector/canary/md",
@@ -325,6 +329,10 @@ def _sanitize_route_bucket(path: str, allowed_static_paths: frozenset[str] = _KN
         return "/v1/{unknown}"
     if path.startswith("/inspector/assets/"):
         return "/inspector/assets/{asset}"
+    if path.startswith("/assets/"):
+        return "/assets/{asset}"
+    if path.startswith("/workbench/"):
+        return "/workbench/{route}"
     if path.startswith("/inspector/replay/"):
         return "/inspector/replay/{report_id}/md" if path.endswith("/md") else "/inspector/replay/{report_id}"
     if path.startswith("/inspector/"):
@@ -547,6 +555,7 @@ _PUBLIC_READ_EXACT_PATHS: frozenset[str] = frozenset({
     "/docs",
     "/openapi.json",
     "/llms.txt",
+    "/workbench",
     "/inspector",
     "/inspector/canary",
     "/inspector/canary/md",
@@ -560,6 +569,8 @@ _PUBLIC_READ_EXACT_PATHS: frozenset[str] = frozenset({
 })
 _PUBLIC_READ_PREFIXES: tuple[str, ...] = (
     "/inspector/",
+    "/workbench/",
+    "/assets/",
     "/v1/workbench/case/",
     "/v1/workbench/runs/",
 )
@@ -1003,7 +1014,7 @@ class _HardenedSidecarASGIMiddleware:
                             accept_header=primary_accept,
                         )
                         return
-        elif self.access_policy.public_readonly_showcase:
+        elif self.access_policy.is_effective_readonly_showcase:
             resolved_principal = AuthenticatedPrincipal(
                 role="public_showcase_anon",
                 capabilities=PUBLIC_SHOWCASE_CAPABILITIES,
@@ -1013,7 +1024,7 @@ class _HardenedSidecarASGIMiddleware:
                     send,
                     status_code=403,
                     detail=(
-                        "Sidecar is running in public read-only showcase mode "
+                        "Sidecar is running in fail-closed public read-only showcase mode "
                         f"({required_capability.value} requires authenticated role credentials)"
                     ),
                     error_code="PUBLIC_SHOWCASE_READONLY",
@@ -1025,10 +1036,50 @@ class _HardenedSidecarASGIMiddleware:
                 )
                 return
         else:
-            resolved_principal = AuthenticatedPrincipal(
-                role="local_loopback_dev",
-                capabilities=ALL_CAPABILITIES,
+            # Defense-in-depth ("a missing value must never mean everything"): if zero tokens are
+            # configured and the socket is bound to a non-loopback interface (e.g. 0.0.0.0), degrade
+            # fail-closed to PUBLIC_READ rather than granting ALL_CAPABILITIES to anonymous callers.
+            server_info_auth = scope.get("server")
+            bound_host_auth = (
+                str(server_info_auth[0]).lower()
+                if isinstance(server_info_auth, (tuple, list)) and server_info_auth
+                else ""
             )
+            req_host_auth = _extract_host_hostname(host_headers[0]) if len(host_headers) == 1 else ""
+            unsafe_open_opt_in = (
+                os.environ.get("ARGUS_UNSAFE_ALLOW_UNAUTH_NONLOOPBACK", "").strip().lower() in ("1", "true", "yes")
+            )
+            if (
+                not unsafe_open_opt_in
+                and bound_host_auth
+                and not is_loopback_host(bound_host_auth)
+                and (not req_host_auth or not is_loopback_host(req_host_auth))
+            ):
+                resolved_principal = AuthenticatedPrincipal(
+                    role="public_showcase_anon",
+                    capabilities=PUBLIC_SHOWCASE_CAPABILITIES,
+                )
+                if not is_open_probe and not resolved_principal.has_capability(required_capability):
+                    await self._send_json_error(
+                        send,
+                        status_code=403,
+                        detail=(
+                            "Non-loopback sidecar with zero auth tokens fails closed to public read-only mode "
+                            f"({required_capability.value} requires authenticated role credentials)"
+                        ),
+                        error_code="PUBLIC_SHOWCASE_READONLY",
+                        request_id=request_id,
+                        method=method,
+                        path=path,
+                        started_monotonic=started_monotonic,
+                        accept_header=primary_accept,
+                    )
+                    return
+            else:
+                resolved_principal = AuthenticatedPrincipal(
+                    role="local_loopback_dev",
+                    capabilities=ALL_CAPABILITIES,
+                )
 
         if isinstance(scope_state, dict):
             scope_state["principal"] = resolved_principal
@@ -2562,6 +2613,8 @@ def _build_ui_posture_summary(rt: _SidecarRuntime) -> dict[str, Any]:
         "emergency_halt_id": halt_state.halt_id,
         "emergency_halt_reason": halt_state.reason,
         "safeguards_healthy": bool(health.get("safeguards_healthy", True)),
+        "workbench_ui_available": bool(health.get("workbench_ui_available", False)),
+        "durable_state_mounted": bool(health.get("durable_state_mounted", False)),
         "daily_llm_spend": rt.daily_spend_breaker.snapshot().to_dict(),
     }
 
@@ -2598,6 +2651,8 @@ class _SidecarRuntime:
     default_trust_root: InstitutionalTrustRoot | None = None
     governance_root_public_key_pem: bytes | None = None
     vault_manager: CustodianVaultManager | None = None
+    web_dist_dir: Path | None = None
+    bundle_store_dir: Path | None = None
     access_policy: SidecarAccessPolicy = field(default_factory=SidecarAccessPolicy)
     allow_simulated_clock_endpoints: bool = False
     allow_raw_private_key_over_http: bool = False
@@ -2781,6 +2836,12 @@ class _SidecarRuntime:
             self.last_safeguard_report.all_healthy if self.last_safeguard_report is not None else True
         )
         overall_ok = log_store_healthy and safeguards_ok and not halt_st.halted
+        durable_state = (
+            isinstance(self.tlog.store, JsonlFileLogStore)
+            and self.bundle_store_dir is not None
+            and self.salts_sink_dir is not None
+        )
+        workbench_avail = self.web_dist_dir is not None and (self.web_dist_dir / "index.html").is_file()
         return {
             "status": "ok" if overall_ok else ("halted" if halt_st.halted else "degraded"),
             "version": __version__,
@@ -2792,6 +2853,9 @@ class _SidecarRuntime:
             "log_key_id": self.tlog.signer.key_id,
             "scitt_tree_size": log_tree_size,
             "log_store_healthy": log_store_healthy,
+            "durable_state_mounted": durable_state,
+            "workbench_ui_available": workbench_avail,
+            "lkg_eligible": overall_ok,
             "safeguards_healthy": safeguards_ok,
             "emergency_halt_active": halt_st.halted,
             "emergency_halt_id": halt_st.halt_id,
@@ -2802,7 +2866,8 @@ class _SidecarRuntime:
             "security_posture": {
                 "role_separated_auth": self.access_policy.is_role_separated,
                 "authentication_required": self.access_policy.requires_authentication,
-                "public_readonly_showcase": self.access_policy.public_readonly_showcase,
+                "public_readonly_showcase": self.access_policy.is_effective_readonly_showcase,
+                "non_loopback_default_readonly": self.access_policy.non_loopback_default_readonly,
                 "simulated_clock_endpoints_enabled": self.allow_simulated_clock_endpoints,
                 "raw_private_key_over_http_enabled": self.allow_raw_private_key_over_http,
                 "strict_scitt_admission": self.strict_scitt_admission,
@@ -2960,6 +3025,7 @@ def create_sidecar_app(
     examiner_token: str | None = None,
     vault_admin_token: str | None = None,
     public_readonly_showcase: bool | None = None,
+    non_loopback_default_readonly: bool | None = None,
     forbid_flat_token_mlro_approval: bool = False,
     allow_simulated_clock_endpoints: bool | None = None,
     allow_raw_private_key_over_http: bool | None = None,
@@ -2969,6 +3035,7 @@ def create_sidecar_app(
     max_request_body_bytes: int = DEFAULT_MAX_REQUEST_BODY_BYTES,
     max_inspector_entries: int = 128,
     bundle_store_dir: Path | None = None,
+    web_dist_dir: Path | None = None,
     allowed_origins: Sequence[str] | None = None,
     allowed_mcp_hosts: Sequence[str] | None = None,
     witness: SCITTWitness | None = None,
@@ -2982,6 +3049,7 @@ def create_sidecar_app(
     surveillance_runner: Callable[[], SafeguardSurveillanceReport] | None = None,
 ) -> FastAPI:
     """Create the hardened argus-verify HTTP sidecar with Dual-Surface Inspector & zero-salt boundary."""
+    validate_runtime_environment_config()
     signer: AnySigner = (
         compiler_signer
         or _load_kms_signer_from_env("ARGUS_SIGNING_KMS_URI")
@@ -3094,6 +3162,11 @@ def create_sidecar_app(
     if eff_joint_sar_pub is not None:
         parse_public_key_pem_bundle(eff_joint_sar_pub)
 
+    eff_non_loopback_readonly = (
+        bool(non_loopback_default_readonly)
+        if non_loopback_default_readonly is not None
+        else (False if public_readonly_showcase is False else is_non_loopback_runtime())
+    )
     access_policy = SidecarAccessPolicy(
         api_token=effective_token,
         proposer_token=eff_proposer_tok,
@@ -3101,11 +3174,27 @@ def create_sidecar_app(
         examiner_token=eff_examiner_tok,
         vault_admin_token=eff_vault_admin_tok,
         public_readonly_showcase=eff_public_readonly,
+        non_loopback_default_readonly=eff_non_loopback_readonly,
         forbid_flat_token_mlro_approval=forbid_flat_token_mlro_approval,
     )
 
     env_bundle_dir = os.environ.get("ARGUS_BUNDLE_STORE_DIR", "").strip()
     effective_bundle_dir: Path | None = bundle_store_dir or (Path(env_bundle_dir) if env_bundle_dir else None)
+
+    env_web_dist = os.environ.get("ARGUS_WEB_DIST_DIR", "").strip()
+    effective_web_dist: Path | None = None
+    if web_dist_dir is not None:
+        cand_web = Path(web_dist_dir)
+        if (cand_web / "index.html").is_file():
+            effective_web_dist = cand_web.resolve()
+    elif env_web_dist:
+        cand_web = Path(env_web_dist)
+        if (cand_web / "index.html").is_file():
+            effective_web_dist = cand_web.resolve()
+    else:
+        container_web = Path("/app/web_dist")
+        if (container_web / "index.html").is_file():
+            effective_web_dist = container_web.resolve()
 
     env_max_entries = os.environ.get("ARGUS_INSPECTOR_MAX_ENTRIES", "").strip()
     effective_max_entries = max_inspector_entries
@@ -3287,6 +3376,8 @@ def create_sidecar_app(
         default_trust_root=default_trust_root_obj,
         governance_root_public_key_pem=default_gov_root_pub,
         vault_manager=vault_manager_obj,
+        web_dist_dir=effective_web_dist,
+        bundle_store_dir=effective_bundle_dir,
         access_policy=access_policy,
         allow_simulated_clock_endpoints=eff_allow_sim_clock,
         allow_raw_private_key_over_http=eff_allow_raw_priv_http,
@@ -3435,6 +3526,44 @@ def _register_discovery_and_inspector_routes(rt: _SidecarRuntime) -> None:
     @app.get("/inspector/assets/inspector.js", include_in_schema=False)
     def inspector_js_asset() -> Response:
         return Response(content=load_inspector_asset_text("inspector.js"), media_type="text/javascript; charset=utf-8")
+
+    _WEB_ASSET_MIMES: dict[str, str] = {
+        ".js": "text/javascript; charset=utf-8",
+        ".css": "text/css; charset=utf-8",
+        ".svg": "image/svg+xml",
+        ".json": "application/json; charset=utf-8",
+        ".woff2": "font/woff2",
+        ".png": "image/png",
+    }
+
+    @app.get("/assets/{asset_path:path}", include_in_schema=False)
+    def same_origin_web_asset(asset_path: str) -> Response:
+        """Serve same-origin SRI-pinned Enterprise Workbench static assets (strictly confined to web_dist_dir/assets)."""
+        if rt.web_dist_dir is None:
+            raise HTTPException(status_code=404, detail="Same-origin Enterprise Workbench bundle not mounted")
+        clean_rel = asset_path.strip().lstrip("/")
+        if not clean_rel or ".." in clean_rel.split("/") or "\\" in clean_rel:
+            raise HTTPException(status_code=404, detail="Invalid asset path")
+        assets_root = (rt.web_dist_dir / "assets").resolve()
+        candidate = (assets_root / clean_rel).resolve()
+        if not candidate.is_relative_to(assets_root) or not candidate.is_file():
+            raise HTTPException(status_code=404, detail="Asset not found")
+        mime = _WEB_ASSET_MIMES.get(candidate.suffix.lower())
+        if mime is None:
+            raise HTTPException(status_code=404, detail="Unsupported asset media type")
+        return Response(content=candidate.read_bytes(), media_type=mime)
+
+    @app.get("/workbench", response_model=None, include_in_schema=False)
+    @app.get("/workbench/{subpath:path}", response_model=None, include_in_schema=False)
+    def same_origin_enterprise_workbench(subpath: str = "") -> Response:
+        """Serve the compiled React 19 Enterprise Graph Forensics Workbench same-origin with /v1/* APIs."""
+        _ = subpath
+        if rt.web_dist_dir is None:
+            return RedirectResponse(url="/inspector", status_code=303)
+        index_file = (rt.web_dist_dir / "index.html").resolve()
+        if not index_file.is_relative_to(rt.web_dist_dir) or not index_file.is_file():
+            return RedirectResponse(url="/inspector", status_code=303)
+        return HTMLResponse(content=index_file.read_text(encoding="utf-8"))
 
     @app.get("/inspector", response_model=None)
     def inspector_overview(request: Request) -> Response:

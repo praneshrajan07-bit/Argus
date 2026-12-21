@@ -996,7 +996,12 @@ def render_inspector_overview_html(
             "    </section>\n"
         )
 
-    docs_link = "" if static_mode else ' | <a href="/docs">Air-Gapped API /docs</a> | <a href="/llms.txt">/llms.txt</a>'
+    workbench_link = (
+        ' | <a href="/workbench"><strong>Launch Interactive Graph Forensics Workbench (/workbench)</strong></a>'
+        if (not static_mode and posture is not None and posture.get("workbench_ui_available"))
+        else ""
+    )
+    docs_link = "" if static_mode else f'{workbench_link} | <a href="/docs">Air-Gapped API /docs</a> | <a href="/llms.txt">/llms.txt</a>'
 
     return (
         "<!DOCTYPE html>\n"

@@ -273,6 +273,16 @@ def audit_bicep_finops_and_sovereignty_policy(bicep_text: str) -> list[str]:
         if req_env not in code:
             errors.append(f"BICEP_MISSING_SECURITY_ENV: {req_env} must be explicitly pinned in infra/azure/main.bicep")
 
+    if "Microsoft.Insights/actionGroups@" not in code or "Microsoft.Insights/metricAlerts@" not in code:
+        errors.append(
+            "BICEP_MISSING_SYMPTOM_ALERTS: frontier-100usd must declare Microsoft.Insights/actionGroups and $0.00 symptom metricAlerts"
+        )
+
+    if "maxInactiveRevisions" not in code:
+        errors.append(
+            "BICEP_MISSING_WARM_ROLLBACK_RETENTION: Container App must declare maxInactiveRevisions for zero-GHCR warm rollback"
+        )
+
     return errors
 
 
@@ -328,6 +338,8 @@ def audit_dockerfile_hardening_policy(
         )
 
     for req_df_env in (
+        "ARGUS_BIND_HOST=0.0.0.0",
+        "ARGUS_PUBLIC_READONLY_SHOWCASE=1",
         "ARGUS_ALLOW_SIMULATED_CLOCK=0",
         "ARGUS_ALLOW_PRIVATE_LLM_NETWORK=0",
         "ARGUS_ALLOW_RAW_PRIVATE_KEY_OVER_HTTP=0",
@@ -336,6 +348,16 @@ def audit_dockerfile_hardening_policy(
     ):
         if req_df_env not in dockerfile_text:
             errors.append(f"DOCKERFILE_MISSING_FAIL_CLOSED_ENV: {req_df_env} required in runtime image")
+
+    if "container-runtime.txt" not in dockerfile_text:
+        errors.append(
+            "DOCKERFILE_MISSING_RUNTIME_CONSTRAINTS: Dockerfile must constrain pip install via requirements/container-runtime.txt"
+        )
+
+    if "COPY --from=web-builder /web_dist /app/web_dist" not in dockerfile_text:
+        errors.append(
+            "DOCKERFILE_MISSING_SAME_ORIGIN_WORKBENCH: Dockerfile must embed compiled React 19 Workbench at /app/web_dist"
+        )
 
     ignore_lines = {ln.strip() for ln in dockerignore_text.splitlines() if ln.strip() and not ln.strip().startswith("#")}
     for required_line in (
@@ -403,6 +425,14 @@ def audit_release_workflow_policy(workflow_text: str) -> list[str]:
     if 'ROLLBACK_REV}" = "${EXPECTED_REVISION}' not in workflow_text:
         errors.append(
             "RELEASE_WORKFLOW_MISSING_ROLLBACK_CONVERGENCE_GUARD: deploy-azure-aca must fail closed when ROLLBACK_REV is empty or unchanged"
+        )
+    if "workflow_run:" not in workflow_text:
+        errors.append(
+            "RELEASE_WORKFLOW_MISSING_GREEN_MAIN_CD: release-and-deploy.yml must trigger via workflow_run after green CI on main"
+        )
+    if "rollback_to_revision" not in workflow_text or "LKG_REV" not in workflow_text or "traffic set" not in workflow_text:
+        errors.append(
+            "RELEASE_WORKFLOW_MISSING_CANARY_AND_WARM_ROLLBACK: deploy-azure-aca must implement LKG_REV warm traffic-flip rollback and canary traffic set"
         )
     return errors
 
@@ -834,22 +864,33 @@ def _verify_html_sri_assets(
     auth_headers: Mapping[str, str],
     timeout_s: float,
     failures: list[str],
+    min_assets: int = 2,
+    require_all_tags_pinned: bool = True,
 ) -> bool:
     """Extract stylesheet/script SRI hashes from HTML, fetch served bytes, and verify SHA-384 match."""
     asset_checks: list[tuple[str, str]] = []
+    unpinned_refs: list[str] = []
     for tag in _HTML_LINK_CSS_RE.findall(html_text):
         href_m = _ATTR_HREF_RE.search(tag)
         sri_m = _ATTR_INTEGRITY_RE.search(tag)
         if href_m and sri_m:
             asset_checks.append((href_m.group(1), sri_m.group(1)))
+        elif href_m and require_all_tags_pinned:
+            unpinned_refs.append(href_m.group(1))
     for tag in _HTML_SCRIPT_SRC_RE.findall(html_text):
         src_m = _ATTR_SRC_RE.search(tag)
         sri_m = _ATTR_INTEGRITY_RE.search(tag)
         if src_m and sri_m:
             asset_checks.append((src_m.group(1), sri_m.group(1)))
+        elif src_m and require_all_tags_pinned:
+            unpinned_refs.append(src_m.group(1))
 
-    if len(asset_checks) < 2:
-        failures.append(f"SRI_TAGS_MISSING({page_url}): expected CSS + JS sha384 integrity attributes")
+    if unpinned_refs:
+        failures.append(f"SRI_UNPINNED_ASSET_TAG({page_url}): unpinned stylesheet/script asset(s) {unpinned_refs}")
+        return False
+
+    if len(asset_checks) < min_assets:
+        failures.append(f"SRI_TAGS_MISSING({page_url}): expected >= {min_assets} sha384 integrity attributes")
         return False
 
     all_ok = True
@@ -874,17 +915,19 @@ def _health_matches_expected(
     *,
     expected_revision: str | None,
     expected_build_sha: str | None,
+    allow_halted: bool = False,
 ) -> bool:
     """Return True iff `/health` is HTTP 200 and matches requested revision/build-SHA data-plane identity."""
     if resp.status != 200:
         return False
-    if not expected_revision and not expected_build_sha:
+    if not expected_revision and not expected_build_sha and not allow_halted:
         return True
     try:
         payload = json.loads(resp.text())
     except json.JSONDecodeError:
         return False
-    if not isinstance(payload, Mapping) or payload.get("status") != "ok":
+    allowed_statuses = ("ok", "halted") if allow_halted else ("ok",)
+    if not isinstance(payload, Mapping) or payload.get("status") not in allowed_statuses:
         return False
     if expected_revision and str(payload.get("revision") or "") != expected_revision:
         return False
@@ -903,6 +946,7 @@ def verify_live_or_local_target(
     expected_revision: str | None = None,
     expected_build_sha: str | None = None,
     simulated_host: str | None = None,
+    allow_halted: bool = False,
 ) -> DeploymentVerificationReport:
     """Run end-to-end dual-surface security, CSP/SRI, CaMeL, auth, revision-identity, and zero-salt verification."""
     root = base_url.rstrip("/")
@@ -932,6 +976,7 @@ def verify_live_or_local_target(
                     warmed_health_resp,
                     expected_revision=exp_rev,
                     expected_build_sha=exp_sha,
+                    allow_halted=allow_halted,
                 )
             )
             if not transient and not stale_identity:
@@ -1043,7 +1088,7 @@ def verify_live_or_local_target(
         if not any(f.startswith("LLMS_TXT_") for f in failures):
             checks_passed.append("surface:llms.txt")
 
-    # 3b. SWA root landing surface (React 19 Enterprise Workbench or archival index)
+    # 3b. SWA root landing surface (React 19 Enterprise Workbench or archival index, SRI-enforced)
     if mode == "swa":
         swa_root = _http_request(f"{root}/", headers={**auth_headers, "Accept": "text/html"}, timeout_s=timeout_s)
         if swa_root.status != 200 or not swa_root.body.strip():
@@ -1051,12 +1096,24 @@ def verify_live_or_local_target(
         else:
             _check_security_headers(swa_root, "/(swa-root)", failures)
             _check_zero_secret_leaks(swa_root, "/(swa-root)", failures)
-            if not any(f.startswith("SWA_ROOT_") for f in failures):
+            if _verify_html_sri_assets(
+                f"{root}/",
+                swa_root.text(),
+                auth_headers=auth_headers,
+                timeout_s=timeout_s,
+                failures=failures,
+                min_assets=1,
+                require_all_tags_pinned=True,
+            ):
+                checks_passed.append("swa:root:sri")
+            if not any(f.startswith(("SWA_ROOT_", "SRI_")) for f in failures):
                 checks_passed.append("swa:root:html")
 
-    # 4. Sidecar Active Perimeter Probes (Health, RFC 9110 Accept, Key, 401, 403, 413)
+    # 4. Sidecar Active Perimeter Probes (Health, Safeguards, Workbench SRI, RFC 9110 Accept, Key, 401, 403, 413)
     if mode == "sidecar":
         is_public_readonly_showcase = False
+        is_emergency_halted = False
+        workbench_ui_available = False
         health_resp = (
             warmed_health_resp
             if warmed_health_resp is not None and warmed_health_resp.status == 200
@@ -1071,8 +1128,11 @@ def verify_live_or_local_target(
             _check_zero_secret_leaks(health_resp, "/health", failures)
             try:
                 hjson = json.loads(health_resp.text())
-                if hjson.get("status") != "ok":
+                allowed_health = ("ok", "halted") if allow_halted else ("ok",)
+                if hjson.get("status") not in allowed_health:
                     failures.append(f"HEALTH_PAYLOAD_INVALID: {hjson!r}")
+                is_emergency_halted = bool(hjson.get("halted") is True or hjson.get("status") == "halted")
+                workbench_ui_available = bool(hjson.get("workbench_ui_available") is True)
                 sec_posture = hjson.get("security_posture")
                 if isinstance(sec_posture, Mapping) and sec_posture.get("public_readonly_showcase") is True:
                     is_public_readonly_showcase = True
@@ -1085,7 +1145,7 @@ def verify_live_or_local_target(
                 if not compiler_key_id.startswith(("ed25519:", "hybrid-ed25519-mldsa65:")):
                     failures.append(f"HEALTH_KEY_ID_INVALID: {compiler_key_id!r}")
                 else:
-                    checks_passed.append("sidecar:health")
+                    checks_passed.append("sidecar:health:halted" if is_emergency_halted else "sidecar:health")
                 if exp_rev is not None:
                     if observed_revision != exp_rev:
                         failures.append(
@@ -1102,6 +1162,67 @@ def verify_live_or_local_target(
                         checks_passed.append("sidecar:build-sha-verified")
             except json.JSONDecodeError as exc:
                 failures.append(f"HEALTH_JSON_ERROR: {exc}")
+
+        # 4a. Live Vital Safeguards SG-01..SG-10 surveillance & same-origin Workbench SPA probes
+        sg_resp = _http_request(f"{root}/v1/telemetry/safeguards", headers=auth_headers, timeout_s=timeout_s)
+        if sg_resp.status == 200:
+            _check_security_headers(sg_resp, "/v1/telemetry/safeguards", failures)
+            _check_zero_secret_leaks(sg_resp, "/v1/telemetry/safeguards", failures)
+            try:
+                sg_json = json.loads(sg_resp.text())
+                surv = (
+                    sg_json.get("surveillance")
+                    if isinstance(sg_json, Mapping) and isinstance(sg_json.get("surveillance"), Mapping)
+                    else sg_json
+                )
+                if (
+                    not isinstance(surv, Mapping)
+                    or surv.get("all_healthy") is not True
+                ) and not (allow_halted and is_emergency_halted):
+                    failures.append(
+                        f"SAFEGUARDS_UNHEALTHY: unhealthy={surv.get('unhealthy_safeguard_ids') if isinstance(surv, Mapping) else None!r}"
+                    )
+                else:
+                    checks_passed.append("sidecar:safeguards:all-healthy")
+            except json.JSONDecodeError as exc:
+                failures.append(f"SAFEGUARDS_JSON_ERROR: {exc}")
+        elif sg_resp.status != 404:
+            failures.append(f"SAFEGUARDS_STATUS: expected 200, got {sg_resp.status}")
+
+        if workbench_ui_available:
+            wb_resp = _http_request(
+                f"{root}/workbench",
+                headers={**auth_headers, "Accept": "text/html"},
+                timeout_s=timeout_s,
+            )
+            if wb_resp.status != 200:
+                failures.append(f"WORKBENCH_STATUS: expected 200, got {wb_resp.status}")
+            else:
+                _check_security_headers(wb_resp, "/workbench", failures)
+                _check_zero_secret_leaks(wb_resp, "/workbench", failures)
+                if _verify_html_sri_assets(
+                    f"{root}/workbench",
+                    wb_resp.text(),
+                    auth_headers=auth_headers,
+                    timeout_s=timeout_s,
+                    failures=failures,
+                    min_assets=2,
+                    require_all_tags_pinned=True,
+                ):
+                    checks_passed.append("sidecar:workbench:sri")
+            wb_api = _http_request(f"{root}/v1/workbench/overview", headers=auth_headers, timeout_s=timeout_s)
+            if wb_api.status != 200:
+                failures.append(f"WORKBENCH_OVERVIEW_STATUS: expected 200, got {wb_api.status}")
+            else:
+                _check_zero_secret_leaks(wb_api, "/v1/workbench/overview", failures)
+                try:
+                    wb_obj = json.loads(wb_api.text())
+                    if not isinstance(wb_obj.get("cases"), list):
+                        failures.append("WORKBENCH_OVERVIEW_INVALID: missing cases list")
+                    else:
+                        checks_passed.append("sidecar:workbench:overview")
+                except json.JSONDecodeError as exc:
+                    failures.append(f"WORKBENCH_OVERVIEW_JSON_ERROR: {exc}")
 
         root_json = _http_request(f"{root}/", headers={**auth_headers, "Accept": "*/*"}, timeout_s=timeout_s)
         if root_json.status != 200 or "application/json" not in root_json.header("content-type"):
@@ -1172,7 +1293,9 @@ def verify_live_or_local_target(
             checks_passed.append("sidecar:403:sec-fetch-site")
 
         # Active 413 Oversized Content-Length Guard (or 403 PUBLIC_SHOWCASE_READONLY on tokenless read-only showcase)
-        if is_public_readonly_showcase and not api_token:
+        if is_emergency_halted and allow_halted:
+            checks_passed.append("sidecar:halted-mutation-probes-deferred")
+        elif is_public_readonly_showcase and not api_token:
             ro_probe = _http_request(
                 f"{root}/v1/compile",
                 method="POST",
@@ -1334,6 +1457,11 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional non-loopback Host header (e.g., simulated ACA FQDN) to verify POST /mcp platform allowlisting & 403 rebinding defense.",
     )
+    parser.add_argument(
+        "--allow-halted",
+        action="store_true",
+        help="Permit status='halted' on /health during emergency-halted rollbacks without unlatching the Vital Emergency Halt.",
+    )
     args = parser.parse_args(argv)
 
     if not args.audit_iac and not args.url:
@@ -1390,6 +1518,7 @@ def main(argv: list[str] | None = None) -> int:
             expected_revision=args.expected_revision,
             expected_build_sha=args.expected_build_sha,
             simulated_host=args.simulated_host,
+            allow_halted=bool(args.allow_halted),
         )
         print(json.dumps(report.to_dict(), indent=2))
         if not report.passed:

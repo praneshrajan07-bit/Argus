@@ -102,7 +102,7 @@ jobs:
         run: |
           pytest tests/ --cov=argus_verify --cov-report=term-missing --cov-report=json:/tmp/argus-coverage.json --cov-fail-under=90.0 -v
           python -B scripts/check_diff_coverage.py --coverage-json /tmp/argus-coverage.json --min-total-coverage 90.0 --min-diff-coverage 90.0 --min-module-coverage 90.0
-      - name: Run 360-mutant source-level compliance mutation gate (100% kill required)
+      - name: Run 364-mutant source-level compliance mutation gate (100% kill required)
         if: matrix.python-version == '3.12'
         env:
           PYTHONHASHSEED: "0"
@@ -152,6 +152,7 @@ jobs:
           pip freeze --exclude-editable | grep -E '^[A-Za-z0-9_.-]+==' | grep -viE '^argus[-_]verify==' > /tmp/argus_third_party_reqs.txt
           test -s /tmp/argus_third_party_reqs.txt
           pip-audit --strict --no-deps --disable-pip -r /tmp/argus_third_party_reqs.txt
+          pip-audit --strict --no-deps --disable-pip -r requirements/container-runtime.txt
       - name: Upload CycloneDX 1.6 SBOM + CBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

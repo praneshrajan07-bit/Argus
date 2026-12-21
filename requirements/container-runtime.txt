@@ -1,0 +1,26 @@
+# =============================================================================
+# argus-verify Container Runtime Constraints Lockfile (Python 3.12 Linux x86_64)
+#
+# Preserves ADR-005 4-dep core library bounds in pyproject.toml while pinning
+# deterministic runtime dependency versions for reproducible OCI image builds.
+# Audited on every push by `pip-audit --strict` in `.github/workflows/test.yml`.
+# =============================================================================
+annotated-doc==0.0.4
+annotated-types==0.7.0
+anyio==4.12.1
+cffi==2.1.1
+click==8.3.1
+cryptography==50.0.2
+fastapi==0.128.0
+h11==0.16.0
+idna==3.11
+pycparser==3.12
+pydantic==2.12.5
+pydantic_core==2.41.5
+rfc8785==0.1.4
+starlette==0.50.0
+typing-inspection==0.4.2
+typing_extensions==4.15.0
+tzdata==2025.3
+uvicorn==0.40.0
+z3-solver==5.4.1.0

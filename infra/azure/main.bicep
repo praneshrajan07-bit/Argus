@@ -116,10 +116,21 @@ param argusLogKeyPem string = ''
 @description('Optional notification emails to arm the Azure Consumption budget alert (leave empty for CI/what-if).')
 param budgetAlertEmails array = []
 
-@description('First day of current UTC month in ISO-8601 format for Microsoft.Consumption/budgets.')
-param budgetStartDate string = '${utcNow('yyyy-MM')}-01T00:00:00Z'
+@minValue(1)
+@maxValue(200)
+@description('Billing-currency multiplier for Microsoft.Consumption/budgets (1 for USD subscriptions; e.g. 85 for INR so $95 USD = 8075 INR).')
+param budgetBillingCurrencyMultiplier int = 1
 
-@description('Deploy the Container App sidecar (set false to pre-provision SWA + Environment + Budget before attaching a private GHCR pull token).')
+@description('First day of initial billing month in ISO-8601 format for Microsoft.Consumption/budgets (must not precede current month on creation; pass existing budget startDate on subsequent updates).')
+param budgetStartDate string = '2026-12-01T00:00:00Z'
+
+@description('Assign Key Vault & Azure OpenAI RBAC role assignments (requires Owner/User Access Administrator; set false in Contributor OIDC CD after Owner bootstrap).')
+param assignRbacRoles bool = true
+
+@description('Attach $0.00 Azure Monitor symptom alerts to an existing Container App even when deployContainerApp is false.')
+param attachAlertsToExistingApp bool = false
+
+@description('Deploy the Container App sidecar (set false to reconcile foundation Storage/KeyVault/Logs/Alerts/Budget without touching Container App secrets).')
 param deployContainerApp bool = true
 
 @description('Keep 1 warm Container App replica in frontier-100usd for zero cold-start latency (~$8-$10/mo idle; false = scale-to-zero).')
@@ -139,6 +150,7 @@ param logDailyQuotaGb string = '0.15'
 
 var isFrontier = deploymentProfile == 'frontier-100usd'
 var effectiveBudgetUsd = isFrontier ? budgetAmountUsd : 1
+var effectiveBudgetAmount = effectiveBudgetUsd * budgetBillingCurrencyMultiplier
 var effectiveSwaSku = isFrontier ? swaSku : 'Free'
 var suffix = take(uniqueString(resourceGroup().id), 6)
 var cleanPrefix = toLower(replace(namePrefix, '-', ''))
@@ -149,9 +161,12 @@ var cosmosName = toLower('${namePrefix}-db-${suffix}')
 var identityName = toLower('${namePrefix}-id-${suffix}')
 var logWorkspaceName = toLower('${namePrefix}-logs-${suffix}')
 var appInsightsName = toLower('${namePrefix}-appi-${suffix}')
+var actionGroupName = toLower('${namePrefix}-ag-${suffix}')
 var storageName = take('${cleanPrefix}st${suffix}', 24)
 var keyVaultName = take('${cleanPrefix}-kv-${suffix}', 24)
 var openAiName = toLower('${namePrefix}-ai-${suffix}')
+var shouldDeploySymptomAlerts = isFrontier && !empty(budgetAlertEmails) && (deployContainerApp || attachAlertsToExistingApp)
+var containerAppTargetId = deployContainerApp ? containerApp.id : resourceId('Microsoft.App/containerApps', appName)
 
 var keyVaultCryptoUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '12338af0-0e69-4776-bea7-57ae8d297424')
 var keyVaultSecretsUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458b-17de-408a-b874-0445c86b69e6')
@@ -502,7 +517,7 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = if (isFrontier) {
   }
 }
 
-resource kvCryptoRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (isFrontier) {
+resource kvCryptoRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (isFrontier && assignRbacRoles) {
   name: guid(keyVault.id, managedIdentity.id, keyVaultCryptoUserRoleId)
   scope: keyVault
   properties: {
@@ -512,7 +527,7 @@ resource kvCryptoRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if 
   }
 }
 
-resource kvSecretsRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (isFrontier) {
+resource kvSecretsRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (isFrontier && assignRbacRoles) {
   name: guid(keyVault.id, managedIdentity.id, keyVaultSecretsUserRoleId)
   scope: keyVault
   properties: {
@@ -580,6 +595,7 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = if (deployConta
     workloadProfileName: 'Consumption'
     configuration: {
       activeRevisionsMode: isFrontier ? 'Multiple' : 'Single'
+      maxInactiveRevisions: isFrontier ? 10 : 0
       ingress: {
         external: true
         targetPort: 8000
@@ -765,7 +781,7 @@ resource openAiDeployment 'Microsoft.CognitiveServices/accounts/deployments@2024
   }
 }
 
-resource openAiUserRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (isFrontier && enableAzureOpenAI) {
+resource openAiUserRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (isFrontier && enableAzureOpenAI && assignRbacRoles) {
   name: guid(openAiAccount.id, managedIdentity.id, openAiUserRoleId)
   scope: openAiAccount
   properties: {
@@ -775,12 +791,140 @@ resource openAiUserRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = i
   }
 }
 
+// 9b. Action Group & Three $0.00 Symptom-Based Azure Monitor Metric Alerts (3/10 monthly free series)
+resource opsActionGroup 'Microsoft.Insights/actionGroups@2023-01-01' = if (isFrontier && !empty(budgetAlertEmails)) {
+  name: actionGroupName
+  location: 'global'
+  properties: {
+    groupShortName: 'argus-ops'
+    enabled: true
+    emailReceivers: [
+      for (email, i) in budgetAlertEmails: {
+        name: 'ops-${i}'
+        emailAddress: email
+        useCommonAlertSchema: true
+      }
+    ]
+  }
+}
+
+resource alertHttp5xx 'Microsoft.Insights/metricAlerts@2018-03-01' = if (shouldDeploySymptomAlerts) {
+  name: '${namePrefix}-alert-http5xx-${suffix}'
+  location: 'global'
+  properties: {
+    description: 'ALARM #1 (3am Action): Sidecar HTTP 5xx/Emergency Halt > 3 in 5m. Run `python -B scripts/ops_control.py status` then `rollback` per OPERATIONS.md.'
+    severity: 1
+    enabled: true
+    scopes: [
+      containerAppTargetId
+    ]
+    evaluationFrequency: 'PT1M'
+    windowSize: 'PT5M'
+    criteria: {
+      'odata.type': 'Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria'
+      allOf: [
+        {
+          name: 'Http5xxBurst'
+          metricName: 'Requests'
+          metricNamespace: 'Microsoft.App/containerApps'
+          operator: 'GreaterThan'
+          threshold: 3
+          timeAggregation: 'Total'
+          criterionType: 'StaticThresholdCriterion'
+          dimensions: [
+            {
+              name: 'statusCodeCategory'
+              operator: 'Include'
+              values: [
+                '5xx'
+              ]
+            }
+          ]
+        }
+      ]
+    }
+    actions: [
+      {
+        actionGroupId: opsActionGroup.id
+      }
+    ]
+  }
+}
+
+resource alertCrashLoop 'Microsoft.Insights/metricAlerts@2018-03-01' = if (shouldDeploySymptomAlerts) {
+  name: '${namePrefix}-alert-restarts-${suffix}'
+  location: 'global'
+  properties: {
+    description: 'ALARM #2 (3am Action): Sidecar RestartCount > 2 in 15m (crash-loop/OOM). Run `python -B scripts/ops_control.py rollback` per OPERATIONS.md.'
+    severity: 1
+    enabled: true
+    scopes: [
+      containerAppTargetId
+    ]
+    evaluationFrequency: 'PT5M'
+    windowSize: 'PT15M'
+    criteria: {
+      'odata.type': 'Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria'
+      allOf: [
+        {
+          name: 'ContainerCrashLoop'
+          metricName: 'RestartCount'
+          metricNamespace: 'Microsoft.App/containerApps'
+          operator: 'GreaterThan'
+          threshold: 2
+          timeAggregation: 'Total'
+          criterionType: 'StaticThresholdCriterion'
+        }
+      ]
+    }
+    actions: [
+      {
+        actionGroupId: opsActionGroup.id
+      }
+    ]
+  }
+}
+
+resource alertReplicaSaturation 'Microsoft.Insights/metricAlerts@2018-03-01' = if (shouldDeploySymptomAlerts) {
+  name: '${namePrefix}-alert-replicas-${suffix}'
+  location: 'global'
+  properties: {
+    description: 'ALARM #3 (3am Action): Sidecar Replicas >= 4 avg for 15m (saturation/cost burn). Run `python -B scripts/ops_control.py cost-forecast` per OPERATIONS.md.'
+    severity: 2
+    enabled: true
+    scopes: [
+      containerAppTargetId
+    ]
+    evaluationFrequency: 'PT5M'
+    windowSize: 'PT15M'
+    criteria: {
+      'odata.type': 'Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria'
+      allOf: [
+        {
+          name: 'ReplicaSaturation'
+          metricName: 'Replicas'
+          metricNamespace: 'Microsoft.App/containerApps'
+          operator: 'GreaterThanOrEqual'
+          threshold: 4
+          timeAggregation: 'Average'
+          criterionType: 'StaticThresholdCriterion'
+        }
+      ]
+    }
+    actions: [
+      {
+        actionGroupId: opsActionGroup.id
+      }
+    ]
+  }
+}
+
 // 10. Conditional Azure Cost Management Budget Guard (<= $95 in frontier-100usd, $1 in always-free)
 resource costBudget 'Microsoft.Consumption/budgets@2023-05-01' = if (!empty(budgetAlertEmails)) {
   name: '${namePrefix}-monthly-${effectiveBudgetUsd}usd-guard'
   properties: {
     category: 'Cost'
-    amount: effectiveBudgetUsd
+    amount: effectiveBudgetAmount
     timeGrain: 'Monthly'
     timePeriod: {
       startDate: budgetStartDate
@@ -844,3 +988,15 @@ output keyVaultUri string = isFrontier ? (keyVault.?properties.vaultUri ?? '') :
 
 @description('Deployed Azure OpenAI endpoint URI (empty when disabled or always-free).')
 output azureOpenAiEndpoint string = (isFrontier && enableAzureOpenAI) ? (openAiAccount.?properties.endpoint ?? '') : ''
+
+@description('Deployed Azure Storage Account name (empty in always-free profile).')
+output storageAccountName string = isFrontier ? storageAccount.name : ''
+
+@description('Deployed User-Assigned Managed Identity resource ID (empty in always-free profile).')
+output managedIdentityId string = isFrontier ? managedIdentity.id : ''
+
+@description('Deployed User-Assigned Managed Identity client ID (empty in always-free profile).')
+output managedIdentityClientId string = isFrontier ? (managedIdentity.?properties.clientId ?? '') : ''
+
+@description('Deployed Azure Monitor Action Group resource ID (empty when alerts unconfigured).')
+output opsActionGroupId string = (isFrontier && !empty(budgetAlertEmails)) ? opsActionGroup.id : ''

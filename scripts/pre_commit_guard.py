@@ -75,8 +75,9 @@ MODULE_STRATA: dict[str, int] = {
     "argus_verify.fincen_xml": 2,
     "argus_verify.goaml_xml": 2,
     "argus_verify.federation": 2,
-    # Stratum 3: Archival Bundles, Population Queue, Longitudinal, Replay, Drift & Canary
+    # Stratum 3: Archival Bundles, Population Queue, Longitudinal, Replay, Drift, Backup & Canary
     "argus_verify.bundle": 3,
+    "argus_verify.backup": 3,
     "argus_verify.queue_completeness": 3,
     "argus_verify.longitudinal": 3,
     "argus_verify.replay": 3,

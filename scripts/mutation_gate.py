@@ -3631,6 +3631,38 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
         replacement='        if False:\n            failed_ids = [c.safeguard_id for c in report.checks if not c.tripped_as_expected]',
         fast_tests=("tests/test_vital_safeguards_and_interlocks.py::test_sg08_vital_emergency_halt_latch_crash_persistence_lane0_and_auto_trip",),
     ),
+    ComplianceMutant(
+        mutant_id="M361",
+        module="argus_verify.capabilities",
+        description="ADR-027 Missing-value-equals-everything regression: allow non-loopback sidecar with zero tokens to grant ALL_CAPABILITIES instead of failing closed to PUBLIC_READ",
+        target="        if not self._has_any_token:\n            if self.public_readonly_showcase or self.non_loopback_default_readonly:",
+        replacement="        if not self._has_any_token:\n            if self.public_readonly_showcase:",
+        fast_tests=("tests/test_delivery_resilience_and_recovery.py::test_non_loopback_fail_closed_and_runtime_config_validation",),
+    ),
+    ComplianceMutant(
+        mutant_id="M362",
+        module="argus_verify.backup",
+        description="ADR-027 Backup cleartext-salt leak regression: allow exporting unencrypted non-AEAD custodian .salts.json into backup archives",
+        target="    if not isinstance(parsed, dict) or not is_encrypted_vault_envelope(parsed):",
+        replacement="    if False:",
+        fast_tests=("tests/test_delivery_resilience_and_recovery.py::test_enclave_backup_and_clean_machine_restore_roundtrip_and_tamper_falsifiers",),
+    ),
+    ComplianceMutant(
+        mutant_id="M363",
+        module="argus_verify.backup",
+        description="ADR-027 Restore Merkle equivocation regression: skip reconstructed SCITT tree_size and root_hash verification against signed backup manifest",
+        target="            if restored_tree_size != expected_tree_size or restored_root_hash != expected_root_hash:",
+        replacement="            if False:",
+        fast_tests=("tests/test_delivery_resilience_and_recovery.py::test_enclave_backup_and_clean_machine_restore_roundtrip_and_tamper_falsifiers",),
+    ),
+    ComplianceMutant(
+        mutant_id="M364",
+        module="argus_verify.backup",
+        description="ADR-027 Restore Emergency Halt amnesia regression: allow backup restore to silently clear an active Vital Emergency Halt latch",
+        target="            if expected_halt and (not restored_halt_active or restored_halt_id != expected_halt_id):",
+        replacement="            if False:",
+        fast_tests=("tests/test_delivery_resilience_and_recovery.py::test_enclave_backup_and_clean_machine_restore_roundtrip_and_tamper_falsifiers",),
+    ),
 )
 
 _WORKER_SCRIPT = r"""

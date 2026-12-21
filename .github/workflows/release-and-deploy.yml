@@ -4,6 +4,10 @@ on:
   push:
     tags:
       - "v*"
+  workflow_run:
+    workflows: ["argus-verify CI"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       verify_only:
@@ -12,7 +16,7 @@ on:
         type: boolean
         default: true
       deploy_swa:
-        description: "Upload zero-CDN Glass Proof Inspector bundle to Azure Static Web Apps (requires AZURE_STATIC_WEB_APPS_API_TOKEN secret)"
+        description: "Upload zero-CDN Glass Proof Inspector & React 19 Workbench bundle to Azure Static Web Apps (requires AZURE_STATIC_WEB_APPS_API_TOKEN secret)"
         required: false
         type: boolean
         default: false
@@ -31,14 +35,32 @@ on:
         required: false
         type: string
         default: ""
+      rollback_to_revision:
+        description: "Optional active/inactive ACA revision name for <3s zero-GHCR warm traffic-flip rollback (skips wheel/Docker rebuilds)"
+        required: false
+        type: string
+        default: ""
+      allow_halted:
+        description: "Allow status='halted' on /health during emergency-halted rollback verification (keeps Vital Emergency Halt latched)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+concurrency:
+  group: argus-release-cd-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build-wheel-sbom-attest:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    if: >-
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.conclusion == 'success' && vars.ARGUS_AUTO_DEPLOY_MAIN != 'false')) &&
+      (github.event_name != 'workflow_dispatch' || inputs.rollback_to_revision == '')
     permissions:
       contents: read
       checks: read
@@ -46,19 +68,33 @@ jobs:
       attestations: write
     outputs:
       wheel_sha256: ${{ steps.build_wheel.outputs.wheel_sha256 }}
+      target_sha: ${{ steps.resolve_sha.outputs.target_sha }}
     steps:
+      - name: Resolve immutable release commit SHA
+        id: resolve_sha
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_run" ]]; then
+            TARGET_SHA="${{ github.event.workflow_run.head_sha }}"
+          else
+            TARGET_SHA="${{ github.sha }}"
+          fi
+          echo "target_sha=${TARGET_SHA}" >> "${GITHUB_OUTPUT}"
+          echo "Resolved release TARGET_SHA=${TARGET_SHA}"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ steps.resolve_sha.outputs.target_sha }}
       - name: Verify green CI check-runs for release commit (fail-closed release gate)
         if: >-
           (github.event_name != 'workflow_dispatch' || inputs.verify_only != true) &&
           vars.ARGUS_SKIP_CI_GATE != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_SHA: ${{ steps.resolve_sha.outputs.target_sha }}
         run: |
           python - <<'PY'
           import json, os, subprocess, sys
           repo = os.environ["GITHUB_REPOSITORY"]
-          sha = os.environ["GITHUB_SHA"]
+          sha = os.environ["TARGET_SHA"]
           raw = subprocess.check_output(
               ["gh", "api", f"repos/{repo}/commits/{sha}/check-runs", "--paginate", "--slurp"],
               text=True,
@@ -90,6 +126,11 @@ jobs:
           python-version: "3.12"
           cache: "pip"
           cache-dependency-path: pyproject.toml
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
       - name: Build SOURCE_DATE_EPOCH reproducible wheel, verify CycloneDX 1.6 SBOM+CBOM & seal RFC 9943 SCITT + FIPS 204 PQC provenance
         id: build_wheel
         env:
@@ -110,6 +151,24 @@ jobs:
           python -B scripts/verify_deployment.py --audit-iac
           python -B scripts/generate_sbom.py --check --attest-release-dir dist --verify-release-dir dist
           cat dist/SHA256SUMS.txt
+      - name: Build React 19 Enterprise Workbench once with SHA-384 SRI & WebCrypto parity check
+        working-directory: web
+        run: |
+          npm ci --no-fund
+          npm audit --audit-level=high
+          npm run typecheck
+          npm run verify:webcrypto
+          npm run build
+          python - <<'PY'
+          from pathlib import Path
+          import re, sys
+          idx = Path("dist/index.html").read_text(encoding="utf-8")
+          tags = re.findall(r"<(?:script|link)\b[^>]*/assets/[^>]*>", idx)
+          if len(tags) < 2 or any('integrity="sha384-' not in t for t in tags):
+              print("MISSING_WORKBENCH_SRI:", tags, file=sys.stderr)
+              sys.exit(1)
+          print(f"BUILT_WORKBENCH_DIST_SRI_VERIFIED ({len(tags)} pinned assets)")
+          PY
       - name: Attest SLSA v1.0 Build Provenance for reproducible wheel (Sigstore OIDC, public/enterprise repos)
         if: github.event.repository.visibility == 'public' || vars.ARGUS_ENABLE_GITHUB_ATTESTATIONS == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
@@ -132,6 +191,11 @@ jobs:
             dist/argus-verify.release.scitt.cose
             dist/argus-verify.release.pqc.json
             sbom.cdx.json
+      - name: Upload compiled SRI-pinned React 19 Workbench bundle for unified OCI + SWA promotion
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: argus-verify-web-dist
+          path: web/dist
 
   publish-hardened-image:
     runs-on: ubuntu-latest
@@ -146,14 +210,19 @@ jobs:
       image_name: ${{ steps.meta.outputs.image_name }}
       image_digest: ${{ steps.build.outputs.digest }}
       image_ref: ${{ steps.meta.outputs.image_name }}@${{ steps.build.outputs.digest }}
+      target_sha: ${{ needs.build-wheel-sbom-attest.outputs.target_sha }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.build-wheel-sbom-attest.outputs.target_sha }}
       - name: Compute lowercase GHCR image name and tags
         id: meta
+        env:
+          TARGET_SHA: ${{ needs.build-wheel-sbom-attest.outputs.target_sha }}
         run: |
           OWNER_LC="$(printf '%s' "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
           IMAGE_NAME="ghcr.io/${OWNER_LC}/argus-verify"
-          SHA_SHORT="${GITHUB_SHA::12}"
+          SHA_SHORT="${TARGET_SHA::12}"
           TAGS="${IMAGE_NAME}:latest,${IMAGE_NAME}:sha-${SHA_SHORT}"
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             TAGS="${TAGS},${IMAGE_NAME}:${GITHUB_REF_NAME}"
@@ -169,7 +238,12 @@ jobs:
         with:
           name: argus-verify-release-artifacts
           path: /tmp/promoted_release_assets
-      - name: Stage promoted wheel context and verify SHA-256 continuity
+      - name: Download SRI-pinned React 19 Workbench bundle for same-origin OCI embedding
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: argus-verify-web-dist
+          path: /tmp/prebuilt_web_ctx/web_dist
+      - name: Stage promoted wheel & web contexts and verify SHA-256 continuity
         env:
           EXPECTED_WHEEL_SHA256: ${{ needs.build-wheel-sbom-attest.outputs.wheel_sha256 }}
         run: |
@@ -177,8 +251,9 @@ jobs:
           cp /tmp/promoted_release_assets/dist/*.whl /tmp/prebuilt_wheel_ctx/wheels/
           ACTUAL_SHA="$(sha256sum /tmp/prebuilt_wheel_ctx/wheels/*.whl | awk '{print $1}')"
           test "${ACTUAL_SHA}" = "${EXPECTED_WHEEL_SHA256}"
+          test -f /tmp/prebuilt_web_ctx/web_dist/index.html
           echo "Promoted attested wheel SHA-256 verified: ${ACTUAL_SHA}"
-      - name: Build single hardened OCI image from promoted attested wheel
+      - name: Build single hardened OCI image from promoted attested wheel & Workbench bundle
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
@@ -189,14 +264,17 @@ jobs:
           tags: argus-verify:ci-loopback
           build-contexts: |
             wheel-builder=/tmp/prebuilt_wheel_ctx
+            web-builder=/tmp/prebuilt_web_ctx
           build-args: |
-            ARGUS_BUILD_SHA=${{ github.sha }}
+            ARGUS_BUILD_SHA=${{ needs.build-wheel-sbom-attest.outputs.target_sha }}
             EXPECTED_WHEEL_SHA256=${{ needs.build-wheel-sbom-attest.outputs.wheel_sha256 }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: false
           sbom: false
-      - name: Boot --read-only container on 127.0.0.1 and verify HTTP/MCP security perimeter before push
+      - name: Boot --read-only container on 127.0.0.1 and verify HTTP, Workbench SRI, Safeguards & MCP perimeter before push
+        env:
+          TARGET_SHA: ${{ needs.build-wheel-sbom-attest.outputs.target_sha }}
         run: |
           ARGUS_LOOPBACK_TOKEN="$(python -c 'import secrets; print(secrets.token_hex(24))')"
           export ARGUS_LOOPBACK_TOKEN
@@ -218,7 +296,7 @@ jobs:
             --url http://127.0.0.1:8000 \
             --mode sidecar \
             --api-token-env ARGUS_LOOPBACK_TOKEN \
-            --expected-build-sha "${GITHUB_SHA}" \
+            --expected-build-sha "${TARGET_SHA}" \
             --simulated-host "${SIM_HOST}" \
             --cold-start-wait-seconds 25
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
@@ -278,6 +356,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.build-wheel-sbom-attest.outputs.target_sha }}
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
@@ -298,7 +378,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.ref_name }}
           IMAGE_REF: ${{ needs.publish-hardened-image.outputs.image_ref }}
-          COMMIT_SHA: ${{ github.sha }}
+          COMMIT_SHA: ${{ needs.build-wheel-sbom-attest.outputs.target_sha }}
         run: |
           WHEEL_PATH="$(ls release_assets/dist/*.whl | head -n 1)"
           WHEEL_NAME="$(basename "${WHEEL_PATH}")"
@@ -345,19 +425,20 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.build-wheel-sbom-attest.outputs.target_sha }}
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - name: Download prebuilt SRI-pinned React 19 Workbench bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          node-version: "24"
-          cache: "npm"
-          cache-dependency-path: web/package-lock.json
-      - name: Export air-gapped Dual-Surface Inspector & overlay React 19 Enterprise Workbench
+          name: argus-verify-web-dist
+          path: web/dist
+      - name: Export air-gapped Dual-Surface Inspector & overlay SRI-pinned React 19 Workbench
         run: |
           pip install --no-cache-dir -e .
           argus demo --export-ui dist/swa --format json
-          (cd web && if [ -f package-lock.json ]; then npm ci --no-fund; else npm install --no-fund; fi && npm audit --audit-level=high && npm run typecheck && npm run verify:webcrypto && npm run build)
           cp web/dist/index.html dist/swa/index.html
           mkdir -p dist/swa/assets
           cp -r web/dist/assets/* dist/swa/assets/
@@ -370,7 +451,7 @@ jobs:
           app_location: "dist/swa"
           output_location: ""
           skip_app_build: true
-      - name: Verify live Azure Static Web Apps HTTPS security headers, SRI & CaMeL /md
+      - name: Verify live Azure Static Web Apps HTTPS security headers, root SRI & CaMeL /md
         env:
           TARGET_SWA_URL: ${{ inputs.swa_url || vars.AZURE_SWA_URL }}
         if: env.TARGET_SWA_URL != ''
@@ -380,12 +461,17 @@ jobs:
 
   deploy-azure-aca:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 18
     needs: [publish-hardened-image]
     environment: production
     if: >-
-      (github.event_name != 'workflow_dispatch' || inputs.verify_only != true) &&
-      (github.event_name != 'workflow_dispatch' || inputs.expose_production != false || inputs.rollback_to_image != '') &&
+      always() &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.conclusion == 'success' && vars.ARGUS_AUTO_DEPLOY_MAIN != 'false')) &&
+      (github.event_name != 'workflow_dispatch' || inputs.verify_only != true || inputs.rollback_to_revision != '') &&
+      (github.event_name != 'workflow_dispatch' || inputs.expose_production != false || inputs.rollback_to_image != '' || inputs.rollback_to_revision != '') &&
+      ((github.event_name == 'workflow_dispatch' && inputs.rollback_to_revision != '') ||
+        needs.publish-hardened-image.result == 'success') &&
       vars.AZURE_CLIENT_ID != '' &&
       vars.AZURE_TENANT_ID != '' &&
       vars.AZURE_SUBSCRIPTION_ID != '' &&
@@ -395,6 +481,8 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.publish-hardened-image.outputs.target_sha || github.sha }}
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
@@ -404,16 +492,22 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Snapshot prior image and deploy $100 Azure Frontier stack with @sha256-pinned GHCR image
+      - name: Reconcile IaC, deploy 0% dark-shadow candidate, run 10% canary & promote (or <3s warm rollback)
         env:
-          IMAGE_REF: ${{ needs.publish-hardened-image.outputs.image_ref }}
+          IMAGE_REF: ${{ needs.publish-hardened-image.outputs.image_ref || '' }}
+          TARGET_SHA: ${{ needs.publish-hardened-image.outputs.target_sha || github.sha }}
           ROLLBACK_TO_IMAGE: ${{ inputs.rollback_to_image || '' }}
+          ROLLBACK_TO_REVISION: ${{ inputs.rollback_to_revision || '' }}
+          ALLOW_HALTED: ${{ inputs.allow_halted || false }}
           RG_NAME: ${{ vars.AZURE_RESOURCE_GROUP }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
           AZURE_LOCATION: ${{ vars.AZURE_LOCATION || 'eastus2' }}
           SWA_LOCATION: ${{ vars.AZURE_SWA_LOCATION || 'eastus2' }}
           ARGUS_DEPLOYMENT_PROFILE: ${{ vars.ARGUS_DEPLOYMENT_PROFILE || 'frontier-100usd' }}
           ARGUS_ENABLE_COSMOS_FREE_TIER: ${{ vars.ARGUS_ENABLE_COSMOS_FREE_TIER || 'false' }}
+          ARGUS_ENABLE_AZURE_OPENAI: ${{ vars.ARGUS_ENABLE_AZURE_OPENAI || 'false' }}
           AZURE_BUDGET_ALERT_EMAIL: ${{ vars.AZURE_BUDGET_ALERT_EMAIL || '' }}
+          AZURE_BUDGET_CURRENCY_MULTIPLIER: ${{ vars.AZURE_BUDGET_CURRENCY_MULTIPLIER || '1' }}
           ARGUS_API_TOKEN: ${{ secrets.ARGUS_API_TOKEN }}
           ARGUS_PROPOSER_TOKEN: ${{ secrets.ARGUS_PROPOSER_TOKEN }}
           ARGUS_MLRO_TOKEN: ${{ secrets.ARGUS_MLRO_TOKEN }}
@@ -425,8 +519,43 @@ jobs:
           GHCR_USERNAME: ${{ vars.GHCR_USERNAME || github.repository_owner }}
           GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
         run: |
+          set -euo pipefail
           az config set extension.use_dynamic_install=yes_without_prompt > /dev/null
           az bicep build --file infra/azure/main.bicep --stdout > /dev/null
+
+          EXISTING_APP="$(az containerapp list \
+            --resource-group "${RG_NAME}" \
+            --query "[?starts_with(name, 'argus-verify-api-')].name | [0]" \
+            -o tsv || true)"
+
+          # Fast Path A: Direct <3s zero-GHCR warm-standby revision rollback (works even if GHCR/PyPI/Docker are down)
+          if [ -n "${ROLLBACK_TO_REVISION}" ]; then
+            if [ -z "${EXISTING_APP}" ]; then
+              echo "ERROR: Cannot roll back revision ${ROLLBACK_TO_REVISION}: no argus-verify-api-* Container App found in ${RG_NAME}" >&2
+              exit 1
+            fi
+            FQDN="$(az containerapp show --name "${EXISTING_APP}" --resource-group "${RG_NAME}" --query properties.configuration.ingress.fqdn -o tsv)"
+            SIDECAR_URL="https://${FQDN}"
+            echo "Executing <3s zero-GHCR warm traffic-flip rollback on ${EXISTING_APP} -> ${ROLLBACK_TO_REVISION}..."
+            az containerapp revision activate --name "${EXISTING_APP}" --resource-group "${RG_NAME}" --revision "${ROLLBACK_TO_REVISION}" --output none || true
+            az containerapp ingress traffic set --name "${EXISTING_APP}" --resource-group "${RG_NAME}" --revision-weight "${ROLLBACK_TO_REVISION}=100" --output none
+            RB_DIRECT_ARGS=(--url "${SIDECAR_URL}" --mode sidecar --expected-revision "${ROLLBACK_TO_REVISION}" --cold-start-wait-seconds 45)
+            if [ "${ALLOW_HALTED}" = "true" ]; then
+              RB_DIRECT_ARGS+=(--allow-halted)
+            fi
+            if [ -n "${ARGUS_API_TOKEN}" ]; then
+              RB_DIRECT_ARGS+=(--api-token-env ARGUS_API_TOKEN)
+            elif [ -n "${ARGUS_PROPOSER_TOKEN}" ]; then
+              RB_DIRECT_ARGS+=(--api-token-env ARGUS_PROPOSER_TOKEN)
+            fi
+            python -B scripts/verify_deployment.py "${RB_DIRECT_ARGS[@]}"
+            echo "SIDECAR_URL=${SIDECAR_URL}" >> "${GITHUB_ENV}"
+            echo "TARGET_APP=${EXISTING_APP}" >> "${GITHUB_ENV}"
+            echo "EXPECTED_REVISION=${ROLLBACK_TO_REVISION}" >> "${GITHUB_ENV}"
+            echo "DIRECT_REVISION_ROLLBACK=1" >> "${GITHUB_ENV}"
+            exit 0
+          fi
+
           OWNER_LC="${GITHUB_REPOSITORY_OWNER,,}"
           if [ -n "${ROLLBACK_TO_IMAGE}" ]; then
             [[ "${ROLLBACK_TO_IMAGE}" =~ ^ghcr\.io/${OWNER_LC}/argus-verify@sha256:[0-9a-f]{64}$ ]] || { echo "ERROR: rollback_to_image must be an @sha256-pinned ghcr.io/${OWNER_LC}/argus-verify image ref" >&2; exit 1; }
@@ -434,26 +563,98 @@ jobs:
           else
             export DEPLOY_IMAGE_REF="${IMAGE_REF}"
           fi
-          EXISTING_APP="$(az containerapp list \
-            --resource-group "${RG_NAME}" \
-            --query "[?starts_with(name, 'argus-verify-api-')].name | [0]" \
-            -o tsv || true)"
+
           PRIOR_IMAGE=""
           PRIOR_READY_REV=""
+          LKG_REV=""
+          ACTIVE_MODE="Single"
           if [ -n "${EXISTING_APP}" ]; then
-            PRIOR_IMAGE="$(az containerapp show \
-              --name "${EXISTING_APP}" \
-              --resource-group "${RG_NAME}" \
-              --query "properties.template.containers[0].image" \
-              -o tsv || true)"
-            PRIOR_READY_REV="$(az containerapp show \
-              --name "${EXISTING_APP}" \
-              --resource-group "${RG_NAME}" \
-              --query "properties.latestReadyRevisionName" \
-              -o tsv || true)"
-            echo "Snapshotted PRIOR_IMAGE=${PRIOR_IMAGE} PRIOR_READY_REV=${PRIOR_READY_REV}"
+            APP_SNAPSHOT_JSON="$(az containerapp show --name "${EXISTING_APP}" --resource-group "${RG_NAME}" -o json)"
+            REVS_SNAPSHOT_JSON="$(az containerapp revision list --name "${EXISTING_APP}" --resource-group "${RG_NAME}" --all -o json)"
+            eval "$(python - "${APP_SNAPSHOT_JSON}" "${REVS_SNAPSHOT_JSON}" <<'PY'
+          import json, shlex, sys
+          app = json.loads(sys.argv[1])
+          revs = json.loads(sys.argv[2])
+          props = app.get("properties") or {}
+          cfg = props.get("configuration") or {}
+          mode = str(cfg.get("activeRevisionsMode") or "Single")
+          prior_ready = str(props.get("latestReadyRevisionName") or "")
+          lkg_rev = ""
+          lkg_img = ""
+          for r in revs:
+              rp = r.get("properties") or {}
+              if rp.get("active") and int(rp.get("trafficWeight") or 0) > 0:
+                  lkg_rev = str(r.get("name") or "")
+                  containers = ((rp.get("template") or {}).get("containers") or [{}])
+                  lkg_img = str(containers[0].get("image") or "")
+                  break
+          if not lkg_rev and prior_ready:
+              lkg_rev = prior_ready
+              for r in revs:
+                  if r.get("name") == prior_ready:
+                      containers = (((r.get("properties") or {}).get("template") or {}).get("containers") or [{}])
+                      lkg_img = str(containers[0].get("image") or "")
+                      break
+          if not lkg_img:
+              containers = ((props.get("template") or {}).get("containers") or [{}])
+              lkg_img = str(containers[0].get("image") or "")
+          print(f"ACTIVE_MODE={shlex.quote(mode)}")
+          print(f"PRIOR_READY_REV={shlex.quote(prior_ready)}")
+          print(f"LKG_REV={shlex.quote(lkg_rev)}")
+          print(f"PRIOR_IMAGE={shlex.quote(lkg_img)}")
+          PY
+          )"
+            echo "Snapshotted LKG_REV=${LKG_REV} PRIOR_IMAGE=${PRIOR_IMAGE} PRIOR_READY_REV=${PRIOR_READY_REV} ACTIVE_MODE=${ACTIVE_MODE}"
           fi
+
+          # Declarative Foundation IaC Reconciliation (keeps Storage WORM, Azure Files, Key Vault, Logs, Alerts & Budget in sync without clobbering ACA secrets)
           if [ -n "${EXISTING_APP}" ] && [ -z "${ARGUS_SIGNING_KEY_PEM}" ] && [ -z "${ARGUS_API_TOKEN}" ] && [ -z "${ARGUS_PROPOSER_TOKEN}" ] && [ -z "${ARGUS_MLRO_TOKEN}" ] && [ -z "${ARGUS_EXAMINER_TOKEN}" ] && [ -z "${ARGUS_VAULT_ADMIN_TOKEN}" ] && [ -z "${ARGUS_VAULT_KEK_HEX}" ]; then
+            if [ "${ARGUS_DEPLOYMENT_PROFILE}" = "frontier-100usd" ]; then
+              EXISTING_BUDGET_START="$(az rest \
+                --method get \
+                --url "https://management.azure.com/subscriptions/${AZURE_SUBSCRIPTION_ID}/resourceGroups/${RG_NAME}/providers/Microsoft.Consumption/budgets/argus-verify-monthly-95usd-guard?api-version=2023-05-01" \
+                --query "properties.timePeriod.startDate" \
+                -o tsv 2>/dev/null || true)"
+              if [ -z "${EXISTING_BUDGET_START}" ]; then
+                EXISTING_BUDGET_START="$(date -u +%Y-%m-01T00:00:00Z)"
+              fi
+              export EXISTING_BUDGET_START
+              FOUNDATION_PARAMS="$(mktemp)"
+              chmod 600 "${FOUNDATION_PARAMS}"
+              trap 'rm -f "${FOUNDATION_PARAMS}"' EXIT
+              python - <<'PY' > "${FOUNDATION_PARAMS}"
+          import json, os
+          alert_email = os.environ.get("AZURE_BUDGET_ALERT_EMAIL", "").strip()
+          budget_emails = [e.strip() for e in alert_email.split(",") if e.strip()] if alert_email else []
+          mult = int(os.environ.get("AZURE_BUDGET_CURRENCY_MULTIPLIER", "1").strip() or "1")
+          payload = {
+              "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+              "contentVersion": "1.0.0.0",
+              "parameters": {
+                  "location": {"value": os.environ["AZURE_LOCATION"]},
+                  "swaLocation": {"value": os.environ["SWA_LOCATION"]},
+                  "deploymentProfile": {"value": "frontier-100usd"},
+                  "deployContainerApp": {"value": False},
+                  "assignRbacRoles": {"value": False},
+                  "attachAlertsToExistingApp": {"value": True},
+                  "budgetAmountUsd": {"value": 95},
+                  "budgetBillingCurrencyMultiplier": {"value": mult},
+                  "budgetStartDate": {"value": os.environ["EXISTING_BUDGET_START"]},
+                  "budgetAlertEmails": {"value": budget_emails},
+                  "enableCosmosFreeTier": {"value": os.environ.get("ARGUS_ENABLE_COSMOS_FREE_TIER", "false").lower() == "true"},
+                  "enableAzureOpenAI": {"value": os.environ.get("ARGUS_ENABLE_AZURE_OPENAI", "false").lower() == "true"},
+              },
+          }
+          print(json.dumps(payload))
+          PY
+              echo "Reconciling foundation IaC (Storage WORM, Azure Files, Key Vault, Logs, 3 Symptom Alerts, Budget) on ${RG_NAME}..."
+              az deployment group create \
+                --resource-group "${RG_NAME}" \
+                --template-file infra/azure/main.bicep \
+                --parameters "@${FOUNDATION_PARAMS}" \
+                --output none
+            fi
+
             FQDN="$(az containerapp show \
               --name "${EXISTING_APP}" \
               --resource-group "${RG_NAME}" \
@@ -474,15 +675,40 @@ jobs:
                 --password "${GHCR_PULL_TOKEN}" \
                 --output none
             fi
-            UPDATE_ENV_VARS=("ARGUS_ALLOWED_HOSTS=${FQDN}")
+            if [ "${ACTIVE_MODE}" != "Multiple" ] && [ "${ARGUS_DEPLOYMENT_PROFILE}" = "frontier-100usd" ]; then
+              echo "Switching ${EXISTING_APP} to activeRevisionsMode=Multiple for 0% dark-shadow canary & <3s warm rollback..."
+              az containerapp revision set-mode \
+                --name "${EXISTING_APP}" \
+                --resource-group "${RG_NAME}" \
+                --mode multiple \
+                --output none
+              ACTIVE_MODE="Multiple"
+            fi
+            if [ "${ACTIVE_MODE}" = "Multiple" ] && [ -n "${LKG_REV}" ]; then
+              echo "Pinning 100% live ingress to verified LKG_REV=${LKG_REV} so candidate boots at 0% dark shadow..."
+              az containerapp ingress traffic set \
+                --name "${EXISTING_APP}" \
+                --resource-group "${RG_NAME}" \
+                --revision-weight "${LKG_REV}=100" \
+                --output none
+            fi
+
+            UPDATE_ENV_VARS=(
+              "ARGUS_ALLOWED_HOSTS=${FQDN}"
+              "ARGUS_DEPLOYMENT_PROFILE=${ARGUS_DEPLOYMENT_PROFILE}"
+              "ARGUS_BIND_HOST=0.0.0.0"
+            )
             if [ "${EXISTING_TOKEN_COUNT:-0}" = "0" ]; then
               UPDATE_ENV_VARS+=("ARGUS_PUBLIC_READONLY_SHOWCASE=1")
             fi
-            echo "Updating existing Container App ${EXISTING_APP} in-place (preserving Azure-resident secrets & setting ${UPDATE_ENV_VARS[*]})..."
+            SHA8="${TARGET_SHA::8}"
+            REV_SUFFIX="r${GITHUB_RUN_ID}-${SHA8}"
+            echo "Deploying candidate revision (${REV_SUFFIX}) to ${EXISTING_APP} (preserving Azure-resident signing keys & volumes)..."
             az containerapp update \
               --name "${EXISTING_APP}" \
               --resource-group "${RG_NAME}" \
               --image "${DEPLOY_IMAGE_REF}" \
+              --revision-suffix "${REV_SUFFIX}" \
               --set-env-vars "${UPDATE_ENV_VARS[@]}" \
               --output none
             SIDECAR_URL="https://${FQDN}"
@@ -517,6 +743,7 @@ jobs:
 
           alert_email = os.environ.get("AZURE_BUDGET_ALERT_EMAIL", "").strip()
           budget_emails = [e.strip() for e in alert_email.split(",") if e.strip()] if alert_email else []
+          mult = int(os.environ.get("AZURE_BUDGET_CURRENCY_MULTIPLIER", "1").strip() or "1")
           payload = {
               "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
               "contentVersion": "1.0.0.0",
@@ -536,9 +763,12 @@ jobs:
                   "argusSigningKeyPem": {"value": os.environ.get("ARGUS_SIGNING_KEY_PEM", "")},
                   "argusLogKeyPem": {"value": os.environ.get("ARGUS_LOG_KEY_PEM", "")},
                   "deploymentProfile": {"value": os.environ.get("ARGUS_DEPLOYMENT_PROFILE", "frontier-100usd")},
+                  "assignRbacRoles": {"value": False},
                   "budgetAmountUsd": {"value": 95},
+                  "budgetBillingCurrencyMultiplier": {"value": mult},
                   "budgetAlertEmails": {"value": budget_emails},
                   "enableCosmosFreeTier": {"value": os.environ.get("ARGUS_ENABLE_COSMOS_FREE_TIER", "false").lower() == "true"},
+                  "enableAzureOpenAI": {"value": os.environ.get("ARGUS_ENABLE_AZURE_OPENAI", "false").lower() == "true"},
               },
           }
           print(json.dumps(payload))
@@ -550,6 +780,7 @@ jobs:
               --query properties.outputs.sidecarHttpsUrl.value \
               -o tsv)"
           fi
+
           TARGET_APP="${EXISTING_APP}"
           if [ -z "${TARGET_APP}" ]; then
             TARGET_APP="$(az containerapp list \
@@ -557,6 +788,7 @@ jobs:
               --query "[?starts_with(name, 'argus-verify-api-')].name | [0]" \
               -o tsv)"
           fi
+
           EXPECTED_REVISION=""
           for attempt in $(seq 1 30); do
             REV_STATE="$(az containerapp show \
@@ -574,25 +806,84 @@ jobs:
           done
           if [ -z "${EXPECTED_REVISION}" ]; then
             echo "ERROR: Azure Container App ${TARGET_APP} did not converge latestReadyRevisionName == latestRevisionName within 120s" >&2
-            if [ -n "${PRIOR_IMAGE}" ] && [ "${PRIOR_IMAGE}" != "${DEPLOY_IMAGE_REF}" ]; then
+            if [ "${ACTIVE_MODE}" = "Multiple" ] && [ -n "${LKG_REV}" ]; then
+              echo "Keeping verified LKG_REV=${LKG_REV} at 100% traffic (0% customer impact)..." >&2
+              az containerapp ingress traffic set --name "${TARGET_APP}" --resource-group "${RG_NAME}" --revision-weight "${LKG_REV}=100" --output none || true
+            elif [ -n "${PRIOR_IMAGE}" ] && [ "${PRIOR_IMAGE}" != "${DEPLOY_IMAGE_REF}" ]; then
               echo "Triggering automatic rollback to PRIOR_IMAGE=${PRIOR_IMAGE}..." >&2
               az containerapp update --name "${TARGET_APP}" --resource-group "${RG_NAME}" --image "${PRIOR_IMAGE}" --output none || true
             fi
             exit 1
           fi
+
+          # Progressive Canary Promotion in Multiple-revision mode: 0% dark shadow -> 10% canary -> 100% cutover
+          if [ "${ACTIVE_MODE}" = "Multiple" ] && [ -n "${LKG_REV}" ] && [ "${LKG_REV}" != "${EXPECTED_REVISION}" ]; then
+            CAND_FQDN="$(az containerapp revision show \
+              --name "${TARGET_APP}" \
+              --resource-group "${RG_NAME}" \
+              --revision "${EXPECTED_REVISION}" \
+              --query "properties.fqdn" \
+              -o tsv)"
+            DARK_ARGS=(--url "https://${CAND_FQDN}" --mode sidecar --expected-revision "${EXPECTED_REVISION}" --cold-start-wait-seconds 90)
+            if [ -z "${ROLLBACK_TO_IMAGE}" ]; then
+              DARK_ARGS+=(--expected-build-sha "${TARGET_SHA}")
+            fi
+            if [ "${ALLOW_HALTED}" = "true" ]; then
+              DARK_ARGS+=(--allow-halted)
+            fi
+            if [ -n "${ARGUS_API_TOKEN}" ]; then
+              DARK_ARGS+=(--api-token-env ARGUS_API_TOKEN)
+            elif [ -n "${ARGUS_PROPOSER_TOKEN}" ]; then
+              DARK_ARGS+=(--api-token-env ARGUS_PROPOSER_TOKEN)
+            fi
+            echo "STAGE 1/3 (0% Dark Shadow): verifying dedicated candidate revision https://${CAND_FQDN}..."
+            if ! python -B scripts/verify_deployment.py "${DARK_ARGS[@]}"; then
+              echo "ERROR: Dark-shadow verification failed for ${EXPECTED_REVISION}; deactivating candidate with 0% user impact!" >&2
+              az containerapp ingress traffic set --name "${TARGET_APP}" --resource-group "${RG_NAME}" --revision-weight "${LKG_REV}=100" --output none || true
+              az containerapp revision deactivate --name "${TARGET_APP}" --resource-group "${RG_NAME}" --revision "${EXPECTED_REVISION}" --output none || true
+              exit 1
+            fi
+
+            echo "STAGE 2/3 (10% Canary): shifting traffic ${LKG_REV}=90% / ${EXPECTED_REVISION}=10%..."
+            az containerapp ingress traffic set \
+              --name "${TARGET_APP}" \
+              --resource-group "${RG_NAME}" \
+              --revision-weight "${LKG_REV}=90" "${EXPECTED_REVISION}=10" \
+              --output none
+            if ! python -B scripts/verify_deployment.py "${DARK_ARGS[@]}"; then
+              echo "ERROR: 10% Canary gate failed for ${EXPECTED_REVISION}; flipping traffic 100% back to LKG_REV=${LKG_REV} (<3s)..." >&2
+              az containerapp ingress traffic set --name "${TARGET_APP}" --resource-group "${RG_NAME}" --revision-weight "${LKG_REV}=100" --output none
+              az containerapp revision deactivate --name "${TARGET_APP}" --resource-group "${RG_NAME}" --revision "${EXPECTED_REVISION}" --output none || true
+              exit 1
+            fi
+
+            echo "STAGE 3/3 (100% Cutover): promoting ${EXPECTED_REVISION}=100% (retaining LKG_REV=${LKG_REV} as warm <3s rollback standby)..."
+            az containerapp ingress traffic set \
+              --name "${TARGET_APP}" \
+              --resource-group "${RG_NAME}" \
+              --revision-weight "${EXPECTED_REVISION}=100" \
+              --output none
+          fi
+
           echo "SIDECAR_URL=${SIDECAR_URL}" >> "${GITHUB_ENV}"
           echo "TARGET_APP=${TARGET_APP}" >> "${GITHUB_ENV}"
           echo "PRIOR_IMAGE=${PRIOR_IMAGE}" >> "${GITHUB_ENV}"
           echo "PRIOR_READY_REV=${PRIOR_READY_REV}" >> "${GITHUB_ENV}"
+          echo "LKG_REV=${LKG_REV}" >> "${GITHUB_ENV}"
+          echo "ACTIVE_MODE=${ACTIVE_MODE}" >> "${GITHUB_ENV}"
           echo "DEPLOY_IMAGE_REF=${DEPLOY_IMAGE_REF}" >> "${GITHUB_ENV}"
           echo "EXPECTED_REVISION=${EXPECTED_REVISION}" >> "${GITHUB_ENV}"
-      - name: Verify live Azure Container Apps HTTPS endpoint with automatic rollback on probe failure
+          echo "TARGET_SHA=${TARGET_SHA}" >> "${GITHUB_ENV}"
+      - name: Verify live Azure Container Apps HTTPS endpoint with <3s warm traffic-flip or image rollback on failure
+        if: env.DIRECT_REVISION_ROLLBACK != '1'
         env:
           ARGUS_API_TOKEN: ${{ secrets.ARGUS_API_TOKEN }}
           ARGUS_PROPOSER_TOKEN: ${{ secrets.ARGUS_PROPOSER_TOKEN }}
           RG_NAME: ${{ vars.AZURE_RESOURCE_GROUP }}
           ROLLBACK_TO_IMAGE: ${{ inputs.rollback_to_image || '' }}
+          ALLOW_HALTED: ${{ inputs.allow_halted || false }}
         run: |
+          set -euo pipefail
           PROBE_ARGS=(
             --url "${SIDECAR_URL}"
             --mode sidecar
@@ -600,7 +891,10 @@ jobs:
             --cold-start-wait-seconds 90
           )
           if [ -z "${ROLLBACK_TO_IMAGE}" ]; then
-            PROBE_ARGS+=(--expected-build-sha "${GITHUB_SHA}")
+            PROBE_ARGS+=(--expected-build-sha "${TARGET_SHA}")
+          fi
+          if [ "${ALLOW_HALTED}" = "true" ]; then
+            PROBE_ARGS+=(--allow-halted)
           fi
           if [ -n "${ARGUS_API_TOKEN}" ]; then
             PROBE_ARGS+=(--api-token-env ARGUS_API_TOKEN)
@@ -610,7 +904,29 @@ jobs:
           if python -B scripts/verify_deployment.py "${PROBE_ARGS[@]}"; then
             exit 0
           fi
+
           echo "ERROR: Post-deploy verification failed for ${DEPLOY_IMAGE_REF}; evaluating automatic rollback..." >&2
+          # Preferred <3s zero-GHCR traffic flip back to warm LKG_REV when Multiple revisions mode is active
+          if [ "${ACTIVE_MODE:-Single}" = "Multiple" ] && [ -n "${LKG_REV:-}" ] && [ "${LKG_REV}" != "${EXPECTED_REVISION}" ]; then
+            echo "Executing instant <3s warm traffic-flip rollback to LKG_REV=${LKG_REV}..." >&2
+            az containerapp revision activate --name "${TARGET_APP}" --resource-group "${RG_NAME}" --revision "${LKG_REV}" --output none || true
+            az containerapp ingress traffic set --name "${TARGET_APP}" --resource-group "${RG_NAME}" --revision-weight "${LKG_REV}=100" --output none
+            az containerapp revision deactivate --name "${TARGET_APP}" --resource-group "${RG_NAME}" --revision "${EXPECTED_REVISION}" --output none || true
+            RB_WARM_ARGS=(--url "${SIDECAR_URL}" --mode sidecar --expected-revision "${LKG_REV}" --cold-start-wait-seconds 45)
+            if [ "${ALLOW_HALTED}" = "true" ]; then
+              RB_WARM_ARGS+=(--allow-halted)
+            fi
+            if [ -n "${ARGUS_API_TOKEN}" ]; then
+              RB_WARM_ARGS+=(--api-token-env ARGUS_API_TOKEN)
+            elif [ -n "${ARGUS_PROPOSER_TOKEN}" ]; then
+              RB_WARM_ARGS+=(--api-token-env ARGUS_PROPOSER_TOKEN)
+            fi
+            python -B scripts/verify_deployment.py "${RB_WARM_ARGS[@]}"
+            echo "Warm traffic-flip rollback to ${LKG_REV} verified green; exiting 1 to report failed candidate rollout." >&2
+            exit 1
+          fi
+
+          # Fallback image rollback for Single-revision environments
           OWNER_LC="${GITHUB_REPOSITORY_OWNER,,}"
           if [ -n "${PRIOR_IMAGE}" ] && [ "${PRIOR_IMAGE}" != "${DEPLOY_IMAGE_REF}" ]; then
             if [[ ! "${PRIOR_IMAGE}" =~ ^ghcr\.io/${OWNER_LC}/ ]]; then
@@ -645,6 +961,9 @@ jobs:
               exit 1
             fi
             RB_PROBE=(--url "${SIDECAR_URL}" --mode sidecar --expected-revision "${ROLLBACK_REV}" --cold-start-wait-seconds 90)
+            if [ "${ALLOW_HALTED}" = "true" ]; then
+              RB_PROBE+=(--allow-halted)
+            fi
             if [ -n "${ARGUS_API_TOKEN}" ]; then
               RB_PROBE+=(--api-token-env ARGUS_API_TOKEN)
             elif [ -n "${ARGUS_PROPOSER_TOKEN}" ]; then

@@ -16,10 +16,12 @@ import base64
 import enum
 import hashlib
 import hmac
+import ipaddress
 import os
 import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +46,132 @@ class VaultCryptoError(ValueError):
 
 class CapabilityConfigError(ValueError):
     """Raised fail-closed when role-separated tokens collide or violate Separation of Duties."""
+
+
+class RuntimeConfigError(ValueError):
+    """Raised fail-closed at startup when operational environment settings are malformed or unsafe."""
+
+
+_VALID_BOOL_ENV_TOKENS: frozenset[str] = frozenset({"0", "1", "true", "false", "yes", "no"})
+_VALID_DEPLOYMENT_PROFILES: frozenset[str] = frozenset({"frontier-100usd", "always-free", "local-dev", "airgapped"})
+_LOOPBACK_BIND_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "localhost", "::1", "testserver", ""})
+
+
+def is_loopback_host(host: str | None) -> bool:
+    """Return True iff `host` is empty, `localhost`, `testserver`, or a loopback IP address."""
+    if host is None:
+        return True
+    cleaned = host.strip().lower().strip("[]")
+    if cleaned in _LOOPBACK_BIND_HOSTS:
+        return True
+    try:
+        return ipaddress.ip_address(cleaned).is_loopback
+    except ValueError:
+        return False
+
+
+def is_non_loopback_runtime(environ: Mapping[str, str] | None = None) -> bool:
+    """Return True when runtime environment indicates cloud or non-loopback network exposure.
+
+    Enforces the invariant that a missing auth token or omitted showcase flag on a cloud or
+    non-loopback bind (`0.0.0.0`, `frontier-100usd`, `always-free`, Kubernetes) NEVER silently
+    grants `ALL_CAPABILITIES`.
+    """
+    env = os.environ if environ is None else environ
+    if env.get("ARGUS_UNSAFE_ALLOW_UNAUTH_NONLOOPBACK", "").strip().lower() in ("1", "true", "yes"):
+        return False
+    profile = env.get("ARGUS_DEPLOYMENT_PROFILE", "").strip().lower()
+    if profile in ("frontier-100usd", "always-free"):
+        return True
+    if env.get("KUBERNETES_SERVICE_HOST", "").strip() or env.get("WEBSITE_SITE_NAME", "").strip():
+        return True
+    bind_host = env.get("ARGUS_BIND_HOST", "").strip()
+    if bind_host and not is_loopback_host(bind_host):
+        return True
+    return False
+
+
+def validate_runtime_environment_config(environ: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """Validate operational environment variables fail-closed at startup before serving traffic."""
+    env = os.environ if environ is None else environ
+    checked: dict[str, Any] = {}
+
+    for bool_var in (
+        "ARGUS_PUBLIC_READONLY_SHOWCASE",
+        "ARGUS_ALLOW_SIMULATED_CLOCK",
+        "ARGUS_ALLOW_PRIVATE_LLM_NETWORK",
+        "ARGUS_ALLOW_RAW_PRIVATE_KEY_OVER_HTTP",
+        "ARGUS_LOAD_DOTENV",
+        "ARGUS_UNSAFE_ALLOW_UNAUTH_NONLOOPBACK",
+        "ARGUS_ALLOW_LOOPBACK_LLM",
+        "ARGUS_ALLOW_NAT64_NETWORK",
+        "ARGUS_KMS_ALLOW_LOOPBACK_HTTP",
+    ):
+        raw_b = env.get(bool_var)
+        if raw_b is not None and raw_b.strip():
+            norm_b = raw_b.strip().lower()
+            if norm_b not in _VALID_BOOL_ENV_TOKENS:
+                raise RuntimeConfigError(
+                    f"Invalid boolean setting {bool_var}={raw_b!r}; expected one of 0/1/true/false/yes/no"
+                )
+            checked[bool_var] = norm_b in ("1", "true", "yes")
+
+    raw_prof = env.get("ARGUS_DEPLOYMENT_PROFILE", "").strip().lower()
+    if raw_prof:
+        if raw_prof not in _VALID_DEPLOYMENT_PROFILES:
+            raise RuntimeConfigError(
+                f"Invalid ARGUS_DEPLOYMENT_PROFILE={raw_prof!r}; expected one of {sorted(_VALID_DEPLOYMENT_PROFILES)}"
+            )
+        checked["ARGUS_DEPLOYMENT_PROFILE"] = raw_prof
+
+    raw_spend = env.get("ARGUS_MAX_DAILY_LLM_SPEND_USD", "").strip()
+    if raw_spend:
+        try:
+            spend_dec = Decimal(raw_spend)
+        except (InvalidOperation, ValueError) as exc:
+            raise RuntimeConfigError(
+                f"Invalid ARGUS_MAX_DAILY_LLM_SPEND_USD={raw_spend!r}: must be a finite Decimal"
+            ) from exc
+        if not spend_dec.is_finite() or spend_dec < Decimal("0") or spend_dec > Decimal("1000"):
+            raise RuntimeConfigError(
+                f"ARGUS_MAX_DAILY_LLM_SPEND_USD={raw_spend!r} out of safe bounds [0, 1000]"
+            )
+        checked["ARGUS_MAX_DAILY_LLM_SPEND_USD"] = str(spend_dec)
+
+    for int_var, lo, hi in (
+        ("ARGUS_MAX_CONCURRENT_COMPUTE", 1, 256),
+        ("ARGUS_INSPECTOR_MAX_ENTRIES", 1, 4096),
+    ):
+        raw_i = env.get(int_var, "").strip()
+        if raw_i:
+            try:
+                val_i = int(raw_i)
+            except ValueError as exc:
+                raise RuntimeConfigError(f"Invalid integer setting {int_var}={raw_i!r}") from exc
+            if not (lo <= val_i <= hi):
+                raise RuntimeConfigError(f"{int_var}={val_i} out of safe bounds [{lo}, {hi}]")
+            checked[int_var] = val_i
+
+    raw_idle = env.get("ARGUS_STREAM_CHUNK_IDLE_TIMEOUT_SECONDS", "").strip()
+    if raw_idle:
+        try:
+            idle_f = float(raw_idle)
+        except ValueError as exc:
+            raise RuntimeConfigError(
+                f"Invalid ARGUS_STREAM_CHUNK_IDLE_TIMEOUT_SECONDS={raw_idle!r}"
+            ) from exc
+        if not (0.05 <= idle_f <= 600.0):
+            raise RuntimeConfigError(
+                f"ARGUS_STREAM_CHUNK_IDLE_TIMEOUT_SECONDS={idle_f} out of safe bounds [0.05, 600.0]"
+            )
+        checked["ARGUS_STREAM_CHUNK_IDLE_TIMEOUT_SECONDS"] = idle_f
+
+    raw_kek = env.get(VAULT_KEK_ENV_VAR, "").strip()
+    if raw_kek:
+        parse_vault_kek_hex(raw_kek)
+        checked[VAULT_KEK_ENV_VAR] = "CONFIGURED_256_BIT"
+
+    return checked
 
 
 class EndpointCapability(enum.StrEnum):
@@ -145,9 +273,11 @@ class SidecarAccessPolicy:
         examiner_token: str | None = None,
         vault_admin_token: str | None = None,
         public_readonly_showcase: bool = False,
+        non_loopback_default_readonly: bool = False,
         forbid_flat_token_mlro_approval: bool = False,
     ) -> None:
         self.public_readonly_showcase = bool(public_readonly_showcase)
+        self.non_loopback_default_readonly = bool(non_loopback_default_readonly)
         self.forbid_flat_token_mlro_approval = bool(forbid_flat_token_mlro_approval)
         raw_roles: list[tuple[str, str | None, frozenset[EndpointCapability]]] = [
             ("proposer", proposer_token, PROPOSER_ROLE_CAPABILITIES),
@@ -200,10 +330,15 @@ class SidecarAccessPolicy:
     def is_role_separated(self) -> bool:
         return any(r != "api_admin" for r, _, _ in self._role_bindings)
 
+    @property
+    def is_effective_readonly_showcase(self) -> bool:
+        """True when zero tokens are configured and showcase OR non-loopback fail-closed guard applies."""
+        return not self._has_any_token and (self.public_readonly_showcase or self.non_loopback_default_readonly)
+
     def authenticate(self, auth_header: str | None) -> AuthenticatedPrincipal | None:
         """Resolve an `Authorization: Bearer ...` header into a least-privilege principal."""
         if not self._has_any_token:
-            if self.public_readonly_showcase:
+            if self.public_readonly_showcase or self.non_loopback_default_readonly:
                 return AuthenticatedPrincipal(
                     role="public_showcase_anon",
                     capabilities=PUBLIC_SHOWCASE_CAPABILITIES,
@@ -238,7 +373,7 @@ class SidecarAccessPolicy:
             )
             return True, 200, "OK", principal
 
-        if self.public_readonly_showcase and not self._has_any_token:
+        if (self.public_readonly_showcase or self.non_loopback_default_readonly) and not self._has_any_token:
             return (
                 False,
                 403,

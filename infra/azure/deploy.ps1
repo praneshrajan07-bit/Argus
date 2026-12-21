@@ -58,6 +58,16 @@ param(
     [bool]$EnableAzureOpenAI = $true,
 
     [Parameter(Mandatory = $false)]
+    [ValidateRange(1, 200)]
+    [int]$BudgetBillingCurrencyMultiplier = 1,
+
+    [Parameter(Mandatory = $false)]
+    [bool]$AssignRbacRoles = $true,
+
+    [Parameter(Mandatory = $false)]
+    [bool]$AttachAlertsToExistingApp = $false,
+
+    [Parameter(Mandatory = $false)]
     [switch]$DryRun,
 
     [Parameter(Mandatory = $false)]
@@ -78,9 +88,17 @@ if (-not (Get-Command az -ErrorAction SilentlyContinue)) {
     throw 'Azure CLI (`az`) was not found on PATH. Install Azure CLI first.'
 }
 
-# 1. Ensure standalone Bicep CLI is installed and compile AST
-$null = & az bicep version 2>&1
-if ($LASTEXITCODE -ne 0) {
+# 1. Ensure standalone Bicep CLI is installed and compile AST (guard PS 5.1 against benign stderr upgrade warnings)
+$PrevEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    $null = & az bicep version 2>&1
+    $BicepVerRc = $LASTEXITCODE
+}
+finally {
+    $ErrorActionPreference = $PrevEap
+}
+if ($BicepVerRc -ne 0) {
     Write-Host '[argus-deploy] Installing standalone Azure Bicep CLI...'
     & az bicep install
     if ($LASTEXITCODE -ne 0) {
@@ -89,8 +107,16 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host '[argus-deploy] Compiling infra/azure/main.bicep (AST validation)...'
-$null = & az bicep build --file $BicepFile --stdout
-if ($LASTEXITCODE -ne 0) {
+$PrevEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    $null = & az bicep build --file $BicepFile --stdout 2>&1
+    $BicepBuildRc = $LASTEXITCODE
+}
+finally {
+    $ErrorActionPreference = $PrevEap
+}
+if ($BicepBuildRc -ne 0) {
     throw 'Bicep compilation failed for infra/azure/main.bicep.'
 }
 
@@ -158,9 +184,12 @@ try {
         '$schema'      = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#'
         contentVersion = '1.0.0.0'
         parameters     = [ordered]@{
-            deploymentProfile    = @{ value = $DeploymentProfile }
-            budgetAmountUsd      = @{ value = $BudgetAmountUsd }
-            namePrefix           = @{ value = $NamePrefix }
+            deploymentProfile               = @{ value = $DeploymentProfile }
+            budgetAmountUsd                 = @{ value = $BudgetAmountUsd }
+            budgetBillingCurrencyMultiplier = @{ value = $BudgetBillingCurrencyMultiplier }
+            assignRbacRoles                 = @{ value = $AssignRbacRoles }
+            attachAlertsToExistingApp       = @{ value = $AttachAlertsToExistingApp }
+            namePrefix                      = @{ value = $NamePrefix }
             location             = @{ value = $Location }
             swaLocation          = @{ value = $SwaLocation }
             swaSku               = @{ value = $SwaSku }

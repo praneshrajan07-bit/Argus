@@ -1990,6 +1990,97 @@ class _VerifyModeHandlers:
         return 0
 
     @staticmethod
+    def backup_state(args: argparse.Namespace, fmt: str) -> int:
+        import os
+        from pathlib import Path
+
+        from .backup import EnclaveBackupError, create_enclave_backup_archive
+        from .capabilities import parse_vault_kek_hex
+
+        out_path = getattr(args, "out", None)
+        if not out_path:
+            msg = "--backup-state requires --out <backup.zip>"
+            _emit({"error": msg, "backed_up": False}, fmt=fmt, text_summary=f"ERROR: {msg}", err=True)
+            return 2
+        signer = _load_signing_key_or_kms(
+            getattr(args, "key", None),
+            getattr(args, "kms_uri", None),
+            allow_insecure_loopback_http=bool(getattr(args, "allow_insecure_loopback_http", False)),
+        )
+        log_key_path = getattr(args, "log_key", None)
+        log_signer = _load_signing_key(log_key_path) if log_key_path else None
+        log_id = str(getattr(args, "log_id", None) or "argus-sidecar-log")
+        raw_kek = os.environ.get("ARGUS_VAULT_KEK_HEX", "").strip()
+        kek_bytes = parse_vault_kek_hex(raw_kek) if raw_kek else None
+        try:
+            rep = create_enclave_backup_archive(
+                Path(args.backup_state),
+                Path(out_path),
+                signer=signer,
+                log_signer=log_signer,
+                log_id=log_id,
+                vault_kek=kek_bytes,
+            )
+        except EnclaveBackupError as exc:
+            _emit({"error": str(exc), "backed_up": False}, fmt=fmt, text_summary=f"BACKUP REFUSED: {exc}", err=True)
+            return 1
+        _emit(
+            rep.to_dict(),
+            fmt=fmt,
+            text_summary=(
+                f"ENCLAVE BACKUP SEALED: {rep.archive_path} "
+                f"(files={rep.files_archived}, bundles={rep.bundles_count}, "
+                f"scitt_tree_size={rep.scitt_tree_size}, halt={rep.emergency_halt_active})"
+            ),
+        )
+        return 0
+
+    @staticmethod
+    def restore_state(args: argparse.Namespace, fmt: str) -> int:
+        import os
+        from pathlib import Path
+
+        from .backup import EnclaveBackupError, restore_and_verify_enclave_backup
+        from .capabilities import parse_vault_kek_hex
+        from .kernel import load_optional_trust_root
+
+        out_dir = getattr(args, "out", None)
+        if not out_dir:
+            msg = "--restore-state requires --out <target_state_dir>"
+            _emit({"error": msg, "restored": False}, fmt=fmt, text_summary=f"ERROR: {msg}", err=True)
+            return 2
+        pub_path = getattr(args, "compiler_pub", None)
+        pub_bytes = Path(pub_path).read_bytes() if pub_path else None
+        log_pub_path = getattr(args, "log_pub", None)
+        log_pub_bytes = Path(log_pub_path).read_bytes() if log_pub_path else None
+        tr_path = getattr(args, "trust_root", None)
+        tr_obj = load_optional_trust_root(Path(tr_path), verify=True) if tr_path else None
+        raw_kek = os.environ.get("ARGUS_VAULT_KEK_HEX", "").strip()
+        kek_bytes = parse_vault_kek_hex(raw_kek) if raw_kek else None
+        try:
+            rep = restore_and_verify_enclave_backup(
+                Path(args.restore_state),
+                Path(out_dir),
+                public_key_pem=pub_bytes,
+                log_public_key_pem=log_pub_bytes,
+                trust_root=tr_obj,
+                vault_kek=kek_bytes,
+            )
+        except EnclaveBackupError as exc:
+            _emit({"error": str(exc), "restored": False}, fmt=fmt, text_summary=f"RESTORE REFUSED: {exc}", err=True)
+            return 1
+        _emit(
+            rep.to_dict(),
+            fmt=fmt,
+            text_summary=(
+                f"ENCLAVE RESTORE VERIFIED: {rep.target_state_dir} "
+                f"(files={rep.files_restored}, bundles={rep.bundles_verified}, "
+                f"scitt_tree_size={rep.scitt_tree_size}, halt={rep.emergency_halt_active})"
+            ),
+        )
+        return 0
+
+    @staticmethod
     def verify_shred_cert(args: argparse.Namespace, fmt: str) -> int:
         from pathlib import Path
 
@@ -2109,6 +2200,8 @@ _VERIFY_MODE_DISPATCH: tuple[tuple[str, Callable[[argparse.Namespace, str], int]
     ("drift_check", _VerifyModeHandlers.drift_check),
     ("verify_tiles", _VerifyModeHandlers.verify_tiles),
     ("recover_log_tail", _VerifyModeHandlers.recover_log_tail),
+    ("backup_state", _VerifyModeHandlers.backup_state),
+    ("restore_state", _VerifyModeHandlers.restore_state),
     ("verify_shred_cert", _VerifyModeHandlers.verify_shred_cert),
     ("fbo", _VerifyModeHandlers.fbo),
 )
@@ -2124,6 +2217,8 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     drift_check_mode = bool(getattr(args, "drift_check", False))
     verify_tiles_mode = bool(getattr(args, "verify_tiles", None))
     recover_log_tail_mode = bool(getattr(args, "recover_log_tail", None))
+    backup_state_mode = bool(getattr(args, "backup_state", None))
+    restore_state_mode = bool(getattr(args, "restore_state", None))
     verify_shred_cert_mode = bool(getattr(args, "verify_shred_cert", None))
     dossier_mode = bool(getattr(args, "dossier", None))
     prove_queue_mode = bool(getattr(args, "prove_queue", None) or getattr(args, "queue_manifest", None))
@@ -2183,6 +2278,8 @@ def _cmd_verify(args: argparse.Namespace) -> int:
             drift_check_mode,
             verify_tiles_mode,
             recover_log_tail_mode,
+            backup_state_mode,
+            restore_state_mode,
             verify_shred_cert_mode,
             dossier_mode,
             prove_queue_mode,
@@ -2223,6 +2320,8 @@ def _cmd_verify(args: argparse.Namespace) -> int:
 
     mode_flags: dict[str, bool] = {
         "recover_log_tail": recover_log_tail_mode,
+        "backup_state": backup_state_mode,
+        "restore_state": restore_state_mode,
         "verify_shred_cert": verify_shred_cert_mode,
         "dossier": dossier_mode,
         "prove_queue": prove_queue_mode,
@@ -2557,6 +2656,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         msg = "FastAPI/uvicorn sidecar dependencies not installed. Run: pip install 'argus-verify[sidecar]' (or use `argus serve --mcp-stdio` in 4-dep mode)"
         _emit({"error": msg}, fmt=args.format, text_summary=msg, err=True)
         return 2
+    from .capabilities import is_loopback_host
     from .server import create_sidecar_app
     from .transparency import JsonlFileLogStore, TransparencyLog
 
@@ -2569,7 +2669,11 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     if args.log_file and args.log_key:
         log_signer = _load_log_signing_key(args.log_key)
         tlog = TransparencyLog("argus-sidecar-log", log_signer, store=JsonlFileLogStore(Path(args.log_file)))
-    app = create_sidecar_app(compiler_signer=signer, transparency_log=tlog)
+    app = create_sidecar_app(
+        compiler_signer=signer,
+        transparency_log=tlog,
+        non_loopback_default_readonly=not is_loopback_host(args.host),
+    )
     uvicorn.run(app, host=args.host, port=args.port)
     return 0
 
@@ -3907,6 +4011,16 @@ def _register_verify_subparser(sub: Any, argparse_mod: Any) -> None:
         "--recover-log-tail",
         default=None,
         help="Quarantine and recover an uncommitted torn crash tail on a JsonlFileLogStore verified against --expected-sth and --log-pub",
+    )
+    g_keys.add_argument(
+        "--backup-state",
+        default=None,
+        help="Create a signed, AEAD-verified enclave state backup archive (.zip) from a durable ARGUS state directory (requires --out and --key/--kms-uri)",
+    )
+    g_keys.add_argument(
+        "--restore-state",
+        default=None,
+        help="Verify and atomically restore a signed enclave backup archive (.zip) onto a clean target state directory (requires --out and --compiler-pub/--trust-root)",
     )
     g_keys.add_argument(
         "--expected-sth",
