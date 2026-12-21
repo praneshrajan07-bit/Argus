@@ -1261,17 +1261,17 @@ class SurgicalOrchestrator:
             cur_tid = threading.get_ident()
 
             def _do_prop() -> ProposedInvestigation:
-                self._investigator._check_budget_before_call(
-                    estimated_prompt_text=CLAIM_IR_SYSTEM_PROMPT + "\n" + prompt_txt
-                )
-                raw_out = self._investigator._invoke_with_messages(
-                    system_prompt=CLAIM_IR_SYSTEM_PROMPT,
-                    user_prompt=prompt_txt,
-                    attempt=attempt,
-                    feedback=feedback,
-                    json_schema=None,
-                    schema_name="argus_claim_ir_submission",
-                )
+                prompt_blob = CLAIM_IR_SYSTEM_PROMPT + "\n" + prompt_txt
+                self._investigator._check_budget_before_call(estimated_prompt_text=prompt_blob)
+                with self._investigator._guard_daily_spend_call(estimated_prompt_text=prompt_blob):
+                    raw_out = self._investigator._invoke_with_messages(
+                        system_prompt=CLAIM_IR_SYSTEM_PROMPT,
+                        user_prompt=prompt_txt,
+                        attempt=attempt,
+                        feedback=feedback,
+                        json_schema=None,
+                        schema_name="argus_claim_ir_submission",
+                    )
                 if isinstance(raw_out, ProposedInvestigation):
                     return raw_out
                 # Compile against the FULL unsliced ledger so ego-slicing can never hide anomalies!

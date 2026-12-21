@@ -58,6 +58,7 @@ from .drift import (
     evaluate_operational_drift,
     verify_operational_drift_report,
 )
+from .emergency_halt import EmergencyHaltController
 from .federation import (
     WitnessQuorumPolicy,
     verify_equivocation_proof,
@@ -808,6 +809,7 @@ class ArgusMCPServer:
         spotlight_output: bool = False,
         max_session_traces: int = 256,
         max_steps_per_session: int = 128,
+        emergency_halt: EmergencyHaltController | None = None,
     ) -> None:
         if max_session_traces < 1:
             raise ValueError("max_session_traces must be >= 1")
@@ -822,6 +824,7 @@ class ArgusMCPServer:
         self._spotlight_output = bool(spotlight_output)
         self._max_session_traces = int(max_session_traces)
         self._max_steps_per_session = int(max_steps_per_session)
+        self._emergency_halt: EmergencyHaltController | None = emergency_halt
         self._trace_lock = threading.Lock()
         self._session_traces: OrderedDict[tuple[str, str], AgentInvestigationTrace] = OrderedDict()
         self._seal_idempotency_lock = threading.Lock()
@@ -1037,6 +1040,8 @@ class ArgusMCPServer:
     def call_tool(self, name: str, arguments: Mapping[str, Any]) -> tuple[dict[str, Any], bool]:
         """Execute one deterministic compliance tool. Returns `(result_dict, is_error)`."""
         _reject_python_floats(arguments, f"tools/call.{name}")
+        if name == "argus_seal_bundle" and self._emergency_halt is not None:
+            self._emergency_halt.assert_not_halted(action="mcp.argus_seal_bundle")
         args = dict(arguments)
         try:
             if name == "argus_ingest_tms":
@@ -1477,18 +1482,26 @@ class ArgusMCPServer:
             ),
             "fincen_xml_present": bundle.fincen_xml_bytes is not None,
         }
+        unresolved_holes = [h.hole_id for h in proposal.typed_holes if not h.is_resolved]
         if bool(args.get("include_goaml_xml", False)) and bundle.disposition == "SAR_ESCALATION_DRAFT":
-            from .goaml_xml import compile_goaml_str_xml, load_goaml_reporting_entity_config
+            if unresolved_holes:
+                out["goaml_xml_present"] = False
+                out["goaml_xml_withheld_reason"] = (
+                    f"UNRESOLVED_MLRO_TYPED_HOLES: goAML STR XML withheld until {unresolved_holes} resolved"
+                )
+            else:
+                from .goaml_xml import compile_goaml_str_xml, load_goaml_reporting_entity_config
 
-            gcfg = load_goaml_reporting_entity_config(args["goaml_config"]) if args.get("goaml_config") else None
-            gcomp = compile_goaml_str_xml(
-                proposal,
-                ledger,
-                config=gcfg,
-                narrative_text=bundle.narrative_bytes.decode("utf-8"),
-            )
-            out["goaml_xml_b64"] = base64.b64encode(gcomp.xml_bytes).decode("ascii")
-            out["goaml_metadata"] = gcomp.to_dict()
+                gcfg = load_goaml_reporting_entity_config(args["goaml_config"]) if args.get("goaml_config") else None
+                gcomp = compile_goaml_str_xml(
+                    proposal,
+                    ledger,
+                    config=gcfg,
+                    narrative_text=bundle.narrative_bytes.decode("utf-8"),
+                )
+                out["goaml_xml_present"] = True
+                out["goaml_xml_b64"] = base64.b64encode(gcomp.xml_bytes).decode("ascii")
+                out["goaml_metadata"] = gcomp.to_dict()
         if bool(args.get("include_inspector_markdown", False)):
             im_meta = ledger.reconciliation.get("intake_mapping")
             im_sig = im_meta.get("signature") if isinstance(im_meta, Mapping) else None

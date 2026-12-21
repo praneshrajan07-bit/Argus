@@ -1,9 +1,11 @@
 import { FALLBACK_CASES, FALLBACK_OVERVIEW } from "../data/showcaseFallback";
 import type {
+  EmergencyHaltState,
   EvidenceDocumentInput,
   Faq4ClearResult,
   InvestigateResult,
   OrchestrationStageEvent,
+  SafeguardsTelemetryResponse,
   WorkbenchCaseResponse,
   WorkbenchOverviewResponse,
 } from "../types/argus";
@@ -246,6 +248,50 @@ export async function runLiveFaq4Clearance(payload: {
     throw new Error(String(body.detail ?? `HTTP ${resp.status}`));
   }
   return body as unknown as Faq4ClearResult;
+}
+
+export async function fetchSafeguardsTelemetry(): Promise<SafeguardsTelemetryResponse> {
+  const resp = await fetch("/v1/telemetry/safeguards", {
+    headers: { Accept: "application/json" },
+  });
+  const body = (await resp.json()) as Record<string, unknown>;
+  if (!resp.ok) {
+    throw new Error(String(body.detail ?? `HTTP ${resp.status}`));
+  }
+  return body as unknown as SafeguardsTelemetryResponse;
+}
+
+export async function triggerEmergencyHalt(payload: {
+  reason: string;
+  operator_id: string;
+}): Promise<{ status: string; cancelled_active_runs: number; state: EmergencyHaltState }> {
+  const resp = await fetch("/v1/admin/emergency-halt", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const body = (await resp.json()) as Record<string, unknown>;
+  if (!resp.ok) {
+    throw new Error(String(body.detail ?? `HTTP ${resp.status}`));
+  }
+  return body as unknown as { status: string; cancelled_active_runs: number; state: EmergencyHaltState };
+}
+
+export async function resumeEmergencyHalt(payload: {
+  confirm_halt_id: string;
+  reason: string;
+  operator_id: string;
+}): Promise<{ status: string; state: EmergencyHaltState }> {
+  const resp = await fetch("/v1/admin/emergency-resume", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const body = (await resp.json()) as Record<string, unknown>;
+  if (!resp.ok) {
+    throw new Error(String(body.detail ?? `HTTP ${resp.status}`));
+  }
+  return body as unknown as { status: string; state: EmergencyHaltState };
 }
 
 export async function uploadBundleZip(file: File): Promise<{ target_id: string; verdict: string }> {

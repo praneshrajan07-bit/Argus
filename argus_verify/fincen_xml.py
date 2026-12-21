@@ -18,7 +18,7 @@ from __future__ import annotations
 import ipaddress
 import re
 import xml.etree.ElementTree as ET
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import ROUND_CEILING, Decimal
@@ -40,6 +40,7 @@ from .proposer import ProposedInvestigation
 FINCEN_NS = "www.fincen.gov/base"
 XSI_NS = "http://www.w3.org/2001/XMLSchema-instance"
 FINCEN_SCHEMA_LOCATION = "www.fincen.gov/base EFL_FinCEN_SARXBatchSchema.xsd"
+NON_FILING_DRAFT_WATERMARK_PREFIX = "ARGUS_NON_FILING_DRAFT_EXCEPTION"
 
 MAX_NARRATIVE_BLOCK_CHARS = 4000
 MAX_NARRATIVE_BLOCKS = 5
@@ -471,8 +472,28 @@ def compile_fincen_sar_xml(
     *,
     institution: FilingInstitutionConfig | None = None,
     fx_rates_to_usd: Mapping[str, str | Decimal] | None = None,
+    co_subject_entity_ids: Sequence[str] | None = None,
 ) -> FinCENCompilationResult:
-    """Compile a verified investigation into a FinCEN SAR XML Schema 2.0 EFilingBatchXML draft."""
+    """Compile a verified SAR_ESCALATION_DRAFT into a FinCEN SAR XML Schema 2.0 EFilingBatchXML draft.
+
+    Fail-closed safeguards (H1-A / H1-B):
+      1. Refuses non-SAR dispositions (`disposition != "SAR_ESCALATION_DRAFT"`).
+      2. Refuses proposals with any unresolved MLRO `TypedHole`.
+      3. Emits FinCEN `Party 33` (accused SAR Subject) ONLY for `proposal.subject_id`
+         (or active verified owners when `proposal.subject_id` is an account ID) plus any
+         explicitly corroborated `co_subject_entity_ids` — never sweeping innocent victims
+         or counterparties from `proposal.cited_entity_ids` into `Party 33`.
+    """
+    if proposal.disposition != "SAR_ESCALATION_DRAFT":
+        raise ValueError(
+            f"Refusing to compile FinCEN SAR XML 2.0 for non-SAR disposition {proposal.disposition!r}; "
+            "only 'SAR_ESCALATION_DRAFT' may produce a SAR"
+        )
+    open_holes = sorted(h.hole_id for h in proposal.typed_holes if not h.is_resolved)
+    if open_holes:
+        raise ValueError(
+            f"Refusing to compile FinCEN SAR XML 2.0 while unresolved MLRO TypedHole(s) remain: {open_holes}"
+        )
     inst = institution or FilingInstitutionConfig()
     ET.register_namespace("fc2", FINCEN_NS)
     ET.register_namespace("xsi", XSI_NS)
@@ -507,11 +528,36 @@ def compile_fincen_sar_xml(
 
     narrative_chunks = chunk_narrative_for_fincen(narrative_text)
 
-    # Resolve deduplicated Subject entities BEFORE emitting batch root so @PartyCount is exact
-    candidate_subject_ids = sorted(
-        set(proposal.cited_entity_ids)
-        | ({proposal.subject_id} if proposal.subject_id in ledger.entities else set())
-    )
+    # Resolve strict Subject Party 33 entities BEFORE emitting batch root so @PartyCount is exact.
+    # Never promote mere counterparties/victims from `proposal.cited_entity_ids` into FinCEN Party 33.
+    subject_id_set: set[str] = set()
+    if proposal.subject_id in ledger.entities:
+        subject_id_set.add(proposal.subject_id)
+    elif proposal.subject_id in ledger.accounts:
+        acct_rels = (
+            ledger.active_relationships_in_window(dts[0], dts[-1], account_id=proposal.subject_id, inclusive_end=True)
+            if dts
+            else [rel for rel in ledger.relationships if rel.account_id == proposal.subject_id]
+        )
+        for rel in acct_rels:
+            if rel.entity_id in ledger.entities:
+                subject_id_set.add(rel.entity_id)
+
+    if co_subject_entity_ids:
+        cited_entity_set = set(proposal.cited_entity_ids)
+        for raw_cid in co_subject_entity_ids:
+            cid = str(raw_cid).strip()
+            if not cid or cid not in ledger.entities:
+                raise ValueError(
+                    f"co_subject_entity_id {raw_cid!r} does not exist in pinned CanonicalLedger.entities"
+                )
+            if cid != proposal.subject_id and cid not in cited_entity_set:
+                raise ValueError(
+                    f"co_subject_entity_id {cid!r} must be cited in proposal.cited_entity_ids before Party 33 emission"
+                )
+            subject_id_set.add(cid)
+
+    candidate_subject_ids = sorted(subject_id_set)
     subject_entities = [ledger.entities[eid] for eid in candidate_subject_ids if eid in ledger.entities]
     exact_party_count = 4 + (len(subject_entities) if subject_entities else 1)
 
@@ -848,6 +894,7 @@ def validate_fincen_sar_xml(
     *,
     expected_exact_usd_total: Decimal | None = None,
     expected_cumulative_usd_total: Decimal | None = None,
+    expected_subject_names: Sequence[str] | None = None,
 ) -> FinCENXMLValidationResult:
     """Strictly validate FinCEN SAR XML Schema 2.0 structure, XSD sequence, cardinality, and business rules."""
     errors: list[str] = []
@@ -1185,6 +1232,25 @@ def validate_fincen_sar_xml(
         )
 
     placeholder_warnings: list[str] = []
+    if NON_FILING_DRAFT_WATERMARK_PREFIX in xml_text:
+        placeholder_warnings.append(
+            "XML carries ARGUS_NON_FILING_DRAFT_EXCEPTION non-filing watermark and is forbidden for BSA E-Filing submission"
+        )
+    if expected_subject_names is not None:
+        allowed_subj_names = {str(n).strip() for n in expected_subject_names if str(n).strip()}
+        emitted_subj_names: list[str] = []
+        for act in activities:
+            for party in act.findall(_q("Party")):
+                if party.findtext(_q("ActivityPartyTypeCode"), default="").strip() == "33":
+                    for pn in party.findall(_q("PartyName")):
+                        if pn.findtext(_q("PartyNameTypeCode"), default="").strip() == "L":
+                            emitted_subj_names.append(pn.findtext(_q("RawPartyFullName"), default="").strip())
+        unexpected_subjects = sorted(n for n in emitted_subj_names if n not in allowed_subj_names)
+        if unexpected_subjects:
+            errors.append(
+                f"Collateral/unexpected Party 33 SAR Subject(s) detected: {unexpected_subjects} "
+                f"(allowed: {sorted(allowed_subj_names)})"
+            )
     for act in activities:
         for party in act.findall(_q("Party")):
             pcode = party.findtext(_q("ActivityPartyTypeCode"), default="").strip()

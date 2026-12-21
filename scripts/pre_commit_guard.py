@@ -40,6 +40,7 @@ MODULE_STRATA: dict[str, int] = {
     "argus_verify.capabilities": 0,
     "argus_verify.confidentiality": 0,
     "argus_verify.crypto": 0,
+    "argus_verify.emergency_halt": 0,
     "argus_verify.kms": 0,
     "argus_verify.cose_scitt": 0,
     "argus_verify.transparency": 0,
@@ -100,6 +101,7 @@ MODULE_STRATA: dict[str, int] = {
     "argus_verify.llm_adapter": 5,
     "argus_verify.docker_sandbox": 5,
     "argus_verify.orchestrator": 5,
+    "argus_verify.safeguard_monitor": 5,
     "argus_verify.server": 5,
     # Stratum 6: Root PEP 562 Gateway & CLI Dispatcher
     "argus_verify.cli": 6,
@@ -173,6 +175,10 @@ _FORECAST_BLOCK_RE = re.compile(
     r"<!--\s*ARGUS-FORECASTS-JSON-START\s*-->\s*```json\s*(.*?)\s*```\s*<!--\s*ARGUS-FORECASTS-JSON-END\s*-->",
     re.DOTALL,
 )
+_SAFEGUARDS_BLOCK_RE = re.compile(
+    r"<!--\s*ARGUS-SAFEGUARDS-JSON-START\s*-->\s*```json\s*(.*?)\s*```\s*<!--\s*ARGUS-SAFEGUARDS-JSON-END\s*-->",
+    re.DOTALL,
+)
 _VALID_EPISTEMIC_LABELS: frozenset[str] = frozenset({
     "ALREADY_TRUE",
     "TREND_WITH_EVIDENCE",
@@ -215,6 +221,93 @@ def _check_forecasts_md_schema(text: str, path: Path) -> list[str]:
             datetime.fromisoformat(rev.replace("Z", "+00:00"))
         except Exception:
             errs.append(f"FORECASTS_MD_INVALID: {path} {fid} invalid review_by_utc {rev!r}")
+    return errs
+
+
+def _ast_defined_symbols(py_path: Path) -> set[str]:
+    """Return all function, async function, class, and top-level assigned symbol names in `py_path`."""
+    try:
+        tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))
+    except (OSError, SyntaxError):
+        return set()
+    syms: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            syms.add(node.name)
+        elif isinstance(node, ast.Assign):
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Name):
+                    syms.add(tgt.id)
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            syms.add(node.target.id)
+    return syms
+
+
+def _check_safeguards_md_schema(
+    text: str,
+    path: Path,
+    *,
+    repo_root: Path = REPO_ROOT,
+) -> list[str]:
+    """Verify SAFEGUARDS.md schema and prove via AST that no registered vital interlock, test, or mutant was removed."""
+    match = _SAFEGUARDS_BLOCK_RE.search(text)
+    if match is None:
+        return [f"SAFEGUARDS_MD_INVALID: {path} missing ARGUS-SAFEGUARDS-JSON block"]
+    try:
+        parsed = json.loads(match.group(1))
+    except Exception as exc:
+        return [f"SAFEGUARDS_MD_INVALID: {path} malformed JSON ({exc})"]
+    if not isinstance(parsed, list) or not parsed:
+        return [f"SAFEGUARDS_MD_INVALID: {path} registry must be a non-empty JSON list"]
+
+    mut_gate_path = repo_root / "scripts" / "mutation_gate.py"
+    mut_gate_text = mut_gate_path.read_text(encoding="utf-8") if mut_gate_path.is_file() else ""
+    symbol_cache: dict[Path, set[str]] = {}
+
+    def _syms_for(p: Path) -> set[str]:
+        if p not in symbol_cache:
+            symbol_cache[p] = _ast_defined_symbols(p)
+        return symbol_cache[p]
+
+    errs: list[str] = []
+    seen_ids: set[str] = set()
+    for idx, item in enumerate(parsed):
+        if not isinstance(item, dict):
+            errs.append(f"SAFEGUARDS_MD_INVALID: {path} entry[{idx}] is not an object")
+            continue
+        sid = str(item.get("safeguard_id") or "").strip()
+        if not sid or sid in seen_ids:
+            errs.append(f"SAFEGUARDS_MD_INVALID: {path} invalid/duplicate safeguard_id {sid!r}")
+        seen_ids.add(sid)
+        harmed = str(item.get("harmed_population") or "").strip()
+        if len(harmed) < 10:
+            errs.append(f"SAFEGUARDS_MD_INVALID: {path} {sid} missing harmed_population")
+        mod_name = str(item.get("enforcing_module") or "").strip()
+        sym_name = str(item.get("enforcing_symbol") or "").strip()
+        mod_path = repo_root / Path(*mod_name.split(".")).with_suffix(".py")
+        if not mod_path.is_file():
+            errs.append(
+                f"SAFEGUARD_INTERLOCK_REMOVED: {sid} ({harmed}) enforcing module '{mod_name}' missing at {mod_path}"
+            )
+        elif sym_name not in _syms_for(mod_path):
+            errs.append(
+                f"SAFEGUARD_INTERLOCK_REMOVED: {sid} ({harmed}) symbol '{sym_name}' removed from {mod_name}"
+            )
+        trip_test = str(item.get("trip_test") or "").strip()
+        if "::" not in trip_test:
+            errs.append(f"SAFEGUARDS_MD_INVALID: {path} {sid} trip_test must be '<path>::<test_fn>'")
+        else:
+            t_rel, t_fn = trip_test.split("::", 1)
+            t_path = repo_root / t_rel
+            if not t_path.is_file() or t_fn not in _syms_for(t_path):
+                errs.append(
+                    f"SAFEGUARD_TRIP_TEST_REMOVED: {sid} ({harmed}) trip test '{trip_test}' missing"
+                )
+        mid = str(item.get("mutant_id") or "").strip()
+        if not mid or f'mutant_id="{mid}"' not in mut_gate_text:
+            errs.append(
+                f"SAFEGUARD_MUTANT_REMOVED: {sid} ({harmed}) compliance mutant '{mid}' missing from scripts/mutation_gate.py"
+            )
     return errs
 
 
@@ -382,6 +475,8 @@ def check_files_hygiene(
 
         if path.name == "FORECASTS.md":
             violations.extend(_check_forecasts_md_schema(text, path))
+        elif path.name == "SAFEGUARDS.md":
+            violations.extend(_check_safeguards_md_schema(text, path))
 
         # Skip this guardrail module's own regex definitions when scanning source patterns
         if path.resolve() != self_resolved:
@@ -676,6 +771,16 @@ def check_architecture_invariants(
         orphan_tc = sorted(tc_exports - lazy_exports - all_exports - primary_fns)
         if orphan_tc:
             violations.append(f"SDK_EXPORT_BIJECTION_ORPHAN_TYPE_CHECKING: {orphan_tc[:10]}")
+
+    safeguards_md = repo_root / "SAFEGUARDS.md"
+    if safeguards_md.is_file():
+        violations.extend(
+            _check_safeguards_md_schema(
+                safeguards_md.read_text(encoding="utf-8"),
+                safeguards_md,
+                repo_root=repo_root,
+            )
+        )
 
     return violations
 

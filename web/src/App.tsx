@@ -5,13 +5,21 @@ import {
   FolderKanban,
   Moon,
   Network,
+  OctagonX,
   Search,
   Shield,
+  ShieldCheck,
   Sparkles,
   Sun,
   Upload,
 } from "lucide-react";
-import { fetchWorkbenchCase, fetchWorkbenchOverview, uploadBundleZip } from "./api/client";
+import {
+  fetchWorkbenchCase,
+  fetchWorkbenchOverview,
+  resumeEmergencyHalt,
+  triggerEmergencyHalt,
+  uploadBundleZip,
+} from "./api/client";
 import { AlertQueueWorkspace } from "./components/AlertQueueWorkspace";
 import { CommandPalette } from "./components/CommandPalette";
 import { GraphForensicsCanvas } from "./components/GraphForensicsCanvas";
@@ -83,7 +91,19 @@ export function App() {
   const [activeTargetId, setActiveTargetId] = useState<string>("demo");
   const [activeCase, setActiveCase] = useState<WorkbenchCaseResponse>(FALLBACK_CASES.demo);
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
+  const [haltBusy, setHaltBusy] = useState(false);
+  const [haltError, setHaltError] = useState<string | null>(null);
+  const [resumeOpen, setResumeOpen] = useState(false);
+  const [resumeConfirmId, setResumeConfirmId] = useState("");
+  const [resumeReason, setResumeReason] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const emergencyHaltActive = Boolean(overview.posture?.emergency_halt_active);
+  const emergencyHaltId =
+    typeof overview.posture?.emergency_halt_id === "string" ? overview.posture.emergency_halt_id : null;
+  const emergencyHaltReason =
+    typeof overview.posture?.emergency_halt_reason === "string" ? overview.posture.emergency_halt_reason : null;
+  const safeguardsHealthy = overview.posture?.safeguards_healthy !== false;
 
   const loadOverview = useCallback(async () => {
     const res = await fetchWorkbenchOverview();
@@ -135,6 +155,44 @@ export function App() {
     },
     [loadOverview, loadCase],
   );
+
+  async function handleEmergencyHaltClick() {
+    if (!isLiveBackend || haltBusy) return;
+    setHaltBusy(true);
+    setHaltError(null);
+    try {
+      await triggerEmergencyHalt({
+        operator_id: "mlro-workbench-operator",
+        reason: "Operator triggered 1-click Vital Emergency Halt from Workbench topbar.",
+      });
+      await loadOverview();
+    } catch (err) {
+      setHaltError(err instanceof Error ? err.message : "Failed to trigger Emergency Halt");
+    } finally {
+      setHaltBusy(false);
+    }
+  }
+
+  async function handleEmergencyResumeSubmit() {
+    if (!isLiveBackend || haltBusy) return;
+    setHaltBusy(true);
+    setHaltError(null);
+    try {
+      await resumeEmergencyHalt({
+        confirm_halt_id: resumeConfirmId.trim(),
+        reason: resumeReason.trim(),
+        operator_id: "mlro-workbench-operator",
+      });
+      setResumeOpen(false);
+      setResumeConfirmId("");
+      setResumeReason("");
+      await loadOverview();
+    } catch (err) {
+      setHaltError(err instanceof Error ? err.message : "Failed to resume Emergency Halt");
+    } finally {
+      setHaltBusy(false);
+    }
+  }
 
   async function handleZipUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -271,6 +329,46 @@ export function App() {
             </span>
           </div>
           <div className="topbar-right">
+            <span className={`badge-neutral ${emergencyHaltActive || !safeguardsHealthy ? "badge-fail" : "badge-ok"}`}>
+              {emergencyHaltActive ? (
+                <>
+                  <OctagonX size={12} /> HALT ACTIVE
+                </>
+              ) : safeguardsHealthy ? (
+                <>
+                  <ShieldCheck size={12} /> 7/7 Interlocks
+                </>
+              ) : (
+                <>
+                  <OctagonX size={12} /> Safeguard Fault
+                </>
+              )}
+            </span>
+            {isLiveBackend && !emergencyHaltActive && (
+              <button
+                type="button"
+                className="btn"
+                disabled={haltBusy}
+                onClick={() => void handleEmergencyHaltClick()}
+                style={{ borderColor: "var(--fail-border)", color: "var(--fail-ink)" }}
+                title="Immediately freeze all autonomous LLM runs, sealing, disclosure, vault, and MCP writes (Lane-0)"
+              >
+                <OctagonX size={14} /> {haltBusy ? "Halting..." : "Emergency Halt"}
+              </button>
+            )}
+            {isLiveBackend && emergencyHaltActive && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={haltBusy}
+                onClick={() => {
+                  setHaltError(null);
+                  setResumeOpen((v) => !v);
+                }}
+              >
+                Resume System...
+              </button>
+            )}
             <span className={`badge-neutral ${isLiveBackend ? "badge-ok" : "badge-warn"}`}>
               {isLiveBackend ? "Connected: /v1/workbench" : "Static SWA Showcase"}
             </span>
@@ -285,6 +383,62 @@ export function App() {
             </button>
           </div>
         </header>
+
+        {(emergencyHaltActive || haltError) && (
+          <div
+            style={{
+              padding: "10px 20px",
+              borderBottom: "1px solid var(--fail-border)",
+              background: "rgba(220, 38, 38, 0.12)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 8,
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--fail-ink)" }}>
+                {emergencyHaltActive
+                  ? `VITAL EMERGENCY HALT ACTIVE (${emergencyHaltId ?? "latched"}): ${emergencyHaltReason ?? "System frozen fail-closed"} — Mutating/LLM/MCP/Vault routes return HTTP 503; read-only verification remains active.`
+                  : haltError}
+              </span>
+              {haltError && emergencyHaltActive && (
+                <span className="mono" style={{ fontSize: 11.5, color: "var(--fail-ink)" }}>
+                  {haltError}
+                </span>
+              )}
+            </div>
+            {resumeOpen && emergencyHaltActive && (
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr auto", gap: 8, alignItems: "end" }}>
+                <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <span className="kpi-label">Type Active Halt ID ({emergencyHaltId ?? "halt-..."})</span>
+                  <input
+                    className="input mono"
+                    placeholder={emergencyHaltId ?? "halt-..."}
+                    value={resumeConfirmId}
+                    onChange={(e) => setResumeConfirmId(e.target.value)}
+                  />
+                </label>
+                <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <span className="kpi-label">Substantive Resume Rationale (&gt;= 16 chars, &gt;= 3 words)</span>
+                  <input
+                    className="input"
+                    placeholder="Root cause resolved and safeguard self-test verified healthy"
+                    value={resumeReason}
+                    onChange={(e) => setResumeReason(e.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={haltBusy || !resumeConfirmId.trim() || resumeReason.trim().length < 16}
+                  onClick={() => void handleEmergencyResumeSubmit()}
+                >
+                  Confirm Two-Factor Resume
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         <main className="workspace-body">
           <WorkspaceErrorBoundary

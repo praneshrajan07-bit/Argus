@@ -413,6 +413,7 @@ jobs:
           SWA_LOCATION: ${{ vars.AZURE_SWA_LOCATION || 'eastus2' }}
           ARGUS_DEPLOYMENT_PROFILE: ${{ vars.ARGUS_DEPLOYMENT_PROFILE || 'frontier-100usd' }}
           ARGUS_ENABLE_COSMOS_FREE_TIER: ${{ vars.ARGUS_ENABLE_COSMOS_FREE_TIER || 'false' }}
+          AZURE_BUDGET_ALERT_EMAIL: ${{ vars.AZURE_BUDGET_ALERT_EMAIL || '' }}
           ARGUS_API_TOKEN: ${{ secrets.ARGUS_API_TOKEN }}
           ARGUS_PROPOSER_TOKEN: ${{ secrets.ARGUS_PROPOSER_TOKEN }}
           ARGUS_MLRO_TOKEN: ${{ secrets.ARGUS_MLRO_TOKEN }}
@@ -514,6 +515,8 @@ jobs:
               print("ERROR: ARGUS_VAULT_KEK_HEX must be exactly 64 hex characters (256 bits)", file=sys.stderr)
               sys.exit(1)
 
+          alert_email = os.environ.get("AZURE_BUDGET_ALERT_EMAIL", "").strip()
+          budget_emails = [e.strip() for e in alert_email.split(",") if e.strip()] if alert_email else []
           payload = {
               "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
               "contentVersion": "1.0.0.0",
@@ -534,6 +537,7 @@ jobs:
                   "argusLogKeyPem": {"value": os.environ.get("ARGUS_LOG_KEY_PEM", "")},
                   "deploymentProfile": {"value": os.environ.get("ARGUS_DEPLOYMENT_PROFILE", "frontier-100usd")},
                   "budgetAmountUsd": {"value": 95},
+                  "budgetAlertEmails": {"value": budget_emails},
                   "enableCosmosFreeTier": {"value": os.environ.get("ARGUS_ENABLE_COSMOS_FREE_TIER", "false").lower() == "true"},
               },
           }

@@ -28,6 +28,7 @@ reach the verification kernel:
 """
 from __future__ import annotations
 
+import contextlib
 import http.client
 import ipaddress
 import json
@@ -41,7 +42,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
@@ -54,6 +55,7 @@ from .claim_ir import (
     build_claim_ir_json_schema,
     compile_claim_ir_submission_to_proposal,
 )
+from .emergency_halt import DailySpendCircuitBreaker, SpendCircuitBreakerError
 from .ledger import CanonicalLedger
 from .policy import BankPolicyPack
 from .proposer import ClaimIRSubmission, ProposedInvestigation
@@ -116,10 +118,27 @@ MODEL_PRICING_USD_PER_1M: dict[str, tuple[Decimal, Decimal, Decimal]] = {
     "gpt-4.1-mini": (Decimal("0.40"), Decimal("0.10"), Decimal("1.60")),
     "gpt-4.1": (Decimal("2.00"), Decimal("0.50"), Decimal("8.00")),
     "gpt-4o-mini": (Decimal("0.15"), Decimal("0.075"), Decimal("0.60")),
+    "gpt-4o": (Decimal("2.50"), Decimal("1.25"), Decimal("10.00")),
+    "o3": (Decimal("2.00"), Decimal("0.50"), Decimal("8.00")),
+    "o4-mini": (Decimal("1.10"), Decimal("0.275"), Decimal("4.40")),
     "gemini-2.5-flash": (Decimal("0.30"), Decimal("0.075"), Decimal("2.50")),
+    "gemini-2.5-pro": (Decimal("1.25"), Decimal("0.3125"), Decimal("10.00")),
     "claude-sonnet-4-5": (Decimal("3.00"), Decimal("0.30"), Decimal("15.00")),
+    "claude-opus-4": (Decimal("15.00"), Decimal("1.50"), Decimal("75.00")),
     "claude-3-5-haiku-latest": (Decimal("0.80"), Decimal("0.08"), Decimal("4.00")),
 }
+
+# Fail-safe conservative ceiling for any unmapped non-local paid model or custom Azure deployment alias
+# (never fail open to $0.00, ensuring SEC Rule 15c3-5 pre-call budget fuses always engage).
+CONSERVATIVE_UNMAPPED_MODEL_PRICING_USD_PER_1M: tuple[Decimal, Decimal, Decimal] = (
+    Decimal("15.00"),
+    Decimal("3.75"),
+    Decimal("75.00"),
+)
+
+_SORTED_PRICING_KEYS: tuple[str, ...] = tuple(
+    sorted(MODEL_PRICING_USD_PER_1M.keys(), key=len, reverse=True)
+)
 
 _ONE_MILLION = Decimal("1000000")
 
@@ -211,6 +230,13 @@ class LLMCallUsage:
         }
 
 
+def _resolve_load_dotenv_flag(explicit: bool | None) -> bool:
+    """Resolve `.env` file loading opt-in: default False unless explicitly enabled or `ARGUS_LOAD_DOTENV=1`."""
+    if explicit is not None:
+        return bool(explicit)
+    return os.environ.get("ARGUS_LOAD_DOTENV", "").strip().lower() in ("1", "true", "yes")
+
+
 def estimate_llm_call_cost_usd(
     model: str,
     *,
@@ -219,18 +245,24 @@ def estimate_llm_call_cost_usd(
     cached_prompt_tokens: int = 0,
     provider: str = "",
 ) -> Decimal:
-    """Compute exact Decimal USD cost for an LLM API call (zero binary float rounding drift)."""
+    """Compute exact Decimal USD cost for an LLM API call (fail-safe conservative ceiling for unmapped paid models)."""
     if provider.lower() in ("ollama", "callable"):
         return Decimal("0")
     key = model.strip().lower()
     rates = MODEL_PRICING_USD_PER_1M.get(key)
     if rates is None:
-        for known, known_rates in MODEL_PRICING_USD_PER_1M.items():
-            if known in key or key in known:
-                rates = known_rates
+        for known in _SORTED_PRICING_KEYS:
+            if (
+                key.startswith(f"{known}-")
+                or key.startswith(f"{known}:")
+                or key.startswith(f"{known}_")
+                or key.endswith(f"/{known}")
+                or f"/{known}-" in key
+            ):
+                rates = MODEL_PRICING_USD_PER_1M[known]
                 break
     if rates is None:
-        return Decimal("0")
+        rates = CONSERVATIVE_UNMAPPED_MODEL_PRICING_USD_PER_1M
     in_rate, cache_rate, out_rate = rates
     cached = max(0, min(cached_prompt_tokens, prompt_tokens))
     uncached = max(0, prompt_tokens - cached)
@@ -1443,6 +1475,7 @@ class _BaseProposerAdapter:
         model_name: str,
         max_response_bytes: int = MAX_LLM_RESPONSE_BYTES,
         max_cumulative_cost_usd: Decimal | str | None = None,
+        spend_breaker: DailySpendCircuitBreaker | None = None,
     ) -> None:
         if not provider_name.strip():
             raise LLMAdapterConfigError("provider_name must be non-empty")
@@ -1458,6 +1491,44 @@ class _BaseProposerAdapter:
         )
         if self._max_cumulative_cost_usd is not None and self._max_cumulative_cost_usd <= Decimal("0"):
             raise LLMAdapterConfigError("max_cumulative_cost_usd must be > 0 when configured")
+        self._spend_breaker: DailySpendCircuitBreaker | None = spend_breaker
+
+    def set_spend_breaker(self, breaker: DailySpendCircuitBreaker | None) -> None:
+        """Attach or detach a persistent SEC Rule 15c3-5 DailySpendCircuitBreaker to this adapter."""
+        self._spend_breaker = breaker
+
+    @contextlib.contextmanager
+    def _guard_daily_spend_call(
+        self,
+        *,
+        estimated_prompt_text: str = "",
+        estimated_completion_tokens: int = 2048,
+    ) -> Iterator[None]:
+        """Synchronously reserve worst-case call USD on DailySpendCircuitBreaker before outbound call."""
+        breaker = self._spend_breaker
+        if breaker is None or self._provider_name.lower() in ("ollama", "callable"):
+            yield
+            return
+        est_prompt_tok = _approx_token_count(estimated_prompt_text) if estimated_prompt_text else 512
+        est_usd = estimate_llm_call_cost_usd(
+            self._model_name,
+            prompt_tokens=est_prompt_tok,
+            completion_tokens=max(256, int(estimated_completion_tokens)),
+            provider=self._provider_name,
+        )
+        try:
+            reserved = breaker.reserve_before_call(
+                est_usd,
+                label=f"{self._provider_name}:{self._model_name}",
+            )
+        except SpendCircuitBreakerError as exc:
+            raise LLMAdapterBudgetError(str(exc)) from exc
+        cost_before = self.total_cost_usd()
+        try:
+            yield
+        finally:
+            actual_delta = max(Decimal("0"), self.total_cost_usd() - cost_before)
+            breaker.settle_after_call(reserved, actual_delta)
 
     @property
     def provider_name(self) -> str:
@@ -1542,15 +1613,17 @@ class _BaseProposerAdapter:
         attempt: int = 1,
     ) -> dict[str, Any]:
         """Invoke adapter for an arbitrary strict JSON schema (zero floats, zero duplicate keys, metered USD)."""
-        self._check_budget_before_call(estimated_prompt_text=system_prompt + "\n" + user_prompt)
-        raw_output = self._invoke_with_messages(
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            attempt=attempt,
-            feedback=None,
-            json_schema=json_schema,
-            schema_name=schema_name,
-        )
+        prompt_blob = system_prompt + "\n" + user_prompt
+        self._check_budget_before_call(estimated_prompt_text=prompt_blob)
+        with self._guard_daily_spend_call(estimated_prompt_text=prompt_blob):
+            raw_output = self._invoke_with_messages(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                attempt=attempt,
+                feedback=None,
+                json_schema=json_schema,
+                schema_name=schema_name,
+            )
         if isinstance(raw_output, Mapping):
             _assert_no_binary_floats(raw_output)
             return dict(raw_output)
@@ -1606,15 +1679,17 @@ class _BaseProposerAdapter:
             extra_context=extra_context,
             redact_untrusted_text=redact_untrusted_text,
         )
-        self._check_budget_before_call(estimated_prompt_text=PROPOSER_SYSTEM_PROMPT + "\n" + prompt)
-        raw_output = self._invoke_with_messages(
-            system_prompt=PROPOSER_SYSTEM_PROMPT,
-            user_prompt=prompt,
-            attempt=attempt,
-            feedback=feedback,
-            json_schema=None,
-            schema_name="argus_proposed_investigation",
-        )
+        prompt_blob = PROPOSER_SYSTEM_PROMPT + "\n" + prompt
+        self._check_budget_before_call(estimated_prompt_text=prompt_blob)
+        with self._guard_daily_spend_call(estimated_prompt_text=prompt_blob):
+            raw_output = self._invoke_with_messages(
+                system_prompt=PROPOSER_SYSTEM_PROMPT,
+                user_prompt=prompt,
+                attempt=attempt,
+                feedback=feedback,
+                json_schema=None,
+                schema_name="argus_proposed_investigation",
+            )
         if isinstance(raw_output, (ClaimIRSubmission, ClaimIR)):
             return parse_and_validate_claim_ir(
                 raw_output,
@@ -1657,15 +1732,17 @@ class _BaseProposerAdapter:
             extra_context=extra_context,
             redact_untrusted_text=redact_untrusted_text,
         )
-        self._check_budget_before_call(estimated_prompt_text=CLAIM_IR_SYSTEM_PROMPT + "\n" + prompt)
-        raw_output = self._invoke_with_messages(
-            system_prompt=CLAIM_IR_SYSTEM_PROMPT,
-            user_prompt=prompt,
-            attempt=attempt,
-            feedback=feedback,
-            json_schema=build_claim_ir_json_schema() if getattr(self, "_use_claim_ir_json_schema", False) else None,
-            schema_name="argus_claim_ir_submission",
-        )
+        prompt_blob = CLAIM_IR_SYSTEM_PROMPT + "\n" + prompt
+        self._check_budget_before_call(estimated_prompt_text=prompt_blob)
+        with self._guard_daily_spend_call(estimated_prompt_text=prompt_blob):
+            raw_output = self._invoke_with_messages(
+                system_prompt=CLAIM_IR_SYSTEM_PROMPT,
+                user_prompt=prompt,
+                attempt=attempt,
+                feedback=feedback,
+                json_schema=build_claim_ir_json_schema() if getattr(self, "_use_claim_ir_json_schema", False) else None,
+                schema_name="argus_claim_ir_submission",
+            )
         if isinstance(raw_output, ProposedInvestigation):
             raise LLMAdapterValidationError(
                 "ClaimIR-first proposer path requires ClaimIRSubmission/ClaimIR JSON, not free-form ProposedInvestigation"
@@ -1940,7 +2017,7 @@ class NebiusGLM54Adapter(OpenAICompatibleAdapter):
         temperature: int = 0,
         use_claim_ir_json_schema: bool = True,
         max_tokens: int = 16384,
-        load_dotenv: bool = True,
+        load_dotenv: bool | None = None,
         max_cumulative_cost_usd: Decimal | str | None = Decimal("3.50"),
     ) -> None:
         super().__init__(
@@ -1957,7 +2034,7 @@ class NebiusGLM54Adapter(OpenAICompatibleAdapter):
             provider_name="nebius",
             use_claim_ir_json_schema=use_claim_ir_json_schema,
             max_tokens=max_tokens,
-            load_dotenv=load_dotenv,
+            load_dotenv=_resolve_load_dotenv_flag(load_dotenv),
             max_cumulative_cost_usd=max_cumulative_cost_usd,
         )
 

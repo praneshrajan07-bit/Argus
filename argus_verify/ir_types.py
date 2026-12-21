@@ -13,6 +13,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .canonical import canonical_digest, parse_utc_timestamp
+from .emergency_halt import validate_substantive_operator_rationale
 
 CLAIM_IR_COMPILER_VERSION = "argus-claim-ir-v2.1"
 CLAIM_IR_AST_DOMAIN = b"argus.claim_ir.ast.v1"
@@ -189,6 +190,20 @@ def validate_exclusion_explanation(
     return True, None, None
 
 
+def validate_hole_resolution_rationale(rationale: str) -> str:
+    """Reject rubber-stamp, short, repeated-char, or boilerplate TypedHole approval rationales fail-closed."""
+    clean = validate_substantive_operator_rationale(
+        rationale,
+        field_label="TypedHole.resolution_rationale",
+        min_chars=16,
+        min_distinct_words=3,
+    )
+    uni_err = detect_unicode_smuggling_reason(clean)
+    if uni_err is not None:
+        raise ValueError(f"TypedHole.resolution_rationale failed Unicode security check: {uni_err}")
+    return clean
+
+
 class TypedHole(BaseModel):
     """Cyrus Omar Typed Verification Hole (MLRO) isolating off-ledger/human judgment."""
 
@@ -262,10 +277,11 @@ class TypedHole(BaseModel):
     @model_validator(mode="after")
     def _validate_resolution_pair(self) -> TypedHole:
         if self.resolved_by is not None:
-            if self.resolution_rationale is None or len(self.resolution_rationale) < 12:
+            if self.resolution_rationale is None:
                 raise ValueError(
-                    "Resolved TypedHole requires resolution_rationale of at least 12 characters"
+                    "Resolved TypedHole requires substantive resolution_rationale (>= 16 chars, >= 3 distinct words)"
                 )
+            validate_hole_resolution_rationale(self.resolution_rationale)
         elif self.resolution_rationale is not None:
             raise ValueError(
                 "Unresolved TypedHole cannot carry resolution_rationale without resolved_by"

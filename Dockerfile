@@ -48,7 +48,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     ARGUS_FORWARDED_ALLOW_IPS=127.0.0.1 \
     ARGUS_ALLOW_SIMULATED_CLOCK=0 \
     ARGUS_ALLOW_PRIVATE_LLM_NETWORK=0 \
-    ARGUS_ALLOW_RAW_PRIVATE_KEY_OVER_HTTP=0
+    ARGUS_ALLOW_RAW_PRIVATE_KEY_OVER_HTTP=0 \
+    ARGUS_MAX_DAILY_LLM_SPEND_USD=5.00 \
+    ARGUS_LOAD_DOTENV=0
 
 # Runtime shared libraries required by z3-solver (libz3.so -> libgomp1, libstdc++6).
 # Zero curl/wget in runtime image; HEALTHCHECK uses pure-stdlib urllib.request.

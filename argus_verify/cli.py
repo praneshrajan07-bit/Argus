@@ -821,6 +821,25 @@ class _VerifyModeHandlers:
         return 0 if rep.gate_passed else 1
 
     @staticmethod
+    def self_test_safeguards(args: argparse.Namespace, fmt: str) -> int:
+        import json
+        from pathlib import Path
+
+        from .safeguard_monitor import run_safeguard_surveillance_self_test
+
+        rep = run_safeguard_surveillance_self_test()
+        rep_dict = rep.to_dict()
+        if args.out:
+            Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+            Path(args.out).write_text(json.dumps(rep_dict, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        summary = (
+            f"SAFEGUARD SURVEILLANCE {'HEALTHY' if rep.all_healthy else 'DEGRADED'}: "
+            f"{rep.passed_count}/{rep.total_count} interlocks tripped cleanly ({rep.total_duration_ms:.1f} ms)"
+        )
+        _emit(rep_dict, fmt=fmt, text_summary=summary)
+        return 0 if rep.all_healthy else 1
+
+    @staticmethod
     def ledger_only(args: argparse.Namespace, fmt: str) -> int:
         import json
         from decimal import Decimal
@@ -2072,6 +2091,7 @@ _VERIFY_MODE_DISPATCH: tuple[tuple[str, Callable[[argparse.Namespace, str], int]
     ("prove_settlement", _VerifyModeHandlers.prove_settlement),
     ("approve_bundle", _VerifyModeHandlers.approve_bundle),
     ("canary", _VerifyModeHandlers.canary),
+    ("self_test_safeguards", _VerifyModeHandlers.self_test_safeguards),
     ("ledger_only", _VerifyModeHandlers.ledger_only),
     ("proposal", _VerifyModeHandlers.proposal),
     ("bundle", _VerifyModeHandlers.bundle),
@@ -2134,6 +2154,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         and not ledger_only_mode
     )
     canary_mode = bool(getattr(args, "canary", False))
+    self_test_safeguards_mode = bool(getattr(args, "self_test_safeguards", False))
     bundle_mode = bool(args.bundle) and not approve_bundle_mode
     fincen_mode = bool(args.fincen_xml)
     disclosure_mode = bool(args.disclosure_proof)
@@ -2174,6 +2195,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
             ledger_only_mode,
             proposal_mode,
             canary_mode,
+            self_test_safeguards_mode,
             bundle_mode,
             fincen_mode,
             disclosure_mode,
@@ -2213,6 +2235,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         "prove_settlement": prove_settlement_mode,
         "approve_bundle": approve_bundle_mode,
         "canary": canary_mode,
+        "self_test_safeguards": self_test_safeguards_mode,
         "ledger_only": ledger_only_mode,
         "proposal": proposal_mode,
         "bundle": bundle_mode,
@@ -2503,6 +2526,9 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     from pathlib import Path
 
     if getattr(args, "mcp_stdio", False):
+        import os
+
+        from .emergency_halt import EmergencyHaltController
         from .mcp_server import ArgusMCPServer, run_mcp_stdio_server
         from .transparency import JsonlFileLogStore, TransparencyLog
 
@@ -2515,10 +2541,13 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         if args.log_file and args.log_key:
             log_signer = _load_log_signing_key(args.log_key)
             tlog = TransparencyLog("argus-mcp-scitt-log", log_signer, store=JsonlFileLogStore(Path(args.log_file)))
+        halt_dir_env = os.environ.get("ARGUS_BUNDLE_STORE_DIR", "").strip()
+        halt_ctrl = EmergencyHaltController(state_dir=Path(halt_dir_env)) if halt_dir_env else None
         srv = ArgusMCPServer(
             signer=signer,
             transparency_log=tlog,
             allow_filesystem_paths=bool(getattr(args, "allow_fs_paths", False)),
+            emergency_halt=halt_ctrl,
         )
         return run_mcp_stdio_server(srv)
 
@@ -2942,8 +2971,9 @@ def _run_bundle_approval(args: argparse.Namespace, *, out_path: str, fmt: str) -
                 settlement_public_key_pem=settle_pub,
                 intake_public_key_pem=intake_pub,
                 agent_trace_public_key_pem=trace_pub,
+                confirmed_subject_id=getattr(args, "confirm_subject", None),
             )
-        except (BundleError, VerificationFailedError) as exc:
+        except (BundleError, VerificationFailedError, ValueError) as exc:
             _emit(
                 {"error": str(exc), "status": "APPROVAL_REJECTED"},
                 fmt=fmt,
@@ -2980,6 +3010,7 @@ def _run_bundle_approval(args: argparse.Namespace, *, out_path: str, fmt: str) -
             decision=args.decision,
             review_note=args.note or "",
             compiler_public_key_pem=comp_pub,
+            confirmed_subject_id=getattr(args, "confirm_subject", None),
         )
     except BundleError as exc:
         _emit(
@@ -3583,6 +3614,11 @@ def _register_verify_subparser(sub: Any, argparse_mod: Any) -> None:
         help="Run the 80-case Benign Messy KYC & Paired Adversarial zero-FP/zero-FN CI canary gate",
     )
     g_core.add_argument(
+        "--self-test-safeguards",
+        action="store_true",
+        help="Run the IEEE 603 live non-destructive safeguard surveillance proof-test tripping all 7 vital interlocks",
+    )
+    g_core.add_argument(
         "--auto-clear-no-sar",
         action="store_true",
         help="Compile & verify a zero-token FinCEN Oct 2025 FAQ-4 AUTO_DISPOSITION_NO_SAR clearance (requires --ledger, --case-id, --subject-id)",
@@ -3666,6 +3702,11 @@ def _register_verify_subparser(sub: Any, argparse_mod: Any) -> None:
         help="Independent MLRO review decision (for --approve-out)",
     )
     g_bundle.add_argument("--note", default="", help="Independent MLRO review rationale note (for --approve-out)")
+    g_bundle.add_argument(
+        "--confirm-subject",
+        default=None,
+        help="Structured readback confirmation: exact subject_id of the bundle being approved (fail-closed on mismatch)",
+    )
     g_bundle.add_argument(
         "--resolve-hole",
         action="append",

@@ -33,6 +33,7 @@ export function SarProofWorkbench({ caseData }: SarProofWorkbenchProps) {
   const [spanFilter, setSpanFilter] = useState<string>("ALL");
   const [ledgerPage, setLedgerPage] = useState<number>(0);
   const [reviewerId, setReviewerId] = useState("");
+  const [confirmSubjectId, setConfirmSubjectId] = useState("");
   const [copiedCli, setCopiedCli] = useState(false);
   const [cryptoResults, setCryptoResults] = useState<DomainCryptoAuditResult[]>([]);
 
@@ -40,6 +41,7 @@ export function SarProofWorkbench({ caseData }: SarProofWorkbenchProps) {
     setSelectedSpanId(p4.all_spans[0]?.span_id ?? null);
     setLedgerPage(0);
     setReviewerId("");
+    setConfirmSubjectId("");
     let active = true;
     void runBrowserWebCryptoAudit(vm.webcrypto_envelope).then((res) => {
       if (active) setCryptoResults(res);
@@ -85,6 +87,11 @@ export function SarProofWorkbench({ caseData }: SarProofWorkbenchProps) {
   const trimmedReviewerId = reviewerId.trim();
   const invalidReviewerId = trimmedReviewerId.length > 0 && !SAFE_REVIEWER_ID_RE.test(trimmedReviewerId);
   const cliTemplateWithheld = p3.mlro_signoff_cli_template.startsWith("# CLI TEMPLATE WITHHELD");
+  const expectedSubjectId = p5.subject_id.trim();
+  const subjectReadbackMatched = confirmSubjectId.trim() === expectedSubjectId && expectedSubjectId.length > 0;
+  const formattedTotals = Object.entries(p4.computed_totals_by_currency)
+    .map(([ccy, amt]) => `${ccy} ${amt}`)
+    .join(", ") || "N/A";
 
   const sodConflict = useMemo(() => {
     const cleaned = trimmedReviewerId.toLowerCase();
@@ -92,16 +99,21 @@ export function SarProofWorkbench({ caseData }: SarProofWorkbenchProps) {
     return p3.material_contributors.some((c) => c.toLowerCase() === cleaned);
   }, [trimmedReviewerId, p3.material_contributors]);
 
-  const cliCopyBlocked = sodConflict || invalidReviewerId || cliTemplateWithheld;
+  const cliCopyBlocked = sodConflict || invalidReviewerId || cliTemplateWithheld || !subjectReadbackMatched;
 
   const synthesizedCli = useMemo(() => {
     if (cliTemplateWithheld) return p3.mlro_signoff_cli_template;
-    if (!trimmedReviewerId) return p3.mlro_signoff_cli_template;
     if (invalidReviewerId) {
       return "# BLOCKED BY PASTE-JACKING GUARD: Reviewer ID must match ^[A-Za-z0-9._:@-]{1,64}$";
     }
-    return p3.mlro_signoff_cli_template.replace(/--reviewer-id\s+\S+/, `--reviewer-id ${trimmedReviewerId}`);
-  }, [p3.mlro_signoff_cli_template, trimmedReviewerId, invalidReviewerId, cliTemplateWithheld]);
+    const base = trimmedReviewerId
+      ? p3.mlro_signoff_cli_template.replace(/--reviewer-id\s+\S+/, `--reviewer-id ${trimmedReviewerId}`)
+      : p3.mlro_signoff_cli_template;
+    if (!expectedSubjectId || base.includes("--confirm-subject")) {
+      return base;
+    }
+    return `${base} --confirm-subject ${expectedSubjectId}`;
+  }, [p3.mlro_signoff_cli_template, trimmedReviewerId, invalidReviewerId, cliTemplateWithheld, expectedSubjectId]);
 
   const clientTamper = useMemo(
     () => detectClientTamperOverride(cryptoResults, vm.verdict, p3.unresolved_typed_hole_count),
@@ -425,6 +437,26 @@ export function SarProofWorkbench({ caseData }: SarProofWorkbenchProps) {
                 ))
               )}
 
+              <div
+                className="kpi-card"
+                style={{
+                  padding: 10,
+                  borderColor: "var(--warn-border)",
+                  background: "rgba(245, 158, 11, 0.08)",
+                  gap: 4,
+                }}
+              >
+                <div className="kpi-label" style={{ color: "var(--warn-ink)" }}>
+                  Irreversible Filing Consequence Notice
+                </div>
+                <div style={{ fontSize: 12, lineHeight: 1.45 }}>
+                  Approving unlocks FinCEN SAR / EU goAML filing eligibility naming Subject{" "}
+                  <strong className="mono">{p5.subject_id}</strong> ({formattedTotals}, disposition{" "}
+                  <span className="mono">{p5.disposition}</span>). Filed SARs cannot be deleted from
+                  law-enforcement intelligence databases; Party 33 is strictly scoped to the verified subject.
+                </div>
+              </div>
+
               <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <span className="kpi-label">Independent Reviewer ID (Checked Live vs. SoD Exclusion)</span>
                 <input
@@ -432,6 +464,18 @@ export function SarProofWorkbench({ caseData }: SarProofWorkbenchProps) {
                   placeholder="mlro-independent-elena"
                   value={reviewerId}
                   onChange={(e) => setReviewerId(e.target.value)}
+                />
+              </label>
+
+              <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <span className="kpi-label">
+                  Structured Readback — Type Subject ID (<span className="mono">{p5.subject_id}</span>) to Unlock Sign-Off CLI
+                </span>
+                <input
+                  className="input mono"
+                  placeholder={p5.subject_id}
+                  value={confirmSubjectId}
+                  onChange={(e) => setConfirmSubjectId(e.target.value)}
                 />
               </label>
 

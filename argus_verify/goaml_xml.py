@@ -30,7 +30,7 @@ from .canonical import (
     parse_utc_timestamp,
     sha256_hex,
 )
-from .fincen_xml import is_digital_wallet_address
+from .fincen_xml import NON_FILING_DRAFT_WATERMARK_PREFIX, is_digital_wallet_address
 from .ledger import CanonicalLedger
 from .proposer import ProposedInvestigation
 
@@ -313,7 +313,20 @@ def compile_goaml_str_xml(
     narrative_text: str | None = None,
     fx_rates_to_local: Mapping[str, str] | None = None,
 ) -> GoAMLCompilationResult:
-    """Compile a verified investigation + pinned CanonicalLedger into UNODC goAML 5.0 / EU AMLR Art. 69 STR XML."""
+    """Compile a verified SAR_ESCALATION_DRAFT + pinned CanonicalLedger into UNODC goAML 5.0 / EU AMLR STR XML.
+
+    Fail-closed safeguards (H1-B): refuses non-SAR dispositions and proposals with unresolved TypedHoles.
+    """
+    if proposal.disposition != "SAR_ESCALATION_DRAFT":
+        raise ValueError(
+            f"Refusing to compile goAML 5.0 STR XML for non-SAR disposition {proposal.disposition!r}; "
+            "only 'SAR_ESCALATION_DRAFT' may produce an STR"
+        )
+    open_holes = sorted(h.hole_id for h in proposal.typed_holes if not h.is_resolved)
+    if open_holes:
+        raise ValueError(
+            f"Refusing to compile goAML 5.0 STR XML while unresolved MLRO TypedHole(s) remain: {open_holes}"
+        )
     cfg = (
         config
         if isinstance(config, GoAMLReportingEntityConfig)
@@ -546,6 +559,10 @@ def validate_goaml_str_xml(
             f"goAML <currency_code_local> ({ccy_local}) does not match expected currency ({expected_currency.upper()})"
         )
 
+    if NON_FILING_DRAFT_WATERMARK_PREFIX in xml_text:
+        placeholder_warnings.append(
+            "goAML STR XML carries ARGUS_NON_FILING_DRAFT_EXCEPTION non-filing watermark and is forbidden for FIU submission"
+        )
     if _is_placeholder_rentity_id(rentity_id):
         placeholder_warnings.append(
             f"goAML <rentity_id> ({rentity_id!r}) is a draft placeholder or malformed identifier"

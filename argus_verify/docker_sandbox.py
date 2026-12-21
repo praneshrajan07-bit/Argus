@@ -23,6 +23,7 @@ import base64
 import contextlib
 import io
 import json
+import os
 import tarfile
 import threading
 import time
@@ -41,6 +42,7 @@ from .crypto import AnySigner, serialize_signature_envelope, verify_any_signatur
 from .llm_adapter import (
     _build_strict_opener,
     _read_bounded_with_deadline,
+    _resolve_load_dotenv_flag,
     _scrub_secrets,
     _validate_endpoint_url,
     _validate_no_ctl_chars,
@@ -307,7 +309,7 @@ class DockerCloudSandboxClient:
         timeout_seconds: float = 60.0,
         allow_loopback_http: bool = False,
         allow_private_network: bool = False,
-        load_dotenv: bool = True,
+        load_dotenv: bool | None = None,
     ) -> None:
         self._token_url = _validate_endpoint_url(
             token_url,
@@ -322,7 +324,7 @@ class DockerCloudSandboxClient:
         self._timeout_seconds = _validate_timeout(timeout_seconds)
         self._allow_loopback_http = bool(allow_loopback_http)
         self._allow_private_network = bool(allow_private_network)
-        self._load_dotenv = bool(load_dotenv)
+        self._load_dotenv = _resolve_load_dotenv_flag(load_dotenv)
         self._username = _validate_no_ctl_chars("username", username) if username is not None else None
         self._pat = _validate_no_ctl_chars("pat", pat) if pat is not None else None
         self._bearer_token = (
@@ -334,7 +336,8 @@ class DockerCloudSandboxClient:
             raise DockerSandboxConfigError("max_compute_usd must be > 0")
         self._lock = threading.Lock()
         self._spent_compute_usd: Decimal = Decimal("0")
-        self._active_sandboxes: dict[str, tuple[float, int, int]] = {}
+        self._pending_reserved_usd: Decimal = Decimal("0")
+        self._active_sandboxes: dict[str, tuple[float, int, int, Decimal]] = {}
         atexit.register(self.cleanup_all_tracked_sandboxes)
 
     def __repr__(self) -> str:
@@ -356,12 +359,20 @@ class DockerCloudSandboxClient:
         user = (
             self._username
             if self._username is not None
-            else (load_env_secret("DOCKER_API_USERNAME") if self._load_dotenv else "")
+            else (
+                load_env_secret("DOCKER_API_USERNAME")
+                if self._load_dotenv
+                else os.environ.get("DOCKER_API_USERNAME", "")
+            )
         ).strip()
         pat = (
             self._pat
             if self._pat is not None
-            else (load_env_secret("DOCKER_API_PAT") if self._load_dotenv else "")
+            else (
+                load_env_secret("DOCKER_API_PAT")
+                if self._load_dotenv
+                else os.environ.get("DOCKER_API_PAT", "")
+            )
         ).strip()
         if not user or not pat:
             raise DockerSandboxConfigError(
@@ -449,6 +460,25 @@ class DockerCloudSandboxClient:
             self._token_acquired_monotonic = time.monotonic()
         return token
 
+    @staticmethod
+    def _normalized_origin(url: str) -> tuple[str, str, int]:
+        parsed = urllib.parse.urlparse(url)
+        scheme = parsed.scheme.lower()
+        host = (parsed.hostname or "").lower()
+        port = parsed.port if parsed.port is not None else (443 if scheme == "https" else 80)
+        return scheme, host, port
+
+    def _assert_same_api_origin(self, target_url: str) -> str:
+        """Fail closed before attaching Docker Bearer token if `target_url` diverges from `api_base_url` origin."""
+        base_origin = self._normalized_origin(self._api_base_url)
+        target_origin = self._normalized_origin(target_url)
+        if target_origin != base_origin:
+            raise DockerSandboxConfigError(
+                f"CROSS_ORIGIN_LOCATION_BLOCKED: refusing to forward Docker bearer token from "
+                f"{self._api_base_url!r} to untrusted origin {target_url!r}"
+            )
+        return target_url
+
     def _api_json(
         self,
         method: str,
@@ -458,6 +488,7 @@ class DockerCloudSandboxClient:
         timeout_seconds: float | None = None,
     ) -> tuple[int, dict[str, str], dict[str, Any]]:
         url = path_or_url if path_or_url.startswith(("http://", "https://")) else f"{self._api_base_url}{path_or_url}"
+        url = self._assert_same_api_origin(url)
         body_bytes = (
             json.dumps(dict(payload), separators=(",", ":"), allow_nan=False).encode("utf-8")
             if payload is not None
@@ -499,6 +530,7 @@ class DockerCloudSandboxClient:
             if location.startswith(("http://", "https://"))
             else f"{self._api_base_url}/{location.lstrip('/')}"
         )
+        op_url = self._assert_same_api_origin(op_url)
         deadline = time.monotonic() + timeout_seconds
         sleep_s = 0.5
         while True:
@@ -538,16 +570,24 @@ class DockerCloudSandboxClient:
             raise DockerSandboxConfigError(f"memory_mib must be between 512 and 65536 (got {memory_mib})")
         if timeout_seconds < 60 or timeout_seconds > 7200:
             raise DockerSandboxConfigError(f"timeout_seconds must be between 60 and 7200 (got {timeout_seconds})")
-        if on_timeout not in ("delete", "stop", "restart"):
-            raise DockerSandboxConfigError(f"Unsupported on_timeout action: {on_timeout!r}")
+        if on_timeout != "delete":
+            raise DockerSandboxConfigError(
+                f"Unsafe on_timeout action {on_timeout!r} rejected; only 'delete' is permitted to prevent orphan compute leaks"
+            )
 
+        worst_case_reserve = estimate_sandbox_compute_usd(cpus=cpus, elapsed_seconds=float(timeout_seconds))
         with self._lock:
-            min_reserve = estimate_sandbox_compute_usd(cpus=cpus, elapsed_seconds=60.0)
-            if self._spent_compute_usd + min_reserve > self._max_compute_usd:
+            active_reserved = sum((rec[3] for rec in self._active_sandboxes.values()), Decimal("0"))
+            projected = self._spent_compute_usd + active_reserved + self._pending_reserved_usd + worst_case_reserve
+            if projected > self._max_compute_usd:
                 raise DockerSandboxBudgetError(
                     f"Docker Cloud MicroVM compute budget cap exceeded: "
-                    f"spent=${decimal_string(self._spent_compute_usd)} cap=${decimal_string(self._max_compute_usd)}"
+                    f"spent=${decimal_string(self._spent_compute_usd)} "
+                    f"active_reserved=${decimal_string(active_reserved + self._pending_reserved_usd)} "
+                    f"requested_worst_case=${decimal_string(worst_case_reserve)} "
+                    f"cap=${decimal_string(self._max_compute_usd)}"
                 )
+            self._pending_reserved_usd += worst_case_reserve
 
         req_body: dict[str, Any] = {
             "resources": {"cpus": int(cpus), "memory_mib": int(memory_mib)},
@@ -565,17 +605,24 @@ class DockerCloudSandboxClient:
         if policy_ids:
             req_body["policy_ids"] = list(policy_ids)
 
-        status, resp_headers, body = self._api_json(
-            "POST",
-            "/v0/sandboxes",
-            payload=req_body,
-            timeout_seconds=min(60.0, ready_timeout_seconds),
-        )
-        sandbox_id = str(body.get("id") or "").strip()
-        if not sandbox_id:
-            raise DockerSandboxTransportError(f"Docker create_sandbox response missing 'id': {body}")
+        try:
+            status, resp_headers, body = self._api_json(
+                "POST",
+                "/v0/sandboxes",
+                payload=req_body,
+                timeout_seconds=min(60.0, ready_timeout_seconds),
+            )
+            sandbox_id = str(body.get("id") or "").strip()
+            if not sandbox_id:
+                raise DockerSandboxTransportError(f"Docker create_sandbox response missing 'id': {body}")
+        except BaseException:
+            with self._lock:
+                self._pending_reserved_usd = max(Decimal("0"), self._pending_reserved_usd - worst_case_reserve)
+            raise
+
         with self._lock:
-            self._active_sandboxes[sandbox_id] = (time.monotonic(), int(cpus), int(memory_mib))
+            self._pending_reserved_usd = max(Decimal("0"), self._pending_reserved_usd - worst_case_reserve)
+            self._active_sandboxes[sandbox_id] = (time.monotonic(), int(cpus), int(memory_mib), worst_case_reserve)
 
         if status == 202 and resp_headers.get("location"):
             try:
@@ -733,7 +780,7 @@ class DockerCloudSandboxClient:
             with self._lock:
                 rec = self._active_sandboxes.pop(sandbox_id, None)
                 if rec is not None:
-                    start_mono, cpus, _mem = rec
+                    start_mono, cpus, _mem, _reserved = rec
                     elapsed = max(0.0, time.monotonic() - start_mono)
                     self._spent_compute_usd += estimate_sandbox_compute_usd(cpus=cpus, elapsed_seconds=elapsed)
         return destroyed

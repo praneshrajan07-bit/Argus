@@ -1506,7 +1506,7 @@ def test_trajectory_all_validation_tamper_and_evasion_paths() -> None:
                     summary="Agent tried to resolve its own hole",
                     required_approver_role="MLRO",
                     resolved_by="AGENT-SELF",
-                    resolution_rationale="Self cleared.",
+                    resolution_rationale="Self cleared without independent review.",
                 )
             ],
         }

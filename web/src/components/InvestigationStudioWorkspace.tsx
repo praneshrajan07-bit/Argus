@@ -303,7 +303,7 @@ export function InvestigationStudioWorkspace({
               >
                 <option value="deterministic_claim_ir">Deterministic ClaimIR Kernel (Zero-Token)</option>
                 <option value="nebius_glm54_surgical">Nebius GLM-5.4 Surgical Dual-Plane CaMeL</option>
-                <option value="azure_openai">Azure AI Foundry ({overview.cloud_capabilities.azure_openai_deployment} + Z3 Repair)</option>
+                <option value="azure_openai">Azure AI Foundry ({overview.cloud_capabilities.azure_openai_deployment} · Surgical Dual-Plane CaMeL)</option>
               </select>
             </label>
             <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -334,10 +334,10 @@ export function InvestigationStudioWorkspace({
             />
           </label>
 
-          {proposerMode === "nebius_glm54_surgical" && (
+          {(proposerMode === "nebius_glm54_surgical" || proposerMode === "azure_openai") && (
             <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 10 }}>
               <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <span className="kpi-label">Hard Budget Cap (USD)</span>
+                <span className="kpi-label">Hard Per-Run Budget Cap (USD · Also Enforced by Daily Fuse)</span>
                 <input className="input mono" value={budgetUsd} onChange={(e) => setBudgetUsd(e.target.value)} />
               </label>
               <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>

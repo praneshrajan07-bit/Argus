@@ -270,6 +270,14 @@ var baseEnv = concat(
       name: 'ARGUS_ALLOW_RAW_PRIVATE_KEY_OVER_HTTP'
       value: '0'
     }
+    {
+      name: 'ARGUS_MAX_DAILY_LLM_SPEND_USD'
+      value: '5.00'
+    }
+    {
+      name: 'ARGUS_LOAD_DOTENV'
+      value: '0'
+    }
   ],
   isFrontier ? [
     {
@@ -445,6 +453,15 @@ resource wormBundleContainer 'Microsoft.Storage/storageAccounts/blobServices/con
   }
 }
 
+resource wormBundleImmutabilityPolicy 'Microsoft.Storage/storageAccounts/blobServices/containers/immutabilityPolicies@2023-05-01' = if (isFrontier) {
+  parent: wormBundleContainer
+  name: 'default'
+  properties: {
+    immutabilityPeriodSinceCreationInDays: 1825
+    allowProtectedAppendWrites: true
+  }
+}
+
 resource c2spTilesContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = if (isFrontier) {
   parent: blobService
   name: 'argus-c2sp-tiles'
@@ -479,7 +496,8 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = if (isFrontier) {
     }
     enableRbacAuthorization: true
     enableSoftDelete: true
-    softDeleteRetentionInDays: 7
+    enablePurgeProtection: true
+    softDeleteRetentionInDays: 90
     publicNetworkAccess: 'Enabled'
   }
 }
@@ -726,6 +744,7 @@ resource openAiAccount 'Microsoft.CognitiveServices/accounts@2024-10-01' = if (i
   }
   properties: {
     customSubDomainName: openAiName
+    disableLocalAuth: true
     publicNetworkAccess: 'Enabled'
   }
 }

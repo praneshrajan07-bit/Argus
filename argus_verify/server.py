@@ -113,6 +113,11 @@ from .drift import (
     evaluate_operational_drift,
     verify_operational_drift_report,
 )
+from .emergency_halt import (
+    DailySpendCircuitBreaker,
+    EmergencyHaltController,
+    EmergencyHaltError,
+)
 from .federation import (
     SCITTWitness,
     WitnessQuorumPolicy,
@@ -149,6 +154,10 @@ from .replay import (
     load_historical_cohort_csv,
     normalize_legacy_disposition,
     replay_historical_cohort,
+)
+from .safeguard_monitor import (
+    SafeguardSurveillanceReport,
+    run_safeguard_surveillance_self_test,
 )
 from .selective_disclosure import (
     CRYPTO_SHRED_CERT_DOMAIN,
@@ -235,7 +244,38 @@ _CONTROL_EXEMPT_PATHS: frozenset[str] = frozenset({
     "/health",
     "/api/health",
     "/v1/telemetry/runtime",
+    "/v1/telemetry/safeguards",
     "/v1/public-key",
+    "/v1/admin/emergency-halt",
+    "/v1/admin/emergency-resume",
+})
+_ADMIN_EMERGENCY_PATHS: frozenset[str] = frozenset({
+    "/v1/admin/emergency-halt",
+    "/v1/admin/emergency-resume",
+})
+_PUBLIC_SHOWCASE_SLUGS: frozenset[str] = frozenset({
+    "demo",
+    "demo-hole-open",
+    "demo-tampered",
+    "canary",
+})
+_HALT_ALLOWED_POST_PATHS: frozenset[str] = frozenset({
+    "/v1/admin/emergency-halt",
+    "/v1/admin/emergency-resume",
+    "/v1/verify",
+    "/v1/verify-disposition",
+    "/v1/verify-bundle",
+    "/v1/verify-xml",
+    "/v1/policy/check",
+    "/v1/policy/verify-smt",
+    "/v1/policy/check-regression",
+    "/v1/vault/verify-shred",
+    "/v1/travel-rule/verify",
+    "/v1/interbank/314b/verify",
+    "/v1/federation/verify",
+    "/v1/agent-mandate/verify",
+    "/v1/dossier/verify",
+    "/v1/telemetry/drift",
 })
 _INTERACTIVE_COMPUTE_PATHS: frozenset[str] = frozenset({
     "/v1/workbench/faq4-clear",
@@ -271,6 +311,7 @@ _KNOWN_STATIC_TELEMETRY_PATHS: frozenset[str] = frozenset({
     "/inspector/canary/md",
     "/v1/public-key",
     "/v1/telemetry/runtime",
+    "/v1/telemetry/safeguards",
     "/v1/telemetry/canary",
     "/v1/telemetry/drift",
 })
@@ -511,6 +552,7 @@ _PUBLIC_READ_EXACT_PATHS: frozenset[str] = frozenset({
     "/inspector/canary/md",
     "/v1/public-key",
     "/v1/telemetry/runtime",
+    "/v1/telemetry/safeguards",
     "/v1/telemetry/canary",
     "/v1/transparency/sth",
     "/v1/workbench/overview",
@@ -566,6 +608,8 @@ def _required_capability_for_route(method: str, path: str) -> EndpointCapability
             return EndpointCapability.PUBLIC_READ
         return EndpointCapability.VERIFY_READONLY
     if upper == "POST":
+        if path in _ADMIN_EMERGENCY_PATHS:
+            return EndpointCapability.MLRO_APPROVE
         if path == "/v1/approve" or _INTERACTIVE_TAKEOVER_RE.fullmatch(path) is not None:
             return EndpointCapability.MLRO_APPROVE
         if path in ("/v1/vault/shred", "/v1/vault/legal-hold"):
@@ -650,6 +694,43 @@ def _discover_platform_allowed_hosts(environ: Mapping[str, str] | None = None) -
     return discovered
 
 
+def _request_principal(request: Request) -> AuthenticatedPrincipal | None:
+    p = getattr(request.state, "principal", None)
+    return p if isinstance(p, AuthenticatedPrincipal) else None
+
+
+def _principal_may_read_confidential_cases(principal: AuthenticatedPrincipal | None) -> bool:
+    """Enforce 31 U.S.C. 5318(g)(2) case-read isolation: deny PUBLIC_READ and VAULT_ADMIN on real customer cases."""
+    if principal is None:
+        return False
+    return any(
+        principal.has_capability(cap)
+        for cap in (
+            EndpointCapability.PROPOSE_COMPILE,
+            EndpointCapability.MLRO_APPROVE,
+            EndpointCapability.DISCLOSE_EXAMINER_PRIVILEGED,
+        )
+    )
+
+
+def _assert_confidential_case_read(request: Request, target_id: str | None = None) -> None:
+    """Allow synthetic showcase slugs publicly; fail closed (403) on live customer cases for unauthorized roles."""
+    if target_id is not None and target_id in _PUBLIC_SHOWCASE_SLUGS:
+        return
+    if _principal_may_read_confidential_cases(_request_principal(request)):
+        return
+    raise HTTPException(
+        status_code=403,
+        detail={
+            "error": "BSA_CONFIDENTIAL_CASE_ACCESS_DENIED",
+            "message": (
+                "31 U.S.C. 5318(g)(2) confidentiality gate: live customer cases and investigation flight records "
+                "require PROPOSE_COMPILE, MLRO_APPROVE, or DISCLOSE_EXAMINER_PRIVILEGED capability"
+            ),
+        },
+    )
+
+
 class _HardenedSidecarASGIMiddleware:
     """Pure ASGI middleware enforcing streaming 10 MiB body limit, constant-time bearer auth, DNS-rebinding & security headers."""
 
@@ -664,6 +745,7 @@ class _HardenedSidecarASGIMiddleware:
         allowed_mcp_hosts: Sequence[str] = (),
         telemetry: _RuntimeTelemetry | None = None,
         max_concurrent_compute: int = DEFAULT_MAX_CONCURRENT_COMPUTE,
+        emergency_halt: EmergencyHaltController | None = None,
     ) -> None:
         if max_body_bytes < 1:
             raise ValueError("max_body_bytes must be >= 1")
@@ -676,6 +758,7 @@ class _HardenedSidecarASGIMiddleware:
         self.allowed_origins = frozenset(o.strip().rstrip("/") for o in allowed_origins if o and o.strip())
         self.allowed_mcp_hosts = frozenset(h.strip().lower() for h in allowed_mcp_hosts if h and h.strip())
         self.telemetry = telemetry
+        self.emergency_halt = emergency_halt
         self.max_concurrent_compute = int(max_concurrent_compute)
         self._reserved_interactive_slots = max(1, self.max_concurrent_compute // 4) if self.max_concurrent_compute >= 4 else 0
         self._max_batch_compute = max(1, self.max_concurrent_compute - self._reserved_interactive_slots)
@@ -887,14 +970,23 @@ class _HardenedSidecarASGIMiddleware:
                         )
                         return
                 if resolved_principal is None or not resolved_principal.has_capability(required_capability):
-                    # Operational safety: MLRO reviewers may always invoke the Lane-0 emergency halt kill switch.
+                    # Operational safety: MLRO reviewers may always halt runs; MLRO or VAULT_ADMIN may control Vital Emergency Halt.
                     mlro_halt_allowed = (
                         resolved_principal is not None
                         and method == "POST"
                         and _CONTROL_EMERGENCY_HALT_RE.fullmatch(path) is not None
                         and resolved_principal.has_capability(EndpointCapability.MLRO_APPROVE)
                     )
-                    if not mlro_halt_allowed:
+                    admin_halt_allowed = (
+                        resolved_principal is not None
+                        and method == "POST"
+                        and path in _ADMIN_EMERGENCY_PATHS
+                        and (
+                            resolved_principal.has_capability(EndpointCapability.MLRO_APPROVE)
+                            or resolved_principal.has_capability(EndpointCapability.VAULT_ADMIN)
+                        )
+                    )
+                    if not (mlro_halt_allowed or admin_halt_allowed):
                         role_lbl = resolved_principal.role if resolved_principal is not None else "unknown"
                         await self._send_json_error(
                             send,
@@ -1003,6 +1095,33 @@ class _HardenedSidecarASGIMiddleware:
                     method=method,
                     path=path,
                     started_monotonic=started_monotonic,
+                )
+                return
+
+        # 1c. System-wide Crash-Persistent Vital Emergency Halt fail-closed gate (freezes all mutating/LLM/MCP/vault routes)
+        if (
+            self.emergency_halt is not None
+            and method not in ("GET", "HEAD", "OPTIONS")
+            and path not in _HALT_ALLOWED_POST_PATHS
+            and _CONTROL_EMERGENCY_HALT_RE.fullmatch(path) is None
+        ):
+            halt_st = self.emergency_halt.get_state()
+            if halt_st.halted:
+                await self._send_json_error(
+                    send,
+                    status_code=503,
+                    detail=(
+                        f"System Vital Emergency Halt is active (halt_id={halt_st.halt_id}, "
+                        f"source={halt_st.source}, reason={halt_st.reason}); "
+                        "mutating, LLM, disclosure, vault, and MCP routes are frozen fail-closed."
+                    ),
+                    error_code="SYSTEM_EMERGENCY_HALT_ACTIVE",
+                    request_id=request_id,
+                    method=method,
+                    path=path,
+                    started_monotonic=started_monotonic,
+                    extra_headers=(("x-argus-emergency-halt-id", halt_st.halt_id or "active"),),
+                    accept_header=primary_accept,
                 )
                 return
 
@@ -1378,6 +1497,7 @@ class ApproveBundleRequest(BaseModel):
     reviewer_id: str = Field(min_length=1, max_length=256)
     decision: Literal["APPROVED", "CHANGES_REQUESTED"] = "APPROVED"
     review_note: str = Field(default="", max_length=4_096)
+    confirmed_subject_id: str | None = Field(default=None, max_length=128)
     hole_resolutions: dict[str, str] | None = None
     approval_envelope: dict[str, Any] | None = None
     approval_signature: dict[str, Any] | None = None
@@ -2400,10 +2520,26 @@ class InspectorVerifyZipRequest(BaseModel):
     agent_trace_public_key_pem: str | None = None
 
 
+class EmergencyHaltRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=4, max_length=512)
+    operator_id: str = Field(default="mlro-operator", min_length=1, max_length=128)
+
+
+class EmergencyResumeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    confirm_halt_id: str = Field(min_length=4, max_length=128)
+    reason: str = Field(min_length=16, max_length=512)
+    operator_id: str = Field(default="mlro-operator", min_length=1, max_length=128)
+
+
 def _build_ui_posture_summary(rt: _SidecarRuntime) -> dict[str, Any]:
     """Assemble zero-PII Sidecar cryptographic, SCITT STH, SMT, and runtime flight-recorder posture."""
     health = rt.health_payload()
     snap = rt.telemetry.snapshot()
+    halt_state = rt.emergency_halt.get_state()
     log_tree_size_val = int(health.get("scitt_tree_size") or 0)
     log_root_hash_val = "EMPTY_TREE"
     try:
@@ -2422,6 +2558,11 @@ def _build_ui_posture_summary(rt: _SidecarRuntime) -> dict[str, Any]:
         "requests_total": int(snap.get("requests_total") or 0),
         "backpressure_rejections": int(snap.get("backpressure_rejections") or 0),
         "uptime_seconds": float(snap.get("uptime_seconds") or 0.0),
+        "emergency_halt_active": halt_state.halted,
+        "emergency_halt_id": halt_state.halt_id,
+        "emergency_halt_reason": halt_state.reason,
+        "safeguards_healthy": bool(health.get("safeguards_healthy", True)),
+        "daily_llm_spend": rt.daily_spend_breaker.snapshot().to_dict(),
     }
 
 
@@ -2465,6 +2606,10 @@ class _SidecarRuntime:
     joint_sar_agreement_public_key_pem: bytes | None = None
     telemetry: _RuntimeTelemetry = field(default_factory=_RuntimeTelemetry)
     idempotency: _IdempotencyJournal = field(default_factory=_IdempotencyJournal)
+    emergency_halt: EmergencyHaltController = field(default_factory=EmergencyHaltController)
+    daily_spend_breaker: DailySpendCircuitBreaker = field(default_factory=DailySpendCircuitBreaker)
+    last_safeguard_report: SafeguardSurveillanceReport | None = None
+    surveillance_runner: Callable[[], SafeguardSurveillanceReport] = run_safeguard_surveillance_self_test
     replay_workpapers: OrderedDict[str, tuple[Any, bytes | None]] = field(default_factory=OrderedDict)
     replay_lock: threading.RLock = field(default_factory=threading.RLock)
     max_replay_workpapers: int = 64
@@ -2472,7 +2617,7 @@ class _SidecarRuntime:
     canary_cache: tuple[tuple[str, bool], Any] | None = None
     workbench_cache_lock: threading.Lock = field(default_factory=threading.Lock)
     workbench_case_cache: OrderedDict[str, tuple[str, bytes, bytes | None]] = field(default_factory=OrderedDict)
-    workbench_overview_cache: tuple[str, bytes, bytes | None] | None = None
+    workbench_overview_cache: dict[bool, tuple[str, bytes, bytes | None]] = field(default_factory=dict)
     max_workbench_case_cache: int = 144
     env_cap_lock: threading.Lock = field(default_factory=threading.Lock)
     env_cap_cache: tuple[tuple[Any, ...], tuple[bool, bool]] | None = None
@@ -2496,6 +2641,32 @@ class _SidecarRuntime:
                 tok.cancel(halted_by=operator_id, reason=reason)
                 return True
             return False
+
+    def cancel_all_active_runs(self, *, halted_by: str, reason: str) -> int:
+        with self.orchestrator_lock:
+            tokens = list(self.active_run_tokens.values())
+        count = 0
+        for tok in tokens:
+            try:
+                tok.cancel(halted_by=halted_by, reason=reason)
+                count += 1
+            except Exception:
+                continue
+        return count
+
+    def run_safeguard_surveillance(self) -> SafeguardSurveillanceReport:
+        """Execute IEEE 603 live interlock self-test and auto-latch Emergency Halt if any safeguard breaks."""
+        report = self.surveillance_runner()
+        self.last_safeguard_report = report
+        if not report.all_healthy:
+            failed_ids = [c.safeguard_id for c in report.checks if not c.tripped_as_expected]
+            self.emergency_halt.trip(
+                halted_by="safeguard-surveillance-monitor",
+                reason=f"IEEE 603 safeguard self-test failed ({len(failed_ids)} broken): {failed_ids}",
+                source="SAFEGUARD_SURVEILLANCE_AUTO_TRIP",
+                signer=self.signer,
+            )
+        return report
 
     def put_orchestrator_run(self, run_id: str, rec: Any, ledger: CanonicalLedger, policy_pack: Any) -> None:
         with self.orchestrator_lock:
@@ -2524,25 +2695,28 @@ class _SidecarRuntime:
             return rep
 
     def get_optional_cloud_secret_flags(self) -> tuple[bool, bool]:
-        """Return `(nebius_configured, docker_sbx_configured)` without re-parsing `.env` on every GET."""
+        """Return `(nebius_configured, docker_sbx_configured)` respecting opt-in `ARGUS_LOAD_DOTENV`."""
+        allow_dotenv = os.environ.get("ARGUS_LOAD_DOTENV", "").strip().lower() in ("1", "true", "yes")
         dotenv_path = Path.cwd() / ".env"
-        try:
-            st = dotenv_path.stat()
-            dotenv_sig: tuple[int, int] | None = (st.st_mtime_ns, st.st_size)
-        except OSError:
-            dotenv_sig = None
-        key = (
-            bool(os.environ.get("NEBIUS_API_KEY", "").strip()),
-            bool(os.environ.get("DOCKER_API_PAT", "").strip()),
-            str(dotenv_path),
-            dotenv_sig,
-        )
+        dotenv_sig: tuple[int, int] | None = None
+        if allow_dotenv:
+            try:
+                st = dotenv_path.stat()
+                dotenv_sig = (st.st_mtime_ns, st.st_size)
+            except OSError:
+                dotenv_sig = None
+        neb_env = bool(os.environ.get("NEBIUS_API_KEY", "").strip())
+        doc_env = bool(os.environ.get("DOCKER_API_PAT", "").strip())
+        key = (neb_env, doc_env, allow_dotenv, str(dotenv_path), dotenv_sig)
         with self.env_cap_lock:
             if self.env_cap_cache is not None and self.env_cap_cache[0] == key:
                 return self.env_cap_cache[1]
-        from .llm_adapter import load_env_secret
+        if allow_dotenv:
+            from .llm_adapter import load_env_secret
 
-        flags = (bool(load_env_secret("NEBIUS_API_KEY")), bool(load_env_secret("DOCKER_API_PAT")))
+            flags = (bool(load_env_secret("NEBIUS_API_KEY")), bool(load_env_secret("DOCKER_API_PAT")))
+        else:
+            flags = (neb_env, doc_env)
         with self.env_cap_lock:
             self.env_cap_cache = (key, flags)
         return flags
@@ -2602,8 +2776,13 @@ class _SidecarRuntime:
                 log_tree_size = self.tlog.tree_size
         except Exception:
             log_store_healthy = False
+        halt_st = self.emergency_halt.get_state()
+        safeguards_ok = (
+            self.last_safeguard_report.all_healthy if self.last_safeguard_report is not None else True
+        )
+        overall_ok = log_store_healthy and safeguards_ok and not halt_st.halted
         return {
-            "status": "ok" if log_store_healthy else "degraded",
+            "status": "ok" if overall_ok else ("halted" if halt_st.halted else "degraded"),
             "version": __version__,
             "verifier_version": VERIFIER_VERSION,
             "smt_available": is_smt_available(),
@@ -2613,6 +2792,11 @@ class _SidecarRuntime:
             "log_key_id": self.tlog.signer.key_id,
             "scitt_tree_size": log_tree_size,
             "log_store_healthy": log_store_healthy,
+            "safeguards_healthy": safeguards_ok,
+            "emergency_halt_active": halt_st.halted,
+            "emergency_halt_id": halt_st.halt_id,
+            "emergency_halt": halt_st.to_dict(),
+            "daily_llm_spend": self.daily_spend_breaker.snapshot().to_dict(),
             "revision": runtime_revision,
             "build_sha": build_sha,
             "security_posture": {
@@ -2792,6 +2976,10 @@ def create_sidecar_app(
     max_concurrent_compute: int | None = None,
     trust_root: InstitutionalTrustRoot | Mapping[str, Any] | Path | None = None,
     governance_root_public_key_pem: bytes | None = None,
+    emergency_halt: EmergencyHaltController | None = None,
+    daily_spend_breaker: DailySpendCircuitBreaker | None = None,
+    run_startup_safeguard_surveillance: bool = True,
+    surveillance_runner: Callable[[], SafeguardSurveillanceReport] | None = None,
 ) -> FastAPI:
     """Create the hardened argus-verify HTTP sidecar with Dual-Surface Inspector & zero-salt boundary."""
     signer: AnySigner = (
@@ -2958,6 +3146,8 @@ def create_sidecar_app(
         openapi_url="/openapi.json",
     )
     telemetry = _RuntimeTelemetry()
+    eff_emergency_halt = emergency_halt or EmergencyHaltController(state_dir=effective_bundle_dir)
+    eff_spend_breaker = daily_spend_breaker or DailySpendCircuitBreaker(state_dir=effective_bundle_dir)
     env_origins = [x.strip() for x in os.environ.get("ARGUS_ALLOWED_ORIGINS", "").split(",") if x.strip()]
     env_hosts = _discover_platform_allowed_hosts()
     app.add_middleware(
@@ -2969,6 +3159,7 @@ def create_sidecar_app(
         allowed_mcp_hosts=list(allowed_mcp_hosts) if allowed_mcp_hosts is not None else env_hosts,
         telemetry=telemetry,
         max_concurrent_compute=eff_max_compute,
+        emergency_halt=eff_emergency_halt,
     )
 
     @app.exception_handler(HTTPException)
@@ -3067,7 +3258,12 @@ def create_sidecar_app(
     app.state.witness = active_witness
     app.state.trusted_witness_log_keys = witness_log_keys
 
-    mcp_firewall = ArgusMCPServer(signer=signer, transparency_log=tlog, allow_filesystem_paths=False)
+    mcp_firewall = ArgusMCPServer(
+        signer=signer,
+        transparency_log=tlog,
+        allow_filesystem_paths=False,
+        emergency_halt=eff_emergency_halt,
+    )
     idempotency_journal = _IdempotencyJournal(journal_dir=effective_bundle_dir)
     vault_manager_obj = (
         CustodianVaultManager(salts_sink_dir, vault_kek=vault_kek)
@@ -3099,7 +3295,21 @@ def create_sidecar_app(
         joint_sar_agreement_public_key_pem=eff_joint_sar_pub,
         telemetry=telemetry,
         idempotency=idempotency_journal,
+        emergency_halt=eff_emergency_halt,
+        daily_spend_breaker=eff_spend_breaker,
+        surveillance_runner=surveillance_runner or run_safeguard_surveillance_self_test,
     )
+    def _cancel_runs_on_halt(st: Any) -> None:
+        rt.cancel_all_active_runs(
+            halted_by=st.halted_by or "emergency-halt",
+            reason=st.reason or "System Vital Emergency Halt triggered",
+        )
+
+    eff_emergency_halt.register_on_trip_callback(_cancel_runs_on_halt)
+    app.state.emergency_halt = eff_emergency_halt
+    app.state.daily_spend_breaker = eff_spend_breaker
+    if run_startup_safeguard_surveillance:
+        rt.run_safeguard_surveillance()
     _register_discovery_and_inspector_routes(rt)
     _register_core_verify_and_compile_routes(rt)
     _register_approval_and_bundle_routes(rt)
@@ -3131,11 +3341,15 @@ def _register_discovery_and_inspector_routes(rt: _SidecarRuntime) -> None:
         )
         if chosen == "text/html":
             entries = inspector_store.list_index_entries()
+            if not _principal_may_read_confidential_cases(_request_principal(request)):
+                entries = [e for e in entries if e.get("is_showcase") is True]
             posture = _build_ui_posture_summary(rt)
             html_body = render_inspector_overview_html(entries, posture=posture)
             return HTMLResponse(content=html_body, headers={"Vary": "Accept"})
         if chosen == "text/markdown":
             entries = inspector_store.list_index_entries()
+            if not _principal_may_read_confidential_cases(_request_principal(request)):
+                entries = [e for e in entries if e.get("is_showcase") is True]
             posture = _build_ui_posture_summary(rt)
             return _markdown_response(render_inspector_overview_markdown(entries, posture=posture))
         return JSONResponse(content=rt.root_json_payload(), headers={"Vary": "Accept"})
@@ -3160,6 +3374,60 @@ def _register_discovery_and_inspector_routes(rt: _SidecarRuntime) -> None:
         """Return bounded zero-PII 3 a.m. operational runtime telemetry (31 U.S.C. § 5318(g)(2) safe)."""
         return rt.telemetry.snapshot()
 
+    @app.get("/v1/telemetry/safeguards")
+    async def safeguards_telemetry_endpoint() -> dict[str, Any]:
+        """Execute live IEEE 603 non-destructive interlock surveillance & report Emergency Halt / daily spend state."""
+        report = await run_in_threadpool(rt.run_safeguard_surveillance)
+        out: dict[str, Any] = {
+            "surveillance": report.to_dict(),
+            "emergency_halt": rt.emergency_halt.get_state().to_dict(),
+            "daily_llm_spend": rt.daily_spend_breaker.snapshot().to_dict(),
+        }
+        assert_zero_privileged_material(out)
+        return out
+
+    @app.post("/v1/admin/emergency-halt")
+    async def admin_emergency_halt_endpoint(req: EmergencyHaltRequest) -> dict[str, Any]:
+        """Lane-0 Vital Emergency Halt kill switch: latches to disk, cancels all active runs, freezes mutations (503)."""
+        try:
+            st = rt.emergency_halt.trip(
+                halted_by=req.operator_id,
+                reason=req.reason,
+                source="OPERATOR_MANUAL",
+                signer=signer,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        cancelled = rt.cancel_all_active_runs(halted_by=req.operator_id, reason=req.reason)
+        out: dict[str, Any] = {
+            "status": "EMERGENCY_HALT_ACTIVE",
+            "cancelled_active_runs": cancelled,
+            "state": st.to_dict(),
+        }
+        assert_zero_privileged_material(out)
+        return out
+
+    @app.post("/v1/admin/emergency-resume")
+    async def admin_emergency_resume_endpoint(req: EmergencyResumeRequest) -> dict[str, Any]:
+        """Lane-0 Vital Emergency Resume: requires exact confirm_halt_id readback + substantive non-boilerplate reason."""
+        try:
+            st = rt.emergency_halt.resume(
+                resumed_by=req.operator_id,
+                reason=req.reason,
+                confirm_halt_id=req.confirm_halt_id,
+                signer=signer,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        except EmergencyHaltError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+        out: dict[str, Any] = {
+            "status": "OPERATIONAL",
+            "state": st.to_dict(),
+        }
+        assert_zero_privileged_material(out)
+        return out
+
     @app.get("/inspector/assets/inspector.css", include_in_schema=False)
     def inspector_css_asset() -> Response:
         return Response(content=load_inspector_asset_text("inspector.css"), media_type="text/css; charset=utf-8")
@@ -3171,6 +3439,8 @@ def _register_discovery_and_inspector_routes(rt: _SidecarRuntime) -> None:
     @app.get("/inspector", response_model=None)
     def inspector_overview(request: Request) -> Response:
         entries = inspector_store.list_index_entries()
+        if not _principal_may_read_confidential_cases(_request_principal(request)):
+            entries = [e for e in entries if e.get("is_showcase") is True]
         posture = _build_ui_posture_summary(rt)
         chosen = negotiate_representation(
             request.headers.get("accept"),
@@ -3256,7 +3526,9 @@ def _register_discovery_and_inspector_routes(rt: _SidecarRuntime) -> None:
         }
 
     @app.get("/inspector/diff/{base_id}/{head_id}/md", response_model=None)
-    def inspector_diff_markdown_endpoint(base_id: str, head_id: str) -> Response:
+    def inspector_diff_markdown_endpoint(base_id: str, head_id: str, request: Request) -> Response:
+        _assert_confidential_case_read(request, base_id)
+        _assert_confidential_case_read(request, head_id)
         try:
             base_vm = inspector_store.resolve_view_model(base_id)
             head_vm = inspector_store.resolve_view_model(head_id)
@@ -3273,6 +3545,8 @@ def _register_discovery_and_inspector_routes(rt: _SidecarRuntime) -> None:
 
     @app.get("/inspector/diff/{base_id}/{head_id}", response_model=None)
     def inspector_diff_html_endpoint(base_id: str, head_id: str, request: Request) -> Response:
+        _assert_confidential_case_read(request, base_id)
+        _assert_confidential_case_read(request, head_id)
         try:
             base_vm = inspector_store.resolve_view_model(base_id)
             head_vm = inspector_store.resolve_view_model(head_id)
@@ -3325,7 +3599,8 @@ def _register_discovery_and_inspector_routes(rt: _SidecarRuntime) -> None:
         )
 
     @app.get("/inspector/replay/{report_id}/md", response_model=None)
-    def inspector_replay_markdown_endpoint(report_id: str) -> Response:
+    def inspector_replay_markdown_endpoint(report_id: str, request: Request) -> Response:
+        _assert_confidential_case_read(request, None)
         try:
             entry = rt.get_replay_workpaper(report_id)
         except ValueError as exc:
@@ -3337,6 +3612,7 @@ def _register_discovery_and_inspector_routes(rt: _SidecarRuntime) -> None:
 
     @app.get("/inspector/replay/{report_id}", response_model=None)
     def inspector_replay_html_endpoint(report_id: str, request: Request) -> Response:
+        _assert_confidential_case_read(request, None)
         try:
             entry = rt.get_replay_workpaper(report_id)
         except ValueError as exc:
@@ -3361,7 +3637,8 @@ def _register_discovery_and_inspector_routes(rt: _SidecarRuntime) -> None:
         return HTMLResponse(content=html_doc, headers={"Vary": "Accept"})
 
     @app.get("/inspector/{target_id}/md", response_model=None)
-    def inspector_markdown_endpoint(target_id: str) -> Response:
+    def inspector_markdown_endpoint(target_id: str, request: Request) -> Response:
+        _assert_confidential_case_read(request, target_id)
         try:
             vm = inspector_store.resolve_view_model(target_id)
         except (BundleStoreSecurityError, ValueError) as exc:
@@ -3372,6 +3649,7 @@ def _register_discovery_and_inspector_routes(rt: _SidecarRuntime) -> None:
 
     @app.get("/inspector/{target_id}", response_model=None)
     def inspector_html_or_negotiated_endpoint(target_id: str, request: Request) -> Response:
+        _assert_confidential_case_read(request, target_id)
         try:
             vm = inspector_store.resolve_view_model(target_id)
         except (BundleStoreSecurityError, ValueError) as exc:
@@ -3799,6 +4077,14 @@ def _compile_sidecar_bundle(
             return found
 
         is_idempotent_req = idempotency_key is not None and request_digest is not None
+        if rt.emergency_halt.is_halted:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "error": "SYSTEM_EMERGENCY_HALT_ACTIVE",
+                    "message": "Bundle compilation halted before irreversible SCITT append.",
+                },
+            )
         bundle = compile_signed_bundle(
             proposal,
             ledger,
@@ -4368,6 +4654,7 @@ def _approve_bundle_enclave(
                         intake_public_key_pem=eff_intake_pub,
                         agent_trace_public_key_pem=eff_trace_pub,
                         review_note=req.review_note,
+                        confirmed_subject_id=req.confirmed_subject_id,
                         transparency_log=tlog if req.log_to_scitt else None,
                         institution=inst,
                         include_fincen_xml=req.include_fincen_xml,
@@ -4488,6 +4775,7 @@ def _approve_bundle_enclave(
                 decision=req.decision,
                 review_note=req.review_note,
                 compiler_public_key_pem=src.eff_comp_pub,
+                confirmed_subject_id=req.confirmed_subject_id,
             )
         except ReviewerIndependenceError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from None
@@ -6399,12 +6687,17 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             "smt_z3_available": is_smt_available(),
         }
         posture = _build_ui_posture_summary(rt)
+        can_read_conf = _principal_may_read_confidential_cases(_request_principal(request))
         store_digest = inspector_store.overview_state_digest()
         etag_seed = "|".join([
             store_digest,
+            f"conf={can_read_conf}",
             str(canary_rep.report_digest),
             deployment_profile,
             str(posture["status"]),
+            str(posture["emergency_halt_active"]),
+            str(posture["emergency_halt_id"] or ""),
+            str(posture["safeguards_healthy"]),
             str(posture["log_tree_size"]),
             str(posture["log_root_hash"]),
             str(posture["compiler_key_id"]),
@@ -6424,6 +6717,8 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
         def _build_overview_payload() -> dict[str, Any]:
             enriched_cases: list[dict[str, Any]] = []
             for entry, vm in inspector_store.list_overview_entries_with_vms():
+                if not can_read_conf and entry.get("is_showcase") is not True:
+                    continue
                 enriched_cases.append({
                     **entry,
                     "subject_id": vm.panel_crypto_cose.subject_id,
@@ -6455,7 +6750,7 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             }
 
         with rt.workbench_cache_lock:
-            cached_ov = rt.workbench_overview_cache
+            cached_ov = rt.workbench_overview_cache.get(can_read_conf)
         if cached_ov is not None and cached_ov[0] == overview_etag:
             _, raw_json, gz_bytes = cached_ov
         else:
@@ -6464,7 +6759,7 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             raw_json = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
             gz_bytes = gzip.compress(raw_json, compresslevel=5) if len(raw_json) >= 4096 else None
             with rt.workbench_cache_lock:
-                rt.workbench_overview_cache = (overview_etag, raw_json, gz_bytes)
+                rt.workbench_overview_cache[can_read_conf] = (overview_etag, raw_json, gz_bytes)
         return _negotiate_etag_and_gzip_json_response(
             request,
             etag=overview_etag,
@@ -6475,6 +6770,7 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
     @app.get("/v1/workbench/case/{target_id}")
     def workbench_case_endpoint(target_id: str, request: Request) -> Response:
         """Return single-source salt-free ViewModel + Interactive Graph Forensics payload for a case."""
+        _assert_confidential_case_read(request, target_id)
         try:
             vm = inspector_store.resolve_view_model(target_id)
         except (BundleStoreSecurityError, ValueError) as exc:
@@ -6545,6 +6841,14 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                     if rt.vault_manager is not None:
                         rt.vault_manager.seal_salts(bid, sb)
 
+            if rt.emergency_halt.is_halted:
+                raise HTTPException(
+                    status_code=503,
+                    detail={
+                        "error": "SYSTEM_EMERGENCY_HALT_ACTIVE",
+                        "message": "FAQ-4 clearance halted before irreversible SCITT bundle sealing.",
+                    },
+                )
             bundle = compile_signed_bundle(
                 prop,
                 led,
@@ -6595,7 +6899,7 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             compile_claim_ir_to_proposal,
         )
         from .kms import fetch_azure_managed_identity_token
-        from .llm_adapter import AzureOpenAIAdapter, LLMAdapterError, propose_with_repair
+        from .llm_adapter import AzureOpenAIAdapter, LLMAdapterError, _resolve_load_dotenv_flag
         from .policy import us_bsa_institutional_policy_pack
         from .verifier import VerificationPolicy, verify_investigation
 
@@ -6614,7 +6918,8 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
         attempts_log: list[dict[str, Any]] = []
         extra_meta: dict[str, Any] = {}
         bound_trace: Any = None
-        if req.proposer_mode == "nebius_glm54_surgical":
+        active_token: Any = None
+        if req.proposer_mode in ("nebius_glm54_surgical", "azure_openai"):
             from decimal import Decimal
 
             from .canonical import uuid7
@@ -6635,29 +6940,65 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             except Exception as exc:
                 raise HTTPException(status_code=400, detail=f"Invalid orchestration parameters: {exc}") from None
 
-            allow_nat64 = os.environ.get("ARGUS_ALLOW_NAT64_NETWORK", "1").strip().lower() in ("1", "true", "yes")
-            allow_priv = os.environ.get("ARGUS_ALLOW_PRIVATE_LLM_NETWORK", "0").strip().lower() in ("1", "true", "yes")
             allow_loopback = os.environ.get("ARGUS_ALLOW_LOOPBACK_LLM", "").strip().lower() in ("1", "true", "yes")
-            neb_base = os.environ.get("ARGUS_NEBIUS_BASE_URL", "").strip()
-            neb_kwargs: dict[str, Any] = {
-                "max_cumulative_cost_usd": budget_usd,
-                "allow_nat64_public_egress": allow_nat64,
-                "allow_private_network": allow_priv,
-                "allow_loopback_http": allow_loopback,
-                "load_dotenv": not bool(neb_base),
-            }
-            if neb_base:
-                neb_kwargs["base_url"] = neb_base
-            try:
-                adapter_neb = NebiusGLM54Adapter(**neb_kwargs)
-            except LLMAdapterError as exc:
-                raise HTTPException(status_code=503, detail=f"Nebius GLM-5.4 adapter not ready: {exc}") from None
+            live_adapter: Any
+            if req.proposer_mode == "nebius_glm54_surgical":
+                allow_nat64 = os.environ.get("ARGUS_ALLOW_NAT64_NETWORK", "1").strip().lower() in ("1", "true", "yes")
+                allow_priv = os.environ.get("ARGUS_ALLOW_PRIVATE_LLM_NETWORK", "0").strip().lower() in ("1", "true", "yes")
+                neb_base = os.environ.get("ARGUS_NEBIUS_BASE_URL", "").strip()
+                neb_kwargs: dict[str, Any] = {
+                    "max_cumulative_cost_usd": budget_usd,
+                    "allow_nat64_public_egress": allow_nat64,
+                    "allow_private_network": allow_priv,
+                    "allow_loopback_http": allow_loopback,
+                    "load_dotenv": _resolve_load_dotenv_flag(None) if not neb_base else False,
+                }
+                if neb_base:
+                    neb_kwargs["base_url"] = neb_base
+                try:
+                    live_adapter = NebiusGLM54Adapter(**neb_kwargs)
+                except LLMAdapterError as exc:
+                    raise HTTPException(status_code=503, detail=f"Nebius GLM-5.4 adapter not ready: {exc}") from None
+            else:
+                ep = (
+                    os.environ.get("ARGUS_AZURE_OPENAI_ENDPOINT") or os.environ.get("AZURE_OPENAI_ENDPOINT") or ""
+                ).strip()
+                if not ep:
+                    raise HTTPException(
+                        status_code=503,
+                        detail="Azure OpenAI endpoint is not configured (set ARGUS_AZURE_OPENAI_ENDPOINT or deploy frontier-100usd)",
+                    )
+                api_key = os.environ.get("AZURE_OPENAI_API_KEY", "").strip() or None
+                tok_prov: Callable[[], str] | None = None
+                if api_key is None and os.environ.get("IDENTITY_ENDPOINT") and os.environ.get("IDENTITY_HEADER"):
+                    def _aoai_mi_token() -> str:
+                        return fetch_azure_managed_identity_token("https://cognitiveservices.azure.com")
 
-            token = RunCancellationToken()
-            rt.register_active_run_token(eff_run_id, token)
+                    tok_prov = _aoai_mi_token
+                try:
+                    live_adapter = AzureOpenAIAdapter(
+                        endpoint=ep,
+                        api_key=api_key,
+                        token_provider=tok_prov,
+                        use_claim_ir_json_schema=True,
+                        allow_loopback_http=allow_loopback,
+                        max_cumulative_cost_usd=budget_usd,
+                    )
+                except LLMAdapterError as exc:
+                    raise HTTPException(status_code=503, detail=f"Azure OpenAI adapter not ready: {exc}") from None
+
+            live_adapter.set_spend_breaker(rt.daily_spend_breaker)
+            active_token = RunCancellationToken()
+            rt.register_active_run_token(eff_run_id, active_token)
+            if rt.emergency_halt.is_halted:
+                halt_st = rt.emergency_halt.get_state()
+                active_token.cancel(
+                    halted_by=halt_st.halted_by or "emergency-halt",
+                    reason=halt_st.reason or "System Vital Emergency Halt active",
+                )
             try:
                 orch = SurgicalOrchestrator(
-                    investigator_adapter=adapter_neb,
+                    investigator_adapter=live_adapter,
                     budget=OrchestrationBudget(
                         max_rounds=req.max_retries,
                         max_cost_usd=budget_usd,
@@ -6673,7 +7014,7 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                     evidence_documents=ev_docs,
                     mode=req.orchestration_mode,
                     run_id=eff_run_id,
-                    cancellation_token=token,
+                    cancellation_token=active_token,
                     on_stage_event=(lambda ev: _emit_stage(ev.to_dict())) if on_stage_event is not None else None,
                 )
             finally:
@@ -6699,6 +7040,11 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                 "stages": [s.to_dict() for s in run_rec.stage_events],
                 "run_record": run_rec.to_dict(),
             }
+            if req.proposer_mode == "azure_openai" and run_rec.status == "HALTED_WORKER_FAULT":
+                raise HTTPException(
+                    status_code=503,
+                    detail=f"Azure OpenAI proposer failed: {run_rec.halt_reason or 'worker transport fault'}",
+                )
             if run_rec.proposal is None or run_rec.final_verification is None or not run_rec.final_verification.passed:
                 out_unverified: dict[str, Any] = {
                     "verified": False,
@@ -6718,74 +7064,6 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             prop = run_rec.proposal
             ver_res = run_rec.final_verification
             bound_trace = run_rec.agent_trace
-        elif req.proposer_mode == "azure_openai":
-            ep = (
-                os.environ.get("ARGUS_AZURE_OPENAI_ENDPOINT") or os.environ.get("AZURE_OPENAI_ENDPOINT") or ""
-            ).strip()
-            if not ep:
-                raise HTTPException(
-                    status_code=503,
-                    detail="Azure OpenAI endpoint is not configured (set ARGUS_AZURE_OPENAI_ENDPOINT or deploy frontier-100usd)",
-                )
-            api_key = os.environ.get("AZURE_OPENAI_API_KEY", "").strip() or None
-            tok_prov: Callable[[], str] | None = None
-            if api_key is None and os.environ.get("IDENTITY_ENDPOINT") and os.environ.get("IDENTITY_HEADER"):
-                def _aoai_mi_token() -> str:
-                    return fetch_azure_managed_identity_token("https://cognitiveservices.azure.com")
-
-                tok_prov = _aoai_mi_token
-            allow_loopback = os.environ.get("ARGUS_ALLOW_LOOPBACK_LLM", "").strip().lower() in ("1", "true", "yes")
-            if on_stage_event is not None:
-                from .orchestrator import slice_subject_ego_ledger
-
-                t_s0 = time.perf_counter()
-                ego_led = slice_subject_ego_ledger(led, req.subject_id)
-                _emit_stage({
-                    "stage_id": "stage0_ego_slice",
-                    "agent_role": "deterministic_ego_slicer",
-                    "round_number": 0,
-                    "status": "PASSED",
-                    "brief_digest": led.ledger_digest(),
-                    "output_digest": ego_led.ledger_digest(),
-                    "reasoning_digest": None,
-                    "tokens_used": 0,
-                    "cost_usd": "0",
-                    "duration_ms": round((time.perf_counter() - t_s0) * 1000.0, 2),
-                    "detail": f"Sliced {len(led.transactions)} -> {len(ego_led.transactions)} transactions",
-                    "recorded_at_utc": datetime.now(UTC).isoformat(),
-                })
-            try:
-                adapter = AzureOpenAIAdapter(
-                    endpoint=ep,
-                    api_key=api_key,
-                    token_provider=tok_prov,
-                    use_claim_ir_json_schema=True,
-                    allow_loopback_http=allow_loopback,
-                )
-                run = propose_with_repair(
-                    adapter,
-                    led,
-                    case_id=req.case_id,
-                    subject_id=req.subject_id,
-                    max_retries=req.max_retries,
-                    policy=ver_pol,
-                    ingestion_mode="claim_ir",
-                )
-            except LLMAdapterError as exc:
-                raise HTTPException(status_code=503, detail=f"Azure OpenAI proposer failed: {exc}") from None
-            for h_idx, hist in enumerate(run.history, start=1):
-                attempts_log.append({
-                    "attempt": int(hist.get("attempt", h_idx)),
-                    "passed": bool(hist.get("passed", False)),
-                    "violation_codes": list(hist.get("violation_codes", [])),
-                })
-            if not run.succeeded or run.proposal is None:
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"Proposer failed verification after {run.attempts_used} attempt(s)",
-                )
-            prop = run.proposal
-            ver_res = run.final_verification
         else:
             # Deterministic ClaimIR investigator grounded strictly in eligible subject transactions
             from .canonical import parse_utc_timestamp
@@ -6930,6 +7208,15 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                 if rt.vault_manager is not None:
                     rt.vault_manager.seal_salts(bid, sb)
 
+        # Final fail-closed cancellation & Vital Emergency Halt barrier BEFORE irreversible SCITT append
+        if (active_token is not None and active_token.is_cancelled) or rt.emergency_halt.is_halted:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "error": "SYSTEM_EMERGENCY_HALT_ACTIVE",
+                    "message": "Investigation halted before irreversible SCITT bundle sealing.",
+                },
+            )
         bundle = compile_signed_bundle(
             prop,
             led,
@@ -7066,15 +7353,17 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
         )
 
     @app.get("/v1/workbench/runs")
-    def workbench_list_runs_endpoint() -> dict[str, Any]:
+    def workbench_list_runs_endpoint(request: Request) -> dict[str, Any]:
         """List recent 3 a.m. Surgical Orchestrator Flight Records (zero-PII, signed)."""
+        _assert_confidential_case_read(request, None)
         out: dict[str, Any] = {"runs": rt.list_orchestrator_runs()}
         assert_zero_privileged_material(out)
         return out
 
     @app.get("/v1/workbench/runs/{run_id}")
-    def workbench_get_run_endpoint(run_id: str) -> dict[str, Any]:
+    def workbench_get_run_endpoint(run_id: str, request: Request) -> dict[str, Any]:
         """Fetch a specific signed 3 a.m. Flight Record by run_id."""
+        _assert_confidential_case_read(request, None)
         found = rt.get_orchestrator_run(run_id)
         if found is None:
             raise HTTPException(status_code=404, detail=f"Orchestration run not found: {run_id}")
@@ -7136,6 +7425,14 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                 if rt.vault_manager is not None:
                     rt.vault_manager.seal_salts(bid, sb)
 
+        if rt.emergency_halt.is_halted:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "error": "SYSTEM_EMERGENCY_HALT_ACTIVE",
+                    "message": "Takeover sealing halted by active Vital Emergency Halt.",
+                },
+            )
         bundle = compile_signed_bundle(
             takeover_prop,
             led,

@@ -313,6 +313,51 @@ export interface DomainCryptoAuditResult {
   reason?: string;
 }
 
+export interface EmergencyHaltState {
+  halted: boolean;
+  halt_id: string | null;
+  halted_at_utc: string | null;
+  halted_by: string | null;
+  reason: string | null;
+  source: string | null;
+  resumed_at_utc?: string | null;
+  resumed_by?: string | null;
+  resume_reason?: string | null;
+  state_digest?: string;
+}
+
+export interface DailySpendSnapshot {
+  utc_date: string;
+  max_daily_usd: string;
+  spent_today_usd: string;
+  active_reserved_usd: string;
+  remaining_usd: string;
+  call_count: number;
+  tripped: boolean;
+}
+
+export interface SafeguardCheckItem {
+  safeguard_id: string;
+  harm_prevented: string;
+  tripped_as_expected: boolean;
+  duration_ms: number;
+  detail: string;
+}
+
+export interface SafeguardsTelemetryResponse {
+  surveillance: {
+    all_healthy: boolean;
+    passed_count: number;
+    total_count: number;
+    checked_at_utc: string;
+    total_duration_ms: number;
+    checks: SafeguardCheckItem[];
+    report_digest: string;
+  };
+  emergency_halt: EmergencyHaltState;
+  daily_llm_spend: DailySpendSnapshot;
+}
+
 export interface EvidenceDocumentInput {
   doc_id: string;
   source_authenticated_tag:

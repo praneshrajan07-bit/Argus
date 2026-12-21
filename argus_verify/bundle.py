@@ -18,7 +18,7 @@ import struct
 import zipfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -1355,6 +1355,7 @@ def add_approval_to_bundle_zip(
     current_ledger_digest: str | None = None,
     require_distinct_signing_key: bool = True,
     compiler_public_key_pem: bytes | None = None,
+    confirmed_subject_id: str | None = None,
 ) -> SignedApproval:
     """Read an existing hardened bundle .zip, sign an independent approval envelope, and write approved .zip."""
     members = read_hardened_bundle_zip(source_zip)
@@ -1373,6 +1374,13 @@ def add_approval_to_bundle_zip(
     manifest = loads_strict_json(manifest_bytes)
     if canonical_json(manifest) != manifest_bytes:
         raise BundleError("Cannot approve bundle: manifest.json is not canonical RFC-8785")
+    if confirmed_subject_id is not None:
+        actual_subj = str((manifest.get("case") or {}).get("subject_id") or "").strip()
+        if confirmed_subject_id.strip() != actual_subj:
+            raise BundleError(
+                f"STRUCTURED_READBACK_SUBJECT_MISMATCH: confirmed_subject_id {confirmed_subject_id!r} "
+                f"does not match bundle subject_id {actual_subj!r}"
+            )
     if decision == "APPROVED":
         case_hdr = manifest.get("case") if isinstance(manifest.get("case"), Mapping) else {}
         raw_open_cnt = case_hdr.get("unresolved_typed_hole_count")
@@ -1528,6 +1536,7 @@ def resolve_typed_holes_and_reseal(
     trust_root: InstitutionalTrustRoot | None = None,
     governance_root_public_key_pem: bytes | None = None,
     trust_evaluation_time_utc: str | None = None,
+    confirmed_subject_id: str | None = None,
 ) -> tuple[CompiledBundle, SignedApproval]:
     """Independently resolve open MLRO TypedHoles on an `MLRO_HOLE_OPEN` bundle and re-seal as `rev + 1`.
 
@@ -1585,6 +1594,13 @@ def resolve_typed_holes_and_reseal(
     manifest = loads_strict_json(members["manifest.json"])
     signatures = loads_strict_json(members["signatures.json"])
     case_meta = manifest.get("case") or {}
+    if confirmed_subject_id is not None:
+        actual_subj = str(case_meta.get("subject_id") or "").strip()
+        if confirmed_subject_id.strip() != actual_subj:
+            raise BundleError(
+                f"STRUCTURED_READBACK_SUBJECT_MISMATCH: confirmed_subject_id {confirmed_subject_id!r} "
+                f"does not match bundle subject_id {actual_subj!r}"
+            )
     contributors = {
         str(c).strip()
         for c in (case_meta.get("material_contributors") or [])
@@ -3887,6 +3903,48 @@ def export_salt_redacted_bundle_zip(
     }
 
 
+_DRAFT_EXCEPTION_TTL_HOURS: int = 24
+
+
+def _apply_non_filing_draft_watermark(
+    xml_bytes: bytes,
+    *,
+    bundle_id: str,
+    exceptions: Sequence[str],
+    ttl_hours: int = _DRAFT_EXCEPTION_TTL_HOURS,
+) -> tuple[bytes, dict[str, Any]]:
+    """Inject a machine-detectable XML non-filing watermark and 24-hour expiring bypass receipt."""
+    now_dt = datetime.now(UTC)
+    issued_utc = now_dt.isoformat().replace("+00:00", "Z")
+    expires_utc = (now_dt + timedelta(hours=ttl_hours)).isoformat().replace("+00:00", "Z")
+    exc_list = sorted({str(e).strip() for e in exceptions if str(e).strip()})
+    safe_bid = "".join(ch for ch in bundle_id if ch.isalnum() or ch in ("-", "_", ".", ":"))[:128] or "UNKNOWN"
+    comment = (
+        f"<!-- ARGUS_NON_FILING_DRAFT_EXCEPTION bundle_id={safe_bid} "
+        f"exceptions={','.join(exc_list)} issued_at_utc={issued_utc} "
+        f"expires_at_utc={expires_utc} DO_NOT_SUBMIT_TO_FINCEN_OR_FIU -->\n"
+    ).encode("ascii")
+    if xml_bytes.startswith(b"<?xml"):
+        nl_idx = xml_bytes.find(b"\n")
+        if nl_idx != -1:
+            watermarked = xml_bytes[: nl_idx + 1] + comment + xml_bytes[nl_idx + 1 :]
+        else:
+            watermarked = xml_bytes + b"\n" + comment
+    else:
+        watermarked = comment + xml_bytes
+    receipt: dict[str, Any] = {
+        "schema_version": "argus-draft-exception-receipt-v1",
+        "bundle_id": safe_bid,
+        "exceptions_invoked": exc_list,
+        "issued_at_utc": issued_utc,
+        "expires_at_utc": expires_utc,
+        "ttl_hours": ttl_hours,
+        "non_filing_watermarked": True,
+        "watermarked_xml_sha256": sha256_hex(watermarked),
+    }
+    return watermarked, receipt
+
+
 def extract_verified_fincen_xml(
     source_zip: Path,
     *,
@@ -3952,23 +4010,52 @@ def extract_verified_fincen_xml(
             "Re-seal with --filing-config <institution.json> (or pass --allow-draft-tin for non-filing review)."
         )
 
-    if out_xml_path is not None:
-        atomic_write_bytes(out_xml_path, xml_bytes, mode=0o600, fsync=True)
-
     sigs_obj = loads_strict_json(members["signatures.json"])
-    return {
+    bundle_id_str = str(sigs_obj.get("bundle_id") or "")
+    exceptions_used: list[str] = []
+    if not require_approval and audit.reviewer_signature_status != "VERIFIED":
+        exceptions_used.append("ALLOW_UNAPPROVED_DRAFT")
+    if not require_submission_ready_tin and xml_res.filing_readiness != "EFILING_SUBMISSION_READY":
+        exceptions_used.append("ALLOW_DRAFT_TIN")
+
+    out_xml_bytes = xml_bytes
+    exception_receipt: dict[str, Any] | None = None
+    eff_readiness = xml_res.filing_readiness
+    eff_warnings = list(xml_res.placeholder_warnings)
+    if exceptions_used:
+        out_xml_bytes, exception_receipt = _apply_non_filing_draft_watermark(
+            xml_bytes,
+            bundle_id=bundle_id_str,
+            exceptions=exceptions_used,
+        )
+        wm_res = validate_fincen_sar_xml(out_xml_bytes)
+        if not wm_res.valid:
+            raise BundleError(f"Watermarked non-filing FinCEN XML failed validation: {wm_res.errors[:3]}")
+        eff_readiness = wm_res.filing_readiness
+        eff_warnings = list(wm_res.placeholder_warnings)
+
+    if out_xml_path is not None:
+        atomic_write_bytes(out_xml_path, out_xml_bytes, mode=0o600, fsync=True)
+        if exception_receipt is not None:
+            receipt_path = out_xml_path.with_name(f"{out_xml_path.name}.exception_receipt.json")
+            atomic_write_bytes(receipt_path, canonical_json(exception_receipt), mode=0o600, fsync=True)
+
+    result_payload: dict[str, Any] = {
         "status": "EXTRACTED_VERIFIED_FINCEN_XML",
         "verified": True,
-        "bundle_id": str(sigs_obj.get("bundle_id") or ""),
+        "bundle_id": bundle_id_str,
         "disposition": audit.disposition,
         "reviewer_signature_status": audit.reviewer_signature_status,
-        "filing_readiness": xml_res.filing_readiness,
-        "placeholder_warnings": list(xml_res.placeholder_warnings),
+        "filing_readiness": eff_readiness,
+        "placeholder_warnings": eff_warnings,
         "total_suspicious_amount": xml_res.total_suspicious_amount,
-        "xml_sha256": sha256_hex(xml_bytes),
-        "xml_bytes_len": len(xml_bytes),
+        "xml_sha256": sha256_hex(out_xml_bytes),
+        "xml_bytes_len": len(out_xml_bytes),
         "out_xml_path": str(out_xml_path) if out_xml_path is not None else None,
     }
+    if exception_receipt is not None:
+        result_payload["exception_receipt"] = exception_receipt
+    return result_payload
 
 
 def extract_verified_goaml_xml(
@@ -4111,23 +4198,56 @@ def extract_verified_goaml_xml(
             "Supply --goaml-config <goaml_entity.json> (or pass --allow-draft-goaml for non-filing review)."
         )
 
-    if out_xml_path is not None:
-        atomic_write_bytes(out_xml_path, compiled.xml_bytes, mode=0o600, fsync=True)
-
     sigs_obj = loads_strict_json(members["signatures.json"])
-    return {
+    bundle_id_str = str(sigs_obj.get("bundle_id") or "")
+    exceptions_used: list[str] = []
+    if not require_approval and audit.reviewer_signature_status != "VERIFIED":
+        exceptions_used.append("ALLOW_UNAPPROVED_DRAFT")
+    if not require_submission_ready and xml_res.filing_readiness != "GOAML_SUBMISSION_READY":
+        exceptions_used.append("ALLOW_DRAFT_GOAML")
+
+    out_xml_bytes = compiled.xml_bytes
+    exception_receipt: dict[str, Any] | None = None
+    eff_readiness = xml_res.filing_readiness
+    eff_warnings = list(xml_res.placeholder_warnings)
+    if exceptions_used:
+        out_xml_bytes, exception_receipt = _apply_non_filing_draft_watermark(
+            compiled.xml_bytes,
+            bundle_id=bundle_id_str,
+            exceptions=exceptions_used,
+        )
+        wm_res = validate_goaml_str_xml(
+            out_xml_bytes,
+            expected_exact_total=compiled.total_suspicious_amount,
+            expected_currency=compiled.currency_code_local,
+        )
+        if not wm_res.valid:
+            raise BundleError(f"Watermarked non-filing goAML XML failed validation: {wm_res.errors[:3]}")
+        eff_readiness = wm_res.filing_readiness
+        eff_warnings = list(wm_res.placeholder_warnings)
+
+    if out_xml_path is not None:
+        atomic_write_bytes(out_xml_path, out_xml_bytes, mode=0o600, fsync=True)
+        if exception_receipt is not None:
+            receipt_path = out_xml_path.with_name(f"{out_xml_path.name}.exception_receipt.json")
+            atomic_write_bytes(receipt_path, canonical_json(exception_receipt), mode=0o600, fsync=True)
+
+    result_ga: dict[str, Any] = {
         "status": "EXTRACTED_VERIFIED_GOAML_XML",
         "verified": True,
-        "bundle_id": str(sigs_obj.get("bundle_id") or ""),
+        "bundle_id": bundle_id_str,
         "disposition": audit.disposition,
         "reviewer_signature_status": audit.reviewer_signature_status,
-        "filing_readiness": xml_res.filing_readiness,
-        "placeholder_warnings": list(xml_res.placeholder_warnings),
+        "filing_readiness": eff_readiness,
+        "placeholder_warnings": eff_warnings,
         "currency_code_local": compiled.currency_code_local,
         "total_suspicious_amount": compiled.total_suspicious_amount,
         "transaction_count": compiled.transaction_count,
         "report_digest": compiled.report_digest,
-        "xml_sha256": compiled.xml_sha256,
-        "xml_bytes_len": len(compiled.xml_bytes),
+        "xml_sha256": sha256_hex(out_xml_bytes),
+        "xml_bytes_len": len(out_xml_bytes),
         "out_xml_path": str(out_xml_path) if out_xml_path is not None else None,
     }
+    if exception_receipt is not None:
+        result_ga["exception_receipt"] = exception_receipt
+    return result_ga

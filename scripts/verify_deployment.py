@@ -233,8 +233,23 @@ def audit_bicep_finops_and_sovereignty_policy(bicep_text: str) -> list[str]:
                 "BICEP_COSMOS_UNBOUNDED: Cosmos DB must pin enableFreeTier: true and totalThroughputLimit: 1000"
             )
 
-    if "Microsoft.KeyVault/vaults" in code and not re.search(r"enableRbacAuthorization\s*:\s*true\b", code):
-        errors.append("BICEP_KEYVAULT_RBAC_REQUIRED: Azure Key Vault must enforce enableRbacAuthorization: true")
+    if "Microsoft.KeyVault/vaults" in code:
+        if not re.search(r"enableRbacAuthorization\s*:\s*true\b", code):
+            errors.append("BICEP_KEYVAULT_RBAC_REQUIRED: Azure Key Vault must enforce enableRbacAuthorization: true")
+        if not re.search(r"enablePurgeProtection\s*:\s*true\b", code):
+            errors.append(
+                "BICEP_KEYVAULT_PURGE_PROTECTION_REQUIRED: Azure Key Vault must enforce enablePurgeProtection: true"
+            )
+
+    if "Microsoft.CognitiveServices/accounts" in code and not re.search(r"disableLocalAuth\s*:\s*true\b", code):
+        errors.append(
+            "BICEP_OPENAI_LOCAL_AUTH_FORBIDDEN: Azure OpenAI account must enforce disableLocalAuth: true (Managed Identity RBAC only)"
+        )
+
+    if "Microsoft.Storage/storageAccounts/blobServices/containers" in code and "immutabilityPolicies" not in code:
+        errors.append(
+            "BICEP_WORM_IMMUTABILITY_POLICY_REQUIRED: WORM bundle container must declare a 5-year BSA immutabilityPolicies lock"
+        )
 
     if "Microsoft.Storage/storageAccounts" in code:
         if not re.search(r"allowBlobPublicAccess\s*:\s*false\b", code) or not re.search(
@@ -252,6 +267,8 @@ def audit_bicep_finops_and_sovereignty_policy(bicep_text: str) -> list[str]:
         "ARGUS_ALLOW_SIMULATED_CLOCK",
         "ARGUS_ALLOW_PRIVATE_LLM_NETWORK",
         "ARGUS_ALLOW_RAW_PRIVATE_KEY_OVER_HTTP",
+        "ARGUS_MAX_DAILY_LLM_SPEND_USD",
+        "ARGUS_LOAD_DOTENV",
     ):
         if req_env not in code:
             errors.append(f"BICEP_MISSING_SECURITY_ENV: {req_env} must be explicitly pinned in infra/azure/main.bicep")
@@ -314,6 +331,8 @@ def audit_dockerfile_hardening_policy(
         "ARGUS_ALLOW_SIMULATED_CLOCK=0",
         "ARGUS_ALLOW_PRIVATE_LLM_NETWORK=0",
         "ARGUS_ALLOW_RAW_PRIVATE_KEY_OVER_HTTP=0",
+        "ARGUS_MAX_DAILY_LLM_SPEND_USD=5.00",
+        "ARGUS_LOAD_DOTENV=0",
     ):
         if req_df_env not in dockerfile_text:
             errors.append(f"DOCKERFILE_MISSING_FAIL_CLOSED_ENV: {req_df_env} required in runtime image")
