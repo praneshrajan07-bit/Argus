@@ -589,30 +589,33 @@ def inject_compounding_second_fault(target_dir: Path) -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     faulthandler.dump_traceback_later(60, exit=True)
-    parser = argparse.ArgumentParser(description="ARGUS Incident Response Drill & Blind-Responder Harness")
-    parser.add_argument("--run-all-drills", action="store_true")
-    parser.add_argument("--inject-blind-scenario", default=None)
-    parser.add_argument("--ground-truth-out", default=None)
-    parser.add_argument("--inject-second-fault", default=None)
-    args = parser.parse_args(argv)
+    try:
+        parser = argparse.ArgumentParser(description="ARGUS Incident Response Drill & Blind-Responder Harness")
+        parser.add_argument("--run-all-drills", action="store_true")
+        parser.add_argument("--inject-blind-scenario", default=None)
+        parser.add_argument("--ground-truth-out", default=None)
+        parser.add_argument("--inject-second-fault", default=None)
+        args = parser.parse_args(argv)
 
-    if args.run_all_drills:
-        rep = run_all_incident_drills()
-        print(json.dumps(rep, indent=2))
-        return 0 if rep["all_passed"] else 1
-    if args.inject_blind_scenario:
-        truth = inject_blind_scenario(
-            Path(args.inject_blind_scenario),
-            ground_truth_out=Path(args.ground_truth_out) if args.ground_truth_out else None,
-        )
-        print(json.dumps({"injected": True, "enclave_dir": truth["enclave_dir"]}, indent=2))
-        return 0
-    if args.inject_second_fault:
-        out = inject_compounding_second_fault(Path(args.inject_second_fault))
-        print(json.dumps(out, indent=2))
-        return 0
-    parser.print_help()
-    return 2
+        if args.run_all_drills:
+            rep = run_all_incident_drills()
+            print(json.dumps(rep, indent=2))
+            return 0 if rep["all_passed"] else 1
+        if args.inject_blind_scenario:
+            truth = inject_blind_scenario(
+                Path(args.inject_blind_scenario),
+                ground_truth_out=Path(args.ground_truth_out) if args.ground_truth_out else None,
+            )
+            print(json.dumps({"injected": True, "enclave_dir": truth["enclave_dir"]}, indent=2))
+            return 0
+        if args.inject_second_fault:
+            out = inject_compounding_second_fault(Path(args.inject_second_fault))
+            print(json.dumps(out, indent=2))
+            return 0
+        parser.print_help()
+        return 2
+    finally:
+        faulthandler.cancel_dump_traceback_later()
 
 
 if __name__ == "__main__":

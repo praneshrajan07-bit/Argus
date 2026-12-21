@@ -1026,35 +1026,38 @@ def main(argv: list[str] | None = None) -> int:
         else max(90, int(getattr(args, "health_timeout", 60.0)) + 30)
     )
     faulthandler.dump_traceback_later(watchdog_s, exit=True)
-    if args.cmd == "status":
-        return _cmd_status(args)
-    if args.cmd == "rollback":
-        return _cmd_rollback(args)
-    if args.cmd == "audit-oidc":
-        return _cmd_audit_oidc(args)
-    if args.cmd == "cost-forecast":
-        return _cmd_cost_forecast(args)
-    if args.cmd == "incident-status":
-        return _cmd_incident_status(args)
-    if args.cmd == "incident-check-freeze":
-        return _cmd_incident_check_freeze(args)
-    if args.cmd == "incident-declare":
-        return _cmd_incident_declare(args)
-    if args.cmd == "incident-par":
-        return _cmd_incident_par(args)
-    if args.cmd == "incident-handover":
-        return _cmd_incident_handover(args)
-    if args.cmd == "incident-hypothesis":
-        return _cmd_incident_hypothesis(args)
-    if args.cmd == "incident-remediate":
-        return _cmd_incident_remediate(args)
-    if args.cmd == "incident-notice":
-        return _cmd_incident_notice(args)
-    if args.cmd == "incident-recover-scitt":
-        return _cmd_incident_recover_scitt(args)
-    if args.cmd == "incident-resume-and-close":
-        return _cmd_incident_resume_and_close(args)
-    return 2
+    try:
+        if args.cmd == "status":
+            return _cmd_status(args)
+        if args.cmd == "rollback":
+            return _cmd_rollback(args)
+        if args.cmd == "audit-oidc":
+            return _cmd_audit_oidc(args)
+        if args.cmd == "cost-forecast":
+            return _cmd_cost_forecast(args)
+        if args.cmd == "incident-status":
+            return _cmd_incident_status(args)
+        if args.cmd == "incident-check-freeze":
+            return _cmd_incident_check_freeze(args)
+        if args.cmd == "incident-declare":
+            return _cmd_incident_declare(args)
+        if args.cmd == "incident-par":
+            return _cmd_incident_par(args)
+        if args.cmd == "incident-handover":
+            return _cmd_incident_handover(args)
+        if args.cmd == "incident-hypothesis":
+            return _cmd_incident_hypothesis(args)
+        if args.cmd == "incident-remediate":
+            return _cmd_incident_remediate(args)
+        if args.cmd == "incident-notice":
+            return _cmd_incident_notice(args)
+        if args.cmd == "incident-recover-scitt":
+            return _cmd_incident_recover_scitt(args)
+        if args.cmd == "incident-resume-and-close":
+            return _cmd_incident_resume_and_close(args)
+        return 2
+    finally:
+        faulthandler.cancel_dump_traceback_later()
 
 
 if __name__ == "__main__":

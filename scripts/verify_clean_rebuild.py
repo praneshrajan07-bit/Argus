@@ -292,9 +292,12 @@ def run_clean_rebuild_and_recovery_proofs() -> dict[str, Any]:
 
 def main() -> int:
     faulthandler.dump_traceback_later(60, exit=True)
-    report = run_clean_rebuild_and_recovery_proofs()
-    print(json.dumps(report, indent=2))
-    return 0 if report.get("all_passed") else 1
+    try:
+        report = run_clean_rebuild_and_recovery_proofs()
+        print(json.dumps(report, indent=2))
+        return 0 if report.get("all_passed") else 1
+    finally:
+        faulthandler.cancel_dump_traceback_later()
 
 
 if __name__ == "__main__":
