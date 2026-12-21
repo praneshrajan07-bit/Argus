@@ -1430,9 +1430,10 @@ def test_phase3_strict_90_cli_legacy_and_error_surface(tmp_path: Path, capsys: p
     ]) == 0
     capsys.readouterr()
 
-    # validate-fincen on compiled valid XML (rc=0) and malformed XML (rc=1)
+    # validate-fincen on compiled valid SAR XML (rc=0) and malformed XML (rc=1)
     xml_path = tmp_path / "sar.xml"
-    xml_path.write_bytes(compile_fincen_sar_xml(prop, led, "Verified structuring draft.", {"USD": "28600"}).xml_bytes)
+    sar_prop = prop.model_copy(update={"disposition": "SAR_ESCALATION_DRAFT"})
+    xml_path.write_bytes(compile_fincen_sar_xml(sar_prop, led, "Verified structuring draft.", {"USD": "28600"}).xml_bytes)
     assert cli_main(["validate-fincen", "--xml", str(xml_path)]) == 0
     capsys.readouterr()
     bad_xml_path = tmp_path / "bad_sar.xml"

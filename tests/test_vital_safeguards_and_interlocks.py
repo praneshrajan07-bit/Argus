@@ -987,3 +987,120 @@ def test_sg09_safeguards_md_registry_and_ast_precommit_guard_enforced(tmp_path: 
     )
     errs = pcg._check_safeguards_md_schema(broken_text, tmp_path / "SAFEGUARDS.md")
     assert any("SAFEGUARD_INTERLOCK_REMOVED" in e and "SG-01" in e for e in errs)
+
+
+def test_sg10_emergency_halt_spend_breaker_surveillance_and_cli_edge_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Prove all fail-closed edge branches in emergency_halt, safeguard_monitor, and CLI safeguard flags."""
+    from argus_verify.emergency_halt import (
+        resolve_max_daily_llm_spend_usd,
+        validate_substantive_operator_rationale,
+    )
+    from argus_verify.safeguard_monitor import _require, _require_raises
+
+    # 1. Rationale & spend-limit resolution fail-closed edges
+    with pytest.raises(ValueError, match="non-empty string"):
+        validate_substantive_operator_rationale(123)  # type: ignore[arg-type]
+    monkeypatch.setenv("ARGUS_MAX_DAILY_LLM_SPEND_USD", "3.25")
+    assert resolve_max_daily_llm_spend_usd() == Decimal("3.25")
+    with pytest.raises(SpendCircuitBreakerError, match="Invalid"):
+        resolve_max_daily_llm_spend_usd("not-a-number")
+    with pytest.raises(SpendCircuitBreakerError, match="finite and >= 0"):
+        resolve_max_daily_llm_spend_usd(Decimal("-1.00"))
+    with pytest.raises(SpendCircuitBreakerError, match="finite and >= 0"):
+        resolve_max_daily_llm_spend_usd(Decimal("NaN"))
+
+    # 2. EmergencyHaltController validation, tamper, callback fault isolation & idempotent unhalted resume
+    halt_dir = tmp_path / "halt_edges"
+    ctrl = EmergencyHaltController(state_dir=halt_dir)
+    ctrl.assert_not_halted(action="noop_when_clear")
+    with pytest.raises(ValueError, match="halted_by"):
+        ctrl.trip(halted_by="   ", reason="valid reason")
+    with pytest.raises(ValueError, match="at least 4"):
+        ctrl.trip(halted_by="op-1", reason="no")
+    with pytest.raises(ValueError, match="resumed_by"):
+        ctrl.resume(
+            resumed_by="",
+            reason="Substantive operator rationale confirming safety.",
+            confirm_halt_id="halt-1",
+        )
+    # Resuming while NOT halted is a safe idempotent no-op
+    assert ctrl.resume(
+        resumed_by="op-1",
+        reason="Substantive operator rationale confirming system clear.",
+        confirm_halt_id="halt-unused",
+    ).halted is False
+
+    # Callback exceptions must NEVER unlatch an active emergency halt
+    def _boom(_st: Any) -> None:
+        raise RuntimeError("callback exploded")
+
+    ctrl.register_on_trip_callback(_boom)
+    st = ctrl.trip(halted_by="op-3am", reason="Callback fault-isolation drill")
+    assert st.halted is True
+    with pytest.raises(EmergencyHaltError, match="SYSTEM_EMERGENCY_HALT_ACTIVE"):
+        ctrl.assert_not_halted(action="compile")
+
+    # Corrupted disk latch payloads: non-object JSON, non-bool halted, tampered state_digest
+    latch_file = halt_dir / "_EMERGENCY_HALT_LATCH.json"
+    for bad_payload in (b"[]", b'{"halted":"yes"}'):
+        with pytest.raises(EmergencyHaltError, match="Corrupted"):
+            ctrl._parse_disk_state(bad_payload)
+    tampered = json.loads(latch_file.read_text(encoding="utf-8"))
+    tampered["reason"] = "attacker-edited-reason"
+    with pytest.raises(EmergencyHaltError, match="Tampered"):
+        ctrl._parse_disk_state(json.dumps(tampered).encode("utf-8"))
+
+    # 3. DailySpendCircuitBreaker fail-closed disk validation, day rollover & invalid Decimal guards
+    spend_dir = tmp_path / "spend_edges"
+    breaker = DailySpendCircuitBreaker(max_daily_usd=Decimal("2.50"), state_dir=spend_dir)
+    assert breaker.max_daily_usd == Decimal("2.50")
+    assert breaker.snapshot().remaining_usd == "2.5"
+    with pytest.raises(SpendCircuitBreakerError, match="Invalid estimated_worst_case_usd"):
+        breaker.reserve_before_call(Decimal("NaN"))
+    with pytest.raises(SpendCircuitBreakerError, match="Negative"):
+        breaker.reserve_before_call(Decimal("-0.01"))
+    with pytest.raises(SpendCircuitBreakerError, match="Invalid reserved_usd"):
+        breaker.settle_after_call(Decimal("-0.01"), Decimal("0"))
+    with pytest.raises(SpendCircuitBreakerError, match="Invalid actual_usd"):
+        breaker.settle_after_call(Decimal("0"), Decimal("-0.01"))
+
+    # Yesterday's ledger rolls over cleanly to $0.00 today
+    ledger_file = spend_dir / "_DAILY_LLM_SPEND_LEDGER.json"
+    spend_dir.mkdir(parents=True, exist_ok=True)
+    ledger_file.write_text(
+        json.dumps({"utc_date": "2020-01-01", "spent_today_usd": "2.49", "call_count": 9}),
+        encoding="utf-8",
+    )
+    assert breaker.snapshot().spent_today_usd == "0"
+
+    # Non-dict JSON and negative persisted spend fail closed
+    today_str = DailySpendCircuitBreaker._today_utc()
+    ledger_file.write_text("[]", encoding="utf-8")
+    with pytest.raises(SpendCircuitBreakerError, match="Corrupted daily spend ledger"):
+        breaker.snapshot()
+    ledger_file.write_text(
+        json.dumps({"utc_date": today_str, "spent_today_usd": "-5.00", "call_count": 1}),
+        encoding="utf-8",
+    )
+    with pytest.raises(SpendCircuitBreakerError, match="negative or non-finite"):
+        breaker.snapshot()
+
+    # 4. Safeguard surveillance failure capture & helper branches + CLI text output
+    with pytest.raises(AssertionError, match="boom-cond"):
+        _require(False, "boom-cond")
+    with pytest.raises(AssertionError, match="did-not-raise"):
+        _require_raises(ValueError, lambda: None, "did-not-raise")
+
+    def _failing_probe() -> tuple[bool, str]:
+        raise RuntimeError("synthetic probe explosion")
+
+    bad_report = run_safeguard_surveillance_self_test(
+        probes=(("SG_SYNTH_FAIL", "Synthetic failure test", _failing_probe),)
+    )
+    assert bad_report.all_healthy is False
+    assert bad_report.passed_count == 0
+    assert "synthetic probe explosion" in bad_report.checks[0].detail
+    assert bad_report.to_dict()["all_healthy"] is False
+    assert cli_main(["verify", "--self-test-safeguards", "--format", "text"]) == 0

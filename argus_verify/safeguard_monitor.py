@@ -176,6 +176,19 @@ def _build_synthetic_surveillance_case() -> tuple[CanonicalLedger, ProposedInves
     return ledger, prop
 
 
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise AssertionError(message)
+
+
+def _require_raises(exc_type: type[BaseException], fn: Any, message: str) -> None:
+    try:
+        fn()
+    except exc_type:
+        return
+    raise AssertionError(message)
+
+
 def _probe_fincen_party33_and_xml_hard_stops() -> tuple[bool, str]:
     import xml.etree.ElementTree as ET
 
@@ -186,26 +199,22 @@ def _probe_fincen_party33_and_xml_hard_stops() -> tuple[bool, str]:
         expected_exact_usd_total=Decimal("9500"),
         expected_subject_names=("Surveillance Subject LLC",),
     )
-    if not val.valid:
-        return False, f"Valid subject-scoped FinCEN XML failed validation: {val.errors}"
+    _require(val.valid, f"Valid subject-scoped FinCEN XML failed validation: {val.errors}")
     root = ET.fromstring(comp.xml_bytes)
     p33_names = [
         (p.findtext(f"{{{FINCEN_NS}}}PartyName/{{{FINCEN_NS}}}RawPartyFullName") or "").strip()
         for p in root.findall(f".//{{{FINCEN_NS}}}Party")
         if (p.findtext(f"{{{FINCEN_NS}}}ActivityPartyTypeCode") or "").strip() == "33"
     ]
-    if p33_names != ["Surveillance Subject LLC"]:
-        return False, f"Collateral Party 33 accusation leak detected: {p33_names}"
+    _require(p33_names == ["Surveillance Subject LLC"], f"Collateral Party 33 accusation leak detected: {p33_names}")
 
-    # Verify non-SAR disposition is rejected fail-closed
     no_sar_prop = prop.model_copy(update={"disposition": "AUTO_DISPOSITION_NO_SAR"})
-    try:
-        compile_fincen_sar_xml(no_sar_prop, ledger, "Should fail.", {"USD": "9500"})
-        return False, "compile_fincen_sar_xml failed to reject AUTO_DISPOSITION_NO_SAR"
-    except ValueError:
-        pass
+    _require_raises(
+        ValueError,
+        lambda: compile_fincen_sar_xml(no_sar_prop, ledger, "Should fail.", {"USD": "9500"}),
+        "compile_fincen_sar_xml failed to reject AUTO_DISPOSITION_NO_SAR",
+    )
 
-    # Verify open TypedHole is rejected fail-closed
     open_hole = TypedHole(
         hole_id="HOLE-SURV-1",
         hole_kind="OFF_LEDGER_EVIDENCE",
@@ -213,12 +222,11 @@ def _probe_fincen_party33_and_xml_hard_stops() -> tuple[bool, str]:
         summary="Off-ledger evidence awaiting independent MLRO review.",
     )
     hole_prop = prop.model_copy(update={"typed_holes": [open_hole]})
-    try:
-        compile_fincen_sar_xml(hole_prop, ledger, "Should fail.", {"USD": "9500"})
-        return False, "compile_fincen_sar_xml failed to reject unresolved TypedHole"
-    except ValueError:
-        pass
-
+    _require_raises(
+        ValueError,
+        lambda: compile_fincen_sar_xml(hole_prop, ledger, "Should fail.", {"USD": "9500"}),
+        "compile_fincen_sar_xml failed to reject unresolved TypedHole",
+    )
     return True, "Party 33 excludes collateral counterparty; NO_SAR and open-hole FinCEN XML blocked"
 
 
@@ -231,11 +239,11 @@ def _probe_mcp_goaml_open_hole_gate() -> tuple[bool, str]:
         summary="Off-ledger FIU referral awaiting independent MLRO sign-off.",
     )
     hole_prop = prop.model_copy(update={"typed_holes": [open_hole]})
-    try:
-        compile_goaml_str_xml(hole_prop, ledger)
-        return False, "compile_goaml_str_xml failed to reject unresolved TypedHole"
-    except ValueError:
-        pass
+    _require_raises(
+        ValueError,
+        lambda: compile_goaml_str_xml(hole_prop, ledger),
+        "compile_goaml_str_xml failed to reject unresolved TypedHole",
+    )
 
     srv = ArgusMCPServer()
     res, is_err = srv.call_tool(
@@ -248,27 +256,28 @@ def _probe_mcp_goaml_open_hole_gate() -> tuple[bool, str]:
             "log_to_scitt": False,
         },
     )
-    if is_err:
-        return False, f"Unexpected MCP error while testing open-hole withholding: {res}"
-    if "goaml_xml_b64" in res or res.get("fincen_xml_present") is not False:
-        return False, "MCP argus_seal_bundle leaked goAML or FinCEN XML despite unresolved TypedHole"
+    _require(not is_err, f"Unexpected MCP error while testing open-hole withholding: {res}")
+    _require(
+        "goaml_xml_b64" not in res and res.get("fincen_xml_present") is False,
+        "MCP argus_seal_bundle leaked goAML or FinCEN XML despite unresolved TypedHole",
+    )
     return True, "MCP argus_seal_bundle & compile_goaml_str_xml withheld STR XML on open TypedHole"
 
 
 def _probe_typed_hole_anti_rubber_stamp() -> tuple[bool, str]:
     for bad in ("looks good ok", "aaaaaaaaaaaa", "ok ok ok ok ok"):
-        try:
-            TypedHole(
+        _require_raises(
+            ValueError,
+            lambda b=bad: TypedHole(
                 hole_id="HOLE-RS",
                 hole_kind="OFF_LEDGER_EVIDENCE",
                 section="WHY",
                 summary="Off-ledger evidence requiring substantive MLRO justification.",
                 resolved_by="mlro-probe",
-                resolution_rationale=bad,
-            )
-            return False, f"TypedHole failed to reject rubber-stamp rationale {bad!r}"
-        except ValueError:
-            pass
+                resolution_rationale=b,
+            ),
+            f"TypedHole failed to reject rubber-stamp rationale {bad!r}",
+        )
     good = TypedHole(
         hole_id="HOLE-RS",
         hole_kind="OFF_LEDGER_EVIDENCE",
@@ -277,17 +286,16 @@ def _probe_typed_hole_anti_rubber_stamp() -> tuple[bool, str]:
         resolved_by="mlro-probe",
         resolution_rationale="Independent MLRO confirmed subpoena nexus across customs records.",
     )
-    if not good.is_resolved:
-        return False, "Substantive TypedHole resolution failed unexpectedly"
+    _require(good.is_resolved, "Substantive TypedHole resolution failed unexpectedly")
     return True, "Rubber-stamp & boilerplate TypedHole rationales blocked; substantive rationale accepted"
 
 
 def _probe_confidentiality_and_case_read_gate() -> tuple[bool, str]:
-    try:
-        assert_zero_privileged_material({"salts_b64": "ZmFrZQ=="}, context="surveillance")
-        return False, "Confidentiality firewall failed to catch salts_b64"
-    except ConfidentialityViolationError:
-        pass
+    _require_raises(
+        ConfidentialityViolationError,
+        lambda: assert_zero_privileged_material({"salts_b64": "ZmFrZQ=="}, context="surveillance"),
+        "Confidentiality firewall failed to catch salts_b64",
+    )
 
     vault_principal = AuthenticatedPrincipal(role="vault_admin", capabilities=VAULT_ADMIN_ROLE_CAPABILITIES)
     public_principal = AuthenticatedPrincipal(role="public_showcase_anon", capabilities=PUBLIC_SHOWCASE_CAPABILITIES)
@@ -298,10 +306,14 @@ def _probe_confidentiality_and_case_read_gate() -> tuple[bool, str]:
     def _may_read(p: AuthenticatedPrincipal) -> bool:
         return any(p.has_capability(c) for c in CONFIDENTIAL_CASE_READ_CAPABILITIES)
 
-    if _may_read(vault_principal) or _may_read(public_principal):
-        return False, "VAULT_ADMIN or PUBLIC_SHOWCASE unexpectedly granted confidential case read"
-    if not (_may_read(mlro_principal) and _may_read(proposer_principal) and _may_read(examiner_principal)):
-        return False, "Authorized compliance role unexpectedly denied confidential case read"
+    _require(
+        not _may_read(vault_principal) and not _may_read(public_principal),
+        "VAULT_ADMIN or PUBLIC_SHOWCASE unexpectedly granted confidential case read",
+    )
+    _require(
+        _may_read(mlro_principal) and _may_read(proposer_principal) and _may_read(examiner_principal),
+        "Authorized compliance role unexpectedly denied confidential case read",
+    )
     return True, "Zero-salt guard tripped; VAULT_ADMIN & PUBLIC_SHOWCASE barred from live customer cases"
 
 
@@ -312,16 +324,15 @@ def _probe_fail_safe_llm_cost_and_spend_fuse() -> tuple[bool, str]:
         completion_tokens=2_000,
         provider="azure_openai",
     )
-    if unmapped_cost <= Decimal("0"):
-        return False, f"Unmapped paid model failed open to $0 cost ({unmapped_cost})"
+    _require(unmapped_cost > Decimal("0"), f"Unmapped paid model failed open to $0 cost ({unmapped_cost})")
 
     breaker = DailySpendCircuitBreaker(max_daily_usd=Decimal("0.05"))
     res = breaker.reserve_before_call(Decimal("0.03"), label="surv_probe_1")
-    try:
-        breaker.reserve_before_call(Decimal("0.03"), label="surv_probe_2")
-        return False, "DailySpendCircuitBreaker failed to block concurrent over-cap reservation"
-    except SpendCircuitBreakerError:
-        pass
+    _require_raises(
+        SpendCircuitBreakerError,
+        lambda: breaker.reserve_before_call(Decimal("0.03"), label="surv_probe_2"),
+        "DailySpendCircuitBreaker failed to block concurrent over-cap reservation",
+    )
     breaker.settle_after_call(res, Decimal("0.02"))
     return True, f"Unmapped paid model billed conservative ${unmapped_cost}; DailySpendCircuitBreaker blocked cap breach"
 
@@ -333,21 +344,21 @@ def _probe_microvm_origin_and_delete_lock() -> tuple[bool, str]:
         max_compute_usd=Decimal("0.01"),
         load_dotenv=False,
     )
-    try:
-        client._assert_same_api_origin("https://attacker.example/v0/operations/123")
-        return False, "DockerCloudSandboxClient failed to block cross-origin Location URL"
-    except DockerSandboxConfigError:
-        pass
-    try:
-        client.create_sandbox(on_timeout="restart")
-        return False, "DockerCloudSandboxClient failed to reject non-deleting on_timeout='restart'"
-    except DockerSandboxConfigError:
-        pass
-    try:
-        client.create_sandbox(cpus=2, timeout_seconds=3600, on_timeout="delete")
-        return False, "DockerCloudSandboxClient failed to enforce worst-case timeout_seconds compute reservation"
-    except DockerSandboxBudgetError:
-        pass
+    _require_raises(
+        DockerSandboxConfigError,
+        lambda: client._assert_same_api_origin("https://attacker.example/v0/operations/123"),
+        "DockerCloudSandboxClient failed to block cross-origin Location URL",
+    )
+    _require_raises(
+        DockerSandboxConfigError,
+        lambda: client.create_sandbox(on_timeout="restart"),
+        "DockerCloudSandboxClient failed to reject non-deleting on_timeout='restart'",
+    )
+    _require_raises(
+        DockerSandboxBudgetError,
+        lambda: client.create_sandbox(cpus=2, timeout_seconds=3600, on_timeout="delete"),
+        "DockerCloudSandboxClient failed to enforce worst-case timeout_seconds compute reservation",
+    )
     return True, "Cross-origin 202 Location, on_timeout='restart', and worst-case compute overrun blocked"
 
 
@@ -358,28 +369,28 @@ def _probe_vital_emergency_halt_latch() -> tuple[bool, str]:
         tok = RunCancellationToken()
         ctrl.register_on_trip_callback(lambda st: tok.cancel(halted_by=st.halted_by or "sys", reason=st.reason or "halt"))
         st_tripped = ctrl.trip(halted_by="surveillance-probe", reason="IEEE 603 live latch proof-test")
-        if not st_tripped.halted or not tok.is_cancelled or not st_tripped.halt_id:
-            return False, "EmergencyHaltController failed to latch or cancel active RunCancellationToken"
+        _require(
+            bool(st_tripped.halted and tok.is_cancelled and st_tripped.halt_id),
+            "EmergencyHaltController failed to latch or cancel active RunCancellationToken",
+        )
 
         reloaded = EmergencyHaltController(state_dir=state_dir)
-        if not reloaded.is_halted:
-            return False, "EmergencyHaltController latch failed to survive process reload"
-        try:
-            reloaded.resume(
+        _require(reloaded.is_halted, "EmergencyHaltController latch failed to survive process reload")
+        _require_raises(
+            EmergencyHaltError,
+            lambda: reloaded.resume(
                 resumed_by="surveillance-probe",
                 reason="Attempted resume with wrong confirmation ID.",
                 confirm_halt_id="halt-wrong-id",
-            )
-            return False, "EmergencyHaltController accepted mismatched confirm_halt_id"
-        except EmergencyHaltError:
-            pass
+            ),
+            "EmergencyHaltController accepted mismatched confirm_halt_id",
+        )
         st_resumed = reloaded.resume(
             resumed_by="surveillance-probe",
             reason="Verified IEEE 603 surveillance probe cleared cleanly.",
-            confirm_halt_id=st_tripped.halt_id,
+            confirm_halt_id=st_tripped.halt_id or "",
         )
-        if st_resumed.halted:
-            return False, "EmergencyHaltController failed to unlatch after valid two-factor resume"
+        _require(not st_resumed.halted, "EmergencyHaltController failed to unlatch after valid two-factor resume")
     return True, "Disk-latched EmergencyHalt cancelled active token, survived reload, enforced confirm_halt_id"
 
 
@@ -422,11 +433,13 @@ _PROBES: tuple[tuple[str, str, Any], ...] = (
 )
 
 
-def run_safeguard_surveillance_self_test() -> SafeguardSurveillanceReport:
+def run_safeguard_surveillance_self_test(
+    probes: tuple[tuple[str, str, Any], ...] | None = None,
+) -> SafeguardSurveillanceReport:
     """Execute all 7 live, non-destructive safeguard interlock proof-tests in pure memory."""
     t_all = time.perf_counter()
     results: list[SafeguardCheckResult] = []
-    for sg_id, harm, probe_fn in _PROBES:
+    for sg_id, harm, probe_fn in (probes if probes is not None else _PROBES):
         t0 = time.perf_counter()
         try:
             ok, detail = probe_fn()

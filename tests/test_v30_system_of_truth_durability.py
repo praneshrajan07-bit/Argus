@@ -439,7 +439,7 @@ def test_m313_http_and_mcp_idempotency_replay_conflict_restart_and_approval_cas(
         resolve_typed_holes_and_reseal(
             src_z,
             tmp_path / "dst_crash.zip",
-            hole_resolutions={"HOLE-SOT-1": "Confirmed structuring."},
+            hole_resolutions={"HOLE-SOT-1": "Confirmed structuring across split cash deposits."},
             reviewer_id="mlro-carol",
             reviewer_signer=rev_signer,
             compiler_signer=comp_signer,

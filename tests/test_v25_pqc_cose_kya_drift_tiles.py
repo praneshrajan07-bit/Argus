@@ -652,11 +652,18 @@ def test_v25_fincen_xml_lossless_cvc_wallet_ip_and_cyber_indicators() -> None:
     val = validate_fincen_sar_xml(comp.xml_bytes, expected_exact_usd_total=Decimal("19000.00"))
     assert val.valid is True and val.errors == []
 
-    # Truncated 40-char EVM wallet inside <AccountNumberText> must fail validation (kills M246)
-    truncated_xml = xml_text.replace(
-        "<fc2:AccountNumberText>ACCT-V25-DST</fc2:AccountNumberText>",
-        f"<fc2:AccountNumberText>{evm_wallet[:40]}</fc2:AccountNumberText>",
-    ).encode("utf-8")
+    # Truncated 40-char EVM wallet inside <AccountNumberText> on subject Party 33 must fail validation (kills M246)
+    assert "</fc2:ElectronicAddress>" in xml_text
+    injected_trunc_acct = (
+        "</fc2:ElectronicAddress>"
+        '<fc2:Account SeqNum="999">'
+        f"<fc2:AccountNumberText>{evm_wallet[:40]}</fc2:AccountNumberText>"
+        '<fc2:PartyAccountAssociation SeqNum="1000">'
+        "<fc2:PartyAccountAssociationTypeCode>7</fc2:PartyAccountAssociationTypeCode>"
+        "</fc2:PartyAccountAssociation>"
+        "</fc2:Account>"
+    )
+    truncated_xml = xml_text.replace("</fc2:ElectronicAddress>", injected_trunc_acct, 1).encode("utf-8")
     val_trunc = validate_fincen_sar_xml(truncated_xml, expected_exact_usd_total=Decimal("19000.00"))
     assert val_trunc.valid is False
     assert any("TRUNCATED_EVM_WALLET_ADDRESS" in e for e in val_trunc.errors)
