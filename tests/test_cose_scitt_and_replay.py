@@ -1594,14 +1594,19 @@ def test_exploit_l3_6_enclave_zero_salt_transit_disclose_and_path_traversal_bloc
     assert ok_d is True and not errs_d
     assert prop.subject_id not in d_resp.text  # hidden subject_id never leaked!
 
-    # Path traversal bundle_id='../outside' MUST be rejected even when outside.salts.json exists in parent dir
+    # Path traversal bundle_id='../outside' MUST be rejected by server._validate_vault_bundle_id BEFORE disk lookup
+    from argus_verify.server import _validate_vault_bundle_id
+
+    with pytest.raises(ValueError, match="Invalid bundle_id"):
+        _validate_vault_bundle_id("../outside")
     outside = tmp_path / "outside.salts.json"
     outside.write_bytes((vault_dir / f"{body['bundle_id']}.salts.json").read_bytes())
     trav_resp = client.post(
         "/v1/disclose",
-        json={"bundle_id": "../outside", "reveal_fields": ["disposition"]},
+        json={"bundle_id": "../outside", "reveal_fields": ["disposition"], "audience": "SOVEREIGN_EXAMINER"},
     )
     assert trav_resp.status_code == 400
+    assert "Invalid bundle_id for custodian salt vault access" in trav_resp.text
     # Missing vault entry and unconfigured vault both return 400
     assert client.post("/v1/disclose", json={"bundle_id": "missing-bundle-id", "reveal_fields": ["disposition"]}).status_code == 400
     no_vault_client = TestClient(create_sidecar_app(compiler_signer=compiler, transparency_log=tlog))
