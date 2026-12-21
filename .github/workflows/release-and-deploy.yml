@@ -414,6 +414,11 @@ jobs:
           ARGUS_DEPLOYMENT_PROFILE: ${{ vars.ARGUS_DEPLOYMENT_PROFILE || 'frontier-100usd' }}
           ARGUS_ENABLE_COSMOS_FREE_TIER: ${{ vars.ARGUS_ENABLE_COSMOS_FREE_TIER || 'false' }}
           ARGUS_API_TOKEN: ${{ secrets.ARGUS_API_TOKEN }}
+          ARGUS_PROPOSER_TOKEN: ${{ secrets.ARGUS_PROPOSER_TOKEN }}
+          ARGUS_MLRO_TOKEN: ${{ secrets.ARGUS_MLRO_TOKEN }}
+          ARGUS_EXAMINER_TOKEN: ${{ secrets.ARGUS_EXAMINER_TOKEN }}
+          ARGUS_VAULT_ADMIN_TOKEN: ${{ secrets.ARGUS_VAULT_ADMIN_TOKEN }}
+          ARGUS_VAULT_KEK_HEX: ${{ secrets.ARGUS_VAULT_KEK_HEX }}
           ARGUS_SIGNING_KEY_PEM: ${{ secrets.ARGUS_SIGNING_KEY_PEM }}
           ARGUS_LOG_KEY_PEM: ${{ secrets.ARGUS_LOG_KEY_PEM }}
           GHCR_USERNAME: ${{ vars.GHCR_USERNAME || github.repository_owner }}
@@ -447,12 +452,17 @@ jobs:
               -o tsv || true)"
             echo "Snapshotted PRIOR_IMAGE=${PRIOR_IMAGE} PRIOR_READY_REV=${PRIOR_READY_REV}"
           fi
-          if [ -n "${EXISTING_APP}" ] && [ -z "${ARGUS_SIGNING_KEY_PEM}" ]; then
+          if [ -n "${EXISTING_APP}" ] && [ -z "${ARGUS_SIGNING_KEY_PEM}" ] && [ -z "${ARGUS_API_TOKEN}" ] && [ -z "${ARGUS_PROPOSER_TOKEN}" ] && [ -z "${ARGUS_MLRO_TOKEN}" ] && [ -z "${ARGUS_EXAMINER_TOKEN}" ] && [ -z "${ARGUS_VAULT_ADMIN_TOKEN}" ] && [ -z "${ARGUS_VAULT_KEK_HEX}" ]; then
             FQDN="$(az containerapp show \
               --name "${EXISTING_APP}" \
               --resource-group "${RG_NAME}" \
               --query properties.configuration.ingress.fqdn \
               -o tsv)"
+            EXISTING_TOKEN_COUNT="$(az containerapp show \
+              --name "${EXISTING_APP}" \
+              --resource-group "${RG_NAME}" \
+              --query "length(properties.template.containers[0].env[?ends_with(name, '_TOKEN')])" \
+              -o tsv || echo "0")"
             if [ -n "${GHCR_PULL_TOKEN}" ]; then
               echo "Updating ghcr.io registry credentials in-place on ${EXISTING_APP} (preserving Azure-resident signing keys)..."
               az containerapp registry set \
@@ -463,12 +473,16 @@ jobs:
                 --password "${GHCR_PULL_TOKEN}" \
                 --output none
             fi
-            echo "Updating existing Container App ${EXISTING_APP} in-place (preserving Azure-resident secrets & setting ARGUS_ALLOWED_HOSTS=${FQDN})..."
+            UPDATE_ENV_VARS=("ARGUS_ALLOWED_HOSTS=${FQDN}")
+            if [ "${EXISTING_TOKEN_COUNT:-0}" = "0" ]; then
+              UPDATE_ENV_VARS+=("ARGUS_PUBLIC_READONLY_SHOWCASE=1")
+            fi
+            echo "Updating existing Container App ${EXISTING_APP} in-place (preserving Azure-resident secrets & setting ${UPDATE_ENV_VARS[*]})..."
             az containerapp update \
               --name "${EXISTING_APP}" \
               --resource-group "${RG_NAME}" \
               --image "${DEPLOY_IMAGE_REF}" \
-              --set-env-vars "ARGUS_ALLOWED_HOSTS=${FQDN}" \
+              --set-env-vars "${UPDATE_ENV_VARS[@]}" \
               --output none
             SIDECAR_URL="https://${FQDN}"
           else
@@ -476,7 +490,30 @@ jobs:
             chmod 600 "${PARAMS_FILE}"
             trap 'rm -f "${PARAMS_FILE}"' EXIT
             python - <<'PY' > "${PARAMS_FILE}"
-          import json, os
+          import hashlib, json, os, re, sys
+
+          role_vars = (
+              "ARGUS_API_TOKEN",
+              "ARGUS_PROPOSER_TOKEN",
+              "ARGUS_MLRO_TOKEN",
+              "ARGUS_EXAMINER_TOKEN",
+              "ARGUS_VAULT_ADMIN_TOKEN",
+          )
+          seen = {}
+          for rv in role_vars:
+              val = os.environ.get(rv, "").strip()
+              if not val:
+                  continue
+              dig = hashlib.sha256(val.encode("utf-8")).hexdigest()
+              if dig in seen:
+                  print(f"ERROR: Separation-of-Duties violation: {rv} collides with {seen[dig]}", file=sys.stderr)
+                  sys.exit(1)
+              seen[dig] = rv
+          kek = os.environ.get("ARGUS_VAULT_KEK_HEX", "").strip()
+          if kek and not re.fullmatch(r"[0-9a-fA-F]{64}", kek):
+              print("ERROR: ARGUS_VAULT_KEK_HEX must be exactly 64 hex characters (256 bits)", file=sys.stderr)
+              sys.exit(1)
+
           payload = {
               "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
               "contentVersion": "1.0.0.0",
@@ -487,7 +524,12 @@ jobs:
                   "ghcrUsername": {"value": os.environ["GHCR_USERNAME"] if os.environ.get("GHCR_PULL_TOKEN") else ""},
                   "ghcrPassword": {"value": os.environ.get("GHCR_PULL_TOKEN", "")},
                   "forwardedAllowIps": {"value": "127.0.0.1"},
-                  "argusApiToken": {"value": os.environ.get("ARGUS_API_TOKEN", "")},
+                  "argusApiToken": {"value": os.environ.get("ARGUS_API_TOKEN", "").strip()},
+                  "argusProposerToken": {"value": os.environ.get("ARGUS_PROPOSER_TOKEN", "").strip()},
+                  "argusMlroToken": {"value": os.environ.get("ARGUS_MLRO_TOKEN", "").strip()},
+                  "argusExaminerToken": {"value": os.environ.get("ARGUS_EXAMINER_TOKEN", "").strip()},
+                  "argusVaultAdminToken": {"value": os.environ.get("ARGUS_VAULT_ADMIN_TOKEN", "").strip()},
+                  "argusVaultKekHex": {"value": kek},
                   "argusSigningKeyPem": {"value": os.environ.get("ARGUS_SIGNING_KEY_PEM", "")},
                   "argusLogKeyPem": {"value": os.environ.get("ARGUS_LOG_KEY_PEM", "")},
                   "deploymentProfile": {"value": os.environ.get("ARGUS_DEPLOYMENT_PROFILE", "frontier-100usd")},
@@ -543,6 +585,7 @@ jobs:
       - name: Verify live Azure Container Apps HTTPS endpoint with automatic rollback on probe failure
         env:
           ARGUS_API_TOKEN: ${{ secrets.ARGUS_API_TOKEN }}
+          ARGUS_PROPOSER_TOKEN: ${{ secrets.ARGUS_PROPOSER_TOKEN }}
           RG_NAME: ${{ vars.AZURE_RESOURCE_GROUP }}
           ROLLBACK_TO_IMAGE: ${{ inputs.rollback_to_image || '' }}
         run: |
@@ -557,6 +600,8 @@ jobs:
           fi
           if [ -n "${ARGUS_API_TOKEN}" ]; then
             PROBE_ARGS+=(--api-token-env ARGUS_API_TOKEN)
+          elif [ -n "${ARGUS_PROPOSER_TOKEN}" ]; then
+            PROBE_ARGS+=(--api-token-env ARGUS_PROPOSER_TOKEN)
           fi
           if python -B scripts/verify_deployment.py "${PROBE_ARGS[@]}"; then
             exit 0
@@ -598,6 +643,8 @@ jobs:
             RB_PROBE=(--url "${SIDECAR_URL}" --mode sidecar --expected-revision "${ROLLBACK_REV}" --cold-start-wait-seconds 90)
             if [ -n "${ARGUS_API_TOKEN}" ]; then
               RB_PROBE+=(--api-token-env ARGUS_API_TOKEN)
+            elif [ -n "${ARGUS_PROPOSER_TOKEN}" ]; then
+              RB_PROBE+=(--api-token-env ARGUS_PROPOSER_TOKEN)
             fi
             python -B scripts/verify_deployment.py "${RB_PROBE[@]}"
             echo "Rollback to ${PRIOR_IMAGE} (${ROLLBACK_REV}) verified green; exiting 1 to report failed candidate rollout." >&2

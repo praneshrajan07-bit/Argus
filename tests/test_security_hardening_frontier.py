@@ -22,9 +22,15 @@ from argus_verify.bundle import compile_signed_bundle
 from argus_verify.canonical import canonical_json
 from argus_verify.capabilities import (
     CapabilityConfigError,
+    EndpointCapability,
     SidecarAccessPolicy,
     VaultCryptoError,
     open_vault_salts_envelope,
+    parse_vault_kek_hex,
+    resolve_vault_kek,
+    seal_vault_salts_envelope,
+    validate_vault_kek_bytes,
+    verify_bearer_secret_constant_time,
 )
 from argus_verify.claim_ir import (
     AggregateMetricBinding,
@@ -874,3 +880,170 @@ def test_stage5_iac_and_workflow_sha_pinning_audit_red_to_green(tmp_path: Path) 
     wf_errs = vd.audit_github_workflows_pinning(bad_wf_dir)
     assert any("WORKFLOW_UNPINNED_ACTION" in e for e in wf_errs)
     assert any("WORKFLOW_NPM_AUDIT_DISABLED" in e for e in wf_errs)
+
+
+def test_capabilities_and_vault_aead_edge_branches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Exhaustive branch proofs for argus_verify.capabilities (SoD, Bearer checks, KEK resolution, AEAD validation)."""
+    # Constant-time bearer malformed headers
+    assert verify_bearer_secret_constant_time("", "secret") is False
+    assert verify_bearer_secret_constant_time("Basic abc", "secret") is False
+    assert verify_bearer_secret_constant_time("Bearer ", "secret") is False
+    assert verify_bearer_secret_constant_time("Bearer secret", "secret") is True
+
+    # Legacy api_token collision with named role token fails closed
+    with pytest.raises(CapabilityConfigError):
+        SidecarAccessPolicy(api_token="dup-tok", mlro_token="dup-tok")
+
+    # Legacy api_token alongside dedicated role tokens automatically drops dedicated privileges
+    mixed = SidecarAccessPolicy(
+        api_token="api-tok",
+        mlro_token="mlro-tok",
+        examiner_token="exam-tok",
+        vault_admin_token="vadm-tok",
+    )
+    assert mixed.requires_authentication is True
+    assert mixed.is_role_separated is True
+    ok_pub, st_pub, _, _ = mixed.check_request(auth_header=None, required=EndpointCapability.PUBLIC_READ)
+    assert ok_pub is True and st_pub == 200
+    ok_unauth, st_unauth, code_unauth, _ = mixed.check_request(auth_header=None, required=EndpointCapability.VERIFY_READONLY)
+    assert ok_unauth is False and st_unauth == 401 and code_unauth == "UNAUTHORIZED"
+    ok_api_mlro, st_api_mlro, code_api_mlro, _ = mixed.check_request(
+        auth_header="Bearer api-tok",
+        required=EndpointCapability.MLRO_APPROVE,
+    )
+    assert ok_api_mlro is False and st_api_mlro == 403 and code_api_mlro == "INSUFFICIENT_CAPABILITY"
+    ok_api_exam, st_api_exam, _, _ = mixed.check_request(
+        auth_header="Bearer api-tok",
+        required=EndpointCapability.DISCLOSE_EXAMINER_PRIVILEGED,
+    )
+    assert ok_api_exam is False and st_api_exam == 403
+    ok_api_vadm, st_api_vadm, _, _ = mixed.check_request(
+        auth_header="Bearer api-tok",
+        required=EndpointCapability.VAULT_ADMIN,
+    )
+    assert ok_api_vadm is False and st_api_vadm == 403
+    ok_api_comp, st_api_comp, _, _ = mixed.check_request(
+        auth_header="Bearer api-tok",
+        required=EndpointCapability.PROPOSE_COMPILE,
+    )
+    assert ok_api_comp is True and st_api_comp == 200
+
+    # forbid_flat_token_mlro_approval strips MLRO_APPROVE from flat api_token
+    strict_flat = SidecarAccessPolicy(api_token="flat-only", forbid_flat_token_mlro_approval=True)
+    ok_sf, st_sf, _, _ = strict_flat.check_request(
+        auth_header="Bearer flat-only",
+        required=EndpointCapability.MLRO_APPROVE,
+    )
+    assert ok_sf is False and st_sf == 403
+
+    # Public read-only showcase vs local loopback dev check_request paths
+    pub_pol = SidecarAccessPolicy(public_readonly_showcase=True)
+    assert pub_pol.authenticate(None) is not None
+    ok_ro, st_ro, code_ro, _ = pub_pol.check_request(auth_header=None, required=EndpointCapability.PROPOSE_COMPILE)
+    assert ok_ro is False and st_ro == 403 and code_ro == "PUBLIC_SHOWCASE_READONLY"
+    dev_pol = SidecarAccessPolicy(public_readonly_showcase=False)
+    ok_dev, st_dev, _, _ = dev_pol.check_request(auth_header=None, required=EndpointCapability.MLRO_APPROVE)
+    assert ok_dev is True and st_dev == 200
+
+    # KEK parsing & resolution modes (explicit, env, ephemeral, 64-hex keyfile, 32-byte raw keyfile, corrupt keyfile)
+    with pytest.raises(VaultCryptoError):
+        validate_vault_kek_bytes(b"short")
+    with pytest.raises(VaultCryptoError):
+        parse_vault_kek_hex("abcd")
+    with pytest.raises(VaultCryptoError):
+        parse_vault_kek_hex("z" * 64)
+
+    env_kek_hex = "12" * 32
+    monkeypatch.setenv("ARGUS_VAULT_KEK_HEX", env_kek_hex)
+    k_env, mode_env = resolve_vault_kek(tmp_path / "env_dir")
+    assert k_env == bytes.fromhex(env_kek_hex) and mode_env == "EXTERNAL_ENV_KEK_ZERO_DISK_KEY"
+
+    monkeypatch.delenv("ARGUS_VAULT_KEK_HEX", raising=False)
+    k_eph, mode_eph = resolve_vault_kek(None)
+    assert len(k_eph) == 32 and mode_eph == "EPHEMERAL_RAM_KEK"
+
+    raw_dir = tmp_path / "raw_kek_dir"
+    raw_dir.mkdir()
+    (raw_dir / ".enclave_vault_kek").write_bytes(b"\x55" * 32)
+    k_raw, mode_raw = resolve_vault_kek(raw_dir)
+    assert k_raw == b"\x55" * 32 and mode_raw == "LOCAL_KEYFILE_DEV_ONLY"
+
+    bad_dir = tmp_path / "bad_kek_dir"
+    bad_dir.mkdir()
+    (bad_dir / ".enclave_vault_kek").write_bytes(b"corrupt-short")
+    with pytest.raises(VaultCryptoError):
+        resolve_vault_kek(bad_dir)
+
+    # AEAD seal & open fail-closed error branches
+    kek = bytes.fromhex("ef" * 32)
+    root = "a" * 64
+    with pytest.raises(VaultCryptoError):
+        seal_vault_salts_envelope(bundle_id="", field_merkle_root=root, plaintext_salts_bytes=b"{}", kek=kek)
+    with pytest.raises(VaultCryptoError):
+        seal_vault_salts_envelope(bundle_id="B1", field_merkle_root=root, plaintext_salts_bytes=b"{}", kek=kek, nonce=b"123")
+
+    with pytest.raises(VaultCryptoError):
+        open_vault_salts_envelope(b"not-json{", expected_bundle_id="B1", kek=kek)
+    with pytest.raises(VaultCryptoError):
+        open_vault_salts_envelope(b"[1, 2, 3]", expected_bundle_id="B1", kek=kek)
+
+    legacy_plain = canonical_json({"field_merkle_root": root, "leaves": []})
+    with pytest.raises(VaultCryptoError):
+        open_vault_salts_envelope(legacy_plain, expected_bundle_id="B1", kek=kek, allow_legacy_plaintext=False)
+    with pytest.raises(VaultCryptoError):
+        open_vault_salts_envelope(
+            legacy_plain,
+            expected_bundle_id="B1",
+            kek=kek,
+            expected_field_merkle_root="b" * 64,
+            allow_legacy_plaintext=True,
+        )
+    assert open_vault_salts_envelope(
+        legacy_plain,
+        expected_bundle_id="B1",
+        kek=kek,
+        expected_field_merkle_root=root,
+        allow_legacy_plaintext=True,
+    )["field_merkle_root"] == root
+
+    good_env = json.loads(
+        seal_vault_salts_envelope(
+            bundle_id="B1",
+            field_merkle_root=root,
+            plaintext_salts_bytes=legacy_plain,
+            kek=kek,
+        ).decode("utf-8")
+    )
+    bad_alg = dict(good_env, algorithm="NONE")
+    with pytest.raises(VaultCryptoError):
+        open_vault_salts_envelope(canonical_json(bad_alg), expected_bundle_id="B1", kek=kek)
+    with pytest.raises(VaultCryptoError):
+        open_vault_salts_envelope(
+            canonical_json(good_env),
+            expected_bundle_id="B1",
+            kek=kek,
+            expected_field_merkle_root="b" * 64,
+        )
+    bad_b64 = dict(good_env, nonce_b64="!!!invalid!!!")
+    with pytest.raises(VaultCryptoError):
+        open_vault_salts_envelope(canonical_json(bad_b64), expected_bundle_id="B1", kek=kek)
+    bad_len = dict(good_env, nonce_b64=base64.b64encode(b"short").decode("ascii"))
+    with pytest.raises(VaultCryptoError):
+        open_vault_salts_envelope(canonical_json(bad_len), expected_bundle_id="B1", kek=kek)
+
+    non_dict_env = seal_vault_salts_envelope(
+        bundle_id="B1",
+        field_merkle_root=root,
+        plaintext_salts_bytes=b"[1,2]",
+        kek=kek,
+    )
+    with pytest.raises(VaultCryptoError):
+        open_vault_salts_envelope(non_dict_env, expected_bundle_id="B1", kek=kek)
+    diverged_root_env = seal_vault_salts_envelope(
+        bundle_id="B1",
+        field_merkle_root=root,
+        plaintext_salts_bytes=canonical_json({"field_merkle_root": "c" * 64}),
+        kek=kek,
+    )
+    with pytest.raises(VaultCryptoError):
+        open_vault_salts_envelope(diverged_root_env, expected_bundle_id="B1", kek=kek)

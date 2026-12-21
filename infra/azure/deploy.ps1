@@ -116,10 +116,43 @@ try {
 
     # 3. Assemble ARM parameter JSON in an owner-ACL-restricted temp file (ZERO secrets in argv!)
     $ApiToken = if ($env:ARGUS_API_TOKEN) { $env:ARGUS_API_TOKEN.Trim() } else { '' }
+    $ProposerToken = if ($env:ARGUS_PROPOSER_TOKEN) { $env:ARGUS_PROPOSER_TOKEN.Trim() } else { '' }
+    $MlroToken = if ($env:ARGUS_MLRO_TOKEN) { $env:ARGUS_MLRO_TOKEN.Trim() } else { '' }
+    $ExaminerToken = if ($env:ARGUS_EXAMINER_TOKEN) { $env:ARGUS_EXAMINER_TOKEN.Trim() } else { '' }
+    $VaultAdminToken = if ($env:ARGUS_VAULT_ADMIN_TOKEN) { $env:ARGUS_VAULT_ADMIN_TOKEN.Trim() } else { '' }
+    $VaultKekHex = if ($env:ARGUS_VAULT_KEK_HEX) { $env:ARGUS_VAULT_KEK_HEX.Trim() } else { '' }
     $SigningKeyPem = if ($env:ARGUS_SIGNING_KEY_PEM) { $env:ARGUS_SIGNING_KEY_PEM.Trim() } else { '' }
     $LogKeyPem = if ($env:ARGUS_LOG_KEY_PEM) { $env:ARGUS_LOG_KEY_PEM.Trim() } else { '' }
     $GhcrUser = if ($env:GHCR_USERNAME) { $env:GHCR_USERNAME.Trim() } else { '' }
     $GhcrPass = if ($env:GHCR_PULL_TOKEN) { $env:GHCR_PULL_TOKEN.Trim() } else { '' }
+
+    # Fail-closed Separation-of-Duties & 256-bit Vault KEK validation before touching Azure
+    $RoleMap = [ordered]@{
+        'ARGUS_API_TOKEN'         = $ApiToken
+        'ARGUS_PROPOSER_TOKEN'    = $ProposerToken
+        'ARGUS_MLRO_TOKEN'        = $MlroToken
+        'ARGUS_EXAMINER_TOKEN'    = $ExaminerToken
+        'ARGUS_VAULT_ADMIN_TOKEN' = $VaultAdminToken
+    }
+    $SeenHashes = @{}
+    $Sha256 = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        foreach ($RoleName in $RoleMap.Keys) {
+            $TokVal = $RoleMap[$RoleName]
+            if (-not $TokVal) { continue }
+            $TokHash = [System.BitConverter]::ToString($Sha256.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($TokVal)))
+            if ($SeenHashes.ContainsKey($TokHash)) {
+                throw "Separation-of-Duties violation: $RoleName cannot share the same secret value as $($SeenHashes[$TokHash])."
+            }
+            $SeenHashes[$TokHash] = $RoleName
+        }
+    }
+    finally {
+        $Sha256.Dispose()
+    }
+    if ($VaultKekHex -and ($VaultKekHex -notmatch '^[0-9a-fA-F]{64}$')) {
+        throw 'ARGUS_VAULT_KEK_HEX must be exactly 64 hexadecimal characters (256-bit ChaCha20-Poly1305 KEK).'
+    }
 
     $ArmParams = [ordered]@{
         '$schema'      = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#'
@@ -137,6 +170,11 @@ try {
             ghcrPassword         = @{ value = $GhcrPass }
             forwardedAllowIps    = @{ value = '127.0.0.1' }
             argusApiToken        = @{ value = $ApiToken }
+            argusProposerToken   = @{ value = $ProposerToken }
+            argusMlroToken       = @{ value = $MlroToken }
+            argusExaminerToken   = @{ value = $ExaminerToken }
+            argusVaultAdminToken = @{ value = $VaultAdminToken }
+            argusVaultKekHex     = @{ value = $VaultKekHex }
             argusSigningKeyPem   = @{ value = $SigningKeyPem }
             argusLogKeyPem       = @{ value = $LogKeyPem }
             budgetAlertEmails    = @{ value = @($BudgetAlertEmails) }
@@ -224,6 +262,8 @@ try {
         $VerifyArgs = @('-B', (Join-Path $RepoRoot 'scripts\verify_deployment.py'), '--url', $SidecarUrl, '--mode', 'sidecar')
         if ($ApiToken) {
             $VerifyArgs += @('--api-token-env', 'ARGUS_API_TOKEN')
+        } elseif ($ProposerToken) {
+            $VerifyArgs += @('--api-token-env', 'ARGUS_PROPOSER_TOKEN')
         }
         & $PythonExe @VerifyArgs
         if ($LASTEXITCODE -ne 0) {

@@ -1037,6 +1037,7 @@ def verify_live_or_local_target(
 
     # 4. Sidecar Active Perimeter Probes (Health, RFC 9110 Accept, Key, 401, 403, 413)
     if mode == "sidecar":
+        is_public_readonly_showcase = False
         health_resp = (
             warmed_health_resp
             if warmed_health_resp is not None and warmed_health_resp.status == 200
@@ -1053,6 +1054,9 @@ def verify_live_or_local_target(
                 hjson = json.loads(health_resp.text())
                 if hjson.get("status") != "ok":
                     failures.append(f"HEALTH_PAYLOAD_INVALID: {hjson!r}")
+                sec_posture = hjson.get("security_posture")
+                if isinstance(sec_posture, Mapping) and sec_posture.get("public_readonly_showcase") is True:
+                    is_public_readonly_showcase = True
                 observed_version = str(hjson.get("version", ""))
                 compiler_key_id = str(hjson.get("compiler_key_id", ""))
                 raw_rev = hjson.get("revision")
@@ -1148,25 +1152,40 @@ def verify_live_or_local_target(
         else:
             checks_passed.append("sidecar:403:sec-fetch-site")
 
-        # Active 413 Oversized Content-Length Guard
-        try:
-            st_413 = _probe_oversized_content_length(root, api_token=api_token, timeout_s=timeout_s)
-            if st_413 != 413:
-                failures.append(f"BODY_CAP_413_BYPASS: expected 413 on 10MiB+1 Content-Length, got {st_413}")
+        # Active 413 Oversized Content-Length Guard (or 403 PUBLIC_SHOWCASE_READONLY on tokenless read-only showcase)
+        if is_public_readonly_showcase and not api_token:
+            ro_probe = _http_request(
+                f"{root}/v1/compile",
+                method="POST",
+                headers={"Content-Type": "application/json"},
+                body=b"{}",
+                timeout_s=timeout_s,
+            )
+            if ro_probe.status != 403 or "PUBLIC_SHOWCASE_READONLY" not in ro_probe.text():
+                failures.append(
+                    f"PUBLIC_SHOWCASE_READONLY_BYPASS: expected 403 PUBLIC_SHOWCASE_READONLY on POST /v1/compile, got {ro_probe.status}"
+                )
             else:
-                checks_passed.append("sidecar:413:body-cap")
-        except (http.client.HTTPException, ssl.SSLError, TimeoutError, OSError) as exc:
-            failures.append(f"BODY_CAP_413_PROBE_ERROR: {exc}")
+                checks_passed.append("sidecar:403:public-readonly-showcase")
+        else:
+            try:
+                st_413 = _probe_oversized_content_length(root, api_token=api_token, timeout_s=timeout_s)
+                if st_413 != 413:
+                    failures.append(f"BODY_CAP_413_BYPASS: expected 413 on 10MiB+1 Content-Length, got {st_413}")
+                else:
+                    checks_passed.append("sidecar:413:body-cap")
+            except (http.client.HTTPException, ssl.SSLError, TimeoutError, OSError) as exc:
+                failures.append(f"BODY_CAP_413_PROBE_ERROR: {exc}")
 
-        # Active Pure-Stdlib POST /mcp OWASP MCP03:2025 Tool-Manifest Pinning Probe
-        _probe_sidecar_mcp_manifest(
-            root,
-            auth_headers=auth_headers,
-            timeout_s=timeout_s,
-            checks_passed=checks_passed,
-            failures=failures,
-            simulated_host=simulated_host,
-        )
+            # Active Pure-Stdlib POST /mcp OWASP MCP03:2025 Tool-Manifest Pinning Probe
+            _probe_sidecar_mcp_manifest(
+                root,
+                auth_headers=auth_headers,
+                timeout_s=timeout_s,
+                checks_passed=checks_passed,
+                failures=failures,
+                simulated_host=simulated_host,
+            )
 
     return DeploymentVerificationReport(
         target_url=root,

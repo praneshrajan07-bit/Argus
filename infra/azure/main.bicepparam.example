@@ -1,6 +1,12 @@
 // Safe zero-secret parameter template for infra/azure/main.bicep.
 // Default profile: frontier-100usd (guarded <= $95 inside a $100 Azure Free Trial).
-// Copy to main.bicepparam (untracked) or pass secrets via infra/azure/deploy.ps1.
+// Copy to main.bicepparam (untracked) or pass @secure() custody secrets via env vars to infra/azure/deploy.ps1:
+//   - ARGUS_PROPOSER_TOKEN     -> argusProposerToken (compile/verify/safe-314b only; cannot approve or shred)
+//   - ARGUS_MLRO_TOKEN         -> argusMlroToken (independent MLRO approval, emergency halt & examiner disclosure)
+//   - ARGUS_EXAMINER_TOKEN     -> argusExaminerToken (sovereign examiner disclosure only)
+//   - ARGUS_VAULT_ADMIN_TOKEN  -> argusVaultAdminToken (legal holds & post-retention shredding only)
+//   - ARGUS_VAULT_KEK_HEX      -> argusVaultKekHex (64-hex 256-bit ChaCha20-Poly1305 vault KEK; zero disk key)
+// Leaving all role tokens empty automatically arms ARGUS_PUBLIC_READONLY_SHOWCASE=1 (fail-closed read-only).
 using './main.bicep'
 
 param deploymentProfile = 'frontier-100usd'
