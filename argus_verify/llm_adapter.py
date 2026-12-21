@@ -369,6 +369,7 @@ def _validate_single_ip(
     *,
     allow_loopback: bool,
     allow_private_network: bool,
+    allow_nat64_public_egress: bool = False,
 ) -> None:
     """Enforce fail-closed SSRF IP policy on a normalized IPv4/IPv6 address."""
     # Unwrap IPv4-mapped IPv6, 6to4, Teredo, RFC 6052 NAT64, and unconditionally block AWS IPv6 IMDS
@@ -380,6 +381,7 @@ def _validate_single_ip(
                 ip.ipv4_mapped,
                 allow_loopback=allow_loopback,
                 allow_private_network=allow_private_network,
+                allow_nat64_public_egress=allow_nat64_public_egress,
             )
             return
         if ip in _NAT64_WELL_KNOWN_V6:
@@ -388,8 +390,9 @@ def _validate_single_ip(
                 embedded_v4,
                 allow_loopback=allow_loopback,
                 allow_private_network=allow_private_network,
+                allow_nat64_public_egress=False,
             )
-            if not allow_private_network:
+            if not (allow_private_network or allow_nat64_public_egress):
                 raise LLMAdapterConfigError(f"RFC 6052 NAT64 endpoint IP {ip} is forbidden")
             return
         if ip in _NAT64_LOCAL_V6:
@@ -399,6 +402,7 @@ def _validate_single_ip(
                 ip.sixtofour,
                 allow_loopback=allow_loopback,
                 allow_private_network=allow_private_network,
+                allow_nat64_public_egress=False,
             )
             if not allow_private_network:
                 raise LLMAdapterConfigError(f"IPv6 6to4 transition endpoint IP {ip} is forbidden")
@@ -408,11 +412,13 @@ def _validate_single_ip(
                 server_ip,
                 allow_loopback=allow_loopback,
                 allow_private_network=allow_private_network,
+                allow_nat64_public_egress=False,
             )
             _validate_single_ip(
                 client_ip,
                 allow_loopback=allow_loopback,
                 allow_private_network=allow_private_network,
+                allow_nat64_public_egress=False,
             )
             if not allow_private_network:
                 raise LLMAdapterConfigError(f"IPv6 Teredo tunnel endpoint IP {ip} is forbidden")
@@ -445,6 +451,7 @@ def _validate_ip_address(
     *,
     allow_loopback: bool = False,
     allow_private_network: bool = False,
+    allow_nat64_public_egress: bool = False,
 ) -> None:
     """Validate a resolved or literal IP address string against SSRF boundaries."""
     cleaned = ip_str.strip().split("%", 1)[0]
@@ -456,6 +463,7 @@ def _validate_ip_address(
         ip,
         allow_loopback=allow_loopback,
         allow_private_network=allow_private_network,
+        allow_nat64_public_egress=allow_nat64_public_egress,
     )
 
 
@@ -464,6 +472,7 @@ def _validate_endpoint_url(
     *,
     allow_loopback_http: bool = False,
     allow_private_network: bool = False,
+    allow_nat64_public_egress: bool = False,
 ) -> str:
     raw = url.strip()
     if not raw:
@@ -507,6 +516,7 @@ def _validate_endpoint_url(
                 ip,
                 allow_loopback=allow_loopback_http,
                 allow_private_network=allow_private_network,
+                allow_nat64_public_egress=allow_nat64_public_egress,
             )
 
     query_params = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
@@ -533,6 +543,7 @@ def _open_pinned_validated_socket(
     *,
     allow_loopback: bool,
     allow_private_network: bool,
+    allow_nat64_public_egress: bool = False,
     deadline: float | None = None,
 ) -> socket.socket:
     """Resolve DNS once, validate every candidate peer IP against SSRF rules, and connect directly."""
@@ -549,6 +560,7 @@ def _open_pinned_validated_socket(
             str(sockaddr[0]),
             allow_loopback=allow_loopback,
             allow_private_network=allow_private_network,
+            allow_nat64_public_egress=allow_nat64_public_egress,
         )
 
     last_err: OSError | None = None
@@ -584,10 +596,12 @@ class _PinnedSafeHTTPConnection(http.client.HTTPConnection):
         *,
         allow_loopback: bool = False,
         allow_private_network: bool = False,
+        allow_nat64_public_egress: bool = False,
     ) -> None:
         super().__init__(host, port=port, timeout=timeout)
         self._allow_loopback = allow_loopback
         self._allow_private_network = allow_private_network
+        self._allow_nat64_public_egress = allow_nat64_public_egress
 
     def connect(self) -> None:
         self.sock = _open_pinned_validated_socket(
@@ -596,6 +610,7 @@ class _PinnedSafeHTTPConnection(http.client.HTTPConnection):
             self.timeout,
             allow_loopback=self._allow_loopback,
             allow_private_network=self._allow_private_network,
+            allow_nat64_public_egress=self._allow_nat64_public_egress,
         )
 
 
@@ -611,12 +626,14 @@ class _PinnedSafeHTTPSConnection(http.client.HTTPSConnection):
         context: ssl.SSLContext | None = None,
         allow_loopback: bool = False,
         allow_private_network: bool = False,
+        allow_nat64_public_egress: bool = False,
     ) -> None:
         tls_ctx = context if context is not None else ssl.create_default_context()
         super().__init__(host, port=port, timeout=timeout, context=tls_ctx)
         self._tls_context = tls_ctx
         self._allow_loopback = allow_loopback
         self._allow_private_network = allow_private_network
+        self._allow_nat64_public_egress = allow_nat64_public_egress
 
     def connect(self) -> None:
         raw_sock = _open_pinned_validated_socket(
@@ -625,6 +642,7 @@ class _PinnedSafeHTTPSConnection(http.client.HTTPSConnection):
             self.timeout,
             allow_loopback=self._allow_loopback,
             allow_private_network=self._allow_private_network,
+            allow_nat64_public_egress=self._allow_nat64_public_egress,
         )
         try:
             sni_host = self.host.strip("[]")
@@ -635,10 +653,17 @@ class _PinnedSafeHTTPSConnection(http.client.HTTPSConnection):
 
 
 class _PinnedSafeHTTPHandler(urllib.request.HTTPHandler):
-    def __init__(self, *, allow_loopback: bool, allow_private_network: bool) -> None:
+    def __init__(
+        self,
+        *,
+        allow_loopback: bool,
+        allow_private_network: bool,
+        allow_nat64_public_egress: bool = False,
+    ) -> None:
         super().__init__()
         self._allow_loopback = allow_loopback
         self._allow_private_network = allow_private_network
+        self._allow_nat64_public_egress = allow_nat64_public_egress
 
     def http_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
         def _factory(host: str, **kwargs: Any) -> _PinnedSafeHTTPConnection:
@@ -647,6 +672,7 @@ class _PinnedSafeHTTPHandler(urllib.request.HTTPHandler):
                 timeout=kwargs.get("timeout"),
                 allow_loopback=self._allow_loopback,
                 allow_private_network=self._allow_private_network,
+                allow_nat64_public_egress=self._allow_nat64_public_egress,
             )
 
         return self.do_open(_factory, req)
@@ -659,11 +685,13 @@ class _PinnedSafeHTTPSHandler(urllib.request.HTTPSHandler):
         context: ssl.SSLContext,
         allow_loopback: bool,
         allow_private_network: bool,
+        allow_nat64_public_egress: bool = False,
     ) -> None:
         super().__init__(context=context)
         self._ssl_context = context
         self._allow_loopback = allow_loopback
         self._allow_private_network = allow_private_network
+        self._allow_nat64_public_egress = allow_nat64_public_egress
 
     def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
         def _factory(host: str, **kwargs: Any) -> _PinnedSafeHTTPSConnection:
@@ -673,6 +701,7 @@ class _PinnedSafeHTTPSHandler(urllib.request.HTTPSHandler):
                 context=self._ssl_context,
                 allow_loopback=self._allow_loopback,
                 allow_private_network=self._allow_private_network,
+                allow_nat64_public_egress=self._allow_nat64_public_egress,
             )
 
         return self.do_open(_factory, req)
@@ -766,6 +795,7 @@ def _build_strict_opener(
     *,
     allow_loopback_http: bool,
     allow_private_network: bool,
+    allow_nat64_public_egress: bool = False,
 ) -> urllib.request.OpenerDirector:
     """Build an isolated OpenerDirector containing ONLY pinned HTTP/HTTPS + no-redirect handlers."""
     ssl_ctx = ssl.create_default_context()
@@ -774,6 +804,7 @@ def _build_strict_opener(
         _PinnedSafeHTTPHandler(
             allow_loopback=allow_loopback_http,
             allow_private_network=allow_private_network,
+            allow_nat64_public_egress=allow_nat64_public_egress,
         )
     )
     opener.add_handler(
@@ -781,6 +812,7 @@ def _build_strict_opener(
             context=ssl_ctx,
             allow_loopback=allow_loopback_http,
             allow_private_network=allow_private_network,
+            allow_nat64_public_egress=allow_nat64_public_egress,
         )
     )
     opener.add_handler(_NoRedirectHandler())
@@ -799,6 +831,7 @@ def _post_json_bounded(
     max_response_bytes: int,
     allow_loopback_http: bool = False,
     allow_private_network: bool = False,
+    allow_nat64_public_egress: bool = False,
     secret_tokens: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Execute a bounded, SSRF-pinned, redirect-free stdlib HTTP(S) JSON POST."""
@@ -806,6 +839,7 @@ def _post_json_bounded(
         url,
         allow_loopback_http=allow_loopback_http,
         allow_private_network=allow_private_network,
+        allow_nat64_public_egress=allow_nat64_public_egress,
     )
     timeout = _validate_timeout(timeout_seconds)
     cap = _validate_max_bytes(max_response_bytes)
@@ -825,6 +859,7 @@ def _post_json_bounded(
     opener = _build_strict_opener(
         allow_loopback_http=allow_loopback_http,
         allow_private_network=allow_private_network,
+        allow_nat64_public_egress=allow_nat64_public_egress,
     )
 
     deadline = time.monotonic() + timeout
@@ -1708,6 +1743,7 @@ class OpenAICompatibleAdapter(_BaseProposerAdapter):
         max_response_bytes: int = MAX_LLM_RESPONSE_BYTES,
         allow_loopback_http: bool = False,
         allow_private_network: bool = False,
+        allow_nat64_public_egress: bool = False,
         temperature: int = 0,
         provider_name: str = "openai",
         use_claim_ir_json_schema: bool = False,
@@ -1725,10 +1761,12 @@ class OpenAICompatibleAdapter(_BaseProposerAdapter):
             base_url,
             allow_loopback_http=allow_loopback_http,
             allow_private_network=allow_private_network,
+            allow_nat64_public_egress=allow_nat64_public_egress,
         )
         self._timeout_seconds = _validate_timeout(timeout_seconds)
         self._allow_loopback_http = allow_loopback_http
         self._allow_private_network = allow_private_network
+        self._allow_nat64_public_egress = allow_nat64_public_egress
         self._api_key = _validate_no_ctl_chars("api_key", api_key) if api_key is not None else None
         self._api_key_env = api_key_env
         self._temperature = int(temperature)
@@ -1809,6 +1847,7 @@ class OpenAICompatibleAdapter(_BaseProposerAdapter):
                 max_response_bytes=self._max_response_bytes,
                 allow_loopback_http=self._allow_loopback_http,
                 allow_private_network=self._allow_private_network,
+                allow_nat64_public_egress=self._allow_nat64_public_egress,
                 secret_tokens=(api_key,),
             )
         except LLMAdapterTransportError as exc:
@@ -1823,6 +1862,7 @@ class OpenAICompatibleAdapter(_BaseProposerAdapter):
                     max_response_bytes=self._max_response_bytes,
                     allow_loopback_http=self._allow_loopback_http,
                     allow_private_network=self._allow_private_network,
+                    allow_nat64_public_egress=self._allow_nat64_public_egress,
                     secret_tokens=(api_key,),
                 )
             else:
@@ -1896,6 +1936,7 @@ class NebiusGLM54Adapter(OpenAICompatibleAdapter):
         max_response_bytes: int = MAX_LLM_RESPONSE_BYTES,
         allow_loopback_http: bool = False,
         allow_private_network: bool = False,
+        allow_nat64_public_egress: bool = True,
         temperature: int = 0,
         use_claim_ir_json_schema: bool = True,
         max_tokens: int = 16384,
@@ -1911,6 +1952,7 @@ class NebiusGLM54Adapter(OpenAICompatibleAdapter):
             max_response_bytes=max_response_bytes,
             allow_loopback_http=allow_loopback_http,
             allow_private_network=allow_private_network,
+            allow_nat64_public_egress=allow_nat64_public_egress,
             temperature=temperature,
             provider_name="nebius",
             use_claim_ir_json_schema=use_claim_ir_json_schema,

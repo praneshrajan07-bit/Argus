@@ -35,14 +35,16 @@ smt = [
     "z3-solver>=4.13.0",
 ]
 sidecar = [
-    "fastapi>=0.115.0",
-    "uvicorn[standard]>=0.30.0",
+    "fastapi>=0.128.0",
+    "starlette>=0.50.0",
+    "uvicorn[standard]>=0.40.0",
 ]
 live-eval = [
     "httpx>=0.27.0",
 ]
 dev = [
-    "fastapi>=0.115.0",
+    "fastapi>=0.128.0",
+    "starlette>=0.50.0",
     "httpx>=0.27.0",
     "hypothesis>=6.100.0",
     "mypy>=1.13.0",

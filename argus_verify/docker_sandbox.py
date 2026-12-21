@@ -637,6 +637,17 @@ class DockerCloudSandboxClient:
             stderr_bytes=err_bytes,
         )
 
+    @staticmethod
+    def _validate_sandbox_path(path_value: str, label: str) -> str:
+        """Fail closed on empty, NUL, or ASCII-control-character paths passed to microVM exec."""
+        if not isinstance(path_value, str) or not path_value.strip():
+            raise DockerSandboxError(f"{label} must be a non-empty POSIX path")
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in path_value):
+            raise DockerSandboxError(f"{label} contains forbidden control characters or NUL bytes")
+        if path_value.startswith("-"):
+            raise DockerSandboxError(f"{label} must not start with '-' (option injection guard)")
+        return path_value
+
     def upload_files(
         self,
         sandbox_id: str,
@@ -645,20 +656,23 @@ class DockerCloudSandboxClient:
         dest_dir: str = "/home/agent/work",
     ) -> str:
         """Stage a deterministic tar archive into `dest_dir` inside the microVM and verify SHA-256."""
+        safe_dest = self._validate_sandbox_path(dest_dir, "dest_dir")
         tar_bytes, workspace_digest = build_deterministic_tar_bytes(files)
-        # First try native `/v0/sandboxes/{id}/files/import` if dest_dir is default root; else use atomic base64+tar in dest_dir
+        # Use strict positional argv ("$1") so `dest_dir` can never be parsed as shell syntax
         b64_text = base64.b64encode(tar_bytes).decode("ascii")
         chunk_size = 48_000
-        self.exec_command(
+        mk_res = self.exec_command(
             sandbox_id,
-            ["sh", "-lc", f"mkdir -p '{dest_dir}' && rm -f /tmp/_argus_stage.b64"],
+            ["sh", "-c", 'mkdir -p -- "$1" && rm -f /tmp/_argus_stage.b64', "argus-sbx", safe_dest],
             timeout_seconds=30.0,
         )
+        if mk_res.exit_code != 0:
+            raise DockerSandboxTransportError(f"Failed preparing staging directory inside microVM: {mk_res.stderr}")
         for idx in range(0, len(b64_text), chunk_size):
             chunk = b64_text[idx : idx + chunk_size]
             res = self.exec_command(
                 sandbox_id,
-                ["sh", "-lc", "printf '%s' \"$ARGUS_CHUNK\" >> /tmp/_argus_stage.b64"],
+                ["sh", "-c", 'printf "%s" "$ARGUS_CHUNK" >> /tmp/_argus_stage.b64', "argus-sbx"],
                 env={"ARGUS_CHUNK": chunk},
                 timeout_seconds=30.0,
             )
@@ -668,8 +682,10 @@ class DockerCloudSandboxClient:
             sandbox_id,
             [
                 "sh",
-                "-lc",
-                f"base64 -d /tmp/_argus_stage.b64 | tar -xf - -C '{dest_dir}' && rm -f /tmp/_argus_stage.b64",
+                "-c",
+                'base64 -d /tmp/_argus_stage.b64 | tar -xf - -C "$1" && rm -f /tmp/_argus_stage.b64',
+                "argus-sbx",
+                safe_dest,
             ],
             timeout_seconds=60.0,
         )
@@ -679,14 +695,15 @@ class DockerCloudSandboxClient:
 
     def download_file(self, sandbox_id: str, remote_path: str) -> bytes:
         """Fetch an arbitrary file from inside the microVM over lossless base64 framing."""
+        safe_remote = self._validate_sandbox_path(remote_path, "remote_path")
         res = self.exec_command(
             sandbox_id,
-            ["sh", "-lc", f"base64 '{remote_path}' | tr -d '\\n'"],
+            ["sh", "-c", 'base64 < "$1" | tr -d "\\n"', "argus-sbx", safe_remote],
             timeout_seconds=60.0,
         )
         if res.exit_code != 0 or res.incomplete:
             raise DockerSandboxTransportError(
-                f"Failed downloading {remote_path!r} from microVM (rc={res.exit_code}, incomplete={res.incomplete}): {res.stderr}"
+                f"Failed downloading {safe_remote!r} from microVM (rc={res.exit_code}, incomplete={res.incomplete}): {res.stderr}"
             )
         return base64.b64decode(res.stdout.strip().encode("ascii"))
 

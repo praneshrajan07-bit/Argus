@@ -85,6 +85,17 @@ from .canonical import (
     cross_process_file_lock,
     domain_sha256,
     loads_strict_json,
+    uuid7,
+)
+from .capabilities import (
+    ALL_CAPABILITIES,
+    PUBLIC_SHOWCASE_CAPABILITIES,
+    AuthenticatedPrincipal,
+    EndpointCapability,
+    SidecarAccessPolicy,
+    open_vault_salts_envelope,
+    resolve_vault_kek,
+    seal_vault_salts_envelope,
 )
 from .claim_ir import build_claim_ir_json_schema
 from .confidentiality import assert_zero_privileged_material
@@ -140,12 +151,19 @@ from .replay import (
     replay_historical_cohort,
 )
 from .selective_disclosure import (
+    CRYPTO_SHRED_CERT_DOMAIN,
+    CRYPTO_SHRED_CERT_SIG_DOMAIN,
+    JOINT_SAR_AGREEMENT_DOMAIN,
+    JOINT_SAR_AGREEMENT_SIG_DOMAIN,
+    VAULT_LEGAL_HOLD_DOMAIN,
+    VAULT_LEGAL_HOLD_SIG_DOMAIN,
     CryptoShreddingCertificate,
     CustodianVaultManager,
     DisclosureAudience,
     LegalHoldRecord,
     PrematureCryptoShredError,
     SaltedClaimTree,
+    SignedJointSarAgreement,
     TippingOffViolationError,
     create_selective_disclosure,
     derive_enclave_idempotency_salt_seed,
@@ -176,7 +194,7 @@ from .transparency import (
     TransparencyError,
     TransparencyLog,
 )
-from .trust_root import InstitutionalTrustRoot, verify_institutional_trust_root
+from .trust_root import InstitutionalTrustRoot, KeyRole, verify_institutional_trust_root
 from .ui import (
     SECURITY_RESPONSE_HEADERS,
     BundleStoreSecurityError,
@@ -478,7 +496,89 @@ def _verify_bearer_token_constant_time(auth_header: str | None, expected_token: 
     return hmac.compare_digest(supplied_digest, expected_digest)
 
 
-_LOOPBACK_HOSTS: frozenset[str] = frozenset({"localhost", "127.0.0.1", "::1", "testserver"})
+_LOOPBACK_HOSTS: frozenset[str] = frozenset({"localhost", "127.0.0.1", "::1"})
+_TESTCLIENT_HOSTS: frozenset[str] = frozenset({"testserver"})
+
+_PUBLIC_READ_EXACT_PATHS: frozenset[str] = frozenset({
+    "/",
+    "/health",
+    "/api/health",
+    "/docs",
+    "/openapi.json",
+    "/llms.txt",
+    "/inspector",
+    "/inspector/canary",
+    "/inspector/canary/md",
+    "/v1/public-key",
+    "/v1/telemetry/runtime",
+    "/v1/telemetry/canary",
+    "/v1/transparency/sth",
+    "/v1/workbench/overview",
+    "/v1/workbench/runs",
+})
+_PUBLIC_READ_PREFIXES: tuple[str, ...] = (
+    "/inspector/",
+    "/v1/workbench/case/",
+    "/v1/workbench/runs/",
+)
+_VERIFY_READONLY_POST_PATHS: frozenset[str] = frozenset({
+    "/v1/verify",
+    "/v1/verify-disposition",
+    "/v1/verify-bundle",
+    "/v1/verify-xml",
+    "/v1/claim-ir/compile",
+    "/v1/settlement/prove",
+    "/v1/policy/compile",
+    "/v1/policy/verify-smt",
+    "/v1/policy/check-regression",
+    "/v1/queue/prove",
+    "/v1/vault/verify-shred",
+    "/v1/travel-rule/verify",
+    "/v1/interbank/314b/verify",
+    "/v1/federation/verify",
+    "/v1/agent-mandate/verify",
+    "/v1/telemetry/drift",
+    "/v1/sql/audit",
+    "/v1/intake/tms",
+    "/v1/replay",
+    "/v1/longitudinal/verify",
+    "/v1/dossier/verify",
+    "/v1/inspector/verify-zip",
+    "/inspector/verify-zip",
+})
+_PROPOSE_COMPILE_POST_PATHS: frozenset[str] = frozenset({
+    "/v1/compile",
+    "/v1/reconcile/fbo",
+    "/v1/reconcile/ps01",
+    "/v1/witness/cosign",
+    "/v1/workbench/faq4-clear",
+    "/v1/workbench/investigate",
+    "/v1/workbench/investigate/stream",
+    "/mcp",
+})
+
+
+def _required_capability_for_route(method: str, path: str) -> EndpointCapability:
+    """Map `(method, path)` to the least-privilege `EndpointCapability` (fail-closed default)."""
+    upper = method.upper()
+    if upper in ("GET", "HEAD"):
+        if path in _PUBLIC_READ_EXACT_PATHS or path.startswith(_PUBLIC_READ_PREFIXES):
+            return EndpointCapability.PUBLIC_READ
+        return EndpointCapability.VERIFY_READONLY
+    if upper == "POST":
+        if path == "/v1/approve" or _INTERACTIVE_TAKEOVER_RE.fullmatch(path) is not None:
+            return EndpointCapability.MLRO_APPROVE
+        if path in ("/v1/vault/shred", "/v1/vault/legal-hold"):
+            return EndpointCapability.VAULT_ADMIN
+        if path == "/v1/transparency/append":
+            return EndpointCapability.SCITT_APPEND
+        if path == "/v1/disclose":
+            return EndpointCapability.DISCLOSE_SAFE_314B
+        if path in _PROPOSE_COMPILE_POST_PATHS or _CONTROL_EMERGENCY_HALT_RE.fullmatch(path) is not None:
+            return EndpointCapability.PROPOSE_COMPILE
+        if path in _VERIFY_READONLY_POST_PATHS:
+            return EndpointCapability.VERIFY_READONLY
+    return EndpointCapability.VAULT_ADMIN
 
 
 def _is_origin_allowed(origin_value: str, allowed_origins: frozenset[str]) -> bool:
@@ -559,6 +659,7 @@ class _HardenedSidecarASGIMiddleware:
         *,
         max_body_bytes: int = DEFAULT_MAX_REQUEST_BODY_BYTES,
         api_token: str | None = None,
+        access_policy: SidecarAccessPolicy | None = None,
         allowed_origins: Sequence[str] = (),
         allowed_mcp_hosts: Sequence[str] = (),
         telemetry: _RuntimeTelemetry | None = None,
@@ -571,6 +672,7 @@ class _HardenedSidecarASGIMiddleware:
         self.app = app
         self.max_body_bytes = int(max_body_bytes)
         self.api_token = api_token if api_token else None
+        self.access_policy = access_policy or SidecarAccessPolicy(api_token=self.api_token)
         self.allowed_origins = frozenset(o.strip().rstrip("/") for o in allowed_origins if o and o.strip())
         self.allowed_mcp_hosts = frozenset(h.strip().lower() for h in allowed_mcp_hosts if h and h.strip())
         self.telemetry = telemetry
@@ -729,10 +831,13 @@ class _HardenedSidecarASGIMiddleware:
         if isinstance(scope_state, dict):
             scope_state["request_id"] = request_id
 
-        # 1. Optional ARGUS_API_TOKEN bearer auth (keep GET/HEAD /health & /api/health open for probes;
-        # reject duplicate Authorization headers to prevent multi-proxy auth confusion).
-        if self.api_token is not None:
-            is_open_probe = method in ("GET", "HEAD") and path in _OPEN_HEALTH_PATHS
+        # 1. Role-separated capability authentication & public read-only showcase fail-closed gate.
+        # Keep GET/HEAD /health & /api/health open for orchestrator probes; reject duplicate
+        # Authorization headers to prevent multi-proxy auth confusion (M125 & M132 targets preserved).
+        required_capability = _required_capability_for_route(method, path)
+        is_open_probe = method in ("GET", "HEAD") and path in _OPEN_HEALTH_PATHS
+        resolved_principal: AuthenticatedPrincipal | None = None
+        if self.access_policy.requires_authentication:
             if not is_open_probe:
                 if len(auth_headers) != 1:
                     await self._send_json_error(
@@ -749,20 +854,92 @@ class _HardenedSidecarASGIMiddleware:
                     )
                     return
                 auth_header = auth_headers[0]
-                if not _verify_bearer_token_constant_time(auth_header, self.api_token):
-                    await self._send_json_error(
-                        send,
-                        status_code=401,
-                        detail="Unauthorized: valid Bearer token required",
-                        error_code="AUTH_INVALID_BEARER_TOKEN",
-                        request_id=request_id,
-                        method=method,
-                        path=path,
-                        started_monotonic=started_monotonic,
-                        extra_headers=(("www-authenticate", "Bearer"),),
-                        accept_header=primary_accept,
+                if self.api_token is not None and not self.access_policy.is_role_separated:
+                    if not _verify_bearer_token_constant_time(auth_header, self.api_token):
+                        await self._send_json_error(
+                            send,
+                            status_code=401,
+                            detail="Unauthorized: valid Bearer token required",
+                            error_code="AUTH_INVALID_BEARER_TOKEN",
+                            request_id=request_id,
+                            method=method,
+                            path=path,
+                            started_monotonic=started_monotonic,
+                            extra_headers=(("www-authenticate", "Bearer"),),
+                            accept_header=primary_accept,
+                        )
+                        return
+                    resolved_principal = self.access_policy.authenticate(auth_header)
+                else:
+                    resolved_principal = self.access_policy.authenticate(auth_header)
+                    if resolved_principal is None:
+                        await self._send_json_error(
+                            send,
+                            status_code=401,
+                            detail="Unauthorized: valid Bearer token required",
+                            error_code="AUTH_INVALID_BEARER_TOKEN",
+                            request_id=request_id,
+                            method=method,
+                            path=path,
+                            started_monotonic=started_monotonic,
+                            extra_headers=(("www-authenticate", "Bearer"),),
+                            accept_header=primary_accept,
+                        )
+                        return
+                if resolved_principal is None or not resolved_principal.has_capability(required_capability):
+                    # Operational safety: MLRO reviewers may always invoke the Lane-0 emergency halt kill switch.
+                    mlro_halt_allowed = (
+                        resolved_principal is not None
+                        and method == "POST"
+                        and _CONTROL_EMERGENCY_HALT_RE.fullmatch(path) is not None
+                        and resolved_principal.has_capability(EndpointCapability.MLRO_APPROVE)
                     )
-                    return
+                    if not mlro_halt_allowed:
+                        role_lbl = resolved_principal.role if resolved_principal is not None else "unknown"
+                        await self._send_json_error(
+                            send,
+                            status_code=403,
+                            detail=(
+                                f"Forbidden: role '{role_lbl}' lacks required capability "
+                                f"'{required_capability.value}' for {method} {path}"
+                            ),
+                            error_code="INSUFFICIENT_CAPABILITY",
+                            request_id=request_id,
+                            method=method,
+                            path=path,
+                            started_monotonic=started_monotonic,
+                            accept_header=primary_accept,
+                        )
+                        return
+        elif self.access_policy.public_readonly_showcase:
+            resolved_principal = AuthenticatedPrincipal(
+                role="public_showcase_anon",
+                capabilities=PUBLIC_SHOWCASE_CAPABILITIES,
+            )
+            if not is_open_probe and not resolved_principal.has_capability(required_capability):
+                await self._send_json_error(
+                    send,
+                    status_code=403,
+                    detail=(
+                        "Sidecar is running in public read-only showcase mode "
+                        f"({required_capability.value} requires authenticated role credentials)"
+                    ),
+                    error_code="PUBLIC_SHOWCASE_READONLY",
+                    request_id=request_id,
+                    method=method,
+                    path=path,
+                    started_monotonic=started_monotonic,
+                    accept_header=primary_accept,
+                )
+                return
+        else:
+            resolved_principal = AuthenticatedPrincipal(
+                role="local_loopback_dev",
+                capabilities=ALL_CAPABILITIES,
+            )
+
+        if isinstance(scope_state, dict):
+            scope_state["principal"] = resolved_principal
 
         # 1b. W3C Fetch Metadata + Loopback & MCP 2025-06-18 Origin/Host DNS-Rebinding Defense
         if method not in ("GET", "HEAD", "OPTIONS") and (
@@ -806,17 +983,17 @@ class _HardenedSidecarASGIMiddleware:
             return
         if host_headers and path not in _OPEN_HEALTH_PATHS:
             req_host = _extract_host_hostname(host_headers[0])
-            allowed_hosts = _LOOPBACK_HOSTS | self.allowed_mcp_hosts
             server_info = scope.get("server")
             bound_host = (
                 str(server_info[0]).lower()
                 if isinstance(server_info, (tuple, list)) and server_info
                 else ""
             )
-            is_loopback_bound = bound_host in _LOOPBACK_HOSTS
-            if (self.allowed_mcp_hosts or origin_headers or is_loopback_bound or path == "/mcp") and (
-                req_host not in allowed_hosts
-            ):
+            allowed_hosts = _LOOPBACK_HOSTS | self.allowed_mcp_hosts
+            if bound_host in _TESTCLIENT_HOSTS:
+                allowed_hosts = allowed_hosts | _TESTCLIENT_HOSTS
+            # Unconditional Host allowlist enforcement across 0.0.0.0 & loopback (closes DNS-rebinding W5; M310 target)
+            if req_host not in allowed_hosts:
                 await self._send_json_error(
                     send,
                     status_code=403,
@@ -1352,6 +1529,10 @@ class SelectiveDiscloseRequest(BaseModel):
     scitt_cose_receipt_b64: str | None = None
     audience: DisclosureAudience | None = None
     joint_sar_agreement_digest: str | None = None
+    signed_joint_sar_agreement: dict[str, Any] | None = None
+    agreement_public_key_pem: str | None = None
+    agreement_trust_root: dict[str, Any] | None = None
+    agreement_evaluation_time_utc: str | None = None
 
 
 class VaultLegalHoldRequest(BaseModel):
@@ -1383,6 +1564,7 @@ class VaultVerifyShredRequest(BaseModel):
     trust_root: dict[str, Any] | None = None
     expected_log_id: str | None = None
     evaluation_time_utc: str | None = None
+    allow_simulated_clock: bool = False
 
 
 class TravelRuleVerifyRequest(BaseModel):
@@ -1664,6 +1846,8 @@ def _recover_matching_vault_salts(
     salts_sink_dir: Path,
     bundle_id: str,
     sd_claims: Mapping[str, Any],
+    *,
+    vault_kek: bytes | None = None,
 ) -> dict[str, str] | None:
     """Recover exact on-disk per-field salts iff existing `<bundle_id>.salts.json` commits identical `sd_claims`."""
     safe_id = _validate_vault_bundle_id(bundle_id)
@@ -1675,7 +1859,13 @@ def _recover_matching_vault_salts(
         if not final_path.is_file():
             return None
         try:
-            existing_obj = loads_strict_json(final_path.read_bytes())
+            kek, _ = resolve_vault_kek(salts_sink_dir, explicit_kek=vault_kek)
+            existing_obj = open_vault_salts_envelope(
+                final_path.read_bytes(),
+                expected_bundle_id=safe_id,
+                kek=kek,
+                allow_legacy_plaintext=True,
+            )
             if not isinstance(existing_obj, dict):
                 return None
             tree = SaltedClaimTree.from_salts_dict(existing_obj)
@@ -1686,20 +1876,38 @@ def _recover_matching_vault_salts(
     return None
 
 
-def _write_custodian_salts_atomic(salts_sink_dir: Path, bundle_id: str, salts_bytes: bytes) -> Path:
-    """Atomically write-once seal raw 256-bit salts inside the custodian enclave (`0o600` + fsync + anti-clobber)."""
+def _write_custodian_salts_atomic(
+    salts_sink_dir: Path,
+    bundle_id: str,
+    salts_bytes: bytes,
+    *,
+    vault_kek: bytes | None = None,
+) -> Path:
+    """Atomically write-once seal AEAD-encrypted 256-bit salts inside the custodian enclave (`0o600` + fsync + anti-clobber)."""
     safe_id = _validate_vault_bundle_id(bundle_id)
     salts_sink_dir.mkdir(parents=True, exist_ok=True)
     final_path = salts_sink_dir / f"{safe_id}.salts.json"
     lock_path = salts_sink_dir / f".{safe_id}.salts.lock"
-    incoming_obj = loads_strict_json(salts_bytes)
+    kek, _ = resolve_vault_kek(salts_sink_dir, explicit_kek=vault_kek)
+    incoming_obj = open_vault_salts_envelope(
+        salts_bytes,
+        expected_bundle_id=safe_id,
+        kek=kek,
+        allow_legacy_plaintext=True,
+    )
+    incoming_canonical = canonical_json(incoming_obj)
     incoming_root = str(incoming_obj.get("field_merkle_root") or "") if isinstance(incoming_obj, dict) else ""
     with cross_process_file_lock(lock_path):
         if final_path.is_file():
             existing_raw = final_path.read_bytes()
-            if existing_raw == salts_bytes:
+            existing_obj = open_vault_salts_envelope(
+                existing_raw,
+                expected_bundle_id=safe_id,
+                kek=kek,
+                allow_legacy_plaintext=True,
+            )
+            if canonical_json(existing_obj) == incoming_canonical:
                 return final_path
-            existing_obj = loads_strict_json(existing_raw)
             existing_root = (
                 str(existing_obj.get("field_merkle_root") or "") if isinstance(existing_obj, dict) else ""
             )
@@ -1707,8 +1915,14 @@ def _write_custodian_salts_atomic(salts_sink_dir: Path, bundle_id: str, salts_by
                 f"Write-once custodian salt conflict for bundle_id '{safe_id}': refusing to overwrite "
                 f"existing field_merkle_root={existing_root[:16]} with divergent {incoming_root[:16]}"
             )
+        sealed_envelope = seal_vault_salts_envelope(
+            bundle_id=safe_id,
+            field_merkle_root=incoming_root,
+            plaintext_salts_bytes=incoming_canonical,
+            kek=kek,
+        )
         try:
-            return atomic_write_secret_bytes(final_path, salts_bytes, fsync=True, refuse_overwrite=True)
+            return atomic_write_secret_bytes(final_path, sealed_envelope, fsync=True, refuse_overwrite=True)
         except AtomicWriteConflictError as exc:
             raise CustodianSaltConflictError(
                 f"Concurrent write-once custodian salt collision for bundle_id '{safe_id}'"
@@ -2243,6 +2457,12 @@ class _SidecarRuntime:
     default_trust_root: InstitutionalTrustRoot | None = None
     governance_root_public_key_pem: bytes | None = None
     vault_manager: CustodianVaultManager | None = None
+    access_policy: SidecarAccessPolicy = field(default_factory=SidecarAccessPolicy)
+    allow_simulated_clock_endpoints: bool = False
+    allow_raw_private_key_over_http: bool = False
+    strict_scitt_admission: bool = True
+    vault_kek: bytes | None = None
+    joint_sar_agreement_public_key_pem: bytes | None = None
     telemetry: _RuntimeTelemetry = field(default_factory=_RuntimeTelemetry)
     idempotency: _IdempotencyJournal = field(default_factory=_IdempotencyJournal)
     replay_workpapers: OrderedDict[str, tuple[Any, bytes | None]] = field(default_factory=OrderedDict)
@@ -2395,6 +2615,20 @@ class _SidecarRuntime:
             "log_store_healthy": log_store_healthy,
             "revision": runtime_revision,
             "build_sha": build_sha,
+            "security_posture": {
+                "role_separated_auth": self.access_policy.is_role_separated,
+                "authentication_required": self.access_policy.requires_authentication,
+                "public_readonly_showcase": self.access_policy.public_readonly_showcase,
+                "simulated_clock_endpoints_enabled": self.allow_simulated_clock_endpoints,
+                "raw_private_key_over_http_enabled": self.allow_raw_private_key_over_http,
+                "strict_scitt_admission": self.strict_scitt_admission,
+                "vault_encryption_at_rest": (
+                    self.vault_manager.encrypt_at_rest if self.vault_manager is not None else False
+                ),
+                "vault_kek_custody_mode": (
+                    self.vault_manager.kek_custody_mode if self.vault_manager is not None else "UNCONFIGURED"
+                ),
+            },
             "runtime_telemetry": self.telemetry.health_summary(),
         }
 
@@ -2537,6 +2771,17 @@ def create_sidecar_app(
     intake_public_key_pem: bytes | None = None,
     agent_trace_public_key_pem: bytes | None = None,
     api_token: str | None = None,
+    proposer_token: str | None = None,
+    mlro_token: str | None = None,
+    examiner_token: str | None = None,
+    vault_admin_token: str | None = None,
+    public_readonly_showcase: bool | None = None,
+    forbid_flat_token_mlro_approval: bool = False,
+    allow_simulated_clock_endpoints: bool | None = None,
+    allow_raw_private_key_over_http: bool | None = None,
+    strict_scitt_admission: bool = True,
+    vault_kek: bytes | None = None,
+    joint_sar_agreement_public_key_pem: bytes | None = None,
     max_request_body_bytes: int = DEFAULT_MAX_REQUEST_BODY_BYTES,
     max_inspector_entries: int = 128,
     bundle_store_dir: Path | None = None,
@@ -2607,7 +2852,10 @@ def create_sidecar_app(
         log_id = os.environ.get("ARGUS_LOG_ID", "").strip() or "argus-sidecar-log"
         tlog = TransparencyLog(log_id, log_signer, store=store)
 
-    env_salts_dir = os.environ.get("ARGUS_CUSTODIAN_SALTS_DIR", "").strip()
+    env_salts_dir = (
+        os.environ.get("ARGUS_CUSTODIAN_SALTS_DIR", "").strip()
+        or os.environ.get("ARGUS_VAULT_DIR", "").strip()
+    )
     salts_sink_dir: Path | None = custodian_salts_dir or (Path(env_salts_dir) if env_salts_dir else None)
 
     effective_token: str | None
@@ -2616,6 +2864,57 @@ def create_sidecar_app(
     else:
         env_tok = os.environ.get("ARGUS_API_TOKEN", "").strip()
         effective_token = env_tok or None
+
+    eff_proposer_tok = (
+        (proposer_token.strip() or None)
+        if proposer_token is not None
+        else (os.environ.get("ARGUS_PROPOSER_TOKEN", "").strip() or None)
+    )
+    eff_mlro_tok = (
+        (mlro_token.strip() or None)
+        if mlro_token is not None
+        else (os.environ.get("ARGUS_MLRO_TOKEN", "").strip() or None)
+    )
+    eff_examiner_tok = (
+        (examiner_token.strip() or None)
+        if examiner_token is not None
+        else (os.environ.get("ARGUS_EXAMINER_TOKEN", "").strip() or None)
+    )
+    eff_vault_admin_tok = (
+        (vault_admin_token.strip() or None)
+        if vault_admin_token is not None
+        else (os.environ.get("ARGUS_VAULT_ADMIN_TOKEN", "").strip() or None)
+    )
+    eff_public_readonly = (
+        bool(public_readonly_showcase)
+        if public_readonly_showcase is not None
+        else os.environ.get("ARGUS_PUBLIC_READONLY_SHOWCASE", "").strip().lower() in ("1", "true", "yes")
+    )
+    eff_allow_sim_clock = (
+        bool(allow_simulated_clock_endpoints)
+        if allow_simulated_clock_endpoints is not None
+        else os.environ.get("ARGUS_ALLOW_SIMULATED_CLOCK", "").strip().lower() in ("1", "true", "yes")
+    )
+    eff_allow_raw_priv_http = (
+        bool(allow_raw_private_key_over_http)
+        if allow_raw_private_key_over_http is not None
+        else os.environ.get("ARGUS_ALLOW_RAW_PRIVATE_KEY_OVER_HTTP", "").strip().lower() in ("1", "true", "yes")
+    )
+    eff_joint_sar_pub: bytes | None = joint_sar_agreement_public_key_pem or _load_public_key_pem_from_env(
+        "ARGUS_JOINT_SAR_PUBLIC_KEY_PEM"
+    )
+    if eff_joint_sar_pub is not None:
+        parse_public_key_pem_bundle(eff_joint_sar_pub)
+
+    access_policy = SidecarAccessPolicy(
+        api_token=effective_token,
+        proposer_token=eff_proposer_tok,
+        mlro_token=eff_mlro_tok,
+        examiner_token=eff_examiner_tok,
+        vault_admin_token=eff_vault_admin_tok,
+        public_readonly_showcase=eff_public_readonly,
+        forbid_flat_token_mlro_approval=forbid_flat_token_mlro_approval,
+    )
 
     env_bundle_dir = os.environ.get("ARGUS_BUNDLE_STORE_DIR", "").strip()
     effective_bundle_dir: Path | None = bundle_store_dir or (Path(env_bundle_dir) if env_bundle_dir else None)
@@ -2665,6 +2964,7 @@ def create_sidecar_app(
         _HardenedSidecarASGIMiddleware,
         max_body_bytes=max_request_body_bytes,
         api_token=effective_token,
+        access_policy=access_policy,
         allowed_origins=list(allowed_origins) if allowed_origins is not None else env_origins,
         allowed_mcp_hosts=list(allowed_mcp_hosts) if allowed_mcp_hosts is not None else env_hosts,
         telemetry=telemetry,
@@ -2769,7 +3069,11 @@ def create_sidecar_app(
 
     mcp_firewall = ArgusMCPServer(signer=signer, transparency_log=tlog, allow_filesystem_paths=False)
     idempotency_journal = _IdempotencyJournal(journal_dir=effective_bundle_dir)
-    vault_manager_obj = CustodianVaultManager(salts_sink_dir) if salts_sink_dir is not None else None
+    vault_manager_obj = (
+        CustodianVaultManager(salts_sink_dir, vault_kek=vault_kek)
+        if salts_sink_dir is not None
+        else None
+    )
     rt = _SidecarRuntime(
         app=app,
         signer=signer,
@@ -2787,6 +3091,12 @@ def create_sidecar_app(
         default_trust_root=default_trust_root_obj,
         governance_root_public_key_pem=default_gov_root_pub,
         vault_manager=vault_manager_obj,
+        access_policy=access_policy,
+        allow_simulated_clock_endpoints=eff_allow_sim_clock,
+        allow_raw_private_key_over_http=eff_allow_raw_priv_http,
+        strict_scitt_admission=bool(strict_scitt_admission),
+        vault_kek=vault_kek,
+        joint_sar_agreement_public_key_pem=eff_joint_sar_pub,
         telemetry=telemetry,
         idempotency=idempotency_journal,
     )
@@ -3464,7 +3774,7 @@ def _compile_sidecar_bundle(
     try:
         def _persist_enclave_salts(bid: str, sb: bytes) -> None:
             assert salts_sink_dir is not None
-            _write_custodian_salts_atomic(salts_sink_dir, bid, sb)
+            _write_custodian_salts_atomic(salts_sink_dir, bid, sb, vault_kek=rt.vault_kek)
             if rt.vault_manager is not None:
                 rt.vault_manager.seal_salts(bid, sb, sealed_at_utc=req.compiled_at_utc)
 
@@ -3482,6 +3792,8 @@ def _compile_sidecar_bundle(
             nonlocal recovered_existing_vault_salts
             assert salts_sink_dir is not None
             found = _recover_matching_vault_salts(salts_sink_dir, bid, sd_claims)
+            if found is None and rt.vault_kek is not None:
+                found = _recover_matching_vault_salts(salts_sink_dir, bid, sd_claims, vault_kek=rt.vault_kek)
             if found is not None:
                 recovered_existing_vault_salts = True
             return found
@@ -3700,7 +4012,11 @@ def _load_approval_source(rt: _SidecarRuntime, req: ApproveBundleRequest) -> _Lo
         eff_trace_pub = req.agent_trace_public_key_pem.encode("utf-8") if req.agent_trace_public_key_pem else rt.default_trace_pub
 
     try:
-        trust_root_obj = load_optional_trust_root(req.trust_root)
+        trust_root_obj = (
+            _resolve_verified_request_trust_root(rt, req.trust_root)
+            if (rt.default_trust_root is not None or rt.governance_root_public_key_pem is not None)
+            else load_optional_trust_root(req.trust_root)
+        )
         manifest_obj = loads_strict_json(manifest_bytes)
         sigs_obj = loads_strict_json(signatures_bytes)
         if not isinstance(manifest_obj, dict) or not isinstance(sigs_obj, dict):
@@ -3964,9 +4280,23 @@ def _approve_bundle_enclave(
     if salts_sink_dir is not None:
         try:
             safe_bid = _validate_vault_bundle_id(src.src_bundle_id)
-            vault_salts_file = salts_sink_dir / f"{safe_bid}.salts.json"
-            if vault_salts_file.is_file():
-                zip_members["salts.json"] = vault_salts_file.read_bytes()
+            if rt.vault_manager is not None:
+                try:
+                    zip_members["salts.json"] = canonical_json(rt.vault_manager.read_salts(safe_bid))
+                except FileNotFoundError:
+                    pass
+            else:
+                vault_salts_file = salts_sink_dir / f"{safe_bid}.salts.json"
+                if vault_salts_file.is_file():
+                    kek_tmp, _ = resolve_vault_kek(salts_sink_dir, explicit_kek=rt.vault_kek)
+                    zip_members["salts.json"] = canonical_json(
+                        open_vault_salts_envelope(
+                            vault_salts_file.read_bytes(),
+                            expected_bundle_id=safe_bid,
+                            kek=kek_tmp,
+                            allow_legacy_plaintext=True,
+                        )
+                    )
         except ValueError:
             pass
 
@@ -4005,7 +4335,7 @@ def _approve_bundle_enclave(
 
                     def _persist_rev2_salts(bid: str, sb: bytes) -> None:
                         assert salts_sink_dir is not None
-                        _write_custodian_salts_atomic(salts_sink_dir, bid, sb)
+                        _write_custodian_salts_atomic(salts_sink_dir, bid, sb, vault_kek=rt.vault_kek)
                         if rt.vault_manager is not None:
                             rt.vault_manager.seal_salts(bid, sb)
 
@@ -4022,7 +4352,7 @@ def _approve_bundle_enclave(
 
                     def _recover_rev2_salts(bid: str, sd_claims: Mapping[str, Any]) -> dict[str, str] | None:
                         assert salts_sink_dir is not None
-                        return _recover_matching_vault_salts(salts_sink_dir, bid, sd_claims)
+                        return _recover_matching_vault_salts(salts_sink_dir, bid, sd_claims, vault_kek=rt.vault_kek)
 
                     resealed, approval = resolve_typed_holes_and_reseal(
                         src_zip,
@@ -4216,6 +4546,183 @@ def _approve_bundle_enclave(
     }
 
 
+def _resolve_verified_request_trust_root(
+    rt: _SidecarRuntime,
+    raw_trust_root: Mapping[str, Any] | None,
+) -> InstitutionalTrustRoot | None:
+    """Resolve authoritative server TrustRoot or governance-verified request TrustRoot."""
+    if rt.default_trust_root is not None:
+        return rt.default_trust_root
+    if raw_trust_root is not None and rt.governance_root_public_key_pem is not None:
+        try:
+            cand_tr = load_optional_trust_root(raw_trust_root, verify=True)
+            if cand_tr is not None:
+                ok_ctr, _ = verify_institutional_trust_root(
+                    cand_tr,
+                    governance_root_public_key_pem=rt.governance_root_public_key_pem,
+                    require_root_key_if_signed=True,
+                )
+                if ok_ctr and cand_tr.signature is not None:
+                    return cand_tr
+        except Exception:
+            return None
+    return None
+
+
+_SIGNED_SCITT_DIGEST_FIELDS: tuple[str, ...] = (
+    "certificate_digest",
+    "reconciliation_digest",
+    "attestation_digest",
+    "report_digest",
+    "hold_digest",
+    "agreement_digest",
+    "index_digest",
+    "directory_digest",
+)
+
+
+def _admit_signed_scitt_leaf_or_403(
+    rt: _SidecarRuntime,
+    payload: Mapping[str, Any],
+    req: TransparencyAppendRequest,
+) -> None:
+    """Enforce fail-closed SCITT leaf admission: only signed ARGUS artifacts verified against server keys."""
+    auth_tr = _resolve_verified_request_trust_root(rt, req.trust_root)
+    candidate_pubs: list[bytes] = [rt.signer.public_key_pem()]
+    if rt.default_reviewer_signer is not None:
+        candidate_pubs.append(rt.default_reviewer_signer.public_key_pem())
+
+    def _verify_against_anchors(
+        domain: bytes,
+        digest_hex: str,
+        sig_dict: dict[str, str],
+        *,
+        allowed_roles: tuple[KeyRole, ...],
+        ts_utc: str | None = None,
+    ) -> bool:
+        for pub in candidate_pubs:
+            ok_s, _ = verify_any_signature_envelope(pub, domain, digest_hex, sig_dict)
+            if ok_s and sig_dict.get("signed_digest") == digest_hex:
+                return True
+        if auth_tr is not None:
+            for role in allowed_roles:
+                tv = auth_tr.verify_role_signature(
+                    sig_dict,
+                    required_role=role,
+                    domain=domain,
+                    signed_digest=digest_hex,
+                    self_asserted_timestamp_utc=ts_utc,
+                    evaluation_time_utc=req.trust_evaluation_time_utc,
+                )
+                if tv.verified:
+                    return True
+        return False
+
+    # 1. Verifiable CryptoShreddingCertificate leaf
+    if payload.get("certificate_version") == "argus-crypto-shred-v1":
+        try:
+            cert_obj = CryptoShreddingCertificate.from_dict(payload)
+            recomputed = canonical_digest(cert_obj.body_dict(), domain=CRYPTO_SHRED_CERT_DOMAIN)
+            if cert_obj.simulated_clock and not rt.allow_simulated_clock_endpoints:
+                raise ValueError("simulated_clock certificate forbidden")
+            if (
+                recomputed == cert_obj.certificate_digest
+                and _verify_against_anchors(
+                    CRYPTO_SHRED_CERT_SIG_DOMAIN,
+                    recomputed,
+                    cert_obj.signature,
+                    allowed_roles=("GOVERNANCE_ROOT", "MLRO_REVIEWER", "COMPILER"),
+                    ts_utc=cert_obj.shredded_at_utc,
+                )
+            ):
+                return
+        except Exception:
+            pass
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "UNVERIFIED_SCITT_LEAF_REJECTED",
+                "message": "CryptoShreddingCertificate SCITT leaf rejected: signature or retention check invalid",
+            },
+        )
+
+    # 2. Signed LegalHoldRecord leaf
+    if payload.get("hold_version") == "argus-legal-hold-v1":
+        try:
+            hold_obj = LegalHoldRecord.from_dict(payload)
+            recomputed = canonical_digest(hold_obj.body_dict(), domain=VAULT_LEGAL_HOLD_DOMAIN)
+            if recomputed == hold_obj.hold_digest and _verify_against_anchors(
+                VAULT_LEGAL_HOLD_SIG_DOMAIN,
+                recomputed,
+                hold_obj.signature,
+                allowed_roles=("GOVERNANCE_ROOT", "MLRO_REVIEWER", "COMPILER"),
+                ts_utc=hold_obj.effective_at_utc,
+            ):
+                return
+        except Exception:
+            pass
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "UNVERIFIED_SCITT_LEAF_REJECTED",
+                "message": "LegalHoldRecord SCITT leaf rejected: signature invalid",
+            },
+        )
+
+    # 3. Signed Joint SAR Co-Filer Agreement leaf
+    if payload.get("agreement_version") == "argus-joint-sar-agreement-v1":
+        try:
+            agr_obj = SignedJointSarAgreement.from_dict(payload)
+            recomputed = canonical_digest(agr_obj.body_dict(), domain=JOINT_SAR_AGREEMENT_DOMAIN)
+            if recomputed == agr_obj.agreement_digest and _verify_against_anchors(
+                JOINT_SAR_AGREEMENT_SIG_DOMAIN,
+                recomputed,
+                agr_obj.signature,
+                allowed_roles=("GOVERNANCE_ROOT", "MLRO_REVIEWER", "COMPILER"),
+                ts_utc=agr_obj.issued_at_utc,
+            ):
+                return
+        except Exception:
+            pass
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "UNVERIFIED_SCITT_LEAF_REJECTED",
+                "message": "SignedJointSarAgreement SCITT leaf rejected: signature invalid",
+            },
+        )
+
+    # 4. Other cryptographically signed ARGUS envelopes carrying a recognized digest + argus.* signature domain
+    raw_sig = payload.get("signature")
+    if isinstance(raw_sig, Mapping):
+        sig_dict = {str(k): str(v) for k, v in raw_sig.items()}
+        dom_str = sig_dict.get("domain", "")
+        signed_dig = sig_dict.get("signed_digest", "")
+        matched_field_digest = any(
+            isinstance(payload.get(df), str) and payload.get(df) == signed_dig
+            for df in _SIGNED_SCITT_DIGEST_FIELDS
+        )
+        if dom_str.startswith("argus.") and len(signed_dig) == 64 and matched_field_digest:
+            if _verify_against_anchors(
+                dom_str.encode("ascii"),
+                signed_dig,
+                sig_dict,
+                allowed_roles=("COMPILER", "MLRO_REVIEWER", "GOVERNANCE_ROOT"),
+            ):
+                return
+
+    raise HTTPException(
+        status_code=403,
+        detail={
+            "error": "UNVERIFIED_SCITT_LEAF_REJECTED",
+            "message": (
+                "SCITT transparency log rejected unsigned or unverified leaf payload: "
+                "submit a signed ARGUS receipt/certificate verifiable under server-pinned keys or TrustRoot"
+            ),
+        },
+    )
+
+
 def _register_approval_and_bundle_routes(rt: _SidecarRuntime) -> None:
     app = rt.app
     signer = rt.signer
@@ -4233,6 +4740,18 @@ def _register_approval_and_bundle_routes(rt: _SidecarRuntime) -> None:
         req_dict_for_idem = req.model_dump(mode="json", exclude={"idempotency_key", "reviewer_private_key_pem"})
 
         def _do_approve() -> dict[str, Any]:
+            if req.reviewer_private_key_pem is not None and not rt.allow_raw_private_key_over_http:
+                raise HTTPException(
+                    status_code=403,
+                    detail={
+                        "error": "RAW_PRIVATE_KEY_TRANSIT_FORBIDDEN",
+                        "message": (
+                            "Transmitting raw reviewer_private_key_pem over HTTP is disabled by default; "
+                            "submit a detached offline signature (approval_envelope + approval_signature + "
+                            "reviewer_public_key_pem) or configure enclave KMS/HSM custody"
+                        ),
+                    },
+                )
             src = _load_approval_source(rt, req)
             has_presigned = any(
                 x is not None for x in (req.approval_envelope, req.approval_signature, req.reviewer_public_key_pem)
@@ -4270,7 +4789,11 @@ def _register_approval_and_bundle_routes(rt: _SidecarRuntime) -> None:
     @app.post("/v1/verify-bundle")
     def verify_bundle_endpoint(req: VerifyBundleRequest) -> dict[str, Any]:
         try:
-            trust_root_obj = load_optional_trust_root(req.trust_root)
+            trust_root_obj = (
+            _resolve_verified_request_trust_root(rt, req.trust_root)
+            if (rt.default_trust_root is not None or rt.governance_root_public_key_pem is not None)
+            else load_optional_trust_root(req.trust_root)
+        )
             pub_pem = (
                 req.compiler_public_key_pem.encode("utf-8")
                 if req.compiler_public_key_pem
@@ -4456,6 +4979,10 @@ def _register_approval_and_bundle_routes(rt: _SidecarRuntime) -> None:
                             "message": f"Audit receipt leaf compiler signature invalid: {err_rs}",
                         },
                     )
+            elif rt.strict_scitt_admission:
+                # Fail-closed SCITT leaf admission policy (closes W3): reject arbitrary unsigned dicts
+                # that would pollute the sovereign transparency log or exhaust storage/witness budget.
+                _admit_signed_scitt_leaf_or_403(rt, payload, req)
             try:
                 _, proof = tlog.append_digest_leaf(payload)
             except Exception as exc:
@@ -4476,7 +5003,25 @@ def _register_approval_and_bundle_routes(rt: _SidecarRuntime) -> None:
         return tlog.current_sth().to_dict()
 
     @app.post("/v1/disclose")
-    def disclose_endpoint(req: SelectiveDiscloseRequest) -> dict[str, Any]:
+    def disclose_endpoint(req: SelectiveDiscloseRequest, request: Request) -> dict[str, Any]:
+        # Fail-closed tipping-off boundary (31 U.S.C. § 5318(g)(2), W1):
+        # omitting `audience` defaults to the strictest external safe-harbor profile (`SECTION_314B_PARTNER`),
+        # privileged audiences require `DISCLOSE_EXAMINER_PRIVILEGED`, and `JOINT_SAR_COFILER` requires
+        # a cryptographically signed `SignedJointSarAgreement` verified against server-pinned trust anchors.
+        effective_audience: DisclosureAudience = req.audience or "SECTION_314B_PARTNER"
+        principal: AuthenticatedPrincipal | None = getattr(request.state, "principal", None)
+        if effective_audience in ("SOVEREIGN_EXAMINER", "INTERNAL_MRM_VALIDATOR", "JOINT_SAR_COFILER"):
+            if principal is not None and not principal.has_capability(EndpointCapability.DISCLOSE_EXAMINER_PRIVILEGED):
+                raise HTTPException(
+                    status_code=403,
+                    detail={
+                        "error": "INSUFFICIENT_CAPABILITY",
+                        "message": (
+                            f"Audience {effective_audience!r} requires DISCLOSE_EXAMINER_PRIVILEGED "
+                            f"capability (caller role={principal.role!r})"
+                        ),
+                    },
+                )
         try:
             if req.salts is not None:
                 salts_payload = req.salts
@@ -4503,10 +5048,35 @@ def _register_approval_and_bundle_routes(rt: _SidecarRuntime) -> None:
                                 },
                             )
                     raise ValueError(f"Custodian salts vault entry not found for bundle_id '{safe_id}'")
-                salts_payload = loads_strict_json(vault_file.read_bytes())
+                if rt.vault_manager is not None:
+                    salts_payload = rt.vault_manager.read_salts(safe_id)
+                else:
+                    kek_d, _ = resolve_vault_kek(salts_sink_dir, explicit_kek=rt.vault_kek)
+                    salts_payload = open_vault_salts_envelope(
+                        vault_file.read_bytes(),
+                        expected_bundle_id=safe_id,
+                        kek=kek_d,
+                        allow_legacy_plaintext=True,
+                    )
             tree = SaltedClaimTree.from_salts_dict(salts_payload)
             scitt_proof = InclusionProof.from_dict(req.scitt_inclusion_proof) if req.scitt_inclusion_proof else None
             cose_raw = base64.b64decode(req.scitt_cose_receipt_b64) if req.scitt_cose_receipt_b64 else None
+            agreement_obj = (
+                SignedJointSarAgreement.from_dict(req.signed_joint_sar_agreement)
+                if req.signed_joint_sar_agreement is not None
+                else None
+            )
+            # Pin Joint SAR agreement verification strictly to server-configured trust anchors
+            # (never blindly accept a self-signed key pair supplied by the HTTP caller).
+            agr_tr: InstitutionalTrustRoot | None = rt.default_trust_root
+            agr_pub: bytes | None = None
+            if agr_tr is None:
+                if rt.joint_sar_agreement_public_key_pem is not None:
+                    agr_pub = rt.joint_sar_agreement_public_key_pem
+                elif rt.default_reviewer_signer is not None:
+                    agr_pub = rt.default_reviewer_signer.public_key_pem()
+                else:
+                    agr_pub = signer.public_key_pem()
             proof = create_selective_disclosure(
                 req.bundle_id,
                 tree,
@@ -4514,8 +5084,14 @@ def _register_approval_and_bundle_routes(rt: _SidecarRuntime) -> None:
                 scitt_leaf_payload=req.scitt_leaf_payload,
                 scitt_inclusion_proof=scitt_proof,
                 scitt_cose_receipt_bytes=cose_raw,
-                audience=req.audience,
+                audience=effective_audience,
+                require_audience=True,
                 joint_sar_agreement_digest=req.joint_sar_agreement_digest,
+                signed_joint_sar_agreement=agreement_obj,
+                require_signed_joint_sar_agreement=(effective_audience == "JOINT_SAR_COFILER"),
+                agreement_public_key_pem=agr_pub,
+                agreement_trust_root=agr_tr,
+                agreement_evaluation_time_utc=req.agreement_evaluation_time_utc,
             )
         except HTTPException:
             raise
@@ -4538,12 +5114,45 @@ def _register_approval_and_bundle_routes(rt: _SidecarRuntime) -> None:
         def _do_hold() -> dict[str, Any]:
             if rt.vault_manager is None:
                 raise HTTPException(status_code=400, detail="No custodian salts vault configured on this sidecar")
+            # Fail-closed LegalHold authority pinning (W10): NEVER let a caller supply a self-signed
+            # `public_key_pem` or unsigned `trust_root` to unilaterally release an active subpoena hold.
+            tr_obj = _resolve_verified_request_trust_root(rt, req.trust_root)
+            if req.trust_root is not None and tr_obj is None:
+                raise HTTPException(
+                    status_code=403,
+                    detail={
+                        "error": "UNTRUSTED_LEGAL_HOLD_SIGNER",
+                        "message": "Caller-supplied trust_root rejected: configure server default_trust_root or governance_root_public_key_pem",
+                    },
+                )
+            pub_pem: bytes | None
+            if tr_obj is not None:
+                pub_pem = None
+            else:
+                pinned_pem = (
+                    rt.default_reviewer_signer.public_key_pem()
+                    if rt.default_reviewer_signer is not None
+                    else signer.public_key_pem()
+                )
+                if req.public_key_pem is not None:
+                    try:
+                        supplied_spki = _pem_spki_components(req.public_key_pem.encode("utf-8"))
+                    except Exception:
+                        supplied_spki = frozenset()
+                    if not supplied_spki or supplied_spki != _pem_spki_components(pinned_pem):
+                        raise HTTPException(
+                            status_code=403,
+                            detail={
+                                "error": "UNTRUSTED_LEGAL_HOLD_SIGNER",
+                                "message": (
+                                    "Caller-supplied public_key_pem does not match server-pinned legal hold authority "
+                                    "(refusing self-signed legal hold placement or release)"
+                                ),
+                            },
+                        )
+                pub_pem = pinned_pem
             try:
                 hold_obj = LegalHoldRecord.from_dict(req.legal_hold)
-                pub_pem = req.public_key_pem.encode("utf-8") if req.public_key_pem else None
-                tr_obj = load_optional_trust_root(req.trust_root, verify=True) or rt.default_trust_root
-                if pub_pem is None and tr_obj is None and rt.default_reviewer_signer is not None:
-                    pub_pem = rt.default_reviewer_signer.public_key_pem()
                 status = rt.vault_manager.apply_legal_hold(
                     hold_obj,
                     public_key_pem=pub_pem,
@@ -4582,6 +5191,17 @@ def _register_approval_and_bundle_routes(rt: _SidecarRuntime) -> None:
         req_dict_for_idem = req.model_dump(mode="json", exclude={"idempotency_key"})
 
         def _do_shred() -> dict[str, Any]:
+            if req.allow_simulated_clock and not rt.allow_simulated_clock_endpoints:
+                raise HTTPException(
+                    status_code=403,
+                    detail={
+                        "error": "SIMULATED_CLOCK_FORBIDDEN",
+                        "message": (
+                            "Simulated clock crypto-shredding is forbidden in production mode "
+                            "(31 CFR 1010.430 5-year retention lock)"
+                        ),
+                    },
+                )
             if rt.vault_manager is None:
                 raise HTTPException(status_code=400, detail="No custodian salts vault configured on this sidecar")
             try:
@@ -4591,7 +5211,7 @@ def _register_approval_and_bundle_routes(rt: _SidecarRuntime) -> None:
                     evaluation_time_utc=req.evaluation_time_utc,
                     transparency_log=tlog if req.log_to_scitt else None,
                     enforce_wall_clock_floor=True,
-                    allow_simulated_clock=req.allow_simulated_clock,
+                    allow_simulated_clock=(req.allow_simulated_clock and rt.allow_simulated_clock_endpoints),
                 )
             except PrematureCryptoShredError as exc:
                 rt.telemetry.record_vault_premature_shred_blocked()
@@ -4648,6 +5268,7 @@ def _register_approval_and_bundle_routes(rt: _SidecarRuntime) -> None:
                 trust_root=tr_obj,
                 expected_log_id=req.expected_log_id,
                 evaluation_time_utc=req.evaluation_time_utc,
+                allow_simulated_clock=bool(req.allow_simulated_clock and rt.allow_simulated_clock_endpoints),
             )
             return {
                 "verified": ok_c,
@@ -5209,7 +5830,11 @@ def _register_cohort_and_governance_routes(rt: _SidecarRuntime) -> None:
                 if req.governance_root_public_key_pem
                 else None
             )
-            trust_root_obj = load_optional_trust_root(req.trust_root)
+            trust_root_obj = (
+            _resolve_verified_request_trust_root(rt, req.trust_root)
+            if (rt.default_trust_root is not None or rt.governance_root_public_key_pem is not None)
+            else load_optional_trust_root(req.trust_root)
+        )
             exp_aud: Any = req.expected_audience
             ok_d, errs_d, summary = verify_mrm_examination_dossier(
                 req.dossier_manifest,
@@ -5238,7 +5863,11 @@ def _register_cohort_and_governance_routes(rt: _SidecarRuntime) -> None:
         try:
             manifest = load_alert_queue_manifest(req.queue_manifest)
             proofs = [QueueCaseProofEntry.from_dict(p) for p in req.case_proofs]
-            trust_root_obj = load_optional_trust_root(req.trust_root)
+            trust_root_obj = (
+            _resolve_verified_request_trust_root(rt, req.trust_root)
+            if (rt.default_trust_root is not None or rt.governance_root_public_key_pem is not None)
+            else load_optional_trust_root(req.trust_root)
+        )
             qpol = (
                 WitnessQuorumPolicy.from_dict(req.expected_quorum_policy)
                 if req.expected_quorum_policy is not None
@@ -5653,11 +6282,14 @@ def _serialize_workbench_view_model(vm: Any) -> dict[str, Any]:
             "payload_digest": wc.get("expected_payload_digest"),
             "compiler_signature": wc.get("compiler_signature"),
             "compiler_public_key_pem": wc.get("compiler_public_key_pem"),
+            "approval_payload_digest": wc.get("approval_payload_digest"),
             "approval_digest": wc.get("approval_envelope_digest"),
             "reviewer_signature": wc.get("approval_signature"),
             "reviewer_public_key_pem": wc.get("reviewer_public_key_pem"),
+            "audit_receipt_payload_digest": wc.get("audit_receipt_payload_digest"),
             "receipt_digest": wc.get("audit_receipt_digest"),
             "receipt_signature": wc.get("audit_receipt_signature"),
+            "archive_security_error": wc.get("archive_security_error"),
             "sql_proof_digest": wc.get("sql_proof_digest"),
             "sql_proof_signature": wc.get("sql_proof_signature"),
             "sql_public_key_pem": wc.get("sql_public_key_pem"),
@@ -5670,6 +6302,7 @@ def _serialize_workbench_view_model(vm: Any) -> dict[str, Any]:
             "agent_trace_digest": wc.get("agent_trace_digest"),
             "agent_trace_signature": wc.get("agent_trace_signature"),
             "agent_trace_public_key_pem": wc.get("agent_trace_public_key_pem"),
+            "witness_cosignatures": list(wc.get("witness_cosignatures") or ()),
         },
     }
 
@@ -5906,12 +6539,19 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                 policy_pack=pack,
                 allow_exact_policy_fallback=True,
             )
+            def _seal_wb_salts(bid: str, sb: bytes) -> None:
+                if rt.salts_sink_dir is not None:
+                    _write_custodian_salts_atomic(rt.salts_sink_dir, bid, sb, vault_kek=rt.vault_kek)
+                    if rt.vault_manager is not None:
+                        rt.vault_manager.seal_salts(bid, sb)
+
             bundle = compile_signed_bundle(
                 prop,
                 led,
                 signer,
                 policy=ver_pol,
                 transparency_log=tlog,
+                on_salts_sealed=_seal_wb_salts if rt.salts_sink_dir is not None else None,
                 preverified_result=faq4_ver,
             )
             art = SealedInspectorArtifact.from_compiled_bundle(
@@ -5995,11 +6635,13 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             except Exception as exc:
                 raise HTTPException(status_code=400, detail=f"Invalid orchestration parameters: {exc}") from None
 
-            allow_priv = os.environ.get("ARGUS_ALLOW_NAT64_NETWORK", "1").strip().lower() in ("1", "true", "yes")
+            allow_nat64 = os.environ.get("ARGUS_ALLOW_NAT64_NETWORK", "1").strip().lower() in ("1", "true", "yes")
+            allow_priv = os.environ.get("ARGUS_ALLOW_PRIVATE_LLM_NETWORK", "0").strip().lower() in ("1", "true", "yes")
             allow_loopback = os.environ.get("ARGUS_ALLOW_LOOPBACK_LLM", "").strip().lower() in ("1", "true", "yes")
             neb_base = os.environ.get("ARGUS_NEBIUS_BASE_URL", "").strip()
             neb_kwargs: dict[str, Any] = {
                 "max_cumulative_cost_usd": budget_usd,
+                "allow_nat64_public_egress": allow_nat64,
                 "allow_private_network": allow_priv,
                 "allow_loopback_http": allow_loopback,
                 "load_dotenv": not bool(neb_base),
@@ -6282,12 +6924,19 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             if bound_trace is not None
             else ver_pol
         )
+        def _seal_studio_salts(bid: str, sb: bytes) -> None:
+            if rt.salts_sink_dir is not None:
+                _write_custodian_salts_atomic(rt.salts_sink_dir, bid, sb, vault_kek=rt.vault_kek)
+                if rt.vault_manager is not None:
+                    rt.vault_manager.seal_salts(bid, sb)
+
         bundle = compile_signed_bundle(
             prop,
             led,
             signer,
             policy=seal_pol,
             transparency_log=tlog,
+            on_salts_sealed=_seal_studio_salts if rt.salts_sink_dir is not None else None,
             preverified_result=ver_res if bound_trace is None else None,
         )
         art = SealedInspectorArtifact.from_compiled_bundle(
@@ -6324,6 +6973,10 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
         loop = asyncio.get_running_loop()
         event_queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue(maxsize=64)
         stream_cancelled = threading.Event()
+        # Pre-allocate deterministic run_id BEFORE spawning worker so client disconnects always halt
+        # the background LLM worker cleanly even when the caller omitted `run_id`.
+        eff_run_id = (req.run_id or "").strip() or uuid7()
+        eff_req = req.model_copy(update={"run_id": eff_run_id})
         raw_idle_timeout = os.environ.get("ARGUS_STREAM_CHUNK_IDLE_TIMEOUT_SECONDS", "").strip()
         try:
             chunk_idle_timeout_s = max(0.05, min(600.0, float(raw_idle_timeout))) if raw_idle_timeout else 130.0
@@ -6360,14 +7013,18 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
         def _worker() -> None:
             try:
                 final_res = _execute_workbench_investigation(
-                    req,
+                    eff_req,
                     on_stage_event=lambda stage_dict: _enqueue({"type": "stage", "stage": stage_dict}),
                 )
                 _enqueue({"type": "result", "data": final_res})
             except HTTPException as exc:
                 _enqueue({"type": "error", "status_code": exc.status_code, "detail": str(exc.detail)})
-            except Exception as exc:
-                _enqueue({"type": "error", "status_code": 500, "detail": f"Investigation stream error: {exc}"})
+            except Exception:
+                _enqueue({
+                    "type": "error",
+                    "status_code": 500,
+                    "detail": "Internal investigation stream error (scrubbed for 31 U.S.C. 5318(g)(2) safety)",
+                })
             finally:
                 with contextlib.suppress(RuntimeError):
                     loop.call_soon_threadsafe(_put_nowait_safe, None)
@@ -6396,12 +7053,11 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                     yield (json.dumps(item, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
             finally:
                 stream_cancelled.set()
-                if req.run_id:
-                    rt.request_run_halt(
-                        req.run_id.strip(),
-                        reason="NDJSON stream closed or disconnected by client",
-                        operator_id="ndjson-stream-cleanup",
-                    )
+                rt.request_run_halt(
+                    eff_run_id,
+                    reason="NDJSON stream closed or disconnected by client",
+                    operator_id="ndjson-stream-cleanup",
+                )
 
         return StreamingResponse(
             _ndjson_chunks(),
@@ -6474,7 +7130,20 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             agent_trace=rec.agent_trace,
             agent_trace_public_key_pem=signer.public_key_pem() if rec.agent_trace is not None else None,
         )
-        bundle = compile_signed_bundle(takeover_prop, led, signer, policy=pol, transparency_log=tlog)
+        def _seal_takeover_salts(bid: str, sb: bytes) -> None:
+            if rt.salts_sink_dir is not None:
+                _write_custodian_salts_atomic(rt.salts_sink_dir, bid, sb, vault_kek=rt.vault_kek)
+                if rt.vault_manager is not None:
+                    rt.vault_manager.seal_salts(bid, sb)
+
+        bundle = compile_signed_bundle(
+            takeover_prop,
+            led,
+            signer,
+            policy=pol,
+            transparency_log=tlog,
+            on_salts_sealed=_seal_takeover_salts if rt.salts_sink_dir is not None else None,
+        )
         art = SealedInspectorArtifact.from_compiled_bundle(
             bundle,
             compiler_public_key_pem=signer.public_key_pem(),

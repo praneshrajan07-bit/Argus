@@ -2384,7 +2384,7 @@ def test_stage4_approval_cli_crypto_and_settlement_edge_branches(
 
     # 2. Sidecar /v1/approve raw-bundle mode, plain enclave mode, CHANGES_REQUESTED, & all 400/403/404 paths
     led = _structuring_ledger()
-    app_no_rev = create_sidecar_app(compiler_signer=comp_signer)
+    app_no_rev = create_sidecar_app(compiler_signer=comp_signer, allow_raw_private_key_over_http=True)
     c_nr = TestClient(app_no_rev)
 
     plain_sub = ClaimIRSubmission(

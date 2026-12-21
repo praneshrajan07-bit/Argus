@@ -299,9 +299,11 @@ def test_m312_write_once_custodian_vault_blocks_retry_salt_clobber_and_preserves
         compile_signed_bundle(
             prop, ledger, signer, transparency_log=tlog, compiled_at_utc=fixed_ts, on_salts_sealed=seal_cb
         )
-    # Leaf #1 was NEVER appended and vault still unlocks leaf #0!
+    # Leaf #1 was NEVER appended and AEAD-encrypted vault still unlocks leaf #0 with zero plaintext salts on disk!
     assert tlog.tree_size == 1
-    persisted = SaltedClaimTree.from_salts_dict(json.loads((vault / f"{b1.bundle_id}.salts.json").read_text("utf-8")))
+    raw_vault_bytes = (vault / f"{b1.bundle_id}.salts.json").read_bytes()
+    assert b"salt_hex" not in raw_vault_bytes and b"argus-vault-aead-v1" in raw_vault_bytes
+    persisted = SaltedClaimTree.from_salts_dict(CustodianVaultManager(vault).read_salts(b1.bundle_id))
     assert b1.scitt_inclusion_proof is not None
     sd = create_selective_disclosure(
         b1.bundle_id,
@@ -709,12 +711,16 @@ def test_m318_sidecar_compute_backpressure_503_and_kms_dependency_failure_envelo
     tlog = TransparencyLog("bp-log", signer, store=_BlockingLogStore())
     app = create_sidecar_app(compiler_signer=signer, transparency_log=tlog, max_concurrent_compute=1)
     client = TestClient(app, raise_server_exceptions=False)
+    led_bp = _clean_benign_ledger("bp_scitt")
+    prop_bp, _ = compile_faq4_no_sar_clearance("CASE-BP-1", "ENT-1", led_bp)
+    rcpt_bp_1 = compile_signed_bundle(prop_bp, led_bp, signer, compiled_at_utc="2026-06-15T12:00:00Z").audit_receipt
+    rcpt_bp_2 = compile_signed_bundle(prop_bp, led_bp, signer, compiled_at_utc="2026-06-15T12:01:00Z").audit_receipt
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        fut1 = pool.submit(client.post, "/v1/transparency/append", json={"leaf_payload": {"slot": 1}})
+        fut1 = pool.submit(client.post, "/v1/transparency/append", json={"leaf_payload": rcpt_bp_1})
         assert entered.wait(timeout=3.0)
         # Slot 1 is held inside append_entry; concurrent request #2 MUST immediately fail with 503 COMPUTE_BACKPRESSURE!
-        r2 = client.post("/v1/transparency/append", json={"leaf_payload": {"slot": 2}})
+        r2 = client.post("/v1/transparency/append", json={"leaf_payload": rcpt_bp_2})
         release.set()
         r1 = fut1.result(timeout=5.0)
 
@@ -1383,6 +1389,7 @@ def test_m324_m325_m326_legal_hold_and_verifiable_crypto_shredding(tmp_path: Pat
         transparency_log=tlog,
         custodian_salts_dir=vault_dir,
         bundle_store_dir=store_dir,
+        allow_simulated_clock_endpoints=True,
     )
     client = TestClient(app)
     led = _clean_benign_ledger("m324_vault")
@@ -1499,10 +1506,14 @@ def test_m324_m325_m326_legal_hold_and_verifiable_crypto_shredding(tmp_path: Pat
         cert_obj,
         public_key_pem=comp.public_key_pem(),
         log_public_key_pem=log_signer.public_key_pem(),
+        allow_simulated_clock=True,
     )
     assert ok_sc and errs_sc == []
 
-    r_ver_shred = client.post("/v1/vault/verify-shred", json={"certificate": cert_obj.to_dict()})
+    r_ver_shred = client.post(
+        "/v1/vault/verify-shred",
+        json={"certificate": cert_obj.to_dict(), "allow_simulated_clock": True},
+    )
     assert r_ver_shred.status_code == 200 and r_ver_shred.json()["verified"] is True
 
     cert_file = tmp_path / "shred_cert.json"
@@ -1517,6 +1528,7 @@ def test_m324_m325_m326_legal_hold_and_verifiable_crypto_shredding(tmp_path: Pat
             "--verify-shred-cert", str(cert_file),
             "--compiler-pub", str(comp_pub),
             "--log-pub", str(log_pub),
+            "--allow-simulated-clock",
         ])
         == 0
     )
@@ -1776,7 +1788,7 @@ def test_selective_disclosure_trust_root_vault_edges_and_shred_tamper_guards(tmp
 
     # 5. verify_crypto_shredding_certificate TrustRoot + negative tamper matrix
     assert CRYPTO_SHRED_CERT_DOMAIN == b"argus.vault.shred_cert.v1"
-    ok_tr_c, errs_tr_c = verify_crypto_shredding_certificate(cert, trust_root=tr)
+    ok_tr_c, errs_tr_c = verify_crypto_shredding_certificate(cert, trust_root=tr, allow_simulated_clock=True)
     assert ok_tr_c and errs_tr_c == []
 
     with pytest.raises(ValueError, match="missing signature"):

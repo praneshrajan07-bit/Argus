@@ -45,7 +45,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     HOME=/tmp \
     TMPDIR=/tmp \
     PORT=8000 \
-    ARGUS_FORWARDED_ALLOW_IPS=127.0.0.1
+    ARGUS_FORWARDED_ALLOW_IPS=127.0.0.1 \
+    ARGUS_ALLOW_SIMULATED_CLOCK=0 \
+    ARGUS_ALLOW_PRIVATE_LLM_NETWORK=0 \
+    ARGUS_ALLOW_RAW_PRIVATE_KEY_OVER_HTTP=0
 
 # Runtime shared libraries required by z3-solver (libz3.so -> libgomp1, libstdc++6).
 # Zero curl/wget in runtime image; HEALTHCHECK uses pure-stdlib urllib.request.
@@ -70,7 +73,7 @@ RUN WHEEL_FILE="$(find /wheels -maxdepth 1 -name 'argus_verify-*.whl' | head -n 
          echo "Verifying promoted wheel SHA-256: expected=${EXPECTED_WHEEL_SHA256} actual=${ACTUAL_SHA}"; \
          test "${ACTUAL_SHA}" = "${EXPECTED_WHEEL_SHA256}"; \
        fi \
-    && pip install --no-cache-dir --prefer-binary "${WHEEL_FILE}[sidecar,smt]" \
+    && pip install --no-cache-dir --prefer-binary "${WHEEL_FILE}[sidecar,smt]" "cryptography>=46.0.0" "starlette>=0.50.0" "fastapi>=0.128.0" \
     && rm -rf /wheels
 
 # Build-time sovereignty gate: confirm Z3 QF_LIA, FIPS 204 ML-DSA-65 hybrid crypto, ASGI factory,

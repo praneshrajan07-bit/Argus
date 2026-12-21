@@ -1566,12 +1566,18 @@ def test_exploit_l3_6_enclave_zero_salt_transit_disclose_and_path_traversal_bloc
     body = resp.json()
     assert "salts" not in body and "salt_hex" not in resp.text and body["scitt_statement_b64"]
 
-    # Zero-salt-transit /v1/disclose: omit `salts`, sidecar resolves inside enclave and leaks 0 undisclosed salts!
+    # Zero-salt-transit /v1/disclose: omitting audience fails closed (403 on `disposition`); explicit SOVEREIGN_EXAMINER resolves inside AEAD enclave!
+    d_omit = client.post(
+        "/v1/disclose",
+        json={"bundle_id": body["bundle_id"], "reveal_fields": ["disposition"]},
+    )
+    assert d_omit.status_code == 403
     d_resp = client.post(
         "/v1/disclose",
         json={
             "bundle_id": body["bundle_id"],
             "reveal_fields": ["disposition"],
+            "audience": "SOVEREIGN_EXAMINER",
             "scitt_leaf_payload": body["audit_receipt"],
             "scitt_inclusion_proof": body["scitt_inclusion_proof"],
             "scitt_cose_receipt_b64": body["scitt_cose_receipt_b64"],

@@ -86,6 +86,26 @@ param allowedHosts string = ''
 param argusApiToken string = ''
 
 @secure()
+@description('Optional role-separated bearer token for ARGUS_PROPOSER_TOKEN (compile/verify/safe-314b only; cannot approve or shred).')
+param argusProposerToken string = ''
+
+@secure()
+@description('Optional role-separated bearer token for ARGUS_MLRO_TOKEN (independent MLRO approval & examiner disclosure).')
+param argusMlroToken string = ''
+
+@secure()
+@description('Optional role-separated bearer token for ARGUS_EXAMINER_TOKEN (privileged sovereign examiner disclosure only).')
+param argusExaminerToken string = ''
+
+@secure()
+@description('Optional role-separated bearer token for ARGUS_VAULT_ADMIN_TOKEN (legal holds & post-retention shredding only).')
+param argusVaultAdminToken string = ''
+
+@secure()
+@description('Optional 64-hex 256-bit Key Encryption Key for ChaCha20-Poly1305 custodian vault encryption at rest (zero disk key).')
+param argusVaultKekHex string = ''
+
+@secure()
 @description('Optional persistent Ed25519 private PEM for ARGUS_SIGNING_KEY_PEM across cold starts.')
 param argusSigningKeyPem string = ''
 
@@ -137,11 +157,43 @@ var keyVaultCryptoUserRoleId = subscriptionResourceId('Microsoft.Authorization/r
 var keyVaultSecretsUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458b-17de-408a-b874-0445c86b69e6')
 var openAiUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd')
 
+var hasAnyAuthToken = !empty(argusApiToken) || !empty(argusProposerToken) || !empty(argusMlroToken) || !empty(argusExaminerToken) || !empty(argusVaultAdminToken)
+
 var containerSecrets = concat(
   !empty(argusApiToken) ? [
     {
       name: 'argus-api-token'
       value: argusApiToken
+    }
+  ] : [],
+  !empty(argusProposerToken) ? [
+    {
+      name: 'argus-proposer-token'
+      value: argusProposerToken
+    }
+  ] : [],
+  !empty(argusMlroToken) ? [
+    {
+      name: 'argus-mlro-token'
+      value: argusMlroToken
+    }
+  ] : [],
+  !empty(argusExaminerToken) ? [
+    {
+      name: 'argus-examiner-token'
+      value: argusExaminerToken
+    }
+  ] : [],
+  !empty(argusVaultAdminToken) ? [
+    {
+      name: 'argus-vault-admin-token'
+      value: argusVaultAdminToken
+    }
+  ] : [],
+  !empty(argusVaultKekHex) ? [
+    {
+      name: 'argus-vault-kek-hex'
+      value: argusVaultKekHex
     }
   ] : [],
   !empty(argusSigningKeyPem) ? [
@@ -202,6 +254,22 @@ var baseEnv = concat(
       name: 'ARGUS_DEPLOYMENT_PROFILE'
       value: deploymentProfile
     }
+    {
+      name: 'ARGUS_PUBLIC_READONLY_SHOWCASE'
+      value: hasAnyAuthToken ? '0' : '1'
+    }
+    {
+      name: 'ARGUS_ALLOW_SIMULATED_CLOCK'
+      value: '0'
+    }
+    {
+      name: 'ARGUS_ALLOW_PRIVATE_LLM_NETWORK'
+      value: '0'
+    }
+    {
+      name: 'ARGUS_ALLOW_RAW_PRIVATE_KEY_OVER_HTTP'
+      value: '0'
+    }
   ],
   isFrontier ? [
     {
@@ -211,6 +279,10 @@ var baseEnv = concat(
     {
       name: 'ARGUS_BUNDLE_STORE_DIR'
       value: '/var/lib/argus/bundles'
+    }
+    {
+      name: 'ARGUS_CUSTODIAN_SALTS_DIR'
+      value: '/var/lib/argus/vault'
     }
     {
       name: 'ARGUS_VAULT_DIR'
@@ -242,6 +314,36 @@ var secretEnv = concat(
     {
       name: 'ARGUS_API_TOKEN'
       secretRef: 'argus-api-token'
+    }
+  ] : [],
+  !empty(argusProposerToken) ? [
+    {
+      name: 'ARGUS_PROPOSER_TOKEN'
+      secretRef: 'argus-proposer-token'
+    }
+  ] : [],
+  !empty(argusMlroToken) ? [
+    {
+      name: 'ARGUS_MLRO_TOKEN'
+      secretRef: 'argus-mlro-token'
+    }
+  ] : [],
+  !empty(argusExaminerToken) ? [
+    {
+      name: 'ARGUS_EXAMINER_TOKEN'
+      secretRef: 'argus-examiner-token'
+    }
+  ] : [],
+  !empty(argusVaultAdminToken) ? [
+    {
+      name: 'ARGUS_VAULT_ADMIN_TOKEN'
+      secretRef: 'argus-vault-admin-token'
+    }
+  ] : [],
+  !empty(argusVaultKekHex) ? [
+    {
+      name: 'ARGUS_VAULT_KEK_HEX'
+      secretRef: 'argus-vault-kek-hex'
     }
   ] : [],
   !empty(argusSigningKeyPem) ? [

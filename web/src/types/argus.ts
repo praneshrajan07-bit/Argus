@@ -183,15 +183,25 @@ export interface PolicyRuleVM {
   triggered: boolean;
 }
 
+export interface WitnessCosignatureEnvelope {
+  witness_id: string;
+  witness_public_key_pem?: string | null;
+  cosig_digest?: string | null;
+  signature?: Record<string, unknown> | null;
+}
+
 export interface WebCryptoEnvelope {
   payload_digest?: string | null;
   compiler_signature?: string | Record<string, unknown> | null;
   compiler_public_key_pem?: string | null;
+  approval_payload_digest?: string | null;
   approval_digest?: string | null;
   reviewer_signature?: string | Record<string, unknown> | null;
   reviewer_public_key_pem?: string | null;
+  audit_receipt_payload_digest?: string | null;
   receipt_digest?: string | null;
   receipt_signature?: string | Record<string, unknown> | null;
+  archive_security_error?: string | null;
   sql_proof_digest?: string | null;
   sql_proof_signature?: string | Record<string, unknown> | null;
   sql_public_key_pem?: string | null;
@@ -204,6 +214,7 @@ export interface WebCryptoEnvelope {
   agent_trace_digest?: string | null;
   agent_trace_signature?: string | Record<string, unknown> | null;
   agent_trace_public_key_pem?: string | null;
+  witness_cosignatures?: WitnessCosignatureEnvelope[];
 }
 
 export interface WorkbenchViewModel {
@@ -299,6 +310,7 @@ export interface DomainCryptoAuditResult {
   label: string;
   status: "VERIFIED" | "FAILED" | "KEY_NOT_SUPPLIED" | "NOT_ATTACHED" | "PQC_SERVER_ONLY";
   detail: string;
+  reason?: string;
 }
 
 export interface EvidenceDocumentInput {

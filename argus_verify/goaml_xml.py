@@ -311,6 +311,7 @@ def compile_goaml_str_xml(
     *,
     config: GoAMLReportingEntityConfig | Mapping[str, Any] | None = None,
     narrative_text: str | None = None,
+    fx_rates_to_local: Mapping[str, str] | None = None,
 ) -> GoAMLCompilationResult:
     """Compile a verified investigation + pinned CanonicalLedger into UNODC goAML 5.0 / EU AMLR Art. 69 STR XML."""
     cfg = (
@@ -327,9 +328,21 @@ def compile_goaml_str_xml(
     if not eligible_txs:
         raise ValueError("Cannot compile goAML 5.0 STR XML without at least one cited eligible ledger transaction")
 
-    # Select local currency: config currency if matching ledger txs exist, else dominant cited currency
+    # Select local currency: config currency if matching ledger txs exist or FX rates provided, else dominant cited currency
     tx_currencies = sorted({tx.currency for tx in eligible_txs})
-    local_ccy = cfg.currency_code_local if cfg.currency_code_local in tx_currencies else tx_currencies[0]
+    if len(tx_currencies) == 1:
+        local_ccy = cfg.currency_code_local if (cfg.currency_code_local == tx_currencies[0] or fx_rates_to_local) else tx_currencies[0]
+    else:
+        local_ccy = cfg.currency_code_local if cfg.currency_code_local in tx_currencies or fx_rates_to_local else tx_currencies[0]
+
+    norm_fx: dict[str, Decimal] = {}
+    if fx_rates_to_local:
+        for k, v in fx_rates_to_local.items():
+            ccy_k = str(k).strip().upper()
+            rate_d = Decimal(str(v).strip())
+            if not rate_d.is_finite() or rate_d <= 0:
+                raise ValueError(f"goAML fx_rates_to_local[{ccy_k!r}] must be a finite positive decimal")
+            norm_fx[ccy_k] = rate_d
 
     sub_dt = (
         parse_utc_timestamp(cfg.submission_date_utc)
@@ -370,12 +383,23 @@ def compile_goaml_str_xml(
     _add_el(root, "reason", reason_text)
     _add_el(root, "action", f"ARGUS_VERIFIED_STR_REVIEW_PACKAGE:{proposal.disposition}")
 
-    # Transactions in deterministic chronological/ID order
+    # Transactions in deterministic chronological/ID order (fail closed on unconverted multi-currency summation)
     total_amounts: list[Decimal] = []
     for tx in sorted(eligible_txs, key=lambda t: (t.event_at, t.id)):
         net_amt = ledger.net_amount(tx.id)
-        amt_str = decimal_string(net_amt)
-        total_amounts.append(net_amt)
+        if tx.currency == local_ccy:
+            local_amt = net_amt
+        elif tx.fx_counter_currency == local_ccy and tx.fx_counter_amount is not None:
+            local_amt = Decimal(str(tx.fx_counter_amount))
+        elif tx.currency in norm_fx:
+            local_amt = (net_amt * norm_fx[tx.currency]).quantize(Decimal("0.01"))
+        else:
+            raise ValueError(
+                f"Cannot sum unconverted multi-currency transaction '{tx.id}' ({tx.currency}) into goAML "
+                f"local currency '{local_ccy}' without verified fx_counter_amount or explicit fx_rates_to_local"
+            )
+        amt_str = decimal_string(local_amt)
+        total_amounts.append(local_amt)
         tx_el = _add_el(root, "transaction")
         _add_el(tx_el, "transactionnumber", tx.id)
         _add_el(
@@ -386,6 +410,8 @@ def compile_goaml_str_xml(
         _add_el(tx_el, "transmode_code", (tx.payment_format or tx.event_type).upper())
         _add_el(tx_el, "amount_local", amt_str)
         _add_el(tx_el, "currency_code", tx.currency)
+        if tx.currency != local_ccy:
+            _add_el(tx_el, "foreign_amount", decimal_string(net_amt))
 
         from_side = _add_el(tx_el, "t_from_my_client")
         _add_el(from_side, "from_funds_code", tx.event_type.upper())

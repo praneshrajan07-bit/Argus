@@ -22,10 +22,10 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: ${{ matrix.python-version }}
           allow-prereleases: true
@@ -76,10 +76,10 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: ${{ matrix.python-version }}
           allow-prereleases: true
@@ -102,7 +102,7 @@ jobs:
         run: |
           pytest tests/ --cov=argus_verify --cov-report=term-missing --cov-report=json:/tmp/argus-coverage.json --cov-fail-under=90.0 -v
           python -B scripts/check_diff_coverage.py --coverage-json /tmp/argus-coverage.json --min-total-coverage 90.0 --min-diff-coverage 90.0 --min-module-coverage 90.0
-      - name: Run 341-mutant source-level compliance mutation gate (100% kill required)
+      - name: Run 350-mutant source-level compliance mutation gate (100% kill required)
         if: matrix.python-version == '3.12'
         env:
           PYTHONHASHSEED: "0"
@@ -134,24 +134,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
           cache: "pip"
           cache-dependency-path: pyproject.toml
-      - name: Audit 4 core runtime dependencies, CycloneDX 1.6 SBOM+CBOM, IaC, reproducible wheel & SCITT+PQC provenance
+      - name: Audit core + sidecar + smt dependencies, CycloneDX 1.6 SBOM+CBOM, IaC, reproducible wheel & SCITT+PQC provenance
         env:
           PYTHONHASHSEED: "0"
           SOURCE_DATE_EPOCH: "1795996800"
         run: |
           python -m pip install --upgrade pip
-          pip install -e . pip-audit "setuptools>=77.0.3"
+          pip install -e ".[sidecar,smt]" pip-audit "setuptools>=77.0.3"
           python -B scripts/generate_sbom.py --check --build-reproducible-wheel /tmp/argus_ci_wheel --attest-release-dir /tmp/argus_ci_wheel --verify-release-dir /tmp/argus_ci_wheel
           python -B scripts/verify_deployment.py --audit-iac
-          pip-audit
+          pip-audit --strict
       - name: Upload CycloneDX 1.6 SBOM + CBOM
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: argus-verify-sbom
           path: sbom.cdx.json
@@ -160,27 +160,29 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "24"
           cache: "npm"
           cache-dependency-path: web/package-lock.json
-      - name: Install Enterprise Workbench dependencies, type-check & build production bundle
+      - name: Install Enterprise Workbench dependencies, audit CVEs, verify WebCrypto parity & build SRI bundle
         working-directory: web
         run: |
           if [ -f package-lock.json ]; then
-            npm ci --no-audit --no-fund
+            npm ci --no-fund
           else
-            npm install --no-audit --no-fund
+            npm install --no-fund
           fi
+          npm audit --audit-level=high
           npm run typecheck
+          npm run verify:webcrypto
           npm run build
-      - name: Verify zero external CDN URLs in production web/dist bundle
+      - name: Verify zero external CDN URLs and mandatory SHA-384 SRI in production web/dist bundle
         run: |
           python - <<'PY'
           from pathlib import Path
-          import sys
+          import re, sys
           forbidden = ("cdn.jsdelivr.net", "fonts.googleapis.com", "unpkg.com", "cdnjs.cloudflare.com")
           bad = []
           for p in sorted(Path("web/dist").rglob("*")):
@@ -192,5 +194,10 @@ jobs:
           if bad:
               print("FORBIDDEN_EXTERNAL_CDN_IN_WEB_DIST:", bad, file=sys.stderr)
               sys.exit(1)
-          print("WEB_WORKBENCH_ZERO_CDN_VERIFIED")
+          idx = Path("web/dist/index.html").read_text(encoding="utf-8")
+          asset_tags = re.findall(r"<(?:script|link)\b[^>]*/assets/[^>]*>", idx)
+          if not asset_tags or any('integrity="sha384-' not in t for t in asset_tags):
+              print("MISSING_SHA384_SRI_IN_WEB_DIST:", asset_tags, file=sys.stderr)
+              sys.exit(1)
+          print(f"WEB_WORKBENCH_ZERO_CDN_AND_SRI_VERIFIED ({len(asset_tags)} SRI-pinned assets)")
           PY

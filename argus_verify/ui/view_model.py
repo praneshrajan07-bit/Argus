@@ -17,6 +17,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import stat
 import threading
 import time
@@ -62,6 +63,7 @@ InspectorVerdict = Literal[
 _UNRESOLVED_HOLE_APPROVAL_GATE_PREFIX: str = (
     "Independent MLRO/BSA reviewer approval envelope is mandatory: bundle carries "
 )
+_SAFE_CLI_IDENTIFIER_RE: re.Pattern[str] = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
 
 VERDICT_METADATA: dict[InspectorVerdict, dict[str, str]] = {
     "TAMPERED_OR_FAILED": {
@@ -1511,8 +1513,18 @@ def _build_governance_panel(
         sorted({str(c) for c in (case_meta.get("material_contributors") or ()) if isinstance(c, str)})
     )
     safe_cli_name = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in case_id_str)[:48] or "case"
+    if safe_cli_name.startswith("-") or not _SAFE_CLI_IDENTIFIER_RE.fullmatch(safe_cli_name):
+        safe_cli_name = f"case_{safe_cli_name.lstrip('-')}"[:48] or "case"
     unresolved_hole_ids = [h.hole_id for h in typed_hole_rows if not h.is_resolved]
-    if unresolved_count > 0 or unresolved_hole_ids:
+    unsafe_hole_ids = [hid for hid in unresolved_hole_ids if not _SAFE_CLI_IDENTIFIER_RE.fullmatch(hid)]
+    if unsafe_hole_ids:
+        # Fail-closed paste-jacking defense (W4): never interpolate untrusted manifest hole_id tokens
+        # containing whitespace, quotes, or shell metacharacters into an executable CLI template.
+        signoff_cmd = (
+            "# CLI TEMPLATE WITHHELD BY PASTE-JACKING GUARD: untrusted manifest contains unsafe TypedHole "
+            "identifier(s) failing ^[A-Za-z0-9._:-]{1,64}$; inspect manifest.json manually before signing."
+        )
+    elif unresolved_count > 0 or unresolved_hole_ids:
         hole_flags = " ".join(
             f'--resolve-hole {hid}="<independent MLRO rationale>"'
             for hid in (unresolved_hole_ids or ["HOLE-ID"])

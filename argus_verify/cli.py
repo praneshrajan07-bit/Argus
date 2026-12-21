@@ -1991,6 +1991,7 @@ class _VerifyModeHandlers:
             log_public_key_pem=log_pub,
             trust_root=tr_obj,
             evaluation_time_utc=getattr(args, "trust_eval_time", None),
+            allow_simulated_clock=bool(getattr(args, "allow_simulated_clock", False)),
         )
         out = {
             "verified": ok_c,
@@ -3880,6 +3881,11 @@ def _register_verify_subparser(sub: Any, argparse_mod: Any) -> None:
         "--verify-shred-cert",
         default=None,
         help="Verify a zero-PII CryptoShreddingCertificate JSON file offline against --pub / --log-pub / --trust-root",
+    )
+    g_keys.add_argument(
+        "--allow-simulated-clock",
+        action="store_true",
+        help="Explicit test-only opt-in allowing --verify-shred-cert to accept simulated_clock=True certificates",
     )
     g_keys.add_argument("--log-key", default=None, help="Ed25519 or Hybrid private key PEM for SCITT log")
     g_keys.add_argument("--log-id", default="argus-local-log")

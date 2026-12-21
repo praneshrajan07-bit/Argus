@@ -10,8 +10,10 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
-import { runBrowserWebCryptoAudit } from "../crypto/webcryptoVerifier";
+import { detectClientTamperOverride, runBrowserWebCryptoAudit } from "../crypto/webcryptoVerifier";
 import type { DomainCryptoAuditResult, ProofSpan, WorkbenchCaseResponse } from "../types/argus";
+
+const SAFE_REVIEWER_ID_RE = /^[A-Za-z0-9._:@-]{1,64}$/;
 
 interface SarProofWorkbenchProps {
   caseData: WorkbenchCaseResponse;
@@ -80,19 +82,38 @@ export function SarProofWorkbench({ caseData }: SarProofWorkbenchProps) {
     [orderedLedgerEdges, safeLedgerPage],
   );
 
+  const trimmedReviewerId = reviewerId.trim();
+  const invalidReviewerId = trimmedReviewerId.length > 0 && !SAFE_REVIEWER_ID_RE.test(trimmedReviewerId);
+  const cliTemplateWithheld = p3.mlro_signoff_cli_template.startsWith("# CLI TEMPLATE WITHHELD");
+
   const sodConflict = useMemo(() => {
-    const cleaned = reviewerId.trim().toLowerCase();
+    const cleaned = trimmedReviewerId.toLowerCase();
     if (!cleaned) return false;
     return p3.material_contributors.some((c) => c.toLowerCase() === cleaned);
-  }, [reviewerId, p3.material_contributors]);
+  }, [trimmedReviewerId, p3.material_contributors]);
+
+  const cliCopyBlocked = sodConflict || invalidReviewerId || cliTemplateWithheld;
 
   const synthesizedCli = useMemo(() => {
-    if (!reviewerId.trim()) return p3.mlro_signoff_cli_template;
-    return p3.mlro_signoff_cli_template.replace(/--reviewer-id\s+\S+/, `--reviewer-id ${reviewerId.trim()}`);
-  }, [p3.mlro_signoff_cli_template, reviewerId]);
+    if (cliTemplateWithheld) return p3.mlro_signoff_cli_template;
+    if (!trimmedReviewerId) return p3.mlro_signoff_cli_template;
+    if (invalidReviewerId) {
+      return "# BLOCKED BY PASTE-JACKING GUARD: Reviewer ID must match ^[A-Za-z0-9._:@-]{1,64}$";
+    }
+    return p3.mlro_signoff_cli_template.replace(/--reviewer-id\s+\S+/, `--reviewer-id ${trimmedReviewerId}`);
+  }, [p3.mlro_signoff_cli_template, trimmedReviewerId, invalidReviewerId, cliTemplateWithheld]);
+
+  const clientTamper = useMemo(
+    () => detectClientTamperOverride(cryptoResults, vm.verdict, p3.unresolved_typed_hole_count),
+    [cryptoResults, vm.verdict, p3.unresolved_typed_hole_count],
+  );
+  const effectiveVerdict = clientTamper.tampered ? "TAMPERED_OR_FAILED" : vm.verdict;
+  const effectiveVerdictToken = clientTamper.tampered
+    ? "[CRITICAL BREAK // CLIENT_WEBCRYPTO_TAMPER_CAUGHT]"
+    : vm.verdict_token;
 
   async function handleCopyCli() {
-    if (sodConflict) return;
+    if (cliCopyBlocked) return;
     try {
       await navigator.clipboard.writeText(synthesizedCli);
       setCopiedCli(true);
@@ -108,15 +129,15 @@ export function SarProofWorkbench({ caseData }: SarProofWorkbenchProps) {
       <div className="panel-card">
         <div className="panel-header" style={{ flexWrap: "wrap" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <span className={`verdict-pill verdict-${vm.verdict}`}>
-              {vm.verdict === "VERIFIED_MLRO_APPROVED" ? (
+            <span className={`verdict-pill verdict-${effectiveVerdict}`}>
+              {effectiveVerdict === "VERIFIED_MLRO_APPROVED" ? (
                 <ShieldCheck size={14} />
-              ) : vm.verdict === "TAMPERED_OR_FAILED" ? (
+              ) : effectiveVerdict === "TAMPERED_OR_FAILED" ? (
                 <ShieldAlert size={14} />
               ) : (
                 <AlertTriangle size={14} />
               )}
-              {vm.verdict_token}
+              {effectiveVerdictToken}
             </span>
             <span className="mono" style={{ fontSize: 12, color: "var(--ink-secondary)" }}>
               {p5.case_id} · {p5.bundle_id}
@@ -421,10 +442,17 @@ export function SarProofWorkbench({ caseData }: SarProofWorkbenchProps) {
                 </div>
               )}
 
+              {invalidReviewerId && (
+                <div className="verdict-pill verdict-TAMPERED_OR_FAILED" style={{ whiteSpace: "normal" }}>
+                  <ShieldAlert size={14} />
+                  INVALID REVIEWER ID: Only alphanumeric characters and <code>._:@-</code> (1–64 chars) are allowed in the offline signing CLI.
+                </div>
+              )}
+
               <div>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
                   <span className="kpi-label">Zero-Keyless-Browser Offline Signing CLI</span>
-                  <button type="button" className="btn" disabled={sodConflict} onClick={handleCopyCli} style={{ padding: "3px 8px" }}>
+                  <button type="button" className="btn" disabled={cliCopyBlocked} onClick={handleCopyCli} style={{ padding: "3px 8px" }}>
                     {copiedCli ? <Check size={12} /> : <Copy size={12} />} {copiedCli ? "Copied" : "Copy CLI"}
                   </button>
                 </div>
@@ -466,6 +494,18 @@ export function SarProofWorkbench({ caseData }: SarProofWorkbenchProps) {
                     </span>
                   </div>
                 ))
+              )}
+              {clientTamper.tampered && (
+                <div className="kpi-card" style={{ borderColor: "var(--fail-border)", padding: 10 }}>
+                  <div className="kpi-label" style={{ color: "var(--fail-ink)" }}>
+                    Browser SubtleCrypto Override Triggered ({clientTamper.reasons.length})
+                  </div>
+                  {clientTamper.reasons.map((reason, idx) => (
+                    <div key={idx} className="mono" style={{ fontSize: 11, color: "var(--fail-ink)" }}>
+                      • {reason}
+                    </div>
+                  ))}
+                </div>
               )}
               {p5.audit_errors.length > 0 && (
                 <div className="kpi-card" style={{ borderColor: "var(--fail-border)", padding: 10 }}>

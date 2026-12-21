@@ -37,6 +37,7 @@ MODULE_STRATA: dict[str, int] = {
     # Stratum 0: Sovereign Foundation (version, canonical math, confidentiality, crypto, envelopes, transparency)
     "argus_verify._version": 0,
     "argus_verify.canonical": 0,
+    "argus_verify.capabilities": 0,
     "argus_verify.confidentiality": 0,
     "argus_verify.crypto": 0,
     "argus_verify.kms": 0,

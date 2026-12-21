@@ -247,6 +247,15 @@ def audit_bicep_finops_and_sovereignty_policy(bicep_text: str) -> list[str]:
     if not re.search(r"ghcr\.io/", code):
         errors.append("BICEP_MISSING_GHCR_DEFAULT: default containerImage must pull from ghcr.io (zero ACR)")
 
+    for req_env in (
+        "ARGUS_PUBLIC_READONLY_SHOWCASE",
+        "ARGUS_ALLOW_SIMULATED_CLOCK",
+        "ARGUS_ALLOW_PRIVATE_LLM_NETWORK",
+        "ARGUS_ALLOW_RAW_PRIVATE_KEY_OVER_HTTP",
+    ):
+        if req_env not in code:
+            errors.append(f"BICEP_MISSING_SECURITY_ENV: {req_env} must be explicitly pinned in infra/azure/main.bicep")
+
     return errors
 
 
@@ -300,6 +309,14 @@ def audit_dockerfile_hardening_policy(
         errors.append(
             "DOCKERFILE_MISSING_WHEEL_PROMOTION_VERIFY: Dockerfile must support EXPECTED_WHEEL_SHA256 verification for promoted CI wheels"
         )
+
+    for req_df_env in (
+        "ARGUS_ALLOW_SIMULATED_CLOCK=0",
+        "ARGUS_ALLOW_PRIVATE_LLM_NETWORK=0",
+        "ARGUS_ALLOW_RAW_PRIVATE_KEY_OVER_HTTP=0",
+    ):
+        if req_df_env not in dockerfile_text:
+            errors.append(f"DOCKERFILE_MISSING_FAIL_CLOSED_ENV: {req_df_env} required in runtime image")
 
     ignore_lines = {ln.strip() for ln in dockerignore_text.splitlines() if ln.strip() and not ln.strip().startswith("#")}
     for required_line in (
@@ -368,6 +385,27 @@ def audit_release_workflow_policy(workflow_text: str) -> list[str]:
         errors.append(
             "RELEASE_WORKFLOW_MISSING_ROLLBACK_CONVERGENCE_GUARD: deploy-azure-aca must fail closed when ROLLBACK_REV is empty or unchanged"
         )
+    return errors
+
+
+_GHA_USES_RE = re.compile(r"(?m)^\s*-?\s*uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?)@([^\s#]+)")
+_HEX40_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+
+
+def audit_github_workflows_pinning(workflows_dir: Path) -> list[str]:
+    """Audit all `.github/workflows/*.yml` for immutable 40-hex commit SHA pinning & active npm audit."""
+    errors: list[str] = []
+    if not workflows_dir.is_dir():
+        return [f"Missing workflows directory: {workflows_dir}"]
+    for wf in sorted(workflows_dir.glob("*.yml")):
+        txt = wf.read_text(encoding="utf-8")
+        for action_repo, ref in _GHA_USES_RE.findall(txt):
+            if not _HEX40_SHA_RE.fullmatch(ref):
+                errors.append(
+                    f"WORKFLOW_UNPINNED_ACTION ({wf.name}): {action_repo}@{ref} must pin an immutable 40-hex commit SHA"
+                )
+        if "--no-audit" in txt:
+            errors.append(f"WORKFLOW_NPM_AUDIT_DISABLED ({wf.name}): --no-audit is forbidden in CI/CD")
     return errors
 
 
@@ -1287,6 +1325,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         if workflow_path.is_file():
             iac_errors.extend(audit_release_workflow_policy(workflow_path.read_text(encoding="utf-8")))
+        iac_errors.extend(audit_github_workflows_pinning(REPO_ROOT / ".github" / "workflows"))
         if iac_errors:
             print(json.dumps({"iac_audit": "FAILED", "errors": iac_errors}, indent=2), file=sys.stderr)
             exit_code = 1

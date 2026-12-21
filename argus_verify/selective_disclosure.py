@@ -40,6 +40,12 @@ from .canonical import (
     parse_utc_timestamp,
     uuid7_from_digest,
 )
+from .capabilities import (
+    is_encrypted_vault_envelope,
+    open_vault_salts_envelope,
+    resolve_vault_kek,
+    seal_vault_salts_envelope,
+)
 from .confidentiality import assert_zero_privileged_material
 from .cose_scitt import inspect_cose_inclusion_metadata, verify_cose_inclusion_receipt
 from .crypto import (
@@ -60,6 +66,8 @@ from .trust_root import InstitutionalTrustRoot, verify_institutional_trust_root
 
 SD_COMMITMENT_DOMAIN = b"argus.sd.field.v1\x00"
 SD_IDEM_SEED_DOMAIN = b"argus.sd.idem_seed.v1"
+JOINT_SAR_AGREEMENT_DOMAIN = b"argus.sd.joint_sar_agreement.v1"
+JOINT_SAR_AGREEMENT_SIG_DOMAIN = b"argus.sd.joint_sar_agreement.sig.v1"
 VAULT_LEGAL_HOLD_DOMAIN = b"argus.vault.legal_hold.v1"
 VAULT_LEGAL_HOLD_SIG_DOMAIN = b"argus.vault.legal_hold.sig.v1"
 CRYPTO_SHRED_CERT_DOMAIN = b"argus.vault.shred_cert.v1"
@@ -481,6 +489,188 @@ def verify_salted_claim_tree(
     return len(errors) == 0, errors
 
 
+@dataclass(frozen=True)
+class SignedJointSarAgreement:
+    """Cryptographically signed FinCEN Joint SAR co-filing authorization (`31 CFR § 1020.320(e)(1)(ii)(A)(2)`)."""
+
+    agreement_version: str
+    agreement_id: str
+    bundle_id: str
+    field_merkle_root: str
+    cofiler_institution_id: str
+    authorized_by: str
+    issued_at_utc: str
+    expires_at_utc: str
+    agreement_digest: str
+    signature: dict[str, str]
+
+    def body_dict(self) -> dict[str, Any]:
+        return {
+            "agreement_version": self.agreement_version,
+            "agreement_id": self.agreement_id,
+            "bundle_id": self.bundle_id,
+            "field_merkle_root": self.field_merkle_root,
+            "cofiler_institution_id": self.cofiler_institution_id,
+            "authorized_by": self.authorized_by,
+            "issued_at_utc": self.issued_at_utc,
+            "expires_at_utc": self.expires_at_utc,
+        }
+
+    def to_dict(self) -> dict[str, Any]:
+        out = self.body_dict()
+        out["agreement_digest"] = self.agreement_digest
+        out["signature"] = dict(self.signature)
+        return out
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> SignedJointSarAgreement:
+        raw_sig = data.get("signature")
+        if not isinstance(raw_sig, Mapping):
+            raise TippingOffViolationError("SignedJointSarAgreement missing signature envelope")
+        return cls(
+            agreement_version=str(data.get("agreement_version") or "argus-joint-sar-agreement-v1"),
+            agreement_id=str(data["agreement_id"]).strip(),
+            bundle_id=_validate_safe_vault_bundle_id(str(data["bundle_id"]).strip()),
+            field_merkle_root=str(data["field_merkle_root"]).strip(),
+            cofiler_institution_id=str(data["cofiler_institution_id"]).strip(),
+            authorized_by=str(data["authorized_by"]).strip(),
+            issued_at_utc=_iso_utc(parse_utc_timestamp(str(data["issued_at_utc"]))),
+            expires_at_utc=_iso_utc(parse_utc_timestamp(str(data["expires_at_utc"]))),
+            agreement_digest=str(data["agreement_digest"]).strip(),
+            signature={str(k): str(v) for k, v in raw_sig.items()},
+        )
+
+
+def sign_joint_sar_agreement(
+    *,
+    agreement_id: str,
+    bundle_id: str,
+    field_merkle_root: str,
+    cofiler_institution_id: str,
+    authorized_by: str,
+    signer: AnySigner,
+    issued_at_utc: str | None = None,
+    expires_at_utc: str | None = None,
+) -> SignedJointSarAgreement:
+    """Create and sign a FinCEN Joint SAR co-filing authorization binding `(bundle_id, field_merkle_root)`."""
+    safe_bid = _validate_safe_vault_bundle_id(bundle_id)
+    aid = agreement_id.strip()
+    cof = cofiler_institution_id.strip()
+    auth = authorized_by.strip()
+    fmr = field_merkle_root.strip()
+    if not aid or not cof or not auth or len(fmr) != 64:
+        raise TippingOffViolationError(
+            "SignedJointSarAgreement requires non-empty agreement_id, cofiler_institution_id, authorized_by, and 64-hex field_merkle_root"
+        )
+    iss_dt = parse_utc_timestamp(issued_at_utc) if issued_at_utc else datetime.now(UTC)
+    exp_dt = parse_utc_timestamp(expires_at_utc) if expires_at_utc else (iss_dt + timedelta(days=30))
+    if exp_dt <= iss_dt:
+        raise TippingOffViolationError("SignedJointSarAgreement expires_at_utc must be strictly after issued_at_utc")
+    body: dict[str, Any] = {
+        "agreement_version": "argus-joint-sar-agreement-v1",
+        "agreement_id": aid,
+        "bundle_id": safe_bid,
+        "field_merkle_root": fmr,
+        "cofiler_institution_id": cof,
+        "authorized_by": auth,
+        "issued_at_utc": _iso_utc(iss_dt),
+        "expires_at_utc": _iso_utc(exp_dt),
+    }
+    digest = canonical_digest(body, domain=JOINT_SAR_AGREEMENT_DOMAIN)
+    sig_env = serialize_signature_envelope(signer, JOINT_SAR_AGREEMENT_SIG_DOMAIN, digest)
+    return SignedJointSarAgreement(
+        agreement_version="argus-joint-sar-agreement-v1",
+        agreement_id=aid,
+        bundle_id=safe_bid,
+        field_merkle_root=fmr,
+        cofiler_institution_id=cof,
+        authorized_by=auth,
+        issued_at_utc=_iso_utc(iss_dt),
+        expires_at_utc=_iso_utc(exp_dt),
+        agreement_digest=digest,
+        signature=sig_env,
+    )
+
+
+def verify_joint_sar_agreement(
+    agreement: SignedJointSarAgreement | Mapping[str, Any],
+    *,
+    expected_bundle_id: str | None = None,
+    expected_field_merkle_root: str | None = None,
+    public_key_pem: bytes | None = None,
+    trust_root: InstitutionalTrustRoot | None = None,
+    evaluation_time_utc: str | None = None,
+) -> tuple[bool, list[str]]:
+    """Verify digest, scope binding, expiry, and `MLRO_REVIEWER`/`GOVERNANCE_ROOT` signature on a Joint SAR agreement."""
+    errors: list[str] = []
+    try:
+        obj = agreement if isinstance(agreement, SignedJointSarAgreement) else SignedJointSarAgreement.from_dict(agreement)
+    except Exception as exc:
+        return False, [f"Malformed SignedJointSarAgreement: {exc}"]
+
+    if expected_bundle_id is not None and obj.bundle_id != expected_bundle_id:
+        errors.append(f"SignedJointSarAgreement bundle_id ({obj.bundle_id!r}) != expected ({expected_bundle_id!r})")
+    if expected_field_merkle_root is not None and obj.field_merkle_root != expected_field_merkle_root:
+        errors.append("SignedJointSarAgreement field_merkle_root does not match target bundle")
+    if not obj.cofiler_institution_id or not obj.authorized_by:
+        errors.append("SignedJointSarAgreement missing cofiler_institution_id or authorized_by")
+
+    eval_dt = parse_utc_timestamp(evaluation_time_utc) if evaluation_time_utc else datetime.now(UTC)
+    iss_dt = parse_utc_timestamp(obj.issued_at_utc)
+    exp_dt = parse_utc_timestamp(obj.expires_at_utc)
+    if exp_dt <= iss_dt:
+        errors.append("SignedJointSarAgreement expires_at_utc must be strictly after issued_at_utc")
+    if eval_dt < iss_dt or eval_dt >= exp_dt:
+        errors.append(
+            f"SignedJointSarAgreement '{obj.agreement_id}' is expired or not yet active at {_iso_utc(eval_dt)}"
+        )
+
+    recomputed = canonical_digest(obj.body_dict(), domain=JOINT_SAR_AGREEMENT_DOMAIN)
+    if recomputed != obj.agreement_digest:
+        errors.append("SignedJointSarAgreement agreement_digest mismatch")
+
+    if public_key_pem is None and trust_root is None:
+        errors.append("public_key_pem or trust_root required to verify SignedJointSarAgreement signature")
+        return False, errors
+
+    if public_key_pem is not None:
+        ok_sig, err_sig = verify_any_signature_envelope(
+            public_key_pem,
+            JOINT_SAR_AGREEMENT_SIG_DOMAIN,
+            recomputed,
+            obj.signature,
+        )
+        if not ok_sig or obj.signature.get("signed_digest") != recomputed:
+            errors.append(f"SignedJointSarAgreement signature invalid: {err_sig or 'signed_digest mismatch'}")
+
+    if trust_root is not None:
+        ok_tr, tr_errs = verify_institutional_trust_root(trust_root, require_root_key_if_signed=False)
+        if not ok_tr:
+            errors.extend(f"Invalid InstitutionalTrustRoot: {e}" for e in tr_errs)
+        else:
+            ok_role = False
+            role_details: list[str] = []
+            for role_name in ("GOVERNANCE_ROOT", "MLRO_REVIEWER"):
+                tv = trust_root.verify_role_signature(
+                    obj.signature,
+                    required_role=role_name,
+                    domain=JOINT_SAR_AGREEMENT_SIG_DOMAIN,
+                    signed_digest=recomputed,
+                    self_asserted_timestamp_utc=obj.issued_at_utc,
+                    evaluation_time_utc=evaluation_time_utc,
+                )
+                if tv.verified:
+                    ok_role = True
+                    break
+                role_details.append(f"{role_name}:{tv.code}")
+            if not ok_role:
+                errors.append(
+                    f"InstitutionalTrustRoot rejected SignedJointSarAgreement signer ({', '.join(role_details)})"
+                )
+
+    return len(errors) == 0, errors
+
+
 def create_selective_disclosure(
     bundle_id: str,
     claim_tree: SaltedClaimTree,
@@ -491,17 +681,57 @@ def create_selective_disclosure(
     scitt_cose_receipt_bytes: bytes | None = None,
     audience: DisclosureAudience | None = None,
     joint_sar_agreement_digest: str | None = None,
+    require_audience: bool = False,
+    signed_joint_sar_agreement: SignedJointSarAgreement | Mapping[str, Any] | None = None,
+    require_signed_joint_sar_agreement: bool = False,
+    agreement_public_key_pem: bytes | None = None,
+    agreement_trust_root: InstitutionalTrustRoot | None = None,
+    agreement_evaluation_time_utc: str | None = None,
 ) -> SelectiveDisclosureProof:
     """Create a cryptographic disclosure revealing ONLY `reveal_fields` from a sealed claim tree."""
     if not reveal_fields:
         raise ValueError("reveal_fields must contain at least one field name")
     if len(reveal_fields) != len(set(reveal_fields)):
         raise ValueError("Duplicate field names are forbidden in reveal_fields")
+    if audience is None and require_audience:
+        raise TippingOffViolationError(
+            "31 U.S.C. § 5318(g)(2): explicit DisclosureAudience is mandatory; unrestricted audience=None is forbidden"
+        )
+    effective_joint_digest = joint_sar_agreement_digest
+    if audience == "JOINT_SAR_COFILER":
+        if signed_joint_sar_agreement is not None:
+            ok_ag, ag_errs = verify_joint_sar_agreement(
+                signed_joint_sar_agreement,
+                expected_bundle_id=bundle_id,
+                expected_field_merkle_root=claim_tree.field_merkle_root,
+                public_key_pem=agreement_public_key_pem,
+                trust_root=agreement_trust_root,
+                evaluation_time_utc=agreement_evaluation_time_utc,
+            )
+            if not ok_ag:
+                raise TippingOffViolationError(
+                    f"31 U.S.C. § 5318(g)(2): SignedJointSarAgreement verification failed: {'; '.join(ag_errs)}"
+                )
+            ag_obj = (
+                signed_joint_sar_agreement
+                if isinstance(signed_joint_sar_agreement, SignedJointSarAgreement)
+                else SignedJointSarAgreement.from_dict(signed_joint_sar_agreement)
+            )
+            if effective_joint_digest is not None and effective_joint_digest != ag_obj.agreement_digest:
+                raise TippingOffViolationError(
+                    "joint_sar_agreement_digest does not match signed_joint_sar_agreement.agreement_digest"
+                )
+            effective_joint_digest = ag_obj.agreement_digest
+        elif require_signed_joint_sar_agreement:
+            raise TippingOffViolationError(
+                "31 U.S.C. § 5318(g)(2): JOINT_SAR_COFILER disclosure requires a cryptographically signed "
+                "SignedJointSarAgreement (unverified hex digest alone is rejected fail-closed)"
+            )
     if audience is not None:
         validate_audience_disclosure_fields(
             reveal_fields,
             audience=audience,
-            joint_sar_agreement_digest=joint_sar_agreement_digest,
+            joint_sar_agreement_digest=effective_joint_digest,
         )
     by_name = {lf.field_name: lf for lf in claim_tree.leaves}
     missing = [f for f in reveal_fields if f not in by_name]
@@ -537,7 +767,7 @@ def create_selective_disclosure(
             base64.b64encode(effective_cose).decode("ascii") if effective_cose is not None else None
         ),
         audience=audience,
-        joint_sar_agreement_digest=joint_sar_agreement_digest,
+        joint_sar_agreement_digest=effective_joint_digest,
     )
 
 
@@ -993,6 +1223,7 @@ def verify_crypto_shredding_certificate(
     trust_root: InstitutionalTrustRoot | None = None,
     expected_log_id: str | None = None,
     evaluation_time_utc: str | None = None,
+    allow_simulated_clock: bool = False,
 ) -> tuple[bool, list[str]]:
     """Verify a zero-PII `CryptoShreddingCertificate` offline (confidentiality, retention horizon, signature, SCITT)."""
     errors: list[str] = []
@@ -1009,6 +1240,11 @@ def verify_crypto_shredding_certificate(
 
     if not obj.bsa_tipping_off_redacted:
         errors.append("CryptoShreddingCertificate must assert bsa_tipping_off_redacted=True")
+    if obj.simulated_clock and not allow_simulated_clock:
+        errors.append(
+            "CryptoShreddingCertificate was generated with simulated_clock=True "
+            "(rejected fail-closed for statutory audit; pass allow_simulated_clock=True only in test verification)"
+        )
     if obj.total_shredded_fields < 1 or obj.zero_overwrite_bytes < 1:
         errors.append("CryptoShreddingCertificate must record positive total_shredded_fields and zero_overwrite_bytes")
     try:
@@ -1097,19 +1333,60 @@ def verify_crypto_shredding_certificate(
 
 
 class CustodianVaultManager:
-    """Statutory 5-year BSA / EU AMLR Art. 76–77 custodian salt vault with LegalHold & verifiable crypto-shredding."""
+    """Statutory 5-year BSA / EU AMLR Art. 76–77 custodian salt vault with ChaCha20-Poly1305 AEAD, LegalHold & crypto-shredding."""
 
     def __init__(
         self,
         vault_dir: Path,
         *,
         default_retention_days: int = DEFAULT_STATUTORY_RETENTION_DAYS,
+        vault_kek: bytes | None = None,
+        encrypt_at_rest: bool = True,
+        allow_legacy_plaintext_read: bool = True,
     ) -> None:
         if isinstance(default_retention_days, bool) or default_retention_days < 1:
             raise ValueError(f"default_retention_days must be >= 1, got {default_retention_days!r}")
         self.vault_dir = vault_dir
         self.default_retention_days = int(default_retention_days)
+        self.encrypt_at_rest = bool(encrypt_at_rest)
+        self.allow_legacy_plaintext_read = bool(allow_legacy_plaintext_read)
         self.vault_dir.mkdir(parents=True, exist_ok=True)
+        self._vault_kek, self.kek_custody_mode = resolve_vault_kek(
+            self.vault_dir,
+            explicit_kek=vault_kek,
+        )
+
+    def _open_salts_bytes_locked(
+        self,
+        safe_id: str,
+        raw_bytes: bytes,
+        *,
+        expected_field_merkle_root: str | None = None,
+    ) -> dict[str, Any]:
+        return open_vault_salts_envelope(
+            raw_bytes,
+            expected_bundle_id=safe_id,
+            kek=self._vault_kek,
+            expected_field_merkle_root=expected_field_merkle_root,
+            allow_legacy_plaintext=self.allow_legacy_plaintext_read,
+        )
+
+    def read_salts(
+        self,
+        bundle_id: str,
+        *,
+        expected_field_merkle_root: str | None = None,
+    ) -> dict[str, Any]:
+        """Decrypt and authenticate a custodian vault salts record strictly in memory."""
+        safe_id, salts_path, _meta_path, _shred_path, lock_path = self._paths(bundle_id)
+        with cross_process_file_lock(lock_path):
+            if not salts_path.is_file():
+                raise FileNotFoundError(f"Custodian salts vault entry not found for bundle_id '{safe_id}'")
+            return self._open_salts_bytes_locked(
+                safe_id,
+                salts_path.read_bytes(),
+                expected_field_merkle_root=expected_field_merkle_root,
+            )
 
     def _paths(self, bundle_id: str) -> tuple[str, Path, Path, Path, Path]:
         safe_id = _validate_safe_vault_bundle_id(bundle_id)
@@ -1139,7 +1416,7 @@ class CustodianVaultManager:
         if salts_obj_override is not None:
             salts_obj = salts_obj_override
         elif salts_path.is_file():
-            raw_obj = loads_strict_json(salts_path.read_bytes())
+            raw_obj = self._open_salts_bytes_locked(safe_id, salts_path.read_bytes())
             if not isinstance(raw_obj, Mapping):
                 raise ValueError(f"Malformed salts.json for bundle_id '{safe_id}'")
             salts_obj = raw_obj
@@ -1174,12 +1451,16 @@ class CustodianVaultManager:
         sealed_at_utc: str | None = None,
         retention_days: int | None = None,
     ) -> Path:
-        """Write-once seal `<bundle_id>.salts.json` (`0o600` + fsync) and pin statutory retention metadata."""
+        """Write-once seal `<bundle_id>.salts.json` (`0o600` AEAD encrypted + fsync) and pin retention metadata."""
         safe_id, salts_path, meta_path, shred_path, lock_path = self._paths(bundle_id)
         incoming_obj = loads_strict_json(salts_bytes)
         if not isinstance(incoming_obj, dict):
             raise ValueError("salts_bytes must decode to a canonical JSON object")
+        if is_encrypted_vault_envelope(incoming_obj):
+            incoming_obj = self._open_salts_bytes_locked(safe_id, salts_bytes)
+            salts_bytes = canonical_json(incoming_obj)
         incoming_root = str(incoming_obj.get("field_merkle_root") or "")
+        canonical_incoming = canonical_json(incoming_obj)
         with cross_process_file_lock(lock_path):
             if shred_path.is_file():
                 raise CustodianSaltConflictError(
@@ -1187,7 +1468,8 @@ class CustodianVaultManager:
                 )
             if salts_path.is_file():
                 existing_raw = salts_path.read_bytes()
-                if existing_raw == salts_bytes:
+                existing_obj = self._open_salts_bytes_locked(safe_id, existing_raw)
+                if canonical_json(existing_obj) == canonical_incoming:
                     self._ensure_meta_locked(
                         safe_id,
                         salts_path,
@@ -1197,7 +1479,6 @@ class CustodianVaultManager:
                         salts_obj_override=incoming_obj,
                     )
                     return salts_path
-                existing_obj = loads_strict_json(existing_raw)
                 existing_root = (
                     str(existing_obj.get("field_merkle_root") or "") if isinstance(existing_obj, dict) else ""
                 )
@@ -1205,8 +1486,18 @@ class CustodianVaultManager:
                     f"Write-once custodian salt conflict for bundle_id '{safe_id}': refusing to overwrite "
                     f"existing field_merkle_root={existing_root[:16]} with divergent {incoming_root[:16]}"
                 )
+            bytes_to_write = (
+                seal_vault_salts_envelope(
+                    bundle_id=safe_id,
+                    field_merkle_root=incoming_root,
+                    plaintext_salts_bytes=canonical_incoming,
+                    kek=self._vault_kek,
+                )
+                if self.encrypt_at_rest
+                else salts_bytes
+            )
             try:
-                written = atomic_write_secret_bytes(salts_path, salts_bytes, fsync=True, refuse_overwrite=True)
+                written = atomic_write_secret_bytes(salts_path, bytes_to_write, fsync=True, refuse_overwrite=True)
             except AtomicWriteConflictError as exc:
                 raise CustodianSaltConflictError(
                     f"Concurrent write-once custodian salt collision for bundle_id '{safe_id}'"
@@ -1392,7 +1683,11 @@ class CustodianVaultManager:
                 )
 
             salts_raw = salts_path.read_bytes()
-            salts_obj = loads_strict_json(salts_raw)
+            salts_obj = self._open_salts_bytes_locked(
+                safe_id,
+                salts_raw,
+                expected_field_merkle_root=status.field_merkle_root,
+            )
             if not isinstance(salts_obj, Mapping):
                 raise ValueError(f"Corrupted salts.json for bundle_id '{safe_id}'")
             tree = SaltedClaimTree.from_salts_dict(dict(salts_obj))

@@ -47,7 +47,7 @@ jobs:
     outputs:
       wheel_sha256: ${{ steps.build_wheel.outputs.wheel_sha256 }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Verify green CI check-runs for release commit (fail-closed release gate)
         if: >-
           (github.event_name != 'workflow_dispatch' || inputs.verify_only != true) &&
@@ -85,7 +85,7 @@ jobs:
               sys.exit(1)
           print(f"CI_GATE_PASSED for {sha}: {len(ci_runs)} latest check-runs across all 4 CI suites succeeded")
           PY
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
           cache: "pip"
@@ -112,17 +112,17 @@ jobs:
           cat dist/SHA256SUMS.txt
       - name: Attest SLSA v1.0 Build Provenance for reproducible wheel (Sigstore OIDC, public/enterprise repos)
         if: github.event.repository.visibility == 'public' || vars.ARGUS_ENABLE_GITHUB_ATTESTATIONS == 'true'
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: dist/*.whl
       - name: Attest CycloneDX 1.6 SBOM + CBOM for reproducible wheel (Sigstore OIDC, public/enterprise repos)
         if: github.event.repository.visibility == 'public' || vars.ARGUS_ENABLE_GITHUB_ATTESTATIONS == 'true'
-        uses: actions/attest-sbom@v4
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4
         with:
           subject-path: dist/*.whl
           sbom-path: sbom.cdx.json
       - name: Upload release wheel, checksums, RFC 9943 SCITT + FIPS 204 PQC provenance & CycloneDX 1.6 SBOM+CBOM
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: argus-verify-release-artifacts
           path: |
@@ -147,7 +147,7 @@ jobs:
       image_digest: ${{ steps.build.outputs.digest }}
       image_ref: ${{ steps.meta.outputs.image_name }}@${{ steps.build.outputs.digest }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Compute lowercase GHCR image name and tags
         id: meta
         run: |
@@ -160,12 +160,12 @@ jobs:
           fi
           echo "image_name=${IMAGE_NAME}" >> "${GITHUB_OUTPUT}"
           echo "tags=${TAGS}" >> "${GITHUB_OUTPUT}"
-      - uses: docker/setup-buildx-action@v4
-      - uses: actions/setup-python@v6
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
       - name: Download attested reproducible wheel for exact wheel-to-OCI promotion
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: argus-verify-release-artifacts
           path: /tmp/promoted_release_assets
@@ -179,7 +179,7 @@ jobs:
           test "${ACTUAL_SHA}" = "${EXPECTED_WHEEL_SHA256}"
           echo "Promoted attested wheel SHA-256 verified: ${ACTUAL_SHA}"
       - name: Build single hardened OCI image from promoted attested wheel
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           file: ./Dockerfile
@@ -221,7 +221,7 @@ jobs:
             --expected-build-sha "${GITHUB_SHA}" \
             --simulated-host "${SIM_HOST}" \
             --cold-start-wait-seconds 25
-      - uses: docker/login-action@v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         if: github.event_name != 'workflow_dispatch' || inputs.verify_only != true
         with:
           registry: ghcr.io
@@ -251,7 +251,7 @@ jobs:
         if: >-
           (github.event_name != 'workflow_dispatch' || inputs.verify_only != true) &&
           (github.event.repository.visibility == 'public' || vars.ARGUS_ENABLE_GITHUB_ATTESTATIONS == 'true')
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-name: ${{ steps.meta.outputs.image_name }}
           subject-digest: ${{ steps.build.outputs.digest }}
@@ -260,7 +260,7 @@ jobs:
         if: >-
           (github.event_name != 'workflow_dispatch' || inputs.verify_only != true) &&
           (github.event.repository.visibility == 'public' || vars.ARGUS_ENABLE_GITHUB_ATTESTATIONS == 'true')
-        uses: actions/attest-sbom@v4
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4
         with:
           subject-name: ${{ steps.meta.outputs.image_name }}
           subject-digest: ${{ steps.build.outputs.digest }}
@@ -277,12 +277,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
       - name: Download verified release artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: argus-verify-release-artifacts
           path: release_assets
@@ -344,11 +344,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "24"
           cache: "npm"
@@ -357,13 +357,13 @@ jobs:
         run: |
           pip install --no-cache-dir -e .
           argus demo --export-ui dist/swa --format json
-          (cd web && if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi && npm run typecheck && npm run build)
+          (cd web && if [ -f package-lock.json ]; then npm ci --no-fund; else npm install --no-fund; fi && npm audit --audit-level=high && npm run typecheck && npm run verify:webcrypto && npm run build)
           cp web/dist/index.html dist/swa/index.html
           mkdir -p dist/swa/assets
           cp -r web/dist/assets/* dist/swa/assets/
-          python -c "from pathlib import Path; sz = Path('dist/swa/staticwebapp.config.json').stat().st_size; assert sz <= 20480, sz; print(f'SWA_CONFIG_BYTES={sz}')"
+          python -c "from pathlib import Path; sz = Path('dist/swa/staticwebapp.config.json').stat().st_size; assert sz <= 20480, sz; idx = Path('dist/swa/index.html').read_text(encoding='utf-8'); assert 'integrity=\"sha384-' in idx; print(f'SWA_CONFIG_BYTES={sz} SRI_VERIFIED=1')"
       - name: Deploy Enterprise Workbench & Archival Inspector to Azure Static Web Apps (Free SKU)
-        uses: Azure/static-web-apps-deploy@v1
+        uses: Azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9 # v1
         with:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
           action: "upload"
@@ -394,12 +394,12 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
       - name: Azure OIDC Secretless Login
-        uses: azure/login@v3
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}

@@ -174,12 +174,18 @@ def export_static_inspector_bundle(out_dir: Path) -> dict[str, Any]:
             ),
             "Cache-Control": "no-store",
         },
+        "navigationFallback": {
+            "rewrite": "/index.html",
+            "exclude": ["/assets/*", "/v1/*", "/inspector/*", "/llms.txt", "/health", "/api/*"],
+        },
         "mimeTypes": {
+            ".html": "text/html; charset=utf-8",
             ".md": "text/markdown; charset=utf-8",
             ".txt": "text/markdown; charset=utf-8",
             ".json": "application/json; charset=utf-8",
             ".css": "text/css; charset=utf-8",
             ".js": "text/javascript; charset=utf-8",
+            ".svg": "image/svg+xml",
         },
         "routes": [
             {

@@ -269,10 +269,18 @@ def test_stateless_fastapi_sidecar_v1_endpoints() -> None:
         transparency_log=custodian_log,
     )
     assert custodian_bundle.scitt_inclusion_proof is not None
+    # Omitting audience defaults fail-closed to SECTION_314B_PARTNER (blocking SAR-existence `disposition`)
+    sd_omit = client.post("/v1/disclose", json={
+        "bundle_id": custodian_bundle.bundle_id,
+        "salts": custodian_bundle.claim_tree.to_salts_dict(),
+        "reveal_fields": ["disposition", "verification_status"],
+    })
+    assert sd_omit.status_code == 403
     sd_resp = client.post("/v1/disclose", json={
         "bundle_id": custodian_bundle.bundle_id,
         "salts": custodian_bundle.claim_tree.to_salts_dict(),
         "reveal_fields": ["disposition", "verification_status"],
+        "audience": "SOVEREIGN_EXAMINER",
         "scitt_leaf_payload": custodian_bundle.audit_receipt,
         "scitt_inclusion_proof": custodian_bundle.scitt_inclusion_proof.to_dict(),
     })
@@ -292,8 +300,10 @@ def test_stateless_fastapi_sidecar_v1_endpoints() -> None:
     assert fbo_resp.json()["status"] == "RECONCILED"
     assert fbo_resp.json()["scitt_inclusion_proof"] is not None
 
-    # Transparency STH & append endpoints
-    app_resp = client.post("/v1/transparency/append", json={"leaf_payload": {"digest": "0" * 64}})
+    # Transparency STH & append endpoints: unsigned dicts are rejected fail-closed (403); signed audit receipt passes (200)
+    bad_app_resp = client.post("/v1/transparency/append", json={"leaf_payload": {"digest": "0" * 64}})
+    assert bad_app_resp.status_code == 403
+    app_resp = client.post("/v1/transparency/append", json={"leaf_payload": body["audit_receipt"]})
     assert app_resp.status_code == 200
     sth_resp = client.get("/v1/transparency/sth")
     assert sth_resp.status_code == 200
