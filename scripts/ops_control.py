@@ -314,11 +314,14 @@ def _cmd_status(args: argparse.Namespace) -> int:
 
 def _cmd_rollback(args: argparse.Namespace) -> int:
     t0 = time.perf_counter()
-    revs = _list_aca_revisions(args.app, args.resource_group)
-    current = select_verified_lkg_revision(revs)
     target_rev = args.to_revision
+    current_name: str | None = None
+    fqdn = ""
     if not target_rev:
-        standby = select_verified_lkg_revision(revs, exclude_revision=current.name if current else None)
+        revs = _list_aca_revisions(args.app, args.resource_group)
+        current = select_verified_lkg_revision(revs)
+        current_name = current.name if current else None
+        standby = select_verified_lkg_revision(revs, exclude_revision=current_name)
         if standby is None:
             print(
                 json.dumps(
@@ -333,6 +336,11 @@ def _cmd_rollback(args: argparse.Namespace) -> int:
             )
             return 1
         target_rev = standby.name
+        if standby.fqdn and "--" in standby.fqdn:
+            # Revision FQDN `<app>--<suffix>.<env-domain>` -> canonical app FQDN `<app>.<env-domain>`
+            head, dot, tail = standby.fqdn.partition(".")
+            if dot and "--" in head:
+                fqdn = f"{head.split('--', 1)[0]}.{tail}"
 
     # Pure Envoy traffic-weight flip: zero GHCR pull, zero GitHub Actions build!
     flip_cmd = [
@@ -354,14 +362,16 @@ def _cmd_rollback(args: argparse.Namespace) -> int:
         print(json.dumps({"dry_run": True, "target_revision": target_rev, "command": flip_cmd}, indent=2))
         return 0
 
-    proc = subprocess.run(flip_cmd, capture_output=True, text=True, encoding="utf-8", timeout=30, check=False)
+    t_flip = time.perf_counter()
+    proc = subprocess.run(flip_cmd, capture_output=True, text=True, encoding="utf-8", timeout=45, check=False)
     if proc.returncode != 0:
         print(json.dumps({"rolled_back": False, "error": proc.stderr.strip()}, indent=2), file=sys.stderr)
         return 1
-    flip_s = round(time.perf_counter() - t0, 3)
+    flip_s = round(time.perf_counter() - t_flip, 3)
 
-    app = _run_az_json(["containerapp", "show", "--name", args.app, "--resource-group", args.resource_group])
-    fqdn = str(((app.get("properties") or {}).get("configuration") or {}).get("ingress", {}).get("fqdn") or "")
+    if not fqdn:
+        app = _run_az_json(["containerapp", "show", "--name", args.app, "--resource-group", args.resource_group])
+        fqdn = str(((app.get("properties") or {}).get("configuration") or {}).get("ingress", {}).get("fqdn") or "")
     url = f"https://{fqdn}"
     from scripts.verify_deployment import verify_live_or_local_target
 
@@ -378,7 +388,7 @@ def _cmd_rollback(args: argparse.Namespace) -> int:
     out = {
         "rolled_back": rep.passed,
         "target_revision": target_rev,
-        "previous_revision": current.name if current else None,
+        "previous_revision": current_name,
         "traffic_flip_seconds": flip_s,
         "total_verified_seconds": total_s,
         "zero_ghcr_dependency": True,
@@ -412,9 +422,8 @@ def _cmd_cost_forecast(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    faulthandler.dump_traceback_later(60, exit=True)
     parser = argparse.ArgumentParser(
-        description="ARGUS 3 a.m. Operator Control Plane: live posture, <3s traffic-flip rollback, OIDC audit & FinOps."
+        description="ARGUS 3 a.m. Operator Control Plane: live posture, zero-GHCR traffic-flip rollback, OIDC audit & FinOps."
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
 
@@ -442,6 +451,8 @@ def main(argv: list[str] | None = None) -> int:
     p_cost.add_argument("--budget-ceiling", default="95.00")
 
     args = parser.parse_args(argv)
+    watchdog_s = max(120, int(getattr(args, "wait_seconds", 60.0)) + 90) if args.cmd == "rollback" else 60
+    faulthandler.dump_traceback_later(watchdog_s, exit=True)
     if args.cmd == "status":
         return _cmd_status(args)
     if args.cmd == "rollback":

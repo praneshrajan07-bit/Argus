@@ -27,14 +27,14 @@ python -B scripts/ops_control.py status
 Check four lines in the JSON output:
 1. `live_health.status`: `"ok"` (healthy), `"halted"` (Vital Emergency Halt latched), or `"unreachable"`.
 2. `live_health.durable_state_mounted`: must be `true` in `frontier-100usd`.
-3. `zero_ghcr_rollback_ready`: `true` means `warm_rollback_standby_revision` is ready for instant `< 3s` rollback without GitHub Actions or GHCR.
+3. `zero_ghcr_rollback_ready`: `true` means `warm_rollback_standby_revision` is ready for instant zero-GHCR traffic-flip rollback (`~21s` ARM/Envoy flip, `~54s` verified from scale-to-zero) without GitHub Actions or GHCR.
 4. `live_health.compiler_key_id`: must remain `ed25519:ddac0a05da9f084d` across all rollouts and rollbacks.
 
 ---
 
-## 3. Instant `< 3s` Zero-GHCR Rollback (Works Even If GitHub / GHCR Are Down)
+## 3. Zero-GHCR Warm Traffic-Flip Rollback (Works Even If GitHub / GHCR Are Down)
 
-### Option A — Direct From Any Machine With `az login` (Fastest: `< 3s` traffic flip)
+### Option A — Direct From Any Machine With `az login` (Measured: `~21s` traffic flip / `~54s` verified from scale-to-zero)
 
 ```bash
 # Auto-selects the warm verified LKG standby revision, flips 100% Envoy ingress, and runs full verification:
@@ -137,7 +137,7 @@ pwsh -File infra/azure/deploy.ps1 -ResourceGroup rg-argus-clean -BudgetAlertEmai
 
 ## 9. Release Road & FinOps Guardrails
 
-- **Automatic Trunk CD:** Every green push to `main` (all 4 CI suites passing in `.github/workflows/test.yml`) triggers `.github/workflows/release-and-deploy.yml` (`workflow_run`), checking out the exact green `head_sha`, verifying reproducible dual-build wheel SHA-256 + `web/dist` SHA-384 SRI, building ONE hardened OCI image, testing it under `--read-only --cap-drop=ALL` on loopback, pushing to GHCR (`$0.00`, zero ACR), reconciling `main.bicep` foundation IaC, and executing **`0%` Dark Shadow -> `10%` Canary -> `100%` Promotion** (preserving `LKG_REV` warm for `< 3s` rollback).
+- **Automatic Trunk CD:** Every green push to `main` (all 4 CI suites passing in `.github/workflows/test.yml`) triggers `.github/workflows/release-and-deploy.yml` (`workflow_run`), checking out the exact green `head_sha`, verifying reproducible dual-build wheel SHA-256 + `web/dist` SHA-384 SRI, building ONE hardened OCI image, testing it under `--read-only --cap-drop=ALL` on loopback, pushing to GHCR (`$0.00`, zero ACR), reconciling `main.bicep` foundation IaC, and executing **`0%` Dark Shadow -> `10%` Canary -> `100%` Promotion** (preserving `LKG_REV` warm for zero-GHCR rollback).
 - **FinOps Ceiling:** Hard-capped inside `$100` Azure Free Trial (`<= $95 USD` budget alert at `50/80/90/100%`, `0.15 GB/day` Log Analytics <= `5 GB/mo` free grant, `3/10` free metric alert series, `Consumption` scale-to-zero Container Apps, `maxReplicas: 5`, `ARGUS_MAX_DAILY_LLM_SPEND_USD=5.00`). Check live forecast anytime:
   ```bash
   python -B scripts/ops_control.py cost-forecast
