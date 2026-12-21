@@ -534,8 +534,14 @@ def test_w3_role_separated_sod_public_showcase_raw_key_and_scitt_admission(tmp_p
     h_vadm = {"Authorization": "Bearer tok-vault-004"}
 
     led, prop = _sar_ledger_and_proposal("CASE-W3-RBAC")
-    # Missing auth -> 401
+    # Missing auth or invalid bearer token -> 401
     assert c_rbac.post("/v1/compile", json={"ledger": led.to_dict(), "proposal": prop.model_dump(mode="json")}).status_code == 401
+    r_bad_tok = c_rbac.post(
+        "/v1/compile",
+        headers={"Authorization": "Bearer forged-invalid-token"},
+        json={"ledger": led.to_dict(), "proposal": prop.model_dump(mode="json")},
+    )
+    assert r_bad_tok.status_code == 401 and r_bad_tok.json()["error_code"] == "AUTH_INVALID_BEARER_TOKEN"
     # Vault admin & examiner CANNOT compile -> 403
     assert c_rbac.post("/v1/compile", headers=h_vadm, json={"ledger": led.to_dict(), "proposal": prop.model_dump(mode="json")}).status_code == 403
     assert c_rbac.post("/v1/compile", headers=h_exam, json={"ledger": led.to_dict(), "proposal": prop.model_dump(mode="json")}).status_code == 403
@@ -769,6 +775,32 @@ def test_w7_docker_sandbox_positional_argv_blocks_shell_and_option_injection() -
     for bad_path in ("-rf", "/tmp/bad\x00file", "/tmp/line\nbreak", ""):
         with pytest.raises(DockerSandboxError):
             sbx.download_file("sbx-1", bad_path)
+
+    # Chunk-staging and unpack failure branches fail closed cleanly
+    class _FailingStepSandbox(DockerCloudSandboxClient):
+        def __init__(self, fail_on: str) -> None:
+            super().__init__(pat="test-pat-for-argv-proof", load_dotenv=False)
+            self._fail_on = fail_on
+
+        def exec_command(
+            self,
+            sandbox_id: str,
+            cmd: Sequence[str],
+            *,
+            env: Mapping[str, str] | None = None,
+            working_dir: str | None = None,
+            user: str | None = None,
+            timeout_seconds: float = 180.0,
+        ) -> SandboxExecResult:
+            del sandbox_id, env, working_dir, user, timeout_seconds
+            cmd_txt = " ".join(str(c) for c in cmd)
+            rc = 1 if self._fail_on in cmd_txt else 0
+            return SandboxExecResult(exit_code=rc, stdout="", stderr="step boom" if rc else "", incomplete=False, elapsed_seconds=0.01)
+
+    with pytest.raises(DockerSandboxError, match="staging chunk"):
+        _FailingStepSandbox("ARGUS_CHUNK").upload_files("sbx-1", {"a.txt": b"x"}, dest_dir="/tmp/work")
+    with pytest.raises(DockerSandboxError, match="extracting staged workspace"):
+        _FailingStepSandbox("tar -xf").upload_files("sbx-1", {"a.txt": b"x"}, dest_dir="/tmp/work")
 
 
 def test_w8_nat64_narrow_ssrf_blocks_rfc1918_and_imds_while_allowing_public_nat64() -> None:

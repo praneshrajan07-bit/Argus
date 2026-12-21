@@ -972,7 +972,7 @@ class _LoopbackHandler(http.server.BaseHTTPRequestHandler):
                 return
             cmd = body.get("cmd", [])
             cmd_str = " ".join(str(c) for c in cmd)
-            if "base64 '/workspace/result.json'" in cmd_str:
+            if "base64" in cmd_str and "/workspace/result.json" in cmd_str:
                 inner_b64 = base64.b64encode(b'{"verified":true}').decode("ascii")
                 outer_b64 = base64.b64encode(inner_b64.encode("ascii")).decode("ascii")
             else:
@@ -2156,7 +2156,7 @@ def test_diff_coverage_closure_orchestrator_llm_adapter_and_docker_sandbox(
 
         sbx = cli.create_sandbox(display_name="err-paths", cpus=2, memory_mib=2048)
         state["exec_fail"] = True
-        with pytest.raises(DockerSandboxTransportError, match="staging chunk"):
+        with pytest.raises(DockerSandboxTransportError, match="preparing staging directory"):
             cli.upload_files(sbx.sandbox_id, {"a.txt": b"hi"}, dest_dir="/workspace")
         with pytest.raises(DockerSandboxTransportError, match="downloading"):
             cli.download_file(sbx.sandbox_id, "/workspace/result.json")

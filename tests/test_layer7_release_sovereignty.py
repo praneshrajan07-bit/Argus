@@ -14,6 +14,7 @@ import hashlib
 import http.server
 import importlib
 import json
+import re
 import shutil
 import socket
 import subprocess
@@ -579,10 +580,10 @@ def test_pass2_red_team_finops_wheel_sri_wrong_token_and_slsa_workflow(tmp_path:
 
     # EXPLOIT_L7_5: SLSA L3 release-and-deploy.yml pins Sigstore attestations + SCITT/PQC + skip_app_build + least privilege
     wf_text = (REPO_ROOT / ".github" / "workflows" / "release-and-deploy.yml").read_text(encoding="utf-8")
-    assert "actions/attest-build-provenance@v4" in wf_text
-    assert "actions/attest-sbom@v4" in wf_text
+    assert re.search(r"actions/attest-build-provenance@[0-9a-f]{40}\b", wf_text)
+    assert re.search(r"actions/attest-sbom@[0-9a-f]{40}\b", wf_text)
     assert "--attest-release-dir dist --verify-release-dir dist" in wf_text
-    assert "Azure/static-web-apps-deploy@v1" in wf_text
+    assert re.search(r"Azure/static-web-apps-deploy@[0-9a-f]{40}\b", wf_text)
     assert "skip_app_build: true" in wf_text
     assert "id-token: write" in wf_text
     assert "attestations: write" in wf_text

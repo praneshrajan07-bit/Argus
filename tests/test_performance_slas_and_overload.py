@@ -172,7 +172,7 @@ def test_m337_priority_lane_open_loop_overload_control_immunity_and_recovery() -
         app = create_sidecar_app()
         ld10 = _make_synthetic_ledger_dict(10)
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as client:
             r0 = await client.get("/health")
             assert r0.status_code == 200
             mw = _find_hardened_middleware(app)
@@ -396,7 +396,7 @@ def test_m338_vm_cache_soundness_live_trust_root_expiry_and_etag_304() -> None:
     async def _check_http_etag_gzip() -> None:
         app = create_sidecar_app()
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as client:
             r1 = await client.get("/v1/workbench/overview", headers={"Accept-Encoding": "gzip"})
             assert r1.status_code == 200
             assert r1.headers.get("cache-control") == "no-store"
@@ -488,7 +488,7 @@ def test_m339_health_fast_stat_guard_catches_same_size_inplace_tamper(tmp_path: 
     async def _check_deep_health() -> None:
         app = create_sidecar_app()
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as client:
             r_deep = await client.get("/health?deep=1")
             assert r_deep.status_code == 200
             assert r_deep.json()["status"] == "ok"
@@ -563,7 +563,7 @@ def test_m340_m341_ndjson_stream_ttfa_redaction_and_asgi_replay_no_livelock() ->
         app = create_sidecar_app()
         ld20 = _make_synthetic_ledger_dict(20, structuring=True)
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as client:
             async with asyncio.timeout(5.0):
                 async with client.stream(
                     "POST",
@@ -706,7 +706,7 @@ def test_indexed_kernel_equivalence_and_ci_safe_latency_slas() -> None:
     async def _check_overview_sla() -> None:
         app = create_sidecar_app()
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as client:
             r0 = await client.get("/v1/workbench/overview")
             assert r0.status_code == 200
             ov_ms: list[float] = []
@@ -830,7 +830,7 @@ def test_ci_full_surface_contracts_caching_streaming_health_and_kernel_edges(
     async def _check_http_edges() -> None:
         app = create_sidecar_app(compiler_signer=signer, transparency_log=deep_tlog)
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as client:
             # Real JsonlFileLogStore deep scrub via /health?deep=1
             r_deep = await client.get("/health?deep=1")
             assert r_deep.status_code == 200 and r_deep.json()["status"] == "ok"
@@ -881,7 +881,7 @@ def test_ci_full_surface_contracts_caching_streaming_health_and_kernel_edges(
         app_slow = create_sidecar_app(compiler_signer=signer, transparency_log=slow_tlog)
         monkeypatch.setenv("ARGUS_STREAM_CHUNK_IDLE_TIMEOUT_SECONDS", "0.05")
         transport_slow = httpx.ASGITransport(app=app_slow)
-        async with httpx.AsyncClient(transport=transport_slow, base_url="http://test") as client_slow:
+        async with httpx.AsyncClient(transport=transport_slow, base_url="http://127.0.0.1:8000") as client_slow:
             ld12 = _make_synthetic_ledger_dict(12, structuring=True)
             async with asyncio.timeout(5.0):
                 async with client_slow.stream(

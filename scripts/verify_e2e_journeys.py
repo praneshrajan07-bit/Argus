@@ -4534,6 +4534,7 @@ def _journey_j34_crash_convergent_wal_supersession_and_crypto_shredding(
         transparency_log=tlog_live,
         custodian_salts_dir=salts_dir,
         bundle_store_dir=store_dir,
+        allow_simulated_clock_endpoints=True,
     )
     client = TestClient(app)
     r_conv = client.post(
@@ -4642,6 +4643,7 @@ def _journey_j34_crash_convergent_wal_supersession_and_crypto_shredding(
         cert,
         public_key_pem=comp.public_key_pem(),
         log_public_key_pem=log_signer.public_key_pem(),
+        allow_simulated_clock=True,
     )
     assert ok_sc and errs_sc == []
     assert (

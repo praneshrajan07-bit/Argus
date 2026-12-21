@@ -1609,11 +1609,20 @@ def test_phase3_strict_90_server_sql_vault_and_tms_endpoints(tmp_path: Path) -> 
     finally:
         conn_ok.close()
 
-    # 2. Custodian salt vault bundle_id traversal guard + atomic 0o600 writer
+    # 2. Custodian salt vault bundle_id traversal guard + atomic 0o600 AEAD writer
     with pytest.raises(ValueError):
         _validate_vault_bundle_id("../escape")
-    saved_salt = _write_custodian_salts_atomic(tmp_path / "vault", "bundle-001", b'{"salts": {}}')
-    assert saved_salt.is_file() and saved_salt.read_bytes() == b'{"salts": {}}'
+    from argus_verify.capabilities import open_vault_salts_envelope, resolve_vault_kek
+
+    sample_root = "a" * 64
+    sample_salts = f'{{"field_merkle_root": "{sample_root}", "salts": {{}}}}'.encode()
+    vault_dir = tmp_path / "vault"
+    saved_salt = _write_custodian_salts_atomic(vault_dir, "bundle-001", sample_salts)
+    assert saved_salt.is_file()
+    raw_disk = saved_salt.read_bytes()
+    assert b"argus-vault-aead-v1" in raw_disk and b'"salts":{}' not in raw_disk
+    kek, _ = resolve_vault_kek(vault_dir)
+    assert open_vault_salts_envelope(raw_disk, expected_bundle_id="bundle-001", kek=kek)["field_merkle_root"] == sample_root
 
     # 3. POST /v1/intake/tms error branches & records=[] happy path
     app = create_sidecar_app()

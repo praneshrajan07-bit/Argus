@@ -149,7 +149,7 @@ jobs:
           pip install -e ".[sidecar,smt]" pip-audit "setuptools>=77.0.3"
           python -B scripts/generate_sbom.py --check --build-reproducible-wheel /tmp/argus_ci_wheel --attest-release-dir /tmp/argus_ci_wheel --verify-release-dir /tmp/argus_ci_wheel
           python -B scripts/verify_deployment.py --audit-iac
-          pip-audit --strict
+          pip-audit --strict --skip-editable
       - name: Upload CycloneDX 1.6 SBOM + CBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
