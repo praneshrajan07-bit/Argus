@@ -877,14 +877,48 @@ def test_sg08_vital_emergency_halt_latch_crash_persistence_lane0_and_auto_trip(t
     h_m = {"Authorization": "Bearer tok-m-halt"}
     h_v = {"Authorization": "Bearer tok-v-halt"}
 
-    # Surveillance telemetry healthy at boot
+    # Surveillance telemetry healthy at boot (9 IEEE 603 probes including SG-11 & SG-12)
     r_sg = client.get("/v1/telemetry/safeguards", headers=h_m)
     assert r_sg.status_code == 200
     assert r_sg.json()["surveillance"]["all_healthy"] is True
-    assert r_sg.json()["surveillance"]["passed_count"] == 7
+    assert r_sg.json()["surveillance"]["passed_count"] == 9
 
-    # Proposer CANNOT trip global Emergency Halt -> 403; MLRO or VAULT_ADMIN CAN -> 200
-    assert client.post("/v1/admin/emergency-halt", headers=h_p, json={"reason": "Proposer attempt"}).status_code == 403
+    # ADR-028 Universal Blame-Free Mayday (M366): unauthenticated CANNOT pull halt (401),
+    # ANY authenticated role (including PROPOSER) CAN pull Emergency Halt (200),
+    # while ONLY MLRO or VAULT_ADMIN can release Emergency Resume (PROPOSER -> 403)!
+    assert client.post("/v1/admin/emergency-halt", json={"reason": "Unauth attempt"}).status_code == 401
+    r_proposer_halt = client.post(
+        "/v1/admin/emergency-halt",
+        headers=h_p,
+        json={"operator_id": "proposer-oncall", "reason": "Proposer Mayday halt on suspected anomaly"},
+    )
+    assert r_proposer_halt.status_code == 200
+    p_halt_id = r_proposer_halt.json()["state"]["halt_id"]
+    assert (
+        client.post(
+            "/v1/admin/emergency-resume",
+            headers=h_p,
+            json={
+                "operator_id": "proposer-oncall",
+                "confirm_halt_id": p_halt_id,
+                "reason": "Proposer attempting unauthorized resume of emergency halt.",
+            },
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/v1/admin/emergency-resume",
+            headers=h_m,
+            json={
+                "operator_id": "mlro-3am",
+                "confirm_halt_id": p_halt_id,
+                "reason": "MLRO verified proposer Mayday drill complete and cleared halt.",
+            },
+        ).status_code
+        == 200
+    )
+
     r_trip = client.post(
         "/v1/admin/emergency-halt",
         headers=h_v,

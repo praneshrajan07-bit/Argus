@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from .canonical import (
     atomic_write_secret_bytes,
@@ -38,12 +38,19 @@ from .crypto import AnySigner, serialize_signature_envelope
 EMERGENCY_HALT_STATE_DOMAIN: bytes = b"argus.emergency.halt.v1"
 EMERGENCY_HALT_SIG_DOMAIN: bytes = b"argus.emergency.halt.sig.v1"
 DAILY_SPEND_LEDGER_DOMAIN: bytes = b"argus.spend.ledger.v1"
+INCIDENT_QUARANTINE_DOMAIN: bytes = b"argus.incident.quarantine.v1"
+INCIDENT_QUARANTINE_SIG_DOMAIN: bytes = b"argus.incident.quarantine.sig.v1"
 
 DEFAULT_MAX_DAILY_LLM_SPEND_USD: Decimal = Decimal("5.00")
 _EMERGENCY_HALT_FILENAME: str = "_EMERGENCY_HALT_LATCH.json"
 _EMERGENCY_HALT_LOCK_FILENAME: str = "_EMERGENCY_HALT_LATCH.lock"
 _DAILY_SPEND_FILENAME: str = "_DAILY_LLM_SPEND_LEDGER.json"
 _DAILY_SPEND_LOCK_FILENAME: str = "_DAILY_LLM_SPEND_LEDGER.lock"
+_QUARANTINE_FILENAME: str = "_INCIDENT_QUARANTINE_REGISTRY.json"
+_QUARANTINE_LOCK_FILENAME: str = "_INCIDENT_QUARANTINE_REGISTRY.lock"
+
+QuarantineScopeKind = Literal["BUNDLE", "CASE", "COMPILER_KEY", "POLICY_DIGEST"]
+_VALID_QUARANTINE_SCOPES: frozenset[str] = frozenset({"BUNDLE", "CASE", "COMPILER_KEY", "POLICY_DIGEST"})
 
 _WORD_RE = re.compile(r"[A-Za-z]{2,}")
 _BOILERPLATE_PHRASES: frozenset[str] = frozenset({
@@ -640,3 +647,437 @@ class DailySpendCircuitBreaker:
             self._call_count += 1
         self._persist_locked()
         return self._build_snapshot_locked()
+
+
+class BundleQuarantinedError(RuntimeError):
+    """Raised fail-closed when a bundle, case, signer key, or policy digest is quarantined by an incident."""
+
+
+@dataclass(frozen=True)
+class QuarantineEntry:
+    """Immutable incident quarantine record blocking regulatory XML extraction & disclosure."""
+
+    entry_id: str
+    incident_id: str
+    scope_kind: QuarantineScopeKind
+    target_value: str
+    reason: str
+    quarantined_by: str
+    quarantined_at_utc: str
+    status: Literal["ACTIVE", "REMEDIATED"] = "ACTIVE"
+    remediation_bundle_id: str | None = None
+    remediation_cert_digest: str | None = None
+    remediated_by: str | None = None
+    remediated_at_utc: str | None = None
+    remediation_reason: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "entry_id": self.entry_id,
+            "incident_id": self.incident_id,
+            "scope_kind": self.scope_kind,
+            "target_value": self.target_value,
+            "reason": self.reason,
+            "quarantined_by": self.quarantined_by,
+            "quarantined_at_utc": self.quarantined_at_utc,
+            "status": self.status,
+            "remediation_bundle_id": self.remediation_bundle_id,
+            "remediation_cert_digest": self.remediation_cert_digest,
+            "remediated_by": self.remediated_by,
+            "remediated_at_utc": self.remediated_at_utc,
+            "remediation_reason": self.remediation_reason,
+        }
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any]) -> QuarantineEntry:
+        scope_raw = str(raw.get("scope_kind") or "").strip().upper()
+        if scope_raw not in _VALID_QUARANTINE_SCOPES:
+            raise BundleQuarantinedError(f"Corrupted quarantine entry scope_kind: {scope_raw!r}")
+        status_raw = str(raw.get("status") or "ACTIVE").strip().upper()
+        if status_raw not in ("ACTIVE", "REMEDIATED"):
+            raise BundleQuarantinedError(f"Corrupted quarantine entry status: {status_raw!r}")
+        scope_typed: QuarantineScopeKind = scope_raw  # type: ignore[assignment]
+        status_typed: Literal["ACTIVE", "REMEDIATED"] = status_raw  # type: ignore[assignment]
+        return cls(
+            entry_id=str(raw.get("entry_id") or ""),
+            incident_id=str(raw.get("incident_id") or ""),
+            scope_kind=scope_typed,
+            target_value=str(raw.get("target_value") or ""),
+            reason=str(raw.get("reason") or ""),
+            quarantined_by=str(raw.get("quarantined_by") or ""),
+            quarantined_at_utc=str(raw.get("quarantined_at_utc") or ""),
+            status=status_typed,
+            remediation_bundle_id=(
+                str(raw["remediation_bundle_id"]) if raw.get("remediation_bundle_id") is not None else None
+            ),
+            remediation_cert_digest=(
+                str(raw["remediation_cert_digest"]) if raw.get("remediation_cert_digest") is not None else None
+            ),
+            remediated_by=str(raw["remediated_by"]) if raw.get("remediated_by") is not None else None,
+            remediated_at_utc=str(raw["remediated_at_utc"]) if raw.get("remediated_at_utc") is not None else None,
+            remediation_reason=str(raw["remediation_reason"]) if raw.get("remediation_reason") is not None else None,
+        )
+
+
+class IncidentQuarantineRegistry:
+    """Stratum-S0 crash-persistent tainted-bundle Quarantine & Evidence-Freeze Interlock (`SG-11`).
+
+    Persisted atomically in `<state_dir>/_INCIDENT_QUARANTINE_REGISTRY.json` (`0o600`), synced
+    across workers via `st_mtime_ns`. Fails CLOSED (blocks extractions & vault shredding) if the
+    registry file on disk is corrupted or tampered.
+    """
+
+    def __init__(self, *, state_dir: Path | str | None = None) -> None:
+        self._lock = threading.RLock()
+        self._state_dir: Path | None = Path(state_dir) if state_dir is not None else None
+        self._registry_path: Path | None = (
+            (self._state_dir / _QUARANTINE_FILENAME) if self._state_dir is not None else None
+        )
+        self._lock_path: Path | None = (
+            (self._state_dir / _QUARANTINE_LOCK_FILENAME) if self._state_dir is not None else None
+        )
+        self._last_mtime_ns: int = -1
+        self._entries: list[QuarantineEntry] = []
+        self._evidence_freezes: dict[str, dict[str, str]] = {}
+        self._corrupted_error: str | None = None
+        self._registry_digest: str = ""
+        self._signature: dict[str, str] | None = None
+        if self._registry_path is not None:
+            self._sync_from_disk_locked()
+
+    @property
+    def registry_path(self) -> Path | None:
+        return self._registry_path
+
+    def _compute_body(self) -> dict[str, Any]:
+        return {
+            "schema_version": "argus-incident-quarantine-v1",
+            "entries": [e.to_dict() for e in self._entries],
+            "active_evidence_freezes": {k: dict(self._evidence_freezes[k]) for k in sorted(self._evidence_freezes)},
+        }
+
+    def _sync_from_disk_locked(self) -> None:
+        if self._registry_path is None:
+            return
+        try:
+            st = self._registry_path.stat()
+        except FileNotFoundError:
+            self._last_mtime_ns = -1
+            self._corrupted_error = None
+            return
+        except OSError as exc:
+            self._corrupted_error = f"Quarantine registry unreadable on disk ({type(exc).__name__})"
+            return
+
+        if st.st_mtime_ns == self._last_mtime_ns:
+            return
+
+        try:
+            parsed = loads_strict_json(self._registry_path.read_bytes())
+            if not isinstance(parsed, dict) or parsed.get("schema_version") != "argus-incident-quarantine-v1":
+                raise BundleQuarantinedError("Invalid incident quarantine registry schema")
+            raw_entries = parsed.get("entries")
+            raw_freezes = parsed.get("active_evidence_freezes")
+            if not isinstance(raw_entries, list) or not isinstance(raw_freezes, dict):
+                raise BundleQuarantinedError("Corrupted entries or freezes in quarantine registry")
+            entries = [QuarantineEntry.from_dict(dict(item)) for item in raw_entries if isinstance(item, dict)]
+            if len(entries) != len(raw_entries):
+                raise BundleQuarantinedError("Malformed entry object in quarantine registry")
+            freezes: dict[str, dict[str, str]] = {}
+            for inc_id, info in raw_freezes.items():
+                if not isinstance(info, dict):
+                    raise BundleQuarantinedError("Malformed evidence freeze record in quarantine registry")
+                freezes[str(inc_id)] = {str(k): str(v) for k, v in info.items()}
+            body = {
+                "schema_version": "argus-incident-quarantine-v1",
+                "entries": [e.to_dict() for e in entries],
+                "active_evidence_freezes": {k: dict(freezes[k]) for k in sorted(freezes)},
+            }
+            expected_digest = canonical_digest(body, domain=INCIDENT_QUARANTINE_DOMAIN)
+            recorded_digest = str(parsed.get("registry_digest") or "")
+            if recorded_digest and recorded_digest != expected_digest:
+                raise BundleQuarantinedError("Tampered incident quarantine registry digest mismatch on disk")
+            self._entries = entries
+            self._evidence_freezes = freezes
+            self._registry_digest = expected_digest
+            raw_sig = parsed.get("signature")
+            self._signature = {str(k): str(v) for k, v in raw_sig.items()} if isinstance(raw_sig, dict) else None
+            self._corrupted_error = None
+            self._last_mtime_ns = st.st_mtime_ns
+        except Exception as exc:
+            self._corrupted_error = f"Quarantine registry corrupted or tampered ({type(exc).__name__}: {exc})"
+            self._last_mtime_ns = st.st_mtime_ns
+
+    def _persist_locked(self, *, signer: AnySigner | None = None) -> None:
+        body = self._compute_body()
+        assert_zero_privileged_material(body, context="incident_quarantine_registry")
+        digest = canonical_digest(body, domain=INCIDENT_QUARANTINE_DOMAIN)
+        sig = serialize_signature_envelope(signer, INCIDENT_QUARANTINE_SIG_DOMAIN, digest) if signer is not None else None
+        self._registry_digest = digest
+        self._signature = sig
+        if self._registry_path is None or self._lock_path is None:
+            return
+        doc: dict[str, Any] = {**body, "registry_digest": digest}
+        if sig is not None:
+            doc["signature"] = sig
+        with cross_process_file_lock(self._lock_path):
+            atomic_write_secret_bytes(self._registry_path, canonical_json(doc), fsync=True)
+            try:
+                self._last_mtime_ns = self._registry_path.stat().st_mtime_ns
+            except OSError:
+                self._last_mtime_ns = -1
+
+    def set_evidence_freeze(
+        self,
+        *,
+        incident_id: str,
+        actor_id: str,
+        reason: str,
+        active: bool = True,
+        signer: AnySigner | None = None,
+    ) -> dict[str, Any]:
+        """Latch or release an incident forensic evidence-preservation freeze (blocks vault shredding)."""
+        inc = str(incident_id).strip()
+        actor = str(actor_id).strip()
+        clean_reason = " ".join(str(reason).strip().split())
+        if not inc or not actor or len(clean_reason) < 4:
+            raise ValueError("incident_id, actor_id, and reason (>= 4 chars) are required")
+        now_utc = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+        with self._lock:
+            self._sync_from_disk_locked()
+            if self._corrupted_error is not None:
+                raise BundleQuarantinedError(self._corrupted_error)
+            if active:
+                self._evidence_freezes[inc] = {
+                    "incident_id": inc,
+                    "frozen_by": actor,
+                    "frozen_at_utc": now_utc,
+                    "reason": clean_reason,
+                }
+            else:
+                self._evidence_freezes.pop(inc, None)
+            self._persist_locked(signer=signer)
+            return self.snapshot()
+
+    def is_evidence_frozen(self) -> tuple[bool, str | None]:
+        """Return `(frozen, detail)` failing closed if registry is corrupted or any incident freeze is active."""
+        with self._lock:
+            self._sync_from_disk_locked()
+            if self._corrupted_error is not None:
+                return True, self._corrupted_error
+            if self._evidence_freezes:
+                inc_ids = ", ".join(sorted(self._evidence_freezes))
+                return True, f"active incident evidence freeze(s): {inc_ids}"
+            return False, None
+
+    def quarantine(
+        self,
+        *,
+        incident_id: str,
+        scope_kind: QuarantineScopeKind,
+        target_value: str,
+        reason: str,
+        quarantined_by: str,
+        signer: AnySigner | None = None,
+    ) -> QuarantineEntry:
+        """Atomically quarantine a bundle, case, compiler key, or policy digest during an incident."""
+        inc = str(incident_id).strip()
+        target = str(target_value).strip()
+        actor = str(quarantined_by).strip()
+        clean_reason = " ".join(str(reason).strip().split())
+        if scope_kind not in _VALID_QUARANTINE_SCOPES:
+            raise ValueError(f"Unsupported quarantine scope_kind: {scope_kind!r}")
+        if not inc or not target or not actor or len(clean_reason) < 4:
+            raise ValueError("incident_id, target_value, quarantined_by, and reason (>= 4 chars) are required")
+        now_utc = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+        with self._lock:
+            self._sync_from_disk_locked()
+            if self._corrupted_error is not None:
+                raise BundleQuarantinedError(self._corrupted_error)
+            for existing in self._entries:
+                if (
+                    existing.status == "ACTIVE"
+                    and existing.incident_id == inc
+                    and existing.scope_kind == scope_kind
+                    and existing.target_value == target
+                ):
+                    return existing
+            entry = QuarantineEntry(
+                entry_id=f"quar-{uuid7()}",
+                incident_id=inc,
+                scope_kind=scope_kind,
+                target_value=target,
+                reason=clean_reason,
+                quarantined_by=actor,
+                quarantined_at_utc=now_utc,
+                status="ACTIVE",
+            )
+            self._entries.append(entry)
+            self._persist_locked(signer=signer)
+            return entry
+
+    def mark_remediated(
+        self,
+        *,
+        entry_id: str,
+        remediated_by: str,
+        remediation_reason: str,
+        remediation_bundle_id: str | None = None,
+        remediation_cert_digest: str | None = None,
+        signer: AnySigner | None = None,
+    ) -> QuarantineEntry:
+        """Transition an ACTIVE quarantine entry to REMEDIATED only with concrete proof & substantive rationale."""
+        actor = str(remediated_by).strip()
+        if not actor:
+            raise ValueError("remediated_by must be non-empty")
+        clean_reason = validate_substantive_operator_rationale(
+            remediation_reason,
+            field_label="remediation_reason",
+            min_chars=16,
+            min_distinct_words=3,
+        )
+        rep_bid = str(remediation_bundle_id).strip() if remediation_bundle_id else None
+        rep_dig = str(remediation_cert_digest).strip() if remediation_cert_digest else None
+        if not rep_bid and not rep_dig:
+            raise ValueError(
+                "Quarantine remediation requires concrete remediation_bundle_id or remediation_cert_digest proof"
+            )
+        now_utc = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+        with self._lock:
+            self._sync_from_disk_locked()
+            if self._corrupted_error is not None:
+                raise BundleQuarantinedError(self._corrupted_error)
+            for idx, entry in enumerate(self._entries):
+                if entry.entry_id == entry_id:
+                    updated = QuarantineEntry(
+                        entry_id=entry.entry_id,
+                        incident_id=entry.incident_id,
+                        scope_kind=entry.scope_kind,
+                        target_value=entry.target_value,
+                        reason=entry.reason,
+                        quarantined_by=entry.quarantined_by,
+                        quarantined_at_utc=entry.quarantined_at_utc,
+                        status="REMEDIATED",
+                        remediation_bundle_id=rep_bid,
+                        remediation_cert_digest=rep_dig,
+                        remediated_by=actor,
+                        remediated_at_utc=now_utc,
+                        remediation_reason=clean_reason,
+                    )
+                    self._entries[idx] = updated
+                    self._persist_locked(signer=signer)
+                    return updated
+            raise KeyError(f"Quarantine entry not found: {entry_id!r}")
+
+    def find_active_match(
+        self,
+        *,
+        bundle_id: str | None = None,
+        case_id: str | None = None,
+        compiler_key_id: str | None = None,
+        policy_digest: str | None = None,
+    ) -> QuarantineEntry | None:
+        """Return the first ACTIVE quarantine entry matching any supplied artifact attribute."""
+        with self._lock:
+            self._sync_from_disk_locked()
+            if self._corrupted_error is not None:
+                raise BundleQuarantinedError(self._corrupted_error)
+            checks: tuple[tuple[QuarantineScopeKind, str | None], ...] = (
+                ("BUNDLE", bundle_id),
+                ("CASE", case_id),
+                ("COMPILER_KEY", compiler_key_id),
+                ("POLICY_DIGEST", policy_digest),
+            )
+            for entry in self._entries:
+                if entry.status != "ACTIVE":
+                    continue
+                for scope_k, val in checks:
+                    if val is not None and entry.scope_kind == scope_k and entry.target_value == str(val):
+                        return entry
+            return None
+
+    def assert_not_quarantined(
+        self,
+        *,
+        action: str = "operation",
+        bundle_id: str | None = None,
+        case_id: str | None = None,
+        compiler_key_id: str | None = None,
+        policy_digest: str | None = None,
+    ) -> None:
+        """Fail closed with `BundleQuarantinedError` if the artifact is quarantined or registry is corrupted."""
+        hit = self.find_active_match(
+            bundle_id=bundle_id,
+            case_id=case_id,
+            compiler_key_id=compiler_key_id,
+            policy_digest=policy_digest,
+        )
+        if hit is not None:
+            raise BundleQuarantinedError(
+                f"BUNDLE_QUARANTINED_BY_INCIDENT: blocked '{action}' by entry {hit.entry_id} "
+                f"(incident_id={hit.incident_id}, scope={hit.scope_kind}:{hit.target_value}, reason={hit.reason})"
+            )
+
+    def active_entries(self, *, incident_id: str | None = None) -> tuple[QuarantineEntry, ...]:
+        with self._lock:
+            self._sync_from_disk_locked()
+            if self._corrupted_error is not None:
+                raise BundleQuarantinedError(self._corrupted_error)
+            return tuple(
+                e
+                for e in self._entries
+                if e.status == "ACTIVE" and (incident_id is None or e.incident_id == incident_id)
+            )
+
+    def all_entries(self, *, incident_id: str | None = None) -> tuple[QuarantineEntry, ...]:
+        with self._lock:
+            self._sync_from_disk_locked()
+            if self._corrupted_error is not None:
+                raise BundleQuarantinedError(self._corrupted_error)
+            return tuple(
+                e for e in self._entries if incident_id is None or e.incident_id == incident_id
+            )
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            self._sync_from_disk_locked()
+            active = [e.to_dict() for e in self._entries if e.status == "ACTIVE"]
+            remediated = [e.to_dict() for e in self._entries if e.status == "REMEDIATED"]
+            return {
+                "schema_version": "argus-incident-quarantine-v1",
+                "corrupted": self._corrupted_error is not None,
+                "corrupted_error": self._corrupted_error,
+                "active_quarantine_count": len(active),
+                "remediated_quarantine_count": len(remediated),
+                "active_evidence_freeze_count": len(self._evidence_freezes),
+                "active_evidence_freezes": {k: dict(self._evidence_freezes[k]) for k in sorted(self._evidence_freezes)},
+                "active_entries": active,
+                "remediated_entries": remediated,
+                "registry_digest": self._registry_digest,
+            }
+
+
+def check_enclave_evidence_freeze_or_halt(enclave_subdir: Path | str | None) -> str | None:
+    """Inspect `enclave_subdir` and sibling `bundles/` for an active Emergency Halt or Incident Evidence Freeze.
+
+    Returns a non-None blocking reason if any halt or evidence freeze is latched (or latch/registry is corrupted).
+    """
+    if enclave_subdir is None:
+        return None
+    base = Path(enclave_subdir)
+    candidate_dirs: list[Path] = [base]
+    if base.parent != base and base.parent.is_dir():
+        candidate_dirs.append(base.parent)
+    sibling_bundles = base.parent / "bundles"
+    if sibling_bundles != base and sibling_bundles.is_dir():
+        candidate_dirs.append(sibling_bundles)
+    for d in candidate_dirs:
+        if (d / _EMERGENCY_HALT_FILENAME).exists():
+            halt_st = EmergencyHaltController(state_dir=d).get_state()
+            if halt_st.halted:
+                return f"EmergencyHalt active (halt_id={halt_st.halt_id}, source={halt_st.source})"
+        if (d / _QUARANTINE_FILENAME).exists():
+            frozen, detail = IncidentQuarantineRegistry(state_dir=d).is_evidence_frozen()
+            if frozen:
+                return detail or "Incident evidence preservation freeze active"
+    return None

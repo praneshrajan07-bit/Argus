@@ -254,6 +254,16 @@
     "status": "ACTIVE"
   },
   {
+    "forecast_id": "FC-23",
+    "epistemic_label": "ALREADY_TRUE",
+    "statement": "Autonomous AML compliance systems fail catastrophically during incidents when containment requires executive role tokens, rollback excludes Failed/Degraded revisions, tainted bundles lack person-by-person Blast-Radius PAR quarantine and FinCEN Item 1b amendment tooling, restoration notices risk 31 U.S.C. 5318(g)(2) tipping-off leaks, or closeout occurs when alarms quiet before every harmed person is made whole and post-restart re-trigger holds.",
+    "evidence": "Live rg-argus-verify-free audit (LOCAL_KEYFILE_DEV_ONLY KEK DR gap, 30s ops_control timeout, Failed/Degraded rollback exclusion bug, proposer 403 Mayday block); primary-source incident-response failures (Knight Capital 2012, Boeing 737 MAX MCAS, Three Mile Island, CrowdStrike 2024, Post Office Horizon) and ICS/NIMS PAR + CANDOR + NTSB/aviation QRH standards.",
+    "failure_condition": "Zero regulated AML systems experience false-accusation rollbacks, tipping-off communication risks, or mid-incident evidence-destruction hazards through 2028-12-31.",
+    "review_by_utc": "2028-12-31T00:00:00Z",
+    "justified_change": "Implemented ADR-028: Stratum-S0 IncidentQuarantineRegistry + universal authenticated Mayday (INCIDENT_DECLARE_HALT), Stratum-S3 IncidentCommanderController (aloud handover, anti-fixation >=2 hypotheses + one-change-at-a-time lock, Blast-Radius PAR, FinCEN Item 1b amendment compiler, 5318(g)(2)-guarded CANDOR notices, 5-Gate Cold-Ember closeout, bounded IncidentHarmSentinel), SG-11/SG-12 IEEE 603 probes, Vault KEK portability guard, Failed/Degraded rollback fix, React Mayday/Observatory UI, and blind-responder drill harness (M365-M370).",
+    "status": "ACTIVE"
+  },
+  {
     "forecast_id": "FC-HYPE-01",
     "epistemic_label": "HYPE_REJECTED",
     "statement": "Rejected embedding zero-knowledge SNARK/STARK circuits inside argus-verify core because they break 4-dep purity, blow up prover RAM/latency, and reduce examiner auditability compared to Q=2 HMAC-SHA256 SaltedClaimTree.",

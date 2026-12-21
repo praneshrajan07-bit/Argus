@@ -93,6 +93,7 @@ from .capabilities import (
     AuthenticatedPrincipal,
     EndpointCapability,
     SidecarAccessPolicy,
+    assess_vault_kek_portability,
     is_loopback_host,
     is_non_loopback_runtime,
     open_vault_salts_envelope,
@@ -117,9 +118,11 @@ from .drift import (
     verify_operational_drift_report,
 )
 from .emergency_halt import (
+    BundleQuarantinedError,
     DailySpendCircuitBreaker,
     EmergencyHaltController,
     EmergencyHaltError,
+    IncidentQuarantineRegistry,
 )
 from .federation import (
     SCITTWitness,
@@ -131,6 +134,22 @@ from .federation import (
     verify_federated_statutory_floors,
 )
 from .fincen_xml import FilingInstitutionConfig, validate_fincen_sar_xml
+from .incident_response import (
+    CommandRole,
+    HypothesisStatus,
+    IncidentCloseoutIncompleteError,
+    IncidentCommanderController,
+    IncidentError,
+    IncidentHandoverError,
+    IncidentHarmSentinel,
+    IncidentSeverity,
+    IncidentSingleChangeViolationError,
+    NoticeAudience,
+    RemediationDisposition,
+    ResponseActionKind,
+    compile_incident_notice,
+    compute_incident_blast_radius_par,
+)
 from .interbank import (
     TravelRuleProfile,
     audit_agent_payment_mandate,
@@ -294,6 +313,8 @@ AdmissionLane = Literal["CONTROL", "INTERACTIVE", "BATCH", "READ"]
 def _classify_admission_lane(method: str, path: str) -> AdmissionLane:
     """Classify HTTP traffic into 3 priority admission lanes (Control > Interactive > Batch) + Read."""
     if path in _CONTROL_EXEMPT_PATHS or (method == "POST" and _CONTROL_EMERGENCY_HALT_RE.fullmatch(path) is not None):
+        return "CONTROL"
+    if path.startswith("/v1/incidents"):
         return "CONTROL"
     if method in ("POST", "PUT", "PATCH") and path.startswith(_COMPUTE_BACKPRESSURE_PREFIXES):
         if path in _INTERACTIVE_COMPUTE_PATHS or _INTERACTIVE_TAKEOVER_RE.fullmatch(path) is not None:
@@ -564,6 +585,8 @@ _PUBLIC_READ_EXACT_PATHS: frozenset[str] = frozenset({
     "/v1/telemetry/safeguards",
     "/v1/telemetry/canary",
     "/v1/transparency/sth",
+    "/v1/incidents",
+    "/v1/incidents/sentinel",
     "/v1/workbench/overview",
     "/v1/workbench/runs",
 })
@@ -571,6 +594,7 @@ _PUBLIC_READ_PREFIXES: tuple[str, ...] = (
     "/inspector/",
     "/workbench/",
     "/assets/",
+    "/v1/incidents/",
     "/v1/workbench/case/",
     "/v1/workbench/runs/",
 )
@@ -619,8 +643,14 @@ def _required_capability_for_route(method: str, path: str) -> EndpointCapability
             return EndpointCapability.PUBLIC_READ
         return EndpointCapability.VERIFY_READONLY
     if upper == "POST":
-        if path in _ADMIN_EMERGENCY_PATHS:
+        if path == "/v1/admin/emergency-halt" or path == "/v1/incidents/declare":
+            return EndpointCapability.INCIDENT_DECLARE_HALT
+        if path == "/v1/admin/emergency-resume":
             return EndpointCapability.MLRO_APPROVE
+        if path.startswith("/v1/incidents/"):
+            if path.endswith("/remediate") or path.endswith("/closeout"):
+                return EndpointCapability.MLRO_APPROVE
+            return EndpointCapability.INCIDENT_DECLARE_HALT
         if path == "/v1/approve" or _INTERACTIVE_TAKEOVER_RE.fullmatch(path) is not None:
             return EndpointCapability.MLRO_APPROVE
         if path in ("/v1/vault/shred", "/v1/vault/legal-hold"):
@@ -1166,6 +1196,7 @@ class _HardenedSidecarASGIMiddleware:
             self.emergency_halt is not None
             and method not in ("GET", "HEAD", "OPTIONS")
             and path not in _HALT_ALLOWED_POST_PATHS
+            and not path.startswith("/v1/incidents")
             and _CONTROL_EMERGENCY_HALT_RE.fullmatch(path) is None
         ):
             halt_st = self.emergency_halt.get_state()
@@ -2598,6 +2629,122 @@ class EmergencyResumeRequest(BaseModel):
     operator_id: str = Field(default="mlro-operator", min_length=1, max_length=128)
 
 
+class IncidentDeclareRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    severity: IncidentSeverity = "SEV-1"
+    symptom_summary: str = Field(min_length=8, max_length=512)
+    harmed_population: str = Field(min_length=4, max_length=256)
+    declared_by: str = Field(default="oncall-responder", min_length=1, max_length=128)
+    first_harm_at_utc: str | None = Field(default=None, max_length=64)
+    stop_mutations: bool = True
+    initial_commander: str | None = Field(default=None, max_length=128)
+
+
+class IncidentHandoverRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: CommandRole
+    outgoing_holder: str = Field(min_length=1, max_length=128)
+    incoming_holder: str = Field(min_length=1, max_length=128)
+    confirm_incident_id: str = Field(min_length=4, max_length=128)
+    confirm_active_harm_status: str = Field(min_length=4, max_length=64)
+    briefing_summary: str = Field(min_length=16, max_length=1024)
+
+
+class IncidentHypothesisCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    proposed_by: str = Field(min_length=1, max_length=128)
+    statement: str = Field(min_length=16, max_length=1024)
+    falsifying_test: str = Field(min_length=16, max_length=1024)
+
+
+class IncidentHypothesisUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: HypothesisStatus
+    updated_by: str = Field(min_length=1, max_length=128)
+    evidence_summary: str = Field(min_length=16, max_length=1024)
+    evidence_digest: str | None = Field(default=None, max_length=128)
+
+
+class IncidentActionProposeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    actor_id: str = Field(min_length=1, max_length=128)
+    action_kind: ResponseActionKind
+    description: str = Field(min_length=12, max_length=1024)
+    evidence_basis: str = Field(min_length=12, max_length=1024)
+    worse_than_doing_nothing_check: str = Field(min_length=16, max_length=1024)
+    rollback_plan: str | None = Field(default=None, max_length=1024)
+
+
+class IncidentActionCompleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    actor_id: str = Field(min_length=1, max_length=128)
+    observed_outcome: str = Field(min_length=16, max_length=1024)
+    succeeded: bool = True
+
+
+class IncidentParQuarantineRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    harm_started_at_utc: str | None = Field(default=None, max_length=64)
+    harm_stopped_at_utc: str | None = Field(default=None, max_length=64)
+    compiler_key_ids: list[str] = Field(default_factory=list, max_length=32)
+    policy_digests: list[str] = Field(default_factory=list, max_length=32)
+    explicit_bundle_ids: list[str] = Field(default_factory=list, max_length=256)
+    filed_bsa_ids_by_bundle: dict[str, str] = Field(default_factory=dict)
+    quarantined_by: str = Field(min_length=1, max_length=128)
+    reason: str = Field(min_length=4, max_length=512)
+
+
+class IncidentRemediatePersonRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    bundle_id: str = Field(min_length=1, max_length=128)
+    disposition: RemediationDisposition
+    remediated_by: str = Field(min_length=1, max_length=128)
+    rationale: str = Field(min_length=16, max_length=1024)
+    replacement_bundle_id: str | None = Field(default=None, max_length=128)
+    fincen_item_1b_xml_sha256: str | None = Field(default=None, max_length=64)
+    restriction_lifted_verified: bool = True
+
+
+class IncidentCommunicationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    audience: NoticeAudience
+    issued_by: str = Field(min_length=1, max_length=128)
+    known_facts: str = Field(min_length=16, max_length=2048)
+    unknown_facts: str = Field(min_length=16, max_length=2048)
+    remediation_taken: str = Field(min_length=16, max_length=2048)
+    next_update_at_utc: str = Field(min_length=10, max_length=64)
+    contact_channel: str = Field(min_length=4, max_length=256)
+
+
+class IncidentRestartProofRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    verified_by: str = Field(min_length=1, max_length=128)
+    retrigger_scenario: str = Field(min_length=4, max_length=256)
+    retrigger_passed: bool
+    post_restart_health_digest: str = Field(min_length=8, max_length=128)
+    detail: str = Field(min_length=16, max_length=1024)
+
+
+class IncidentCloseoutRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    closed_by: str = Field(min_length=1, max_length=128)
+    queue_backlog_accounted: bool = True
+    preventive_check_ref: str = Field(min_length=4, max_length=256)
+    next_drill_due_utc: str = Field(min_length=10, max_length=64)
+    closeout_summary: str = Field(min_length=16, max_length=1024)
+
+
 def _build_ui_posture_summary(rt: _SidecarRuntime) -> dict[str, Any]:
     """Assemble zero-PII Sidecar cryptographic, SCITT STH, SMT, and runtime flight-recorder posture."""
     health = rt.health_payload()
@@ -2627,6 +2774,11 @@ def _build_ui_posture_summary(rt: _SidecarRuntime) -> dict[str, Any]:
         "safeguards_healthy": bool(health.get("safeguards_healthy", True)),
         "workbench_ui_available": bool(health.get("workbench_ui_available", False)),
         "durable_state_mounted": bool(health.get("durable_state_mounted", False)),
+        "active_incident_count": int(health.get("active_incident_count") or 0),
+        "quarantined_bundle_count": int(health.get("quarantined_bundle_count") or 0),
+        "evidence_freeze_active": bool(health.get("evidence_freeze_active", False)),
+        "degraded_zero_llm_safe_mode_ready": True,
+        "vault_kek_portability": health.get("vault_kek_portability") or {},
         "daily_llm_spend": rt.daily_spend_breaker.snapshot().to_dict(),
     }
 
@@ -2674,6 +2826,9 @@ class _SidecarRuntime:
     telemetry: _RuntimeTelemetry = field(default_factory=_RuntimeTelemetry)
     idempotency: _IdempotencyJournal = field(default_factory=_IdempotencyJournal)
     emergency_halt: EmergencyHaltController = field(default_factory=EmergencyHaltController)
+    quarantine_registry: IncidentQuarantineRegistry = field(default_factory=IncidentQuarantineRegistry)
+    incident_controller: IncidentCommanderController | None = None
+    harm_sentinel: IncidentHarmSentinel | None = None
     daily_spend_breaker: DailySpendCircuitBreaker = field(default_factory=DailySpendCircuitBreaker)
     last_safeguard_report: SafeguardSurveillanceReport | None = None
     surveillance_runner: Callable[[], SafeguardSurveillanceReport] = run_safeguard_surveillance_self_test
@@ -2854,6 +3009,17 @@ class _SidecarRuntime:
             and self.salts_sink_dir is not None
         )
         workbench_avail = self.web_dist_dir is not None and (self.web_dist_dir / "index.html").is_file()
+        kek_mode = self.vault_manager.kek_custody_mode if self.vault_manager is not None else "UNCONFIGURED"
+        kek_portability = assess_vault_kek_portability(
+            durable_state_mounted=durable_state,
+            kek_custody_mode=kek_mode,
+        )
+        q_snap = self.quarantine_registry.snapshot()
+        active_inc_cnt = (
+            len(self.incident_controller.list_incidents(active_only=True))
+            if self.incident_controller is not None
+            else 0
+        )
         return {
             "status": "ok" if overall_ok else ("halted" if halt_st.halted else "degraded"),
             "version": __version__,
@@ -2872,6 +3038,11 @@ class _SidecarRuntime:
             "emergency_halt_active": halt_st.halted,
             "emergency_halt_id": halt_st.halt_id,
             "emergency_halt": halt_st.to_dict(),
+            "active_incident_count": active_inc_cnt,
+            "quarantined_bundle_count": int(q_snap.get("active_quarantine_count") or 0),
+            "evidence_freeze_active": int(q_snap.get("active_evidence_freeze_count") or 0) > 0,
+            "degraded_zero_llm_safe_mode_ready": True,
+            "vault_kek_portability": kek_portability,
             "daily_llm_spend": self.daily_spend_breaker.snapshot().to_dict(),
             "revision": runtime_revision,
             "build_sha": build_sha,
@@ -2886,9 +3057,8 @@ class _SidecarRuntime:
                 "vault_encryption_at_rest": (
                     self.vault_manager.encrypt_at_rest if self.vault_manager is not None else False
                 ),
-                "vault_kek_custody_mode": (
-                    self.vault_manager.kek_custody_mode if self.vault_manager is not None else "UNCONFIGURED"
-                ),
+                "vault_kek_custody_mode": kek_mode,
+                "vault_kek_portable_for_dr": bool(kek_portability.get("portable_for_clean_machine_dr")),
             },
             "runtime_telemetry": self.telemetry.health_summary(),
         }
@@ -3248,6 +3418,13 @@ def create_sidecar_app(
     )
     telemetry = _RuntimeTelemetry()
     eff_emergency_halt = emergency_halt or EmergencyHaltController(state_dir=effective_bundle_dir)
+    eff_quarantine = IncidentQuarantineRegistry(state_dir=effective_bundle_dir)
+    eff_incident_ctrl = IncidentCommanderController(
+        state_dir=effective_bundle_dir,
+        emergency_halt=eff_emergency_halt,
+        quarantine_registry=eff_quarantine,
+    )
+    eff_harm_sentinel = IncidentHarmSentinel(eff_incident_ctrl)
     eff_spend_breaker = daily_spend_breaker or DailySpendCircuitBreaker(state_dir=effective_bundle_dir)
     env_origins = [x.strip() for x in os.environ.get("ARGUS_ALLOWED_ORIGINS", "").split(",") if x.strip()]
     env_hosts = _discover_platform_allowed_hosts()
@@ -3364,6 +3541,7 @@ def create_sidecar_app(
         transparency_log=tlog,
         allow_filesystem_paths=False,
         emergency_halt=eff_emergency_halt,
+        quarantine_registry=eff_quarantine,
     )
     idempotency_journal = _IdempotencyJournal(journal_dir=effective_bundle_dir)
     vault_manager_obj = (
@@ -3399,6 +3577,9 @@ def create_sidecar_app(
         telemetry=telemetry,
         idempotency=idempotency_journal,
         emergency_halt=eff_emergency_halt,
+        quarantine_registry=eff_quarantine,
+        incident_controller=eff_incident_ctrl,
+        harm_sentinel=eff_harm_sentinel,
         daily_spend_breaker=eff_spend_breaker,
         surveillance_runner=surveillance_runner or run_safeguard_surveillance_self_test,
     )
@@ -3410,10 +3591,14 @@ def create_sidecar_app(
 
     eff_emergency_halt.register_on_trip_callback(_cancel_runs_on_halt)
     app.state.emergency_halt = eff_emergency_halt
+    app.state.quarantine_registry = eff_quarantine
+    app.state.incident_controller = eff_incident_ctrl
+    app.state.harm_sentinel = eff_harm_sentinel
     app.state.daily_spend_breaker = eff_spend_breaker
     if run_startup_safeguard_surveillance:
         rt.run_safeguard_surveillance()
     _register_discovery_and_inspector_routes(rt)
+    _register_incident_command_routes(rt)
     _register_core_verify_and_compile_routes(rt)
     _register_approval_and_bundle_routes(rt)
     _register_federation_and_interbank_routes(rt)
@@ -3820,6 +4005,423 @@ def _register_discovery_and_inspector_routes(rt: _SidecarRuntime) -> None:
             "log_key_id": tlog.signer.key_id,
             "log_public_key_pem": tlog.signer.public_key_pem().decode("utf-8"),
         }
+
+
+def _sanitize_incident_record_for_principal(
+    rec: Mapping[str, Any],
+    *,
+    can_read_confidential: bool,
+) -> dict[str, Any]:
+    """Return a zero-salt incident view, redacting confidential subject identifiers on public-showcase reads."""
+    out = copy.deepcopy(dict(rec))
+    if not can_read_confidential:
+        par = out.get("blast_radius_par")
+        if isinstance(par, dict):
+            records = par.get("affected_records")
+            if isinstance(records, list):
+                for item in records:
+                    if isinstance(item, dict):
+                        item["subject_id"] = "[REDACTED_PUBLIC_VIEW]"
+                        item["filed_bsa_id"] = None
+            if isinstance(par.get("unique_subject_ids"), list):
+                par["unique_subject_ids"] = ["[REDACTED_PUBLIC_VIEW]"] * len(par["unique_subject_ids"])
+    return out
+
+
+def _register_incident_command_routes(rt: _SidecarRuntime) -> None:
+    """Register Lane-0 Incident Command, Blast-Radius PAR, Remediation & Cold-Ember APIs (`ADR-028`)."""
+    app = rt.app
+    signer = rt.signer
+    tlog = rt.tlog
+
+    def _require_ctrl() -> IncidentCommanderController:
+        if rt.incident_controller is None:
+            raise HTTPException(status_code=503, detail="IncidentCommanderController is not initialized")
+        return rt.incident_controller
+
+    @app.get("/v1/incidents")
+    def list_incidents_endpoint(request: Request, active_only: bool = False) -> dict[str, Any]:
+        """List cryptographic incident records, quarantine snapshot, and emergency-halt posture."""
+        ctrl = _require_ctrl()
+        can_read_conf = _principal_may_read_confidential_cases(_request_principal(request))
+        items = [
+            _sanitize_incident_record_for_principal(r, can_read_confidential=can_read_conf)
+            for r in ctrl.list_incidents(active_only=active_only)
+        ]
+        out: dict[str, Any] = {
+            "incidents": items,
+            "active_count": sum(1 for r in items if r.get("status") != "CLOSED_COLD_EMBER"),
+            "quarantine": (
+                rt.quarantine_registry.snapshot()
+                if rt.quarantine_registry is not None
+                else {"active_quarantined_bundles": 0, "active_evidence_freezes": []}
+            ),
+            "emergency_halt": rt.emergency_halt.get_state().to_dict(),
+        }
+        assert_zero_privileged_material(out)
+        return out
+
+    @app.get("/v1/incidents/sentinel")
+    def incident_sentinel_endpoint() -> dict[str, Any]:
+        """Evaluate bounded, reversible Harm-First Auto-Containment Sentinel over live runtime signals."""
+        if rt.harm_sentinel is None:
+            raise HTTPException(status_code=503, detail="IncidentHarmSentinel is not initialized")
+        health = rt.health_payload(deep=False)
+        snap = rt.telemetry.snapshot()
+        raw_status_counts = snap.get("status_counts")
+        status_counts: Mapping[str, Any] = raw_status_counts if isinstance(raw_status_counts, Mapping) else {}
+        http_5xx = int(status_counts.get("5xx") or 0)
+        raw_errors_by_code = snap.get("errors_by_code")
+        errors_by_code: Mapping[str, Any] = raw_errors_by_code if isinstance(raw_errors_by_code, Mapping) else {}
+        conf_errs = int(errors_by_code.get("TIPPING_OFF_VIOLATION") or 0) + int(
+            errors_by_code.get("BSA_CONFIDENTIALITY_BLOCKED") or 0
+        )
+        raw_kek_port = health.get("vault_kek_portability")
+        kek_port: Mapping[str, Any] = raw_kek_port if isinstance(raw_kek_port, Mapping) else {}
+        result = rt.harm_sentinel.evaluate_signals(
+            safeguards_healthy=bool(health.get("safeguards_healthy", True)),
+            log_store_healthy=bool(health.get("log_store_healthy", True)),
+            http_5xx_count=http_5xx,
+            confidentiality_violations=conf_errs,
+            vault_kek_portable_for_dr=bool(kek_port.get("portable_for_dr", True)),
+            signer=signer,
+        )
+        assert_zero_privileged_material(result)
+        return result
+
+    @app.get("/v1/incidents/{incident_id}")
+    def get_incident_endpoint(incident_id: str, request: Request) -> dict[str, Any]:
+        """Retrieve a single cryptographic incident record with full timeline, hypotheses, and PAR status."""
+        ctrl = _require_ctrl()
+        can_read_conf = _principal_may_read_confidential_cases(_request_principal(request))
+        try:
+            rec = ctrl.get_incident(incident_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from None
+        except (IncidentError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        out = _sanitize_incident_record_for_principal(rec, can_read_confidential=can_read_conf)
+        assert_zero_privileged_material(out)
+        return out
+
+    @app.post("/v1/incidents/declare")
+    async def declare_incident_endpoint(req: IncidentDeclareRequest, request: Request) -> dict[str, Any]:
+        """Lane-0 universal blame-free Mayday declaration: declare by harm in <2s without knowing cause."""
+        ctrl = _require_ctrl()
+        principal = _request_principal(request)
+        declared_role = principal.role if principal is not None else "operator"
+        tree_size, root_hash = tlog.current_tree_head_summary()
+        try:
+            rec = ctrl.declare_incident(
+                declared_by=req.declared_by,
+                declared_role=declared_role,
+                severity=req.severity,
+                symptom_summary=req.symptom_summary,
+                harmed_population=req.harmed_population,
+                first_harm_at_utc=req.first_harm_at_utc,
+                stop_mutations=req.stop_mutations,
+                scitt_tree_size_at_declare=tree_size,
+                scitt_root_hash_at_declare=root_hash,
+                initial_commander=req.initial_commander,
+                signer=signer,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        except IncidentError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+        if req.stop_mutations:
+            rt.cancel_all_active_runs(
+                halted_by=req.declared_by,
+                reason=f"[{rec['incident_id']}] {req.symptom_summary}",
+            )
+        assert_zero_privileged_material(rec)
+        return rec
+
+    @app.post("/v1/incidents/{incident_id}/handover")
+    async def handover_incident_role_endpoint(incident_id: str, req: IncidentHandoverRequest) -> dict[str, Any]:
+        """Aloud challenge-readback command role handover (incident_id + active harm status verification)."""
+        ctrl = _require_ctrl()
+        try:
+            rec = ctrl.handover_command_role(
+                incident_id=incident_id,
+                role=req.role,
+                outgoing_holder=req.outgoing_holder,
+                incoming_holder=req.incoming_holder,
+                confirm_incident_id=req.confirm_incident_id,
+                confirm_active_harm_status=req.confirm_active_harm_status,
+                briefing_summary=req.briefing_summary,
+                signer=signer,
+            )
+        except IncidentHandoverError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from None
+        except (IncidentError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        assert_zero_privileged_material(rec)
+        return rec
+
+    @app.post("/v1/incidents/{incident_id}/hypotheses")
+    async def register_incident_hypothesis_endpoint(
+        incident_id: str,
+        req: IncidentHypothesisCreateRequest,
+    ) -> dict[str, Any]:
+        """Register a competing root-cause hypothesis with an explicit falsifying test."""
+        ctrl = _require_ctrl()
+        try:
+            rec = ctrl.register_hypothesis(
+                incident_id=incident_id,
+                proposed_by=req.proposed_by,
+                statement=req.statement,
+                falsifying_test=req.falsifying_test,
+                signer=signer,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from None
+        except (IncidentError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        assert_zero_privileged_material(rec)
+        return rec
+
+    @app.post("/v1/incidents/{incident_id}/hypotheses/{hypothesis_id}")
+    async def update_incident_hypothesis_endpoint(
+        incident_id: str,
+        hypothesis_id: str,
+        req: IncidentHypothesisUpdateRequest,
+    ) -> dict[str, Any]:
+        """Update a hypothesis verdict (`CONFIRMED` / `REFUTED` / `SUPERSEDED`) with concrete evidence."""
+        ctrl = _require_ctrl()
+        try:
+            rec = ctrl.update_hypothesis(
+                incident_id=incident_id,
+                hypothesis_id=hypothesis_id,
+                status=req.status,
+                updated_by=req.updated_by,
+                evidence_summary=req.evidence_summary,
+                evidence_digest=req.evidence_digest,
+                signer=signer,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from None
+        except (IncidentError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        assert_zero_privileged_material(rec)
+        return rec
+
+    @app.post("/v1/incidents/{incident_id}/actions")
+    async def propose_incident_action_endpoint(
+        incident_id: str,
+        req: IncidentActionProposeRequest,
+    ) -> dict[str, Any]:
+        """Propose a single response action enforcing One-Change-At-A-Time and >= 2 competing hypotheses on fixes."""
+        ctrl = _require_ctrl()
+        try:
+            rec, action_id = ctrl.propose_action(
+                incident_id=incident_id,
+                actor_id=req.actor_id,
+                action_kind=req.action_kind,
+                description=req.description,
+                evidence_basis=req.evidence_basis,
+                worse_than_doing_nothing_check=req.worse_than_doing_nothing_check,
+                rollback_plan=req.rollback_plan,
+                signer=signer,
+            )
+        except IncidentSingleChangeViolationError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from None
+        except (IncidentError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        out: dict[str, Any] = {"action_id": action_id, "incident": rec}
+        assert_zero_privileged_material(out)
+        return out
+
+    @app.post("/v1/incidents/{incident_id}/actions/{action_id}/complete")
+    async def complete_incident_action_endpoint(
+        incident_id: str,
+        action_id: str,
+        req: IncidentActionCompleteRequest,
+    ) -> dict[str, Any]:
+        """Record observed outcome of the active action, releasing the One-Change-At-A-Time lock."""
+        ctrl = _require_ctrl()
+        try:
+            rec = ctrl.complete_action(
+                incident_id=incident_id,
+                action_id=action_id,
+                actor_id=req.actor_id,
+                observed_outcome=req.observed_outcome,
+                succeeded=req.succeeded,
+                signer=signer,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from None
+        except (IncidentError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        assert_zero_privileged_material(rec)
+        return rec
+
+    @app.post("/v1/incidents/{incident_id}/par-quarantine")
+    def par_quarantine_incident_endpoint(
+        incident_id: str,
+        req: IncidentParQuarantineRequest,
+    ) -> dict[str, Any]:
+        """Compute deterministic Blast-Radius Person Accountability Report (PAR) and quarantine tainted bundles."""
+        ctrl = _require_ctrl()
+        if rt.bundle_store_dir is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Blast-radius PAR scan requires a mounted durable bundle_store_dir",
+            )
+        try:
+            par = compute_incident_blast_radius_par(
+                incident_id=incident_id,
+                bundles_dir=rt.bundle_store_dir,
+                harm_started_at_utc=req.harm_started_at_utc,
+                harm_stopped_at_utc=req.harm_stopped_at_utc,
+                compiler_key_ids=req.compiler_key_ids,
+                policy_digests=req.policy_digests,
+                explicit_bundle_ids=req.explicit_bundle_ids,
+                filed_bsa_ids_by_bundle=req.filed_bsa_ids_by_bundle,
+            )
+            rec, entries = ctrl.quarantine_blast_radius(
+                incident_id=incident_id,
+                par=par,
+                quarantined_by=req.quarantined_by,
+                reason=req.reason,
+                signer=signer,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from None
+        except (IncidentError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        out: dict[str, Any] = {
+            "par": par.to_dict(),
+            "quarantined_entries": [e.to_dict() for e in entries],
+            "incident": rec,
+        }
+        assert_zero_privileged_material(out)
+        return out
+
+    @app.post("/v1/incidents/{incident_id}/remediate")
+    def remediate_incident_person_endpoint(
+        incident_id: str,
+        req: IncidentRemediatePersonRequest,
+    ) -> dict[str, Any]:
+        """MLRO-only person-by-person remediation (withdrawn draft, Item 1b amended SAR, restriction lifted)."""
+        ctrl = _require_ctrl()
+        try:
+            rec = ctrl.record_person_remediation(
+                incident_id=incident_id,
+                bundle_id=req.bundle_id,
+                disposition=req.disposition,
+                remediated_by=req.remediated_by,
+                rationale=req.rationale,
+                replacement_bundle_id=req.replacement_bundle_id,
+                fincen_item_1b_xml_sha256=req.fincen_item_1b_xml_sha256,
+                restriction_lifted_verified=req.restriction_lifted_verified,
+                signer=signer,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from None
+        except (IncidentError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        assert_zero_privileged_material(rec)
+        return rec
+
+    @app.post("/v1/incidents/{incident_id}/communications")
+    def attach_incident_notice_endpoint(
+        incident_id: str,
+        req: IncidentCommunicationRequest,
+    ) -> dict[str, Any]:
+        """Compile and attach a plain-truth incident notice, enforcing 31 U.S.C. § 5318(g)(2) zero-tipping-off."""
+        ctrl = _require_ctrl()
+        try:
+            existing = ctrl.get_incident(incident_id)
+            notice = compile_incident_notice(
+                incident_id=incident_id,
+                audience=req.audience,
+                issued_by=req.issued_by,
+                known_facts=req.known_facts,
+                unknown_facts=req.unknown_facts,
+                remediation_taken=req.remediation_taken,
+                next_update_at_utc=req.next_update_at_utc,
+                contact_channel=req.contact_channel,
+                par_summary=existing.get("blast_radius_par"),
+            )
+            rec = ctrl.attach_communication_notice(
+                incident_id=incident_id,
+                notice=notice,
+                signer=signer,
+            )
+        except TippingOffViolationError as exc:
+            raise HTTPException(
+                status_code=403,
+                detail={"error": "TIPPING_OFF_VIOLATION", "message": str(exc)},
+            ) from None
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from None
+        except (IncidentError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        out: dict[str, Any] = {"notice": notice, "incident": rec}
+        assert_zero_privileged_material(out)
+        return out
+
+    @app.post("/v1/incidents/{incident_id}/restart-proof")
+    def record_incident_restart_proof_endpoint(
+        incident_id: str,
+        req: IncidentRestartProofRequest,
+    ) -> dict[str, Any]:
+        """Record post-restart and re-trigger survivability proof required before Cold-Ember closeout."""
+        ctrl = _require_ctrl()
+        try:
+            rec = ctrl.record_restart_and_retrigger_proof(
+                incident_id=incident_id,
+                verified_by=req.verified_by,
+                retrigger_scenario=req.retrigger_scenario,
+                retrigger_passed=req.retrigger_passed,
+                post_restart_health_digest=req.post_restart_health_digest,
+                detail=req.detail,
+                signer=signer,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from None
+        except (IncidentError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        assert_zero_privileged_material(rec)
+        return rec
+
+    @app.post("/v1/incidents/{incident_id}/closeout")
+    def closeout_incident_endpoint(
+        incident_id: str,
+        req: IncidentCloseoutRequest,
+    ) -> dict[str, Any]:
+        """MLRO-only 5-Gate Cold-Ember Closeout: rejects premature closeout (409) until every person is made whole."""
+        ctrl = _require_ctrl()
+        surv = rt.run_safeguard_surveillance()
+        deep_health = rt.health_payload(deep=True)
+        try:
+            rec = ctrl.close_incident_cold_ember(
+                incident_id=incident_id,
+                closed_by=req.closed_by,
+                safeguards_all_healthy=bool(surv.all_healthy),
+                scitt_log_healthy=bool(deep_health.get("log_store_healthy", False)),
+                queue_backlog_accounted=req.queue_backlog_accounted,
+                preventive_check_ref=req.preventive_check_ref,
+                next_drill_due_utc=req.next_drill_due_utc,
+                closeout_summary=req.closeout_summary,
+                signer=signer,
+            )
+        except IncidentCloseoutIncompleteError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail={"error": "INCIDENT_COLD_EMBER_GATES_UNSATISFIED", "message": str(exc)},
+            ) from None
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from None
+        except (IncidentError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        assert_zero_privileged_material(rec)
+        return rec
 
 
 def _register_core_verify_and_compile_routes(rt: _SidecarRuntime) -> None:
@@ -5182,6 +5784,16 @@ def _register_approval_and_bundle_routes(rt: _SidecarRuntime) -> None:
                     },
                 )
             src = _load_approval_source(rt, req)
+            try:
+                rt.quarantine_registry.assert_not_quarantined(
+                    action="POST /v1/approve",
+                    bundle_id=src.src_bundle_id or req.bundle_id,
+                )
+            except BundleQuarantinedError as exc:
+                raise HTTPException(
+                    status_code=423,
+                    detail={"error": "BUNDLE_QUARANTINED_BY_INCIDENT", "message": str(exc)},
+                ) from None
             has_presigned = any(
                 x is not None for x in (req.approval_envelope, req.approval_signature, req.reviewer_public_key_pem)
             )
@@ -5451,6 +6063,16 @@ def _register_approval_and_bundle_routes(rt: _SidecarRuntime) -> None:
                         ),
                     },
                 )
+        try:
+            rt.quarantine_registry.assert_not_quarantined(
+                action="POST /v1/disclose",
+                bundle_id=req.bundle_id,
+            )
+        except BundleQuarantinedError as exc:
+            raise HTTPException(
+                status_code=423,
+                detail={"error": "BUNDLE_QUARANTINED_BY_INCIDENT", "message": str(exc)},
+            ) from None
         try:
             if req.salts is not None:
                 salts_payload = req.salts
@@ -6838,6 +7460,8 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             str(posture["status"]),
             str(posture["emergency_halt_active"]),
             str(posture["emergency_halt_id"] or ""),
+            str(posture["active_incident_count"]),
+            str(posture["quarantined_bundle_count"]),
             str(posture["safeguards_healthy"]),
             str(posture["log_tree_size"]),
             str(posture["log_root_hash"]),

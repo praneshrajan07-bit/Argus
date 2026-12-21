@@ -39,6 +39,7 @@ from .canonical import (
     sha256_hex,
 )
 from .capabilities import (
+    compute_vault_kek_fingerprint,
     is_encrypted_vault_envelope,
     open_vault_salts_envelope,
 )
@@ -47,7 +48,7 @@ from .crypto import (
     serialize_signature_envelope,
     verify_any_signature_envelope,
 )
-from .emergency_halt import EmergencyHaltController
+from .emergency_halt import EmergencyHaltController, IncidentQuarantineRegistry
 from .transparency import (
     JsonlFileLogStore,
     SignedTreeHead,
@@ -71,6 +72,7 @@ _ALLOWED_BACKUP_TOP_FILES: frozenset[str] = frozenset({"scitt_log.jsonl"})
 _EXCLUDED_VAULT_SECRET_FILENAMES: frozenset[str] = frozenset({".enclave_vault_kek"})
 _SECRET_RESTORE_NAMES: frozenset[str] = frozenset({
     "_EMERGENCY_HALT_LATCH.json",
+    "_INCIDENT_QUARANTINE_REGISTRY.json",
     "_DAILY_LLM_SPEND_LEDGER.json",
     "_enclave_salt_seed.key",
 })
@@ -98,6 +100,9 @@ class EnclaveBackupReport:
     emergency_halt_active: bool
     emergency_halt_id: str | None
     vault_kek_excluded: bool
+    active_quarantine_count: int = 0
+    vault_kek_fingerprint: str | None = None
+    vault_kek_portable_for_dr: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -115,6 +120,9 @@ class EnclaveBackupReport:
             "emergency_halt_active": self.emergency_halt_active,
             "emergency_halt_id": self.emergency_halt_id,
             "vault_kek_excluded": self.vault_kek_excluded,
+            "active_quarantine_count": self.active_quarantine_count,
+            "vault_kek_fingerprint": self.vault_kek_fingerprint,
+            "vault_kek_portable_for_dr": self.vault_kek_portable_for_dr,
         }
 
 
@@ -134,6 +142,7 @@ class EnclaveRestoreReport:
     scitt_root_hash: str
     emergency_halt_active: bool
     emergency_halt_id: str | None
+    active_quarantine_count: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -149,6 +158,7 @@ class EnclaveRestoreReport:
             "scitt_root_hash": self.scitt_root_hash,
             "emergency_halt_active": self.emergency_halt_active,
             "emergency_halt_id": self.emergency_halt_id,
+            "active_quarantine_count": self.active_quarantine_count,
         }
 
 
@@ -213,6 +223,7 @@ def create_enclave_backup_archive(
     log_signer: AnySigner | None = None,
     log_id: str = "argus-sidecar-log",
     vault_kek: bytes | None = None,
+    require_portable_kek: bool = False,
     log_store_path: Path | str | None = None,
     bundle_store_dir: Path | str | None = None,
     vault_dir: Path | str | None = None,
@@ -250,14 +261,17 @@ def create_enclave_backup_archive(
             scitt_sth_dict = sth.to_dict()
             captured_files["scitt_log.jsonl"] = eff_log_path.read_bytes()
 
-    # 2. Capture bundles directory (sealed .zip bundles, journals, Emergency Halt latch, daily spend fuse)
+    # 2. Capture bundles directory (sealed .zip bundles, journals, Emergency Halt latch, quarantine, daily spend fuse)
     halt_active = False
     halt_id: str | None = None
+    active_quarantine_count = 0
     if eff_bundles_dir.is_dir():
         halt_ctrl = EmergencyHaltController(state_dir=eff_bundles_dir)
         halt_st = halt_ctrl.get_state()
         halt_active = halt_st.halted
         halt_id = halt_st.halt_id
+        q_reg = IncidentQuarantineRegistry(state_dir=eff_bundles_dir)
+        active_quarantine_count = len(q_reg.active_entries())
 
         for entry in sorted(eff_bundles_dir.iterdir(), key=lambda p: p.name):
             if not entry.is_file() or entry.name.endswith(".lock") or entry.name.startswith(".scope_"):
@@ -275,11 +289,14 @@ def create_enclave_backup_archive(
                 "_idempotency_journal.jsonl",
                 "_superseded_bundles.jsonl",
                 "_EMERGENCY_HALT_LATCH.json",
+                "_INCIDENT_QUARANTINE_REGISTRY.json",
                 "_DAILY_LLM_SPEND_LEDGER.json",
             ):
                 lock_p = eff_bundles_dir / f"{entry.name}.lock"
                 if entry.name == "_EMERGENCY_HALT_LATCH.json":
                     lock_p = eff_bundles_dir / "_EMERGENCY_HALT_LATCH.lock"
+                elif entry.name == "_INCIDENT_QUARANTINE_REGISTRY.json":
+                    lock_p = eff_bundles_dir / "_INCIDENT_QUARANTINE_REGISTRY.lock"
                 elif entry.name == "_DAILY_LLM_SPEND_LEDGER.json":
                     lock_p = eff_bundles_dir / "_DAILY_LLM_SPEND_LEDGER.lock"
                 with cross_process_file_lock(lock_p):
@@ -309,6 +326,15 @@ def create_enclave_backup_archive(
                 encrypted_vault_entries += 1
             captured_files[rel] = raw
 
+    kek_fingerprint = compute_vault_kek_fingerprint(vault_kek) if vault_kek is not None else None
+    kek_portable = not (vault_kek_excluded and vault_kek is None and encrypted_vault_entries > 0)
+    if require_portable_kek and not kek_portable:
+        raise EnclaveBackupError(
+            "BACKUP_NON_PORTABLE_VAULT_KEK: vault contains AEAD-encrypted salts encrypted with a co-located "
+            ".enclave_vault_kek excluded from backups, and no external vault_kek was verified. Supply "
+            "ARGUS_VAULT_KEK_HEX / vault_kek to guarantee clean-machine DR decryptability."
+        )
+
     created_at_utc = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     file_entries = [
         {
@@ -330,8 +356,11 @@ def create_enclave_backup_archive(
         "bundles_count": bundles_count,
         "encrypted_vault_entries": encrypted_vault_entries,
         "vault_kek_excluded": True,
+        "vault_kek_fingerprint": kek_fingerprint,
+        "vault_kek_portable_for_dr": kek_portable,
         "emergency_halt_active": halt_active,
         "emergency_halt_id": halt_id,
+        "active_quarantine_count": active_quarantine_count,
         "files": file_entries,
     }
     manifest_digest = canonical_digest(manifest_body, domain=BACKUP_MANIFEST_DOMAIN)
@@ -378,6 +407,9 @@ def create_enclave_backup_archive(
         emergency_halt_active=halt_active,
         emergency_halt_id=halt_id,
         vault_kek_excluded=True if vault_kek_excluded or encrypted_vault_entries >= 0 else True,
+        active_quarantine_count=active_quarantine_count,
+        vault_kek_fingerprint=kek_fingerprint,
+        vault_kek_portable_for_dr=kek_portable,
     )
 
 
@@ -603,10 +635,12 @@ def restore_and_verify_enclave_backup(
                 if vault_kek is not None:
                     vault_entries_decrypted += 1
 
-        # Verify Vital Emergency Halt preservation fail-closed (M364 target)
+        # Verify Vital Emergency Halt & Incident Quarantine preservation fail-closed (M364 target)
         expected_halt = bool(manifest.get("emergency_halt_active", False))
         expected_halt_id = manifest.get("emergency_halt_id")
-        if staged_bundles.is_dir() or expected_halt:
+        expected_q_count = int(manifest.get("active_quarantine_count") or 0)
+        restored_q_count = 0
+        if staged_bundles.is_dir() or expected_halt or expected_q_count > 0:
             staged_bundles.mkdir(parents=True, exist_ok=True)
             restored_halt_ctrl = EmergencyHaltController(state_dir=staged_bundles)
             restored_halt_st = restored_halt_ctrl.get_state()
@@ -616,6 +650,13 @@ def restore_and_verify_enclave_backup(
                 raise EnclaveBackupError(
                     "BACKUP_EMERGENCY_HALT_LATCH_LOST: backup recorded an active Vital Emergency Halt "
                     f"({expected_halt_id!r}) that was missing or cleared in restored state"
+                )
+            restored_q_reg = IncidentQuarantineRegistry(state_dir=staged_bundles)
+            restored_q_count = len(restored_q_reg.active_entries())
+            if expected_q_count > 0 and restored_q_count < expected_q_count:
+                raise EnclaveBackupError(
+                    "BACKUP_INCIDENT_QUARANTINE_LOST: backup recorded "
+                    f"{expected_q_count} active quarantine(s), restored only {restored_q_count}"
                 )
 
         # Atomic commit from staging into target_state_dir
@@ -648,4 +689,5 @@ def restore_and_verify_enclave_backup(
         scitt_root_hash=restored_root_hash,
         emergency_halt_active=restored_halt_active,
         emergency_halt_id=restored_halt_id,
+        active_quarantine_count=restored_q_count,
     )

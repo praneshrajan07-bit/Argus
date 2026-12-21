@@ -60,6 +60,7 @@ from .crypto import (
     serialize_signature_envelope,
     verify_any_signature_envelope,
 )
+from .emergency_halt import BundleQuarantinedError, IncidentQuarantineRegistry
 from .federation import (
     VerifiableSupersessionIndex,
     WitnessCosignature,
@@ -3945,6 +3946,41 @@ def _apply_non_filing_draft_watermark(
     return watermarked, receipt
 
 
+def _assert_extracted_bundle_not_quarantined(
+    *,
+    source_zip: Path,
+    bundle_id: str,
+    case_id: str,
+    compiler_key_id: str,
+    policy_digest: str,
+    action: str,
+    quarantine_registry: IncidentQuarantineRegistry | Path | None = None,
+) -> None:
+    """Enforce SG-11 fail-closed Incident Quarantine before extracting regulatory filing XML (M367 target)."""
+    reg: IncidentQuarantineRegistry | None = None
+    if isinstance(quarantine_registry, IncidentQuarantineRegistry):
+        reg = quarantine_registry
+    elif quarantine_registry is not None:
+        reg = IncidentQuarantineRegistry(state_dir=Path(quarantine_registry))
+    else:
+        for cand_dir in (source_zip.parent, source_zip.parent.parent):
+            if (cand_dir / "_INCIDENT_QUARANTINE_REGISTRY.json").exists():
+                reg = IncidentQuarantineRegistry(state_dir=cand_dir)
+                break
+    if reg is None:
+        return
+    try:
+        reg.assert_not_quarantined(
+            action=action,
+            bundle_id=bundle_id or None,
+            case_id=case_id or None,
+            compiler_key_id=compiler_key_id or None,
+            policy_digest=policy_digest or None,
+        )
+    except BundleQuarantinedError as exc:
+        raise BundleError(str(exc)) from None
+
+
 def extract_verified_fincen_xml(
     source_zip: Path,
     *,
@@ -3964,6 +4000,7 @@ def extract_verified_fincen_xml(
     require_submission_ready_tin: bool = True,
     trust_root: InstitutionalTrustRoot | None = None,
     trust_evaluation_time_utc: str | None = None,
+    quarantine_registry: IncidentQuarantineRegistry | Path | None = None,
 ) -> dict[str, Any]:
     """Fail-closed extraction of `fincen_sar.xml` gated on signatures, MLRO approval & non-placeholder TINs."""
     source_bytes = source_zip.read_bytes()
@@ -4011,7 +4048,20 @@ def extract_verified_fincen_xml(
         )
 
     sigs_obj = loads_strict_json(members["signatures.json"])
+    manifest_obj = loads_strict_json(members["manifest.json"])
     bundle_id_str = str(sigs_obj.get("bundle_id") or "")
+    case_meta_fx = manifest_obj.get("case") if isinstance(manifest_obj.get("case"), Mapping) else {}
+    pol_meta_fx = manifest_obj.get("policy") if isinstance(manifest_obj.get("policy"), Mapping) else {}
+    comp_sig_fx = sigs_obj.get("compiler_signature") if isinstance(sigs_obj.get("compiler_signature"), Mapping) else {}
+    _assert_extracted_bundle_not_quarantined(
+        source_zip=source_zip,
+        bundle_id=bundle_id_str,
+        case_id=str(case_meta_fx.get("case_id") or ""),
+        compiler_key_id=str(comp_sig_fx.get("key_id") or ""),
+        policy_digest=str(pol_meta_fx.get("policy_digest") or ""),
+        action="extract_verified_fincen_xml",
+        quarantine_registry=quarantine_registry,
+    )
     exceptions_used: list[str] = []
     if not require_approval and audit.reviewer_signature_status != "VERIFIED":
         exceptions_used.append("ALLOW_UNAPPROVED_DRAFT")
@@ -4078,6 +4128,7 @@ def extract_verified_goaml_xml(
     require_submission_ready: bool = True,
     trust_root: InstitutionalTrustRoot | None = None,
     trust_evaluation_time_utc: str | None = None,
+    quarantine_registry: IncidentQuarantineRegistry | Path | None = None,
 ) -> dict[str, Any]:
     """Fail-closed on-demand UNODC goAML 5.0 / EU AMLR Art. 69 STR XML compiler & extractor.
 
@@ -4200,6 +4251,17 @@ def extract_verified_goaml_xml(
 
     sigs_obj = loads_strict_json(members["signatures.json"])
     bundle_id_str = str(sigs_obj.get("bundle_id") or "")
+    pol_meta_ga = manifest.get("policy") if isinstance(manifest.get("policy"), Mapping) else {}
+    comp_sig_ga = sigs_obj.get("compiler_signature") if isinstance(sigs_obj.get("compiler_signature"), Mapping) else {}
+    _assert_extracted_bundle_not_quarantined(
+        source_zip=source_zip,
+        bundle_id=bundle_id_str,
+        case_id=str(case_meta.get("case_id") or ""),
+        compiler_key_id=str(comp_sig_ga.get("key_id") or ""),
+        policy_digest=str(pol_meta_ga.get("policy_digest") or ""),
+        action="extract_verified_goaml_xml",
+        quarantine_registry=quarantine_registry,
+    )
     exceptions_used: list[str] = []
     if not require_approval and audit.reviewer_signature_status != "VERIFIED":
         exceptions_used.append("ALLOW_UNAPPROVED_DRAFT")

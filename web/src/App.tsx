@@ -1,8 +1,10 @@
 import { Component, type ErrorInfo, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
+  AlertTriangle,
   FileCheck2,
   FolderKanban,
+  KeyRound,
   Moon,
   Network,
   OctagonX,
@@ -14,9 +16,12 @@ import {
   Upload,
 } from "lucide-react";
 import {
+  declareIncident,
   fetchWorkbenchCase,
   fetchWorkbenchOverview,
+  getSessionAuth,
   resumeEmergencyHalt,
+  setSessionAuth,
   triggerEmergencyHalt,
   uploadBundleZip,
 } from "./api/client";
@@ -27,14 +32,14 @@ import { InvestigationStudioWorkspace } from "./components/InvestigationStudioWo
 import { ObservatoryWorkspace } from "./components/ObservatoryWorkspace";
 import { SarProofWorkbench } from "./components/SarProofWorkbench";
 import { FALLBACK_CASES, FALLBACK_OVERVIEW } from "./data/showcaseFallback";
-import type { WorkbenchCaseResponse, WorkbenchOverviewResponse, WorkspaceId } from "./types/argus";
+import type { IncidentSeverity, WorkbenchCaseResponse, WorkbenchOverviewResponse, WorkspaceId } from "./types/argus";
 
 const WORKSPACE_TITLES: Record<WorkspaceId, string> = {
   queue: "Alert Queue & 30-Day BSA Triage (pi_QUEUE)",
   graph: "Interactive Multi-Hop Graph Forensics Canvas",
   studio: "Autonomous AI -> Z3 Investigation Studio",
   sar: "Tri-Pane Defractor SAR & MLRO Sign-Off Workbench",
-  observatory: "Canary Precision & $100 Azure FinOps Observatory",
+  observatory: "Incident Command, Canary & $100 Azure FinOps Observatory",
 };
 
 interface ErrorBoundaryState {
@@ -96,6 +101,16 @@ export function App() {
   const [resumeOpen, setResumeOpen] = useState(false);
   const [resumeConfirmId, setResumeConfirmId] = useState("");
   const [resumeReason, setResumeReason] = useState("");
+  const [authPanelOpen, setAuthPanelOpen] = useState(false);
+  const [tokenInput, setTokenInput] = useState("");
+  const [operatorIdInput, setOperatorIdInput] = useState(getSessionAuth().operatorId);
+  const [hasSessionToken, setHasSessionToken] = useState(getSessionAuth().hasToken);
+  const [maydayOpen, setMaydayOpen] = useState(false);
+  const [maydaySeverity, setMaydaySeverity] = useState<IncidentSeverity>("SEV-1");
+  const [maydaySymptom, setMaydaySymptom] = useState("");
+  const [maydayHarmed, setMaydayHarmed] = useState("Affected customers and pending SAR subjects");
+  const [maydayStopMutations, setMaydayStopMutations] = useState(true);
+  const [maydayBanner, setMaydayBanner] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const emergencyHaltActive = Boolean(overview.posture?.emergency_halt_active);
@@ -104,6 +119,8 @@ export function App() {
   const emergencyHaltReason =
     typeof overview.posture?.emergency_halt_reason === "string" ? overview.posture.emergency_halt_reason : null;
   const safeguardsHealthy = overview.posture?.safeguards_healthy !== false;
+  const activeIncidentCount = Number(overview.posture?.active_incident_count ?? 0);
+  const vaultKekPortable = overview.posture?.vault_kek_portable_for_dr !== false;
 
   const loadOverview = useCallback(async () => {
     const res = await fetchWorkbenchOverview();
@@ -162,7 +179,7 @@ export function App() {
     setHaltError(null);
     try {
       await triggerEmergencyHalt({
-        operator_id: "mlro-workbench-operator",
+        operator_id: operatorIdInput.trim() || "mlro-workbench-operator",
         reason: "Operator triggered 1-click Vital Emergency Halt from Workbench topbar.",
       });
       await loadOverview();
@@ -173,6 +190,45 @@ export function App() {
     }
   }
 
+  async function handleMaydayDeclareSubmit() {
+    if (!isLiveBackend || haltBusy || maydaySymptom.trim().length < 8) return;
+    setHaltBusy(true);
+    setHaltError(null);
+    try {
+      const rec = await declareIncident({
+        severity: maydaySeverity,
+        symptom_summary: maydaySymptom.trim(),
+        harmed_population: maydayHarmed.trim() || "Affected customers",
+        declared_by: operatorIdInput.trim() || "oncall-responder",
+        stop_mutations: maydayStopMutations,
+      });
+      setMaydayBanner(`Incident ${rec.incident_id} declared (${rec.severity}) — harm containment active.`);
+      setMaydayOpen(false);
+      setMaydaySymptom("");
+      await loadOverview();
+      setWorkspace("observatory");
+    } catch (err) {
+      setHaltError(err instanceof Error ? err.message : "Failed to declare incident");
+    } finally {
+      setHaltBusy(false);
+    }
+  }
+
+  function handleSaveSessionAuth() {
+    setSessionAuth(tokenInput, operatorIdInput);
+    setHasSessionToken(getSessionAuth().hasToken);
+    setTokenInput("");
+    setAuthPanelOpen(false);
+    void loadOverview();
+  }
+
+  function handleClearSessionAuth() {
+    setSessionAuth(null, operatorIdInput);
+    setHasSessionToken(false);
+    setTokenInput("");
+    void loadOverview();
+  }
+
   async function handleEmergencyResumeSubmit() {
     if (!isLiveBackend || haltBusy) return;
     setHaltBusy(true);
@@ -181,7 +237,7 @@ export function App() {
       await resumeEmergencyHalt({
         confirm_halt_id: resumeConfirmId.trim(),
         reason: resumeReason.trim(),
-        operator_id: "mlro-workbench-operator",
+        operator_id: operatorIdInput.trim() || "mlro-workbench-operator",
       });
       setResumeOpen(false);
       setResumeConfirmId("");
@@ -266,7 +322,7 @@ export function App() {
               className={`nav-btn ${workspace === "observatory" ? "is-active" : ""}`}
               onClick={() => setWorkspace("observatory")}
             >
-              <Activity size={15} /> Canary &amp; $100 FinOps
+              <Activity size={15} /> Incidents &amp; Observatory
             </button>
           </nav>
         </div>
@@ -336,7 +392,7 @@ export function App() {
                 </>
               ) : safeguardsHealthy ? (
                 <>
-                  <ShieldCheck size={12} /> 7/7 Interlocks
+                  <ShieldCheck size={12} /> 9/9 Interlocks
                 </>
               ) : (
                 <>
@@ -344,6 +400,38 @@ export function App() {
                 </>
               )}
             </span>
+            {activeIncidentCount > 0 && (
+              <button
+                type="button"
+                className="badge-neutral badge-fail"
+                style={{ cursor: "pointer" }}
+                onClick={() => setWorkspace("observatory")}
+              >
+                <AlertTriangle size={12} /> {activeIncidentCount} Active Incident{activeIncidentCount === 1 ? "" : "s"}
+              </button>
+            )}
+            {!vaultKekPortable && (
+              <span
+                className="badge-neutral badge-warn"
+                title="Durable state is mounted with local dev-only Vault KEK; escrow ARGUS_VAULT_KEK_HEX out-of-band"
+              >
+                KEK Escrow Needed
+              </span>
+            )}
+            {isLiveBackend && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setHaltError(null);
+                  setMaydayOpen((v) => !v);
+                }}
+                style={{ borderColor: "var(--warn-border, var(--fail-border))", color: "var(--fail-ink)" }}
+                title="Blame-free Mayday: declare an incident by observed harm in <2s without knowing root cause"
+              >
+                <AlertTriangle size={14} /> Declare Incident
+              </button>
+            )}
             {isLiveBackend && !emergencyHaltActive && (
               <button
                 type="button"
@@ -369,6 +457,16 @@ export function App() {
                 Resume System...
               </button>
             )}
+            {isLiveBackend && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setAuthPanelOpen((v) => !v)}
+                title="Load Bearer token in tab RAM only (never written to localStorage or cookies)"
+              >
+                <KeyRound size={14} /> {hasSessionToken ? "Session Auth: RAM" : "Role Token"}
+              </button>
+            )}
             <span className={`badge-neutral ${isLiveBackend ? "badge-ok" : "badge-warn"}`}>
               {isLiveBackend ? "Connected: /v1/workbench" : "Static SWA Showcase"}
             </span>
@@ -383,6 +481,130 @@ export function App() {
             </button>
           </div>
         </header>
+
+        {authPanelOpen && isLiveBackend && (
+          <div
+            style={{
+              padding: "10px 20px",
+              borderBottom: "1px solid var(--border-subtle)",
+              background: "var(--surface-elevated)",
+              display: "grid",
+              gridTemplateColumns: "1fr 1.6fr auto auto",
+              gap: 8,
+              alignItems: "end",
+            }}
+          >
+            <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+              <span className="kpi-label">Operator ID (logged on halt / incident events)</span>
+              <input
+                className="input mono"
+                value={operatorIdInput}
+                onChange={(e) => setOperatorIdInput(e.target.value)}
+                placeholder="oncall-responder"
+              />
+            </label>
+            <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+              <span className="kpi-label">Role Bearer Token (Tab RAM Only · Zero Disk/Storage Persistence)</span>
+              <input
+                className="input mono"
+                type="password"
+                autoComplete="off"
+                value={tokenInput}
+                onChange={(e) => setTokenInput(e.target.value)}
+                placeholder={hasSessionToken ? "Token loaded in RAM (enter new token to replace)" : "Paste Bearer token..."}
+              />
+            </label>
+            <button type="button" className="btn btn-primary" onClick={handleSaveSessionAuth}>
+              Apply in RAM
+            </button>
+            <button type="button" className="btn" onClick={handleClearSessionAuth}>
+              Wipe RAM
+            </button>
+          </div>
+        )}
+
+        {maydayOpen && isLiveBackend && (
+          <div
+            style={{
+              padding: "12px 20px",
+              borderBottom: "1px solid var(--fail-border)",
+              background: "rgba(220, 38, 38, 0.08)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 8,
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--fail-ink)" }}>
+                BLAME-FREE MAYDAY DECLARATION — Declare by observed harm in &lt;2s (root cause NOT required)
+              </span>
+              <label className="mono" style={{ fontSize: 11.5, display: "flex", alignItems: "center", gap: 6 }}>
+                <input
+                  type="checkbox"
+                  checked={maydayStopMutations}
+                  onChange={(e) => setMaydayStopMutations(e.target.checked)}
+                />
+                Immediately latch Emergency Halt &amp; preserve evidence
+              </label>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "120px 2fr 1.2fr auto", gap: 8, alignItems: "end" }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                <span className="kpi-label">Severity</span>
+                <select
+                  className="input mono"
+                  value={maydaySeverity}
+                  onChange={(e) => setMaydaySeverity(e.target.value as IncidentSeverity)}
+                >
+                  <option value="SEV-1">SEV-1 (People Harmed)</option>
+                  <option value="SEV-2">SEV-2 (SLA / Integrity)</option>
+                  <option value="SEV-3">SEV-3 (Near Miss)</option>
+                </select>
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                <span className="kpi-label">Observed Harm Symptom (&gt;= 8 chars)</span>
+                <input
+                  className="input"
+                  value={maydaySymptom}
+                  onChange={(e) => setMaydaySymptom(e.target.value)}
+                  placeholder="e.g. Suspected wrong Party 33 subject or unauthorized disclosure attempt"
+                />
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                <span className="kpi-label">Who Is Harmed</span>
+                <input
+                  className="input"
+                  value={maydayHarmed}
+                  onChange={(e) => setMaydayHarmed(e.target.value)}
+                  placeholder="Innocent counterparties / customers"
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={haltBusy || maydaySymptom.trim().length < 8}
+                onClick={() => void handleMaydayDeclareSubmit()}
+              >
+                {haltBusy ? "Declaring..." : "Declare & Contain"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {maydayBanner && (
+          <div
+            style={{
+              padding: "8px 20px",
+              borderBottom: "1px solid var(--border-subtle)",
+              background: "var(--surface-elevated)",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <span className="mono" style={{ fontSize: 12, color: "var(--ok-ink)" }}>{maydayBanner}</span>
+            <button type="button" className="btn" onClick={() => setMaydayBanner(null)}>Dismiss</button>
+          </div>
+        )}
 
         {(emergencyHaltActive || haltError) && (
           <div
@@ -468,7 +690,12 @@ export function App() {
             )}
             {workspace === "sar" && <SarProofWorkbench caseData={activeCase} />}
             {workspace === "observatory" && (
-              <ObservatoryWorkspace overview={overview} isLiveBackend={isLiveBackend} />
+              <ObservatoryWorkspace
+                overview={overview}
+                isLiveBackend={isLiveBackend}
+                operatorId={operatorIdInput}
+                onRefreshOverview={loadOverview}
+              />
             )}
           </WorkspaceErrorBoundary>
         </main>
@@ -481,6 +708,8 @@ export function App() {
         onNavigate={setWorkspace}
         onSelectCase={handleSelectCase}
         onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+        onOpenDeclareIncident={isLiveBackend ? () => setMaydayOpen(true) : undefined}
+        onOpenAuthPanel={isLiveBackend ? () => setAuthPanelOpen(true) : undefined}
       />
     </div>
   );

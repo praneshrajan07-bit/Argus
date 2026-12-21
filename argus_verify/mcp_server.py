@@ -58,7 +58,7 @@ from .drift import (
     evaluate_operational_drift,
     verify_operational_drift_report,
 )
-from .emergency_halt import EmergencyHaltController
+from .emergency_halt import BundleQuarantinedError, EmergencyHaltController, IncidentQuarantineRegistry
 from .federation import (
     WitnessQuorumPolicy,
     verify_equivocation_proof,
@@ -810,6 +810,7 @@ class ArgusMCPServer:
         max_session_traces: int = 256,
         max_steps_per_session: int = 128,
         emergency_halt: EmergencyHaltController | None = None,
+        quarantine_registry: IncidentQuarantineRegistry | None = None,
     ) -> None:
         if max_session_traces < 1:
             raise ValueError("max_session_traces must be >= 1")
@@ -825,6 +826,7 @@ class ArgusMCPServer:
         self._max_session_traces = int(max_session_traces)
         self._max_steps_per_session = int(max_steps_per_session)
         self._emergency_halt: EmergencyHaltController | None = emergency_halt
+        self._quarantine_registry: IncidentQuarantineRegistry | None = quarantine_registry
         self._trace_lock = threading.Lock()
         self._session_traces: OrderedDict[tuple[str, str], AgentInvestigationTrace] = OrderedDict()
         self._seal_idempotency_lock = threading.Lock()
@@ -1042,6 +1044,21 @@ class ArgusMCPServer:
         _reject_python_floats(arguments, f"tools/call.{name}")
         if name == "argus_seal_bundle" and self._emergency_halt is not None:
             self._emergency_halt.assert_not_halted(action="mcp.argus_seal_bundle")
+        try:
+            if name == "argus_seal_bundle" and self._quarantine_registry is not None:
+                self._quarantine_registry.assert_not_quarantined(
+                    action="mcp.argus_seal_bundle",
+                    compiler_key_id=self._signer.key_id,
+                )
+            if name == "argus_disclose_314b_safe" and self._quarantine_registry is not None:
+                raw_bid = str(arguments.get("bundle_id") or "").strip() or None
+                if raw_bid is not None:
+                    self._quarantine_registry.assert_not_quarantined(
+                        action="mcp.argus_disclose_314b_safe",
+                        bundle_id=raw_bid,
+                    )
+        except BundleQuarantinedError as exc:
+            return {"error": "BUNDLE_QUARANTINED_BY_INCIDENT", "message": str(exc)}, True
         args = dict(arguments)
         try:
             if name == "argus_ingest_tms":

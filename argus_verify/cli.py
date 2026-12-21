@@ -1191,6 +1191,13 @@ class _VerifyModeHandlers:
 
             qpol_obj = WitnessQuorumPolicy.from_dict(json.loads(Path(qpol_path).read_text(encoding="utf-8")))
 
+        q_dir = getattr(args, "quarantine_dir", None)
+        q_reg = None
+        if q_dir:
+            from .emergency_halt import IncidentQuarantineRegistry
+
+            q_reg = IncidentQuarantineRegistry(state_dir=Path(q_dir))
+
         extract_xml_out = getattr(args, "extract_fincen_xml", None)
         if extract_xml_out:
             try:
@@ -1212,6 +1219,7 @@ class _VerifyModeHandlers:
                     require_scitt=args.require_scitt,
                     require_witness_quorum=bool(getattr(args, "require_witness_quorum", False)),
                     require_submission_ready_tin=not bool(getattr(args, "allow_draft_tin", False)),
+                    quarantine_registry=q_reg,
                 )
             except BundleError as exc:
                 _emit(
@@ -1257,6 +1265,7 @@ class _VerifyModeHandlers:
                     require_scitt=args.require_scitt,
                     require_witness_quorum=bool(getattr(args, "require_witness_quorum", False)),
                     require_submission_ready=not bool(getattr(args, "allow_draft_goaml", False)),
+                    quarantine_registry=q_reg,
                 )
             except BundleError as exc:
                 _emit(
@@ -3787,6 +3796,11 @@ def _register_verify_subparser(sub: Any, argparse_mod: Any) -> None:
         "--allow-unapproved-draft",
         action="store_true",
         help="Allow --extract-fincen-xml without an independent MLRO approval envelope (non-filing review only)",
+    )
+    g_bundle.add_argument(
+        "--quarantine-dir",
+        default=None,
+        help="Optional enclave state directory containing _INCIDENT_QUARANTINE_REGISTRY.json checked before XML extraction",
     )
     g_bundle.add_argument(
         "--export-redacted-bundle",

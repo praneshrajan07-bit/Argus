@@ -3,6 +3,10 @@ import type {
   EmergencyHaltState,
   EvidenceDocumentInput,
   Faq4ClearResult,
+  IncidentListResponse,
+  IncidentRecord,
+  IncidentSentinelResponse,
+  IncidentSeverity,
   InvestigateResult,
   OrchestrationStageEvent,
   SafeguardsTelemetryResponse,
@@ -13,6 +17,44 @@ import type {
 export interface ApiResult<T> {
   data: T;
   isLiveBackend: boolean;
+}
+
+// Strict in-tab RAM-only operator credentials (NEVER persisted to localStorage, sessionStorage, or cookies — 31 U.S.C. § 5318(g)(2))
+let sessionBearerToken: string | null = null;
+let sessionOperatorId = "mlro-workbench-operator";
+
+export function setSessionAuth(token: string | null, operatorId?: string): void {
+  const clean = token && token.trim().length > 0 ? token.trim() : null;
+  if (clean !== sessionBearerToken) {
+    etagRamCache.clear();
+  }
+  sessionBearerToken = clean;
+  if (operatorId && operatorId.trim().length > 0) {
+    sessionOperatorId = operatorId.trim();
+  }
+}
+
+export function getSessionAuth(): { hasToken: boolean; operatorId: string } {
+  return { hasToken: sessionBearerToken !== null, operatorId: sessionOperatorId };
+}
+
+function withAuthHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const headers: Record<string, string> = { ...extra };
+  if (sessionBearerToken) {
+    headers.Authorization = `Bearer ${sessionBearerToken}`;
+  }
+  return headers;
+}
+
+function extractApiError(body: Record<string, unknown>, status: number): string {
+  const detail = body.detail;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (detail && typeof detail === "object") {
+    const obj = detail as Record<string, unknown>;
+    if (typeof obj.message === "string" && obj.message.trim()) return obj.message;
+    if (typeof obj.error === "string" && obj.error.trim()) return obj.error;
+  }
+  return `HTTP ${status}`;
 }
 
 // Bounded in-tab RAM ETag cache (never persisted to localStorage/IndexedDB — 31 U.S.C. § 5318(g)(2))
@@ -59,7 +101,7 @@ export async function fetchWorkbenchOverview(): Promise<ApiResult<WorkbenchOverv
   const cacheKey = "overview";
   const cached = etagRamCache.get(cacheKey);
   try {
-    const headers: Record<string, string> = { Accept: "application/json" };
+    const headers = withAuthHeaders({ Accept: "application/json" });
     if (cached) headers["If-None-Match"] = cached.etag;
     const resp = await fetchWithJitteredBackoff("/v1/workbench/overview", { headers });
     if (resp.status === 304 && cached) {
@@ -78,7 +120,7 @@ export async function fetchWorkbenchCase(targetId: string): Promise<ApiResult<Wo
   const cacheKey = `case:${targetId}`;
   const cached = etagRamCache.get(cacheKey);
   try {
-    const headers: Record<string, string> = { Accept: "application/json" };
+    const headers = withAuthHeaders({ Accept: "application/json" });
     if (cached) headers["If-None-Match"] = cached.etag;
     const resp = await fetchWithJitteredBackoff(
       `/v1/workbench/case/${encodeURIComponent(targetId)}`,
@@ -116,12 +158,12 @@ export interface LiveInvestigationPayload {
 export async function runLiveInvestigation(payload: LiveInvestigationPayload): Promise<InvestigateResult> {
   const resp = await fetch("/v1/workbench/investigate", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    headers: withAuthHeaders({ "Content-Type": "application/json", Accept: "application/json" }),
     body: JSON.stringify(payload),
   });
   const body = (await resp.json()) as Record<string, unknown>;
   if (!resp.ok) {
-    throw new Error(String(body.detail ?? `HTTP ${resp.status}`));
+    throw new Error(extractApiError(body, resp.status));
   }
   return body as unknown as InvestigateResult;
 }
@@ -132,7 +174,7 @@ export async function streamLiveInvestigation(
 ): Promise<InvestigateResult> {
   const resp = await fetch("/v1/workbench/investigate/stream", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/x-ndjson, application/json" },
+    headers: withAuthHeaders({ "Content-Type": "application/json", Accept: "application/x-ndjson, application/json" }),
     body: JSON.stringify(payload),
   });
   if (resp.status === 404 || resp.status === 405) {
@@ -200,12 +242,12 @@ export async function haltWorkbenchRun(
 ): Promise<{ run_id: string; halt_signaled: boolean }> {
   const resp = await fetch(`/v1/workbench/runs/${encodeURIComponent(runId)}/halt`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    headers: withAuthHeaders({ "Content-Type": "application/json", Accept: "application/json" }),
     body: JSON.stringify(payload),
   });
   const body = (await resp.json()) as Record<string, unknown>;
   if (!resp.ok) {
-    throw new Error(String(body.detail ?? `HTTP ${resp.status}`));
+    throw new Error(extractApiError(body, resp.status));
   }
   return { run_id: String(body.run_id), halt_signaled: Boolean(body.halt_signaled) };
 }
@@ -216,12 +258,12 @@ export async function takeoverWorkbenchRun(
 ): Promise<{ taken_over: boolean; bundle_id: string; disposition: string }> {
   const resp = await fetch(`/v1/workbench/runs/${encodeURIComponent(runId)}/takeover`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    headers: withAuthHeaders({ "Content-Type": "application/json", Accept: "application/json" }),
     body: JSON.stringify(payload),
   });
   const body = (await resp.json()) as Record<string, unknown>;
   if (!resp.ok) {
-    throw new Error(String(body.detail ?? `HTTP ${resp.status}`));
+    throw new Error(extractApiError(body, resp.status));
   }
   return {
     taken_over: Boolean(body.taken_over),
@@ -237,26 +279,26 @@ export async function runLiveFaq4Clearance(payload: {
 }): Promise<Faq4ClearResult> {
   const resp = await fetchWithJitteredBackoff("/v1/workbench/faq4-clear", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    headers: withAuthHeaders({ "Content-Type": "application/json", Accept: "application/json" }),
     body: JSON.stringify(payload),
   });
   const body = (await resp.json()) as Record<string, unknown>;
   if (resp.status === 409) {
-    return { cleared: false, detail: String(body.detail ?? "FAQ-4 clearance refuted fail-closed") };
+    return { cleared: false, detail: extractApiError(body, resp.status) };
   }
   if (!resp.ok) {
-    throw new Error(String(body.detail ?? `HTTP ${resp.status}`));
+    throw new Error(extractApiError(body, resp.status));
   }
   return body as unknown as Faq4ClearResult;
 }
 
 export async function fetchSafeguardsTelemetry(): Promise<SafeguardsTelemetryResponse> {
   const resp = await fetch("/v1/telemetry/safeguards", {
-    headers: { Accept: "application/json" },
+    headers: withAuthHeaders({ Accept: "application/json" }),
   });
   const body = (await resp.json()) as Record<string, unknown>;
   if (!resp.ok) {
-    throw new Error(String(body.detail ?? `HTTP ${resp.status}`));
+    throw new Error(extractApiError(body, resp.status));
   }
   return body as unknown as SafeguardsTelemetryResponse;
 }
@@ -267,12 +309,12 @@ export async function triggerEmergencyHalt(payload: {
 }): Promise<{ status: string; cancelled_active_runs: number; state: EmergencyHaltState }> {
   const resp = await fetch("/v1/admin/emergency-halt", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    headers: withAuthHeaders({ "Content-Type": "application/json", Accept: "application/json" }),
     body: JSON.stringify(payload),
   });
   const body = (await resp.json()) as Record<string, unknown>;
   if (!resp.ok) {
-    throw new Error(String(body.detail ?? `HTTP ${resp.status}`));
+    throw new Error(extractApiError(body, resp.status));
   }
   return body as unknown as { status: string; cancelled_active_runs: number; state: EmergencyHaltState };
 }
@@ -284,14 +326,96 @@ export async function resumeEmergencyHalt(payload: {
 }): Promise<{ status: string; state: EmergencyHaltState }> {
   const resp = await fetch("/v1/admin/emergency-resume", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    headers: withAuthHeaders({ "Content-Type": "application/json", Accept: "application/json" }),
     body: JSON.stringify(payload),
   });
   const body = (await resp.json()) as Record<string, unknown>;
   if (!resp.ok) {
-    throw new Error(String(body.detail ?? `HTTP ${resp.status}`));
+    throw new Error(extractApiError(body, resp.status));
   }
   return body as unknown as { status: string; state: EmergencyHaltState };
+}
+
+export async function fetchIncidents(activeOnly = false): Promise<IncidentListResponse> {
+  const qs = activeOnly ? "?active_only=true" : "";
+  const resp = await fetch(`/v1/incidents${qs}`, {
+    headers: withAuthHeaders({ Accept: "application/json" }),
+  });
+  const body = (await resp.json()) as Record<string, unknown>;
+  if (!resp.ok) {
+    throw new Error(extractApiError(body, resp.status));
+  }
+  return body as unknown as IncidentListResponse;
+}
+
+export async function fetchIncidentSentinel(): Promise<IncidentSentinelResponse> {
+  const resp = await fetch("/v1/incidents/sentinel", {
+    headers: withAuthHeaders({ Accept: "application/json" }),
+  });
+  const body = (await resp.json()) as Record<string, unknown>;
+  if (!resp.ok) {
+    throw new Error(extractApiError(body, resp.status));
+  }
+  return body as unknown as IncidentSentinelResponse;
+}
+
+export async function declareIncident(payload: {
+  severity: IncidentSeverity;
+  symptom_summary: string;
+  harmed_population: string;
+  declared_by: string;
+  stop_mutations?: boolean;
+}): Promise<IncidentRecord> {
+  const resp = await fetch("/v1/incidents/declare", {
+    method: "POST",
+    headers: withAuthHeaders({ "Content-Type": "application/json", Accept: "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  const body = (await resp.json()) as Record<string, unknown>;
+  if (!resp.ok) {
+    throw new Error(extractApiError(body, resp.status));
+  }
+  return body as unknown as IncidentRecord;
+}
+
+export async function registerIncidentHypothesis(
+  incidentId: string,
+  payload: { proposed_by: string; statement: string; falsifying_test: string },
+): Promise<IncidentRecord> {
+  const resp = await fetch(`/v1/incidents/${encodeURIComponent(incidentId)}/hypotheses`, {
+    method: "POST",
+    headers: withAuthHeaders({ "Content-Type": "application/json", Accept: "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  const body = (await resp.json()) as Record<string, unknown>;
+  if (!resp.ok) {
+    throw new Error(extractApiError(body, resp.status));
+  }
+  return body as unknown as IncidentRecord;
+}
+
+export async function issueIncidentNotice(
+  incidentId: string,
+  payload: {
+    audience: "AFFECTED_CUSTOMER_NOTICE" | "SUPERVISORY_MLRO_EXAMINER_NOTICE";
+    issued_by: string;
+    known_facts: string;
+    unknown_facts: string;
+    remediation_taken: string;
+    next_update_at_utc: string;
+    contact_channel: string;
+  },
+): Promise<{ notice: Record<string, unknown>; incident: IncidentRecord }> {
+  const resp = await fetch(`/v1/incidents/${encodeURIComponent(incidentId)}/communications`, {
+    method: "POST",
+    headers: withAuthHeaders({ "Content-Type": "application/json", Accept: "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  const body = (await resp.json()) as Record<string, unknown>;
+  if (!resp.ok) {
+    throw new Error(extractApiError(body, resp.status));
+  }
+  return body as unknown as { notice: Record<string, unknown>; incident: IncidentRecord };
 }
 
 export async function uploadBundleZip(file: File): Promise<{ target_id: string; verdict: string }> {
@@ -303,12 +427,12 @@ export async function uploadBundleZip(file: File): Promise<{ target_id: string; 
   const b64 = btoa(bin);
   const resp = await fetch("/v1/inspector/verify-zip", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    headers: withAuthHeaders({ "Content-Type": "application/json", Accept: "application/json" }),
     body: JSON.stringify({ bundle_zip_b64: b64 }),
   });
   const body = (await resp.json()) as Record<string, unknown>;
   if (!resp.ok) {
-    throw new Error(String(body.detail ?? `HTTP ${resp.status}`));
+    throw new Error(extractApiError(body, resp.status));
   }
   return {
     target_id: String(body.target_id),

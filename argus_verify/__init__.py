@@ -309,6 +309,15 @@ if TYPE_CHECKING:
     from .canonical import (
         uuid7_from_digest as uuid7_from_digest,
     )
+    from .capabilities import (
+        EndpointCapability as EndpointCapability,
+    )
+    from .capabilities import (
+        assess_vault_kek_portability as assess_vault_kek_portability,
+    )
+    from .capabilities import (
+        compute_vault_kek_fingerprint as compute_vault_kek_fingerprint,
+    )
     from .claim_ir import (
         CLAIM_IR_AST_DOMAIN as CLAIM_IR_AST_DOMAIN,
     )
@@ -735,6 +744,27 @@ if TYPE_CHECKING:
     from .drift import (
         verify_operational_drift_report as verify_operational_drift_report,
     )
+    from .emergency_halt import (
+        INCIDENT_QUARANTINE_DOMAIN as INCIDENT_QUARANTINE_DOMAIN,
+    )
+    from .emergency_halt import (
+        INCIDENT_QUARANTINE_SIG_DOMAIN as INCIDENT_QUARANTINE_SIG_DOMAIN,
+    )
+    from .emergency_halt import (
+        BundleQuarantinedError as BundleQuarantinedError,
+    )
+    from .emergency_halt import (
+        EmergencyHaltController as EmergencyHaltController,
+    )
+    from .emergency_halt import (
+        IncidentQuarantineRegistry as IncidentQuarantineRegistry,
+    )
+    from .emergency_halt import (
+        QuarantineEntry as QuarantineEntry,
+    )
+    from .emergency_halt import (
+        check_enclave_evidence_freeze_or_halt as check_enclave_evidence_freeze_or_halt,
+    )
     from .federation import (
         C2SP_TILES_MANIFEST_DOMAIN as C2SP_TILES_MANIFEST_DOMAIN,
     )
@@ -971,6 +1001,60 @@ if TYPE_CHECKING:
     )
     from .goaml_xml import (
         validate_goaml_str_xml as validate_goaml_str_xml,
+    )
+    from .incident_response import (
+        INCIDENT_CLOSEOUT_DOMAIN as INCIDENT_CLOSEOUT_DOMAIN,
+    )
+    from .incident_response import (
+        INCIDENT_CLOSEOUT_SIG_DOMAIN as INCIDENT_CLOSEOUT_SIG_DOMAIN,
+    )
+    from .incident_response import (
+        INCIDENT_NOTICE_DOMAIN as INCIDENT_NOTICE_DOMAIN,
+    )
+    from .incident_response import (
+        INCIDENT_PAR_DOMAIN as INCIDENT_PAR_DOMAIN,
+    )
+    from .incident_response import (
+        INCIDENT_RECORD_DOMAIN as INCIDENT_RECORD_DOMAIN,
+    )
+    from .incident_response import (
+        INCIDENT_RECORD_SIG_DOMAIN as INCIDENT_RECORD_SIG_DOMAIN,
+    )
+    from .incident_response import (
+        INCIDENT_REMEDIATION_DOMAIN as INCIDENT_REMEDIATION_DOMAIN,
+    )
+    from .incident_response import (
+        BlastRadiusPAR as BlastRadiusPAR,
+    )
+    from .incident_response import (
+        BlastRadiusRecord as BlastRadiusRecord,
+    )
+    from .incident_response import (
+        IncidentCloseoutIncompleteError as IncidentCloseoutIncompleteError,
+    )
+    from .incident_response import (
+        IncidentCommanderController as IncidentCommanderController,
+    )
+    from .incident_response import (
+        IncidentError as IncidentError,
+    )
+    from .incident_response import (
+        IncidentHandoverError as IncidentHandoverError,
+    )
+    from .incident_response import (
+        IncidentHarmSentinel as IncidentHarmSentinel,
+    )
+    from .incident_response import (
+        IncidentSingleChangeViolationError as IncidentSingleChangeViolationError,
+    )
+    from .incident_response import (
+        compile_fincen_item_1b_amendment as compile_fincen_item_1b_amendment,
+    )
+    from .incident_response import (
+        compile_incident_notice as compile_incident_notice,
+    )
+    from .incident_response import (
+        compute_incident_blast_radius_par as compute_incident_blast_radius_par,
     )
     from .interbank import (
         AGENT_MANDATE_CERT_DOMAIN as AGENT_MANDATE_CERT_DOMAIN,
@@ -2498,6 +2582,40 @@ _LAZY_MODULE_EXPORTS: dict[str, tuple[str, ...]] = {
         "CanarySliceSummary",
         "run_canary_evaluation",
         "wilson_score_interval",
+    ),
+    ".capabilities": (
+        "EndpointCapability",
+        "assess_vault_kek_portability",
+        "compute_vault_kek_fingerprint",
+    ),
+    ".emergency_halt": (
+        "INCIDENT_QUARANTINE_DOMAIN",
+        "INCIDENT_QUARANTINE_SIG_DOMAIN",
+        "BundleQuarantinedError",
+        "EmergencyHaltController",
+        "IncidentQuarantineRegistry",
+        "QuarantineEntry",
+        "check_enclave_evidence_freeze_or_halt",
+    ),
+    ".incident_response": (
+        "INCIDENT_CLOSEOUT_DOMAIN",
+        "INCIDENT_CLOSEOUT_SIG_DOMAIN",
+        "INCIDENT_NOTICE_DOMAIN",
+        "INCIDENT_PAR_DOMAIN",
+        "INCIDENT_RECORD_DOMAIN",
+        "INCIDENT_RECORD_SIG_DOMAIN",
+        "INCIDENT_REMEDIATION_DOMAIN",
+        "BlastRadiusPAR",
+        "BlastRadiusRecord",
+        "IncidentCloseoutIncompleteError",
+        "IncidentCommanderController",
+        "IncidentError",
+        "IncidentHandoverError",
+        "IncidentHarmSentinel",
+        "IncidentSingleChangeViolationError",
+        "compile_fincen_item_1b_amendment",
+        "compile_incident_notice",
+        "compute_incident_blast_radius_par",
     ),
     ".canonical": (
         "AtomicWriteConflictError",

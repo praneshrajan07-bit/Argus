@@ -179,6 +179,7 @@ class EndpointCapability(enum.StrEnum):
 
     PUBLIC_READ = "PUBLIC_READ"
     VERIFY_READONLY = "VERIFY_READONLY"
+    INCIDENT_DECLARE_HALT = "INCIDENT_DECLARE_HALT"
     PROPOSE_COMPILE = "PROPOSE_COMPILE"
     MLRO_APPROVE = "MLRO_APPROVE"
     DISCLOSE_SAFE_314B = "DISCLOSE_SAFE_314B"
@@ -196,6 +197,7 @@ PUBLIC_SHOWCASE_CAPABILITIES: frozenset[EndpointCapability] = frozenset({
 PROPOSER_ROLE_CAPABILITIES: frozenset[EndpointCapability] = frozenset({
     EndpointCapability.PUBLIC_READ,
     EndpointCapability.VERIFY_READONLY,
+    EndpointCapability.INCIDENT_DECLARE_HALT,
     EndpointCapability.PROPOSE_COMPILE,
     EndpointCapability.DISCLOSE_SAFE_314B,
     EndpointCapability.SCITT_APPEND,
@@ -204,6 +206,7 @@ PROPOSER_ROLE_CAPABILITIES: frozenset[EndpointCapability] = frozenset({
 MLRO_ROLE_CAPABILITIES: frozenset[EndpointCapability] = frozenset({
     EndpointCapability.PUBLIC_READ,
     EndpointCapability.VERIFY_READONLY,
+    EndpointCapability.INCIDENT_DECLARE_HALT,
     EndpointCapability.MLRO_APPROVE,
     EndpointCapability.DISCLOSE_SAFE_314B,
     EndpointCapability.DISCLOSE_EXAMINER_PRIVILEGED,
@@ -212,6 +215,7 @@ MLRO_ROLE_CAPABILITIES: frozenset[EndpointCapability] = frozenset({
 EXAMINER_ROLE_CAPABILITIES: frozenset[EndpointCapability] = frozenset({
     EndpointCapability.PUBLIC_READ,
     EndpointCapability.VERIFY_READONLY,
+    EndpointCapability.INCIDENT_DECLARE_HALT,
     EndpointCapability.DISCLOSE_SAFE_314B,
     EndpointCapability.DISCLOSE_EXAMINER_PRIVILEGED,
 })
@@ -219,6 +223,7 @@ EXAMINER_ROLE_CAPABILITIES: frozenset[EndpointCapability] = frozenset({
 VAULT_ADMIN_ROLE_CAPABILITIES: frozenset[EndpointCapability] = frozenset({
     EndpointCapability.PUBLIC_READ,
     EndpointCapability.VERIFY_READONLY,
+    EndpointCapability.INCIDENT_DECLARE_HALT,
     EndpointCapability.VAULT_ADMIN,
 })
 
@@ -395,6 +400,53 @@ def validate_vault_kek_bytes(kek: bytes) -> bytes:
     if not isinstance(kek, (bytes, bytearray)) or len(kek) != 32:
         raise VaultCryptoError("Custodian vault KEK must be exactly 32 bytes (256 bits)")
     return bytes(kek)
+
+
+def compute_vault_kek_fingerprint(kek: bytes) -> str:
+    """Return the non-secret 16-hex SHA-256 fingerprint matching AEAD envelope `key_fingerprint`."""
+    valid_kek = validate_vault_kek_bytes(kek)
+    return hashlib.sha256(valid_kek).hexdigest()[:16]
+
+
+def assess_vault_kek_portability(
+    *,
+    durable_state_mounted: bool,
+    kek_custody_mode: str,
+) -> dict[str, Any]:
+    """Assess whether encrypted custodian vault envelopes survive clean-machine DR restore.
+
+    Flags the real-world operational trap where `durable_state_mounted=True` uses a co-located
+    `LOCAL_KEYFILE_DEV_ONLY` (`.enclave_vault_kek`) excluded from `backup.py` archives.
+    """
+    mode = str(kek_custody_mode or "UNCONFIGURED").strip()
+    is_external = mode in ("EXTERNAL_ENV_KEK_ZERO_DISK_KEY", "EXTERNAL_MEMORY_KEK_ZERO_DISK_KEY")
+    if not durable_state_mounted:
+        return {
+            "portable_for_clean_machine_dr": is_external,
+            "portable_for_dr": True,
+            "risk_code": "EPHEMERAL_RUNTIME" if mode == "UNCONFIGURED" else "OK",
+            "kek_custody_mode": mode,
+            "remediation_hint": None,
+        }
+    if is_external:
+        return {
+            "portable_for_clean_machine_dr": True,
+            "portable_for_dr": True,
+            "risk_code": "OK",
+            "kek_custody_mode": mode,
+            "remediation_hint": None,
+        }
+    return {
+        "portable_for_clean_machine_dr": False,
+        "portable_for_dr": False,
+        "risk_code": "NON_PORTABLE_CO_LOCATED_VAULT_KEK",
+        "kek_custody_mode": mode,
+        "remediation_hint": (
+            "Vault KEK is auto-generated inside the mounted state volume (excluded from DR backups). "
+            "Set a 64-hex ARGUS_VAULT_KEK_HEX secret out-of-band (e.g. GitHub Environment 'production' "
+            "or Azure Key Vault) so clean-machine DR restores can decrypt ChaCha20-Poly1305 salts."
+        ),
+    }
 
 
 def parse_vault_kek_hex(raw_hex: str) -> bytes:

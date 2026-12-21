@@ -420,3 +420,103 @@ export interface Faq4ClearResult {
   workbench_case_url?: string;
   detail?: string;
 }
+
+export type IncidentSeverity = "SEV-1" | "SEV-2" | "SEV-3";
+
+export interface VaultKekPortabilitySummary {
+  durable_state_mounted: boolean;
+  kek_custody_mode: string;
+  portable_for_dr: boolean;
+  risk_level: string;
+  remediation: string;
+}
+
+export interface IncidentHypothesisItem {
+  hypothesis_id: string;
+  statement: string;
+  falsifying_test: string;
+  proposed_by: string;
+  proposed_at_utc: string;
+  status: "OPEN" | "CONFIRMED" | "REFUTED" | "SUPERSEDED";
+  evidence_summary?: string | null;
+  evidence_digest?: string | null;
+  updated_by?: string | null;
+  updated_at_utc?: string | null;
+}
+
+export interface IncidentActionItem {
+  action_id: string;
+  action_kind: string;
+  description: string;
+  actor_id: string;
+  evidence_basis: string;
+  worse_than_doing_nothing_check: string;
+  rollback_plan?: string | null;
+  status: "IN_PROGRESS" | "COMPLETED" | "FAILED";
+  proposed_at_utc: string;
+  completed_at_utc?: string | null;
+  observed_outcome?: string | null;
+}
+
+export interface IncidentCommunicationItem {
+  notice_id: string;
+  audience: "AFFECTED_CUSTOMER_NOTICE" | "SUPERVISORY_MLRO_EXAMINER_NOTICE";
+  issued_by: string;
+  issued_at_utc: string;
+  known_facts: string;
+  unknown_facts: string;
+  remediation_taken: string;
+  next_update_at_utc: string;
+  contact_channel: string;
+  tipping_off_guard_passed?: boolean;
+  notice_digest: string;
+}
+
+export interface IncidentRecord {
+  incident_id: string;
+  severity: IncidentSeverity;
+  status: string;
+  declared_by: string;
+  declared_role: string;
+  detected_at_utc: string;
+  first_harm_at_utc: string;
+  harm_stopped_at_utc?: string | null;
+  symptom_summary: string;
+  harmed_population: string;
+  linked_halt_id?: string | null;
+  command_roles: Record<string, string | null>;
+  hypotheses: IncidentHypothesisItem[];
+  actions: IncidentActionItem[];
+  communications: IncidentCommunicationItem[];
+  blast_radius_par?: {
+    affected_records: Record<string, unknown>[];
+    unique_subject_ids: string[];
+    par_digest: string;
+  } | null;
+  remediations: Record<string, Record<string, unknown>>;
+  restart_and_retrigger_proof?: Record<string, unknown> | null;
+  closeout_certificate?: Record<string, unknown> | null;
+  record_digest: string;
+}
+
+export interface IncidentListResponse {
+  incidents: IncidentRecord[];
+  active_count: number;
+  quarantine: {
+    active_quarantined_bundles: number;
+    active_evidence_freezes: string[];
+  };
+  emergency_halt: EmergencyHaltState;
+}
+
+export interface IncidentSentinelResponse {
+  sentinel_enabled: boolean;
+  auto_containment_count: number;
+  max_auto_containments: number;
+  handover_to_role: string;
+  findings_count: number;
+  findings: { severity: string; symptom: string; harmed_population: string; auto_halt: boolean }[];
+  advisory_warnings: string[];
+  auto_declared_incident_id?: string | null;
+  last_auto_incident_id?: string | null;
+}

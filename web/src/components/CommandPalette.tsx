@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { Command, FileCheck2, FolderKanban, Network, Search, ShieldCheck, Sparkles } from "lucide-react";
+import {
+  AlertTriangle,
+  Command,
+  FileCheck2,
+  FolderKanban,
+  KeyRound,
+  Network,
+  Search,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 import type { OverviewCaseEntry, WorkspaceId } from "../types/argus";
 
 interface CommandPaletteProps {
@@ -9,6 +19,8 @@ interface CommandPaletteProps {
   onNavigate: (ws: WorkspaceId) => void;
   onSelectCase: (targetId: string, ws?: WorkspaceId) => void;
   onToggleTheme: () => void;
+  onOpenDeclareIncident?: () => void;
+  onOpenAuthPanel?: () => void;
 }
 
 interface PaletteEntry {
@@ -26,6 +38,8 @@ export function CommandPalette({
   onNavigate,
   onSelectCase,
   onToggleTheme,
+  onOpenDeclareIncident,
+  onOpenAuthPanel,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
 
@@ -35,6 +49,35 @@ export function CommandPalette({
 
   const entries = useMemo<PaletteEntry[]>(() => {
     const base: PaletteEntry[] = [
+      ...(onOpenDeclareIncident
+        ? [
+            {
+              id: "act-mayday",
+              title: "Declare Incident (Mayday — Stop Harm First)",
+              subtitle: "Blame-free Lane-0 incident declaration by observed harm; freezes mutating writes immediately",
+              group: "Incident Response",
+              action: onOpenDeclareIncident,
+            },
+          ]
+        : []),
+      ...(onOpenAuthPanel
+        ? [
+            {
+              id: "act-session-auth",
+              title: "Configure Session-RAM Operator Bearer Token",
+              subtitle: "Load role token in tab memory only (never localStorage/cookies) for authenticated sidecars",
+              group: "Incident Response",
+              action: onOpenAuthPanel,
+            },
+          ]
+        : []),
+      {
+        id: "act-safe-mode",
+        title: "Switch to Deterministic Zero-LLM Safe Mode (Studio)",
+        subtitle: "Continue 7-morphism ClaimIR verification and FAQ-4 clearances while paid LLM adapters are halted",
+        group: "Incident Response",
+        action: () => onNavigate("studio"),
+      },
       {
         id: "ws-queue",
         title: "Alert Queue & 30-Day BSA Triage (pi_QUEUE)",
@@ -65,8 +108,8 @@ export function CommandPalette({
       },
       {
         id: "ws-obs",
-        title: "Canary Precision & $100 Azure FinOps Observatory",
-        subtitle: "80-case FP=0/FN=0 matrix, cloud posture & <=$95 Azure credit guardrails",
+        title: "Incident Command, Canary Precision & $100 Azure FinOps Observatory",
+        subtitle: "Active incidents, PAR quarantine, Cold-Ember gates, 80-case Canary & <=$95 FinOps",
         group: "Workspaces",
         action: () => onNavigate("observatory"),
       },
@@ -88,7 +131,7 @@ export function CommandPalette({
       });
     }
     return base;
-  }, [cases, onNavigate, onSelectCase, onToggleTheme]);
+  }, [cases, onNavigate, onSelectCase, onToggleTheme, onOpenDeclareIncident, onOpenAuthPanel]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -134,7 +177,11 @@ export function CommandPalette({
                 }}
               >
                 <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  {item.group === "Sealed Cases" ? (
+                  {item.id === "act-mayday" ? (
+                    <AlertTriangle size={15} color="var(--fail-ink)" />
+                  ) : item.id === "act-session-auth" ? (
+                    <KeyRound size={15} color="var(--accent-ink)" />
+                  ) : item.group === "Sealed Cases" ? (
                     <FileCheck2 size={15} color="var(--accent-ink)" />
                   ) : item.id === "ws-graph" ? (
                     <Network size={15} color="var(--accent-ink)" />

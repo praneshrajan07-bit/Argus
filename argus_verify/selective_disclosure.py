@@ -53,6 +53,7 @@ from .crypto import (
     serialize_signature_envelope,
     verify_any_signature_envelope,
 )
+from .emergency_halt import check_enclave_evidence_freeze_or_halt
 from .transparency import (
     InclusionProof,
     TransparencyLog,
@@ -1657,6 +1658,14 @@ class CustodianVaultManager:
                     f"Refusing future-skewed evaluation_time_utc ({_iso_utc(eval_dt)}) ahead of wall clock "
                     f"({_iso_utc(now_dt)}); premature crypto-shredding via clock manipulation blocked"
                 )
+
+        # Active Incident Evidence Freeze / Vital Emergency Halt guard (M368 target)
+        freeze_reason = check_enclave_evidence_freeze_or_halt(self.vault_dir)
+        if freeze_reason is not None:
+            raise PrematureCryptoShredError(
+                f"INCIDENT_EVIDENCE_PRESERVATION_FREEZE: crypto-shredding of '{safe_id}' is blocked while "
+                f"an active incident or Emergency Halt is latched ({freeze_reason})"
+            )
 
         with cross_process_file_lock(lock_path):
             if shred_path.is_file():

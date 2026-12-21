@@ -17,6 +17,7 @@ Designed for an exhausted 3 a.m. operator who has never touched this subsystem b
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import faulthandler
 import json
 import os
@@ -35,6 +36,9 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+
+DEFAULT_CANONICAL_SIDECAR_URL: str = "https://argus-verify-api-62xhee.kindsand-04870c41.eastus2.azurecontainerapps.io"
+DEFAULT_AZURE_SUBSCRIPTION_ID: str = "2e059c40-7d46-4efc-9365-d52e5a174237"
 
 # Authoritative production OIDC allowlist (single repository, single protected environment)
 DEFAULT_ALLOWED_OIDC_SUBJECTS: frozenset[str] = frozenset({
@@ -73,12 +77,33 @@ class RevisionInfo:
     fqdn: str
 
 
+def select_current_serving_revision(revisions: Sequence[RevisionInfo]) -> RevisionInfo | None:
+    """Identify the currently serving revision EVEN IF Failed, Degraded, Unhealthy, or Activating (M365 target).
+
+    During an actual 3 a.m. outage, the broken 100%-traffic revision has `running_state` in
+    `('Failed', 'Degraded', 'Activating')` or `health_state == 'Unhealthy'`. Separating current-serving
+    detection from healthy-standby selection guarantees `rollback` NEVER mistakes the healthy LKG
+    standby for `current` and accidentally excludes LKG from rollback candidates.
+    """
+    if not revisions:
+        return None
+    serving = [r for r in revisions if r.traffic_weight > 0]
+    if serving:
+        serving.sort(key=lambda r: (r.traffic_weight, r.active, r.created_time), reverse=True)
+        return serving[0]
+    active_revs = [r for r in revisions if r.active]
+    if active_revs:
+        active_revs.sort(key=lambda r: r.created_time, reverse=True)
+        return active_revs[0]
+    return None
+
+
 def select_verified_lkg_revision(
     revisions: Sequence[RevisionInfo],
     *,
     exclude_revision: str | None = None,
 ) -> RevisionInfo | None:
-    """Select the safest immutable rollback target: highest-traffic active healthy revision, never a failed candidate."""
+    """Select the safest immutable healthy LKG rollback target (never a failed/degraded candidate)."""
     candidates = [
         r
         for r in revisions
@@ -89,7 +114,7 @@ def select_verified_lkg_revision(
     ]
     if not candidates:
         return None
-    # Prefer the revision currently serving live traffic, then newest created_time
+    # Prefer the newest healthy standby/serving candidate (highest traffic weight, then newest created_time)
     candidates.sort(key=lambda r: (r.traffic_weight > 0, r.traffic_weight, r.created_time), reverse=True)
     return candidates[0]
 
@@ -244,19 +269,38 @@ def _run_az_json(args: Sequence[str], *, timeout_s: float = 30.0) -> Any:
     return json.loads(proc.stdout) if proc.stdout.strip() else None
 
 
-def _fetch_health_json(url: str, *, timeout_s: float = 15.0) -> dict[str, Any]:
+def _fetch_health_json(
+    url: str,
+    *,
+    timeout_s: float = 60.0,
+    per_attempt_timeout_s: float = 25.0,
+) -> dict[str, Any]:
+    """Scale-to-zero aware HTTPS `/health` probe with cold-wake retry budget and latency timing."""
     req = urllib.request.Request(f"{url.rstrip('/')}/health", headers={"Accept": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-            return dict(json.loads(resp.read().decode("utf-8")))
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
-        return {"status": "unreachable", "error": f"{type(exc).__name__}: {exc}"}
+    deadline = time.monotonic() + max(2.0, float(timeout_s))
+    last_err = "unknown error"
+    attempt = 0
+    while True:
+        attempt += 1
+        t0 = time.perf_counter()
+        remaining = max(1.0, deadline - time.monotonic())
+        step_timeout = min(per_attempt_timeout_s, remaining)
+        try:
+            with urllib.request.urlopen(req, timeout=step_timeout) as resp:
+                parsed = dict(json.loads(resp.read().decode("utf-8")))
+                parsed["_probe_latency_ms"] = round((time.perf_counter() - t0) * 1000.0, 1)
+                parsed["_probe_attempts"] = attempt
+                return parsed
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+            last_err = f"{type(exc).__name__}: {exc}"
+            if time.monotonic() >= deadline - 0.5:
+                return {"status": "unreachable", "error": last_err, "_probe_attempts": attempt}
+            time.sleep(min(1.5, max(0.2, deadline - time.monotonic())))
 
 
-def _list_aca_revisions(app_name: str, resource_group: str) -> list[RevisionInfo]:
-    raw = _run_az_json(["containerapp", "revision", "list", "--name", app_name, "--resource-group", resource_group])
+def _normalize_aca_revisions(raw_items: Sequence[Mapping[str, Any]]) -> list[RevisionInfo]:
     out: list[RevisionInfo] = []
-    for item in raw or []:
+    for item in raw_items:
         props = item.get("properties") or {}
         tpl = props.get("template") or {}
         c0 = (tpl.get("containers") or [{}])[0]
@@ -275,25 +319,146 @@ def _list_aca_revisions(app_name: str, resource_group: str) -> list[RevisionInfo
     return out
 
 
+def _resolve_subscription_id(explicit: str | None = None) -> str:
+    if explicit and explicit.strip():
+        return explicit.strip()
+    env_sub = os.environ.get("AZURE_SUBSCRIPTION_ID", "").strip()
+    if env_sub:
+        return env_sub
+    return DEFAULT_AZURE_SUBSCRIPTION_ID
+
+
+def _fetch_aca_app_and_revisions_fast(
+    app_name: str,
+    resource_group: str,
+    *,
+    subscription_id: str | None = None,
+    timeout_s: float = 25.0,
+) -> tuple[dict[str, Any], list[RevisionInfo]]:
+    """Query ACA app + revisions via fast direct `az rest` ARM API (bypasses slow `containerapp` extension load)."""
+    sub_id = _resolve_subscription_id(subscription_id)
+    base_url = (
+        f"https://management.azure.com/subscriptions/{sub_id}/resourceGroups/{resource_group}"
+        f"/providers/Microsoft.App/containerApps/{app_name}"
+    )
+    app_obj = _run_az_json(
+        ["rest", "--method", "get", "--url", f"{base_url}?api-version=2024-03-01"],
+        timeout_s=timeout_s,
+    )
+    revs_payload = _run_az_json(
+        ["rest", "--method", "get", "--url", f"{base_url}/revisions?api-version=2024-03-01"],
+        timeout_s=timeout_s,
+    )
+    raw_revs = revs_payload.get("value") if isinstance(revs_payload, Mapping) else (revs_payload or [])
+    return (dict(app_obj) if isinstance(app_obj, Mapping) else {}), _normalize_aca_revisions(raw_revs or [])
+
+
+def _list_aca_revisions(app_name: str, resource_group: str, *, subscription_id: str | None = None) -> list[RevisionInfo]:
+    try:
+        _, revs = _fetch_aca_app_and_revisions_fast(app_name, resource_group, subscription_id=subscription_id)
+        return revs
+    except Exception:
+        raw = _run_az_json(
+            ["containerapp", "revision", "list", "--name", app_name, "--resource-group", resource_group],
+            timeout_s=45.0,
+        )
+        return _normalize_aca_revisions(raw or [])
+
+
 def _cmd_status(args: argparse.Namespace) -> int:
-    app = _run_az_json(["containerapp", "show", "--name", args.app, "--resource-group", args.resource_group])
+    known_url = str(getattr(args, "url", "") or "").strip() or (
+        DEFAULT_CANONICAL_SIDECAR_URL if args.app == "argus-verify-api-62xhee" else ""
+    )
+    arm_error: str | None = None
+    app: dict[str, Any] = {}
+    revs: list[RevisionInfo] = []
+    health: dict[str, Any] = {"status": "no_ingress"}
+
+    # Probe live HTTPS data-plane CONCURRENTLY with Azure ARM control-plane so a slow/degraded ARM
+    # never blinds the 3 a.m. responder from immediately seeing `/health`!
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        health_fut = (
+            pool.submit(_fetch_health_json, known_url, timeout_s=float(args.health_timeout))
+            if known_url
+            else None
+        )
+        arm_fut = pool.submit(
+            _fetch_aca_app_and_revisions_fast,
+            args.app,
+            args.resource_group,
+            subscription_id=getattr(args, "subscription_id", None),
+            timeout_s=float(args.arm_timeout),
+        )
+        try:
+            app, revs = arm_fut.result()
+        except Exception as exc:
+            arm_error = f"{type(exc).__name__}: {exc}"
+        if health_fut is not None:
+            health = health_fut.result()
+
     cfg = (app.get("properties") or {}).get("configuration") or {}
     ingress = cfg.get("ingress") or {}
     fqdn = str(ingress.get("fqdn") or "")
-    url = f"https://{fqdn}" if fqdn else ""
-    revs = _list_aca_revisions(args.app, args.resource_group)
-    active_serving = select_verified_lkg_revision(revs)
+    url = f"https://{fqdn}" if fqdn else known_url
+    if not known_url and url:
+        health = _fetch_health_json(url, timeout_s=float(args.health_timeout))
+
+    active_serving = select_current_serving_revision(revs)
     warm_standby = select_verified_lkg_revision(revs, exclude_revision=active_serving.name if active_serving else None)
-    health = _fetch_health_json(url) if url else {"status": "no_ingress"}
+    if (
+        health.get("status") == "unreachable"
+        and active_serving is not None
+        and active_serving.running_state == "Activating"
+    ):
+        health = {
+            **health,
+            "status": "activating_cold_start",
+            "note": (
+                f"Revision '{active_serving.name}' is actively waking from ScaledToZero; "
+                "re-run with `--health-timeout 90` or wait 15s."
+            ),
+        }
+    raw_sec_posture = health.get("security_posture")
+    sec_posture: Mapping[str, Any] = raw_sec_posture if isinstance(raw_sec_posture, Mapping) else {}
+    kek_mode = str(sec_posture.get("vault_kek_custody_mode") or "UNCONFIGURED")
+    durable_mounted = bool(health.get("durable_state_mounted", False))
+    try:
+        from argus_verify.capabilities import assess_vault_kek_portability
+
+        kek_portability = assess_vault_kek_portability(
+            durable_state_mounted=durable_mounted,
+            kek_custody_mode=kek_mode,
+        )
+    except Exception:
+        is_portable = (not durable_mounted) or (
+            kek_mode in ("EXTERNAL_ENV_KEK_ZERO_DISK_KEY", "EXTERNAL_MEMORY_KEK_ZERO_DISK_KEY")
+        )
+        kek_portability = {
+            "durable_state_mounted": durable_mounted,
+            "kek_custody_mode": kek_mode,
+            "portable_for_clean_machine_dr": is_portable,
+            "portable_for_dr": is_portable,
+            "risk_code": "OK" if is_portable else "NON_PORTABLE_CO_LOCATED_VAULT_KEK",
+            "remediation_hint": (
+                None
+                if is_portable
+                else "Escrow 32-byte ARGUS_VAULT_KEK_HEX into Azure Key Vault and out-of-band offline custody."
+            ),
+        }
     report = {
         "app": args.app,
         "resource_group": args.resource_group,
         "url": url,
+        "arm_control_plane_degraded": arm_error is not None,
+        "arm_error": arm_error,
         "active_revisions_mode": cfg.get("activeRevisionsMode"),
         "traffic": ingress.get("traffic"),
         "active_serving_revision": active_serving.name if active_serving else None,
+        "active_serving_health": active_serving.health_state if active_serving else None,
+        "active_serving_running_state": active_serving.running_state if active_serving else None,
         "warm_rollback_standby_revision": warm_standby.name if warm_standby else None,
         "zero_ghcr_rollback_ready": warm_standby is not None and cfg.get("activeRevisionsMode") == "Multiple",
+        "vault_kek_portability": kek_portability,
         "revisions": [
             {
                 "name": r.name,
@@ -319,7 +484,7 @@ def _cmd_rollback(args: argparse.Namespace) -> int:
     fqdn = ""
     if not target_rev:
         revs = _list_aca_revisions(args.app, args.resource_group)
-        current = select_verified_lkg_revision(revs)
+        current = select_current_serving_revision(revs)
         current_name = current.name if current else None
         standby = select_verified_lkg_revision(revs, exclude_revision=current_name)
         if standby is None:
@@ -328,6 +493,7 @@ def _cmd_rollback(args: argparse.Namespace) -> int:
                     {
                         "rolled_back": False,
                         "error": "NO_WARM_STANDBY_REVISION_AVAILABLE",
+                        "current_serving_revision": current_name,
                         "hint": "Pass --to-revision <rev> or run release-and-deploy.yml rollback_to_image",
                     },
                     indent=2,
@@ -421,17 +587,331 @@ def _cmd_cost_forecast(args: argparse.Namespace) -> int:
     return 0 if report["within_budget_ceiling"] else 1
 
 
+def _inspect_enclave_scitt_summary(state_root: Path) -> dict[str, Any]:
+    """Read-only inspection of `<state_dir>/scitt_log.jsonl` (never modifies vault or log files)."""
+    log_path = state_root / "scitt_log.jsonl"
+    if not log_path.is_file():
+        return {"present": False, "healthy": True, "tree_size": 0, "root_hash": "", "error": None}
+    from argus_verify.transparency import JsonlFileLogStore, compute_merkle_root, merkle_leaf_hash
+
+    store = JsonlFileLogStore(log_path, fsync=True)
+    ok_disk, disk_err = store.verify_disk_integrity()
+    if not ok_disk:
+        return {"present": True, "healthy": False, "tree_size": 0, "root_hash": "", "error": disk_err}
+    entries = store.load_entries()
+    root_hash = compute_merkle_root([merkle_leaf_hash(e) for e in entries]).hex() if entries else ""
+    return {
+        "present": True,
+        "healthy": True,
+        "tree_size": len(entries),
+        "root_hash": root_hash,
+        "error": None,
+    }
+
+
+def _cmd_incident_status(args: argparse.Namespace) -> int:
+    from argus_verify.emergency_halt import check_enclave_evidence_freeze_or_halt
+    from argus_verify.incident_response import IncidentCommanderController
+
+    state_root = Path(args.state_dir)
+    ctrl = IncidentCommanderController(state_dir=state_root)
+    scitt_summary = _inspect_enclave_scitt_summary(state_root)
+    freeze_reason = check_enclave_evidence_freeze_or_halt(state_root / "vault" if (state_root / "vault").is_dir() else state_root)
+    payload = {
+        "state_dir": str(state_root.resolve()),
+        "emergency_halt": ctrl.emergency_halt.get_state().to_dict(),
+        "evidence_freeze_active": freeze_reason is not None,
+        "evidence_freeze_reason": freeze_reason,
+        "scitt_log": scitt_summary,
+        "quarantine": ctrl.quarantine_registry.snapshot(),
+        "incidents": ctrl.list_incidents(active_only=bool(args.active_only)),
+    }
+    print(json.dumps(payload, indent=2))
+    return 0
+
+
+def _cmd_incident_check_freeze(args: argparse.Namespace) -> int:
+    """Strictly read-only Evidence Preservation Freeze & SCITT disk integrity check (never creates .enclave_vault_kek)."""
+    from argus_verify.emergency_halt import check_enclave_evidence_freeze_or_halt
+
+    state_root = Path(args.state_dir)
+    vault_dir = state_root / "vault"
+    target = vault_dir if vault_dir.is_dir() else state_root
+    freeze_reason = check_enclave_evidence_freeze_or_halt(target)
+    scitt_summary = _inspect_enclave_scitt_summary(state_root)
+    out = {
+        "state_dir": str(state_root.resolve()),
+        "checked_dir": str(target.resolve()),
+        "evidence_freeze_active": freeze_reason is not None,
+        "freeze_reason": freeze_reason,
+        "vault_shredding_blocked": freeze_reason is not None,
+        "scitt_log": scitt_summary,
+    }
+    print(json.dumps(out, indent=2))
+    return 0
+
+
+def _cmd_incident_declare(args: argparse.Namespace) -> int:
+    from argus_verify.incident_response import IncidentCommanderController
+
+    state_root = Path(args.state_dir)
+    ctrl = IncidentCommanderController(state_dir=state_root)
+    scitt_summary = _inspect_enclave_scitt_summary(state_root)
+    rec = ctrl.declare_incident(
+        declared_by=args.actor,
+        declared_role=args.role,
+        severity=args.severity,
+        symptom_summary=args.symptom,
+        harmed_population=args.harmed,
+        first_harm_at_utc=args.first_harm_utc,
+        stop_mutations=not bool(args.no_halt),
+        scitt_tree_size_at_declare=int(scitt_summary["tree_size"]),
+        scitt_root_hash_at_declare=str(scitt_summary["root_hash"]),
+    )
+    print(json.dumps(rec, indent=2))
+    return 0
+
+
+def _cmd_incident_par(args: argparse.Namespace) -> int:
+    from argus_verify.incident_response import (
+        IncidentCommanderController,
+        compute_incident_blast_radius_par,
+    )
+
+    state_root = Path(args.state_dir)
+    bundles_root = (
+        Path(args.bundles_dir)
+        if getattr(args, "bundles_dir", None)
+        else (state_root / "bundles" if (state_root / "bundles").is_dir() else state_root)
+    )
+    ctrl = IncidentCommanderController(state_dir=state_root)
+    par = compute_incident_blast_radius_par(
+        incident_id=args.incident_id,
+        bundles_dir=bundles_root,
+        harm_started_at_utc=args.start_utc,
+        harm_stopped_at_utc=args.stop_utc,
+        compiler_key_ids=args.compiler_key_id or (),
+    )
+    scanned_count = len(list(bundles_root.glob("*.zip"))) if bundles_root.is_dir() else 0
+    out: dict[str, Any] = {
+        "bundles_dir_scanned": str(bundles_root.resolve()),
+        "total_bundles_in_dir": scanned_count,
+        "par": par.to_dict(),
+        "quarantined_entries": [],
+    }
+    if args.quarantine:
+        _rec, entries = ctrl.quarantine_blast_radius(
+            incident_id=args.incident_id,
+            par=par,
+            quarantined_by=args.actor,
+            reason=args.reason,
+        )
+        out["quarantined_entries"] = [e.to_dict() for e in entries]
+    print(json.dumps(out, indent=2))
+    return 0
+
+
+def _cmd_incident_handover(args: argparse.Namespace) -> int:
+    from argus_verify.incident_response import IncidentCommanderController
+
+    ctrl = IncidentCommanderController(state_dir=Path(args.state_dir))
+    rec = ctrl.handover_command_role(
+        incident_id=args.incident_id,
+        role=args.role,
+        outgoing_holder=args.outgoing,
+        incoming_holder=args.incoming,
+        confirm_incident_id=args.confirm_incident_id,
+        confirm_active_harm_status=args.confirm_status,
+        briefing_summary=args.briefing,
+    )
+    print(json.dumps(rec, indent=2))
+    return 0
+
+
+def _cmd_incident_hypothesis(args: argparse.Namespace) -> int:
+    from argus_verify.incident_response import IncidentCommanderController
+
+    ctrl = IncidentCommanderController(state_dir=Path(args.state_dir))
+    rec = ctrl.register_hypothesis(
+        incident_id=args.incident_id,
+        proposed_by=args.actor,
+        statement=args.statement,
+        falsifying_test=args.falsifying_test,
+    )
+    print(json.dumps(rec, indent=2))
+    return 0
+
+
+def _cmd_incident_remediate(args: argparse.Namespace) -> int:
+    from argus_verify.incident_response import IncidentCommanderController
+
+    ctrl = IncidentCommanderController(state_dir=Path(args.state_dir))
+    rec = ctrl.record_person_remediation(
+        incident_id=args.incident_id,
+        bundle_id=args.bundle_id,
+        disposition=args.disposition,
+        remediated_by=args.actor,
+        rationale=args.rationale,
+        replacement_bundle_id=args.replacement_bundle_id,
+        fincen_item_1b_xml_sha256=args.item_1b_sha256,
+        restriction_lifted_verified=not bool(args.restriction_not_lifted),
+    )
+    print(json.dumps(rec, indent=2))
+    return 0
+
+
+def _cmd_incident_notice(args: argparse.Namespace) -> int:
+    from argus_verify.incident_response import IncidentCommanderController, compile_incident_notice
+
+    ctrl = IncidentCommanderController(state_dir=Path(args.state_dir))
+    existing = ctrl.get_incident(args.incident_id)
+    notice = compile_incident_notice(
+        incident_id=args.incident_id,
+        audience=args.audience,
+        issued_by=args.actor,
+        known_facts=args.known,
+        unknown_facts=args.unknown,
+        remediation_taken=args.remediation,
+        next_update_at_utc=args.next_update_utc,
+        contact_channel=args.contact,
+        par_summary=existing.get("blast_radius_par"),
+    )
+    rec = ctrl.attach_communication_notice(incident_id=args.incident_id, notice=notice)
+    print(json.dumps({"notice": notice, "incident_status": rec["status"]}, indent=2))
+    return 0
+
+
+def _cmd_incident_recover_scitt(args: argparse.Namespace) -> int:
+    """Single-command fail-closed torn SCITT JSONL tail recovery with automatic STH discovery from sealed bundles."""
+    from argus_verify.bundle import read_hardened_bundle_zip
+    from argus_verify.canonical import loads_strict_json
+    from argus_verify.transparency import JsonlFileLogStore, SignedTreeHead, verify_signed_tree_head
+
+    state_root = Path(args.state_dir)
+    log_path = state_root / "scitt_log.jsonl"
+    log_pub_pem = Path(args.log_pub).read_bytes()
+    expected_sth: SignedTreeHead | None = None
+    sth_source = "explicit"
+
+    if args.expected_sth:
+        raw_sth = loads_strict_json(Path(args.expected_sth).read_bytes())
+        expected_sth = SignedTreeHead.from_dict(dict(raw_sth))
+    else:
+        # Auto-discover the highest-tree_size cryptographically verified STH embedded in sealed bundles
+        bundles_root = state_root / "bundles" if (state_root / "bundles").is_dir() else state_root
+        best_sth: SignedTreeHead | None = None
+        for zp in sorted(bundles_root.glob("*.zip"), key=lambda p: p.name):
+            try:
+                members = read_hardened_bundle_zip(zp.read_bytes())
+                receipt_raw = members.get("scitt_receipt.json")
+                if not receipt_raw:
+                    continue
+                receipt = loads_strict_json(receipt_raw)
+                sth_dict = receipt.get("sth") if isinstance(receipt, Mapping) else None
+                if not isinstance(sth_dict, Mapping):
+                    continue
+                cand = SignedTreeHead.from_dict(dict(sth_dict))
+                ok_sth, _errs = verify_signed_tree_head(cand, log_pub_pem)
+                if ok_sth and (best_sth is None or cand.tree_size > best_sth.tree_size):
+                    best_sth = cand
+                    sth_source = f"auto_bundle:{zp.name}"
+            except Exception:
+                continue
+        expected_sth = best_sth
+
+    if expected_sth is None:
+        print(
+            json.dumps(
+                {
+                    "recovered": False,
+                    "error": "NO_VERIFIED_STH_FOUND: pass --expected-sth <sth.json> or ensure sealed bundles contain signed scitt_receipt.json",
+                },
+                indent=2,
+            ),
+            file=sys.stderr,
+        )
+        return 2
+
+    store = JsonlFileLogStore(log_path, fsync=True)
+    rec_res = store.recover_torn_tail(expected_sth=expected_sth, log_public_key_pem=log_pub_pem)
+    post_summary = _inspect_enclave_scitt_summary(state_root)
+    out = {
+        "recovered": bool(post_summary["healthy"]),
+        "sth_source": sth_source,
+        "expected_tree_size": expected_sth.tree_size,
+        "expected_root_hash": expected_sth.root_hash,
+        "recovery_result": rec_res,
+        "post_recovery_scitt": post_summary,
+    }
+    print(json.dumps(out, indent=2))
+    return 0 if post_summary["healthy"] else 1
+
+
+def _cmd_incident_resume_and_close(args: argparse.Namespace) -> int:
+    """Record post-restart/re-trigger proof, resume Emergency Halt via exact readback, and enforce 5-Gate Cold-Ember closeout."""
+    from argus_verify.incident_response import IncidentCommanderController
+    from argus_verify.safeguard_monitor import run_safeguard_surveillance_self_test
+
+    state_root = Path(args.state_dir)
+    ctrl = IncidentCommanderController(state_dir=state_root)
+    surv = run_safeguard_surveillance_self_test()
+    scitt_summary = _inspect_enclave_scitt_summary(state_root)
+
+    ctrl.record_restart_and_retrigger_proof(
+        incident_id=args.incident_id,
+        verified_by=args.actor,
+        retrigger_scenario=args.retrigger_scenario,
+        retrigger_passed=bool(surv.all_healthy and scitt_summary["healthy"]),
+        post_restart_health_digest=surv.report_digest,
+        detail=args.retrigger_detail,
+    )
+
+    if ctrl.emergency_halt.is_halted:
+        ctrl.emergency_halt.resume(
+            resumed_by=args.actor,
+            reason=args.resume_reason,
+            confirm_halt_id=args.confirm_halt_id,
+        )
+
+    closed = ctrl.close_incident_cold_ember(
+        incident_id=args.incident_id,
+        closed_by=args.actor,
+        safeguards_all_healthy=bool(surv.all_healthy),
+        scitt_log_healthy=bool(scitt_summary["healthy"]),
+        queue_backlog_accounted=not bool(args.backlog_unaccounted),
+        preventive_check_ref=args.preventive_check,
+        next_drill_due_utc=args.next_drill_utc,
+        closeout_summary=args.closeout_summary,
+    )
+    out = {
+        "closed": closed["status"] == "CLOSED_COLD_EMBER",
+        "incident_id": closed["incident_id"],
+        "status": closed["status"],
+        "safeguards_passed": f"{surv.passed_count}/{surv.total_count}",
+        "scitt_log": scitt_summary,
+        "emergency_halt_active": ctrl.emergency_halt.is_halted,
+        "evidence_freeze_active": ctrl.quarantine_registry.is_evidence_frozen()[0],
+        "closeout_certificate": closed.get("closeout_certificate"),
+    }
+    print(json.dumps(out, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="ARGUS 3 a.m. Operator Control Plane: live posture, zero-GHCR traffic-flip rollback, OIDC audit & FinOps."
+        description="ARGUS 3 a.m. Operator Control Plane: live posture, zero-GHCR traffic-flip rollback, incident command, OIDC audit & FinOps."
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_st = sub.add_parser("status", help="Inspect live ACA revisions, traffic weights, warm LKG standby & /health")
+    p_st = sub.add_parser("status", help="Inspect live ACA revisions, warm LKG standby, KEK DR portability & /health")
     p_st.add_argument("--app", default="argus-verify-api-62xhee")
     p_st.add_argument("--resource-group", default="rg-argus-verify-free")
+    p_st.add_argument("--subscription-id", default=None)
+    p_st.add_argument("--url", default=None, help="Optional direct HTTPS sidecar URL (bypass ARM discovery)")
+    p_st.add_argument("--health-timeout", type=float, default=60.0, help="Cold-wake aware HTTPS /health budget (s)")
+    p_st.add_argument("--arm-timeout", type=float, default=25.0, help="Direct ARM REST query timeout (s)")
 
-    p_rb = sub.add_parser("rollback", help="Instant <3s Envoy traffic-weight flip to warm LKG revision (zero GHCR)")
+    p_rb = sub.add_parser("rollback", help="Instant zero-GHCR Envoy traffic-weight flip to warm healthy LKG revision")
     p_rb.add_argument("--app", default="argus-verify-api-62xhee")
     p_rb.add_argument("--resource-group", default="rg-argus-verify-free")
     p_rb.add_argument("--to-revision", default=None, help="Explicit ACA revision name (auto-selects warm LKG standby if omitted)")
@@ -450,8 +930,101 @@ def main(argv: list[str] | None = None) -> int:
     p_cost.add_argument("--daily-llm-cap", default="5.00")
     p_cost.add_argument("--budget-ceiling", default="95.00")
 
+    p_ist = sub.add_parser("incident-status", help="Inspect local/mounted enclave incidents, SCITT log, halt latch & quarantine state")
+    p_ist.add_argument("--state-dir", required=True)
+    p_ist.add_argument("--active-only", action="store_true")
+
+    p_ifrz = sub.add_parser("incident-check-freeze", help="Read-only Evidence Preservation Freeze & SCITT disk integrity check")
+    p_ifrz.add_argument("--state-dir", required=True)
+
+    p_idec = sub.add_parser("incident-declare", help="Declare an incident in <2s by observed harm and latch containment + evidence freeze")
+    p_idec.add_argument("--state-dir", required=True)
+    p_idec.add_argument("--actor", required=True)
+    p_idec.add_argument("--role", default="operator")
+    p_idec.add_argument("--severity", choices=("SEV-1", "SEV-2", "SEV-3"), default="SEV-1")
+    p_idec.add_argument("--symptom", required=True)
+    p_idec.add_argument("--harmed", required=True, help="Harmed population or pseudonymous entity_id (never raw customer PII)")
+    p_idec.add_argument("--first-harm-utc", default=None)
+    p_idec.add_argument("--no-halt", action="store_true")
+
+    p_ipar = sub.add_parser("incident-par", help="Compute Blast-Radius Person Accountability Report (PAR) and optionally quarantine")
+    p_ipar.add_argument("--state-dir", required=True)
+    p_ipar.add_argument("--bundles-dir", default=None, help="Optional bundles directory (auto-detects <state-dir>/bundles if omitted)")
+    p_ipar.add_argument("--incident-id", required=True)
+    p_ipar.add_argument("--start-utc", default=None)
+    p_ipar.add_argument("--stop-utc", default=None)
+    p_ipar.add_argument("--compiler-key-id", action="append", default=[])
+    p_ipar.add_argument("--quarantine", action="store_true")
+    p_ipar.add_argument("--actor", default="ic-operator")
+    p_ipar.add_argument("--reason", default="Quarantined during active incident PAR sweep")
+
+    p_iho = sub.add_parser("incident-handover", help="Aloud challenge-readback command role handover")
+    p_iho.add_argument("--state-dir", required=True)
+    p_iho.add_argument("--incident-id", required=True)
+    p_iho.add_argument("--role", choices=("incident_commander", "operations_lead", "communications_lead", "mlro_authority"), required=True)
+    p_iho.add_argument("--outgoing", required=True)
+    p_iho.add_argument("--incoming", required=True)
+    p_iho.add_argument("--confirm-incident-id", required=True)
+    p_iho.add_argument("--confirm-status", required=True)
+    p_iho.add_argument("--briefing", required=True)
+
+    p_ihyp = sub.add_parser("incident-hypothesis", help="Register a competing root-cause hypothesis with explicit falsifying test")
+    p_ihyp.add_argument("--state-dir", required=True)
+    p_ihyp.add_argument("--incident-id", required=True)
+    p_ihyp.add_argument("--actor", required=True)
+    p_ihyp.add_argument("--statement", required=True)
+    p_ihyp.add_argument("--falsifying-test", required=True)
+
+    p_irem = sub.add_parser("incident-remediate", help="Record person-level mending for one quarantined PAR bundle")
+    p_irem.add_argument("--state-dir", required=True)
+    p_irem.add_argument("--incident-id", required=True)
+    p_irem.add_argument("--bundle-id", required=True)
+    p_irem.add_argument(
+        "--disposition",
+        choices=("RESTRICTION_LIFTED_AND_NOTIFIED", "SUPERSEDED_UNFILED", "CORRECTED_FINCEN_ITEM_1B", "REVERIFIED_SOUND_NO_HARM"),
+        required=True,
+    )
+    p_irem.add_argument("--actor", required=True)
+    p_irem.add_argument("--rationale", required=True)
+    p_irem.add_argument("--replacement-bundle-id", default=None)
+    p_irem.add_argument("--item-1b-sha256", default=None)
+    p_irem.add_argument("--restriction-not-lifted", action="store_true")
+
+    p_intc = sub.add_parser("incident-notice", help="Compile and attach a 31 U.S.C. 5318(g)(2)-guarded plain-truth notice")
+    p_intc.add_argument("--state-dir", required=True)
+    p_intc.add_argument("--incident-id", required=True)
+    p_intc.add_argument("--audience", choices=("AFFECTED_CUSTOMER_NOTICE", "SUPERVISORY_MLRO_EXAMINER_NOTICE"), required=True)
+    p_intc.add_argument("--actor", required=True)
+    p_intc.add_argument("--known", required=True)
+    p_intc.add_argument("--unknown", required=True)
+    p_intc.add_argument("--remediation", required=True)
+    p_intc.add_argument("--next-update-utc", required=True)
+    p_intc.add_argument("--contact", required=True)
+
+    p_isc = sub.add_parser("incident-recover-scitt", help="Fail-closed torn SCITT JSONL tail recovery with automatic STH discovery")
+    p_isc.add_argument("--state-dir", required=True)
+    p_isc.add_argument("--log-pub", required=True)
+    p_isc.add_argument("--expected-sth", default=None)
+
+    p_icl = sub.add_parser("incident-resume-and-close", help="Verify 9/9 safeguards + SCITT, resume Emergency Halt, and execute 5-Gate Cold-Ember closeout")
+    p_icl.add_argument("--state-dir", required=True)
+    p_icl.add_argument("--incident-id", required=True)
+    p_icl.add_argument("--actor", required=True)
+    p_icl.add_argument("--confirm-halt-id", required=True)
+    p_icl.add_argument("--resume-reason", required=True)
+    p_icl.add_argument("--retrigger-scenario", required=True)
+    p_icl.add_argument("--retrigger-detail", required=True)
+    p_icl.add_argument("--preventive-check", required=True)
+    p_icl.add_argument("--next-drill-utc", required=True)
+    p_icl.add_argument("--closeout-summary", required=True)
+    p_icl.add_argument("--backlog-unaccounted", action="store_true")
+
     args = parser.parse_args(argv)
-    watchdog_s = max(120, int(getattr(args, "wait_seconds", 60.0)) + 90) if args.cmd == "rollback" else 60
+    watchdog_s = (
+        max(120, int(getattr(args, "wait_seconds", 60.0)) + 90)
+        if args.cmd == "rollback"
+        else max(90, int(getattr(args, "health_timeout", 60.0)) + 30)
+    )
     faulthandler.dump_traceback_later(watchdog_s, exit=True)
     if args.cmd == "status":
         return _cmd_status(args)
@@ -461,6 +1034,26 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_audit_oidc(args)
     if args.cmd == "cost-forecast":
         return _cmd_cost_forecast(args)
+    if args.cmd == "incident-status":
+        return _cmd_incident_status(args)
+    if args.cmd == "incident-check-freeze":
+        return _cmd_incident_check_freeze(args)
+    if args.cmd == "incident-declare":
+        return _cmd_incident_declare(args)
+    if args.cmd == "incident-par":
+        return _cmd_incident_par(args)
+    if args.cmd == "incident-handover":
+        return _cmd_incident_handover(args)
+    if args.cmd == "incident-hypothesis":
+        return _cmd_incident_hypothesis(args)
+    if args.cmd == "incident-remediate":
+        return _cmd_incident_remediate(args)
+    if args.cmd == "incident-notice":
+        return _cmd_incident_notice(args)
+    if args.cmd == "incident-recover-scitt":
+        return _cmd_incident_recover_scitt(args)
+    if args.cmd == "incident-resume-and-close":
+        return _cmd_incident_resume_and_close(args)
     return 2
 
 

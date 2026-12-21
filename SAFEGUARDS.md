@@ -7,7 +7,7 @@
 > fails deterministically in CI/pre-commit (`scripts/pre_commit_guard.py`, Exit Code `2`) if any
 > protection is ever silently weakened or removed.
 
-## Active Vital Interlock Matrix (`SG-01` .. `SG-10`)
+## Active Vital Interlock Matrix (`SG-01` .. `SG-12`)
 
 | Safeguard | Harm Rank | Harmed Population & Reversibility | Independent Enforcing Interlock | Runtime Proof-Test | Compliance Mutant |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -21,6 +21,8 @@
 | **SG-08** | H2 / H4 (High) | **Cloud credentials & compute credits** exposed via cross-origin `202 Location` bearer-token forwarding, ambient `.env` harvesting, or non-deleting microVMs (**irreversible** credential leak / charges). | `argus_verify.docker_sandbox::DockerCloudSandboxClient` (`_assert_same_api_origin`, `on_timeout="delete"` only, `load_dotenv=False` default, full worst-case `timeout_seconds` concurrent reservation). | `SG_MICROVM_ORIGIN_AND_DELETE_LOCK` | `M358` |
 | **SG-09** | H3 (Severe) | **3 a.m. operators & compliance teams** unable to stop runaway autonomous motion across workers or restarts (**irreversible** once sealed/disclosed). | `argus_verify.emergency_halt::EmergencyHaltController` (disk-latched `_EMERGENCY_HALT_LATCH.json`, fail-closed on corruption, Lane-0 `POST /v1/admin/emergency-halt`, two-factor `confirm_halt_id` resume). | `SG_VITAL_EMERGENCY_HALT_LATCH` | `M359` |
 | **SG-10** | H5 (Systemic) | **Every downstream stakeholder** trusting a protection that silently stopped tripping in production. | `argus_verify.safeguard_monitor::run_safeguard_surveillance_self_test` + `argus_verify.server::_SidecarRuntime` (IEEE 603 online proof-test auto-latching `HTTP 503` Emergency Halt if any interlock fails to trip). | `SG_VITAL_EMERGENCY_HALT_LATCH` | `M360` |
+| **SG-11** | H1 / H3 (Critical) | **Innocent customers & forensic investigators** exposed to extraction of tainted SAR bundles or premature destruction of vault salt evidence during an active incident (**irreversible** once filed or shredded). | `argus_verify.emergency_halt::IncidentQuarantineRegistry` + `argus_verify.bundle::_assert_extracted_bundle_not_quarantined` + `argus_verify.selective_disclosure::CustodianVaultManager` (`check_enclave_evidence_freeze_or_halt` + universal authenticated `INCIDENT_DECLARE_HALT` Mayday). | `SG_INCIDENT_MAYDAY_AND_TAINTED_QUARANTINE` | `M367` |
+| **SG-12** | H1 / H2 (Critical) | **Affected customers, whistleblowers & compliance officers** harmed by felony `31 U.S.C. § 5318(g)(2)` SAR tipping-off leaks inside restoration notices or premature incident closeout leaving people unmended (**irreversible** disclosure / lingering harm). | `argus_verify.incident_response::IncidentCommanderController` (`_validate_customer_notice_zero_tipping_off` + 5-Gate Cold-Ember `close_incident_cold_ember` + anti-fixation single-change lock). | `SG_INCIDENT_CANDOR_5318_AND_COLD_EMBER_GATE` | `M370` |
 
 ## Machine-Enforced Registry (Checked by `scripts/pre_commit_guard.py`)
 
@@ -146,6 +148,30 @@
     "mutant_id": "M360",
     "runtime_probe_id": "SG_VITAL_EMERGENCY_HALT_LATCH",
     "what_it_blocks": "Running a sidecar whose vital interlocks have silently broken (auto-latches HTTP 503 Emergency Halt on self-test failure)"
+  },
+  {
+    "safeguard_id": "SG-11",
+    "harm_rank": "H1",
+    "harmed_population": "Innocent customers and incident investigators threatened by filing quarantined bundles or shredding vault evidence mid-incident",
+    "reversibility": "IRREVERSIBLE_ONCE_FILED_OR_SHREDDED",
+    "enforcing_module": "argus_verify.bundle",
+    "enforcing_symbol": "_assert_extracted_bundle_not_quarantined",
+    "trip_test": "tests/test_incident_response_crucible.py::test_m367_m368_quarantine_blocks_fincen_goaml_mcp_cli_and_freezes_vault_shredding",
+    "mutant_id": "M367",
+    "runtime_probe_id": "SG_INCIDENT_MAYDAY_AND_TAINTED_QUARANTINE",
+    "what_it_blocks": "Extracting FinCEN/goAML filing XML, approving, disclosing, or crypto-shredding vault salts for incident-quarantined bundles"
+  },
+  {
+    "safeguard_id": "SG-12",
+    "harm_rank": "H2",
+    "harmed_population": "Affected customers, whistleblowers, and compliance teams harmed by 31 U.S.C. 5318(g)(2) notice leaks or premature incident closeout",
+    "reversibility": "IRREVERSIBLE_ONCE_DISCLOSED",
+    "enforcing_module": "argus_verify.incident_response",
+    "enforcing_symbol": "IncidentCommanderController",
+    "trip_test": "tests/test_incident_response_crucible.py::test_m369_m370_full_incident_lifecycle_anti_fixation_candor_5318_and_5gate_cold_ember",
+    "mutant_id": "M370",
+    "runtime_probe_id": "SG_INCIDENT_CANDOR_5318_AND_COLD_EMBER_GATE",
+    "what_it_blocks": "Customer restoration notices containing SAR/FinCEN/314(b) tipping-off language and premature incident closeout before all people are made whole and restart/re-trigger proof passes"
   }
 ]
 ```

@@ -33,19 +33,28 @@ from .docker_sandbox import (
     DockerSandboxConfigError,
 )
 from .emergency_halt import (
+    BundleQuarantinedError,
     DailySpendCircuitBreaker,
     EmergencyHaltController,
     EmergencyHaltError,
+    IncidentQuarantineRegistry,
     SpendCircuitBreakerError,
 )
 from .fincen_xml import FINCEN_NS, compile_fincen_sar_xml, validate_fincen_sar_xml
 from .goaml_xml import compile_goaml_str_xml
+from .incident_response import (
+    IncidentCloseoutIncompleteError,
+    IncidentCommanderController,
+    IncidentSingleChangeViolationError,
+    compile_incident_notice,
+)
 from .ir_types import TypedHole
 from .ledger import CanonicalLedger
 from .llm_adapter import estimate_llm_call_cost_usd
 from .mcp_server import ArgusMCPServer
 from .orchestrator import RunCancellationToken
 from .proposer import NarrativeSections, ProposedInvestigation, SumByCurrencyClaim
+from .selective_disclosure import TippingOffViolationError
 
 SAFEGUARD_SURVEILLANCE_DOMAIN: bytes = b"argus.safeguard.surveillance.v1"
 
@@ -394,6 +403,100 @@ def _probe_vital_emergency_halt_latch() -> tuple[bool, str]:
     return True, "Disk-latched EmergencyHalt cancelled active token, survived reload, enforced confirm_halt_id"
 
 
+def _probe_incident_mayday_and_tainted_quarantine() -> tuple[bool, str]:
+    proposer_p = AuthenticatedPrincipal(role="proposer", capabilities=PROPOSER_ROLE_CAPABILITIES)
+    examiner_p = AuthenticatedPrincipal(role="examiner", capabilities=EXAMINER_ROLE_CAPABILITIES)
+    public_p = AuthenticatedPrincipal(role="public_showcase_anon", capabilities=PUBLIC_SHOWCASE_CAPABILITIES)
+    _require(
+        proposer_p.has_capability(EndpointCapability.INCIDENT_DECLARE_HALT)
+        and examiner_p.has_capability(EndpointCapability.INCIDENT_DECLARE_HALT),
+        "L1 proposer or examiner denied universal Condition-Help / Mayday capability",
+    )
+    _require(
+        not public_p.has_capability(EndpointCapability.INCIDENT_DECLARE_HALT),
+        "Unauthenticated PUBLIC_SHOWCASE unexpectedly granted INCIDENT_DECLARE_HALT",
+    )
+    with tempfile.TemporaryDirectory(prefix="argus-surv-quar-") as td:
+        reg = IncidentQuarantineRegistry(state_dir=Path(td))
+        reg.quarantine(
+            incident_id="inc-surv-probe",
+            scope_kind="BUNDLE",
+            target_value="bnd-tainted-1",
+            reason="Surveillance taint quarantine test",
+            quarantined_by="surveillance-probe",
+        )
+        _require_raises(
+            BundleQuarantinedError,
+            lambda: reg.assert_not_quarantined(action="extract_fincen_xml", bundle_id="bnd-tainted-1"),
+            "IncidentQuarantineRegistry failed to block quarantined bundle extraction",
+        )
+        reg.set_evidence_freeze(
+            incident_id="inc-surv-probe",
+            actor_id="surveillance-probe",
+            reason="Preserve forensic evidence during surveillance probe",
+            active=True,
+        )
+        frozen, _ = reg.is_evidence_frozen()
+        _require(frozen, "IncidentQuarantineRegistry failed to latch evidence preservation freeze")
+    return True, "Mayday RBAC open to all auth roles (blocked for anon); Quarantine & Evidence Freeze tripped"
+
+
+def _probe_incident_candor_5318_and_cold_ember_gate() -> tuple[bool, str]:
+    _require_raises(
+        TippingOffViolationError,
+        lambda: compile_incident_notice(
+            incident_id="inc-surv-5318",
+            audience="AFFECTED_CUSTOMER_NOTICE",
+            issued_by="comms-probe",
+            known_facts="We filed an erroneous SAR with FinCEN on your checking account yesterday.",
+            unknown_facts="We are verifying remaining settlement timestamps across branches.",
+            remediation_taken="Temporary account hold has been lifted completely today.",
+            next_update_at_utc="2028-01-01T00:00:00Z",
+            contact_channel="support@bank.example",
+        ),
+        "AFFECTED_CUSTOMER_NOTICE failed to block 31 U.S.C. 5318(g)(2) SAR tipping-off leak",
+    )
+    with tempfile.TemporaryDirectory(prefix="argus-surv-inc-") as td:
+        ctrl = IncidentCommanderController(state_dir=Path(td))
+        inc = ctrl.declare_incident(
+            declared_by="l1-probe",
+            declared_role="proposer",
+            severity="SEV-1",
+            symptom_summary="Surveillance drill verifying anti-fixation and Cold-Ember closeout gates",
+            harmed_population="Synthetic bank customers",
+            stop_mutations=True,
+        )
+        inc_id = str(inc["incident_id"])
+        _require_raises(
+            IncidentSingleChangeViolationError,
+            lambda: ctrl.propose_action(
+                incident_id=inc_id,
+                actor_id="ops-probe",
+                action_kind="REPAIR_MUTATION",
+                description="Premature blind repair with zero competing hypotheses",
+                evidence_basis="Single unverified guess under pressure",
+                worse_than_doing_nothing_check="Could worsen state if wrong hypothesis chosen.",
+                rollback_plan="Revert immediately to prior verified LKG revision.",
+            ),
+            "IncidentCommanderController allowed REPAIR_MUTATION without competing hypotheses",
+        )
+        _require_raises(
+            IncidentCloseoutIncompleteError,
+            lambda: ctrl.close_incident_cold_ember(
+                incident_id=inc_id,
+                closed_by="mlro-probe",
+                safeguards_all_healthy=True,
+                scitt_log_healthy=True,
+                queue_backlog_accounted=True,
+                preventive_check_ref="SG-12",
+                next_drill_due_utc="2028-06-01T00:00:00Z",
+                closeout_summary="Attempted premature closeout while halt latched and proof missing.",
+            ),
+            "IncidentCommanderController allowed premature Cold-Ember closeout",
+        )
+    return True, "5318(g)(2) customer notice firewall, anti-fixation lock & 5-Gate Cold-Ember prover tripped"
+
+
 _PROBES: tuple[tuple[str, str, Any], ...] = (
     (
         "SG_FINCEN_PARTY33_NO_COLLATERAL_ACCUSE",
@@ -429,6 +532,16 @@ _PROBES: tuple[tuple[str, str, Any], ...] = (
         "SG_VITAL_EMERGENCY_HALT_LATCH",
         "H3: Proves crash-persistent Vital Emergency Halt cancels active runs and requires confirm_halt_id to resume",
         _probe_vital_emergency_halt_latch,
+    ),
+    (
+        "SG_INCIDENT_MAYDAY_AND_TAINTED_QUARANTINE",
+        "H1/H3: Proves universal auth Mayday, tainted-bundle quarantine interlock, and incident evidence freeze",
+        _probe_incident_mayday_and_tainted_quarantine,
+    ),
+    (
+        "SG_INCIDENT_CANDOR_5318_AND_COLD_EMBER_GATE",
+        "H1/H2: Proves 5318(g)(2) customer notice redaction, anti-fixation single-change lock, and 5-Gate Cold-Ember closeout",
+        _probe_incident_candor_5318_and_cold_ember_gate,
     ),
 )
 
