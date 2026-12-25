@@ -1,0 +1,45 @@
+F|Cash deposited at the Riverside branch during the review period came to $19,800.00.
+T|The individual cash deposits ranged from $6,400.00 to $9,900.00.
+U|The customer told the teller that the $9,500.00 deposited on March 4, 2019 came from the private sale of a pickup truck.
+U|Branch staff described the depositor as nervous and unwilling to answer routine questions.
+T|Apart from cash, the only credits in the review period were three payroll deposits of $1,142.77 each from Kestrel Roofing Co.
+T|The balance fell from $36,097.74 at the close of March 8, 2019 to $8,072.74 at the close of March 11, 2019.
+F|Over the review period, Kestrel Roofing Co made four payroll deposits to the account.
+T|Each of the eight cash deposits was for less than $10,000.00.
+F|On April 2, 2019, the account received a wire of $17,900.00 from Orvane Import LLC.
+T|The average cash deposit was $9,106.25.
+T|The cash was paid in at three different branches: Elm Street, Riverside and Mill Road.
+U|The customer also keeps a savings account at another institution, where cash was deposited during the same weeks.
+F|The $28,000.00 wire to Orvane Import LLC left the account on March 12, 2019.
+T|The largest single cash deposit, $9,900.00, was made at the Mill Road branch on March 19, 2019.
+F|Nine cash deposits were posted to the account between March 4 and April 1, 2019.
+F|The $17,900.00 paid to Orvane Import LLC on April 2, 2019 was drawn as an official check.
+T|On March 8, 2019, two cash deposits were made on the same day at two different branches, $9,800.00 at Elm Street and $6,400.00 at Mill Road.
+T|An official check for $18,500.00 payable to Brandvik Marine Sales was drawn on the account on March 22, 2019.
+F|One of the cash deposits was for more than $10,000.00.
+U|The customer's stated occupation is roofing laborer, and the customer could not account for the $72,850.00 in cash.
+U|The bank filed an earlier suspicious activity report on the same customer in 2017.
+T|Between March 4 and April 1, 2019, eight cash deposits totaling $72,850.00 were credited to the account.
+T|Cash deposits made up more than 90 percent of all money credited to the account during the review period.
+T|The Elm Street branch took in more of the cash than either of the other two branches, with three deposits totaling $28,900.00.
+F|At the close of April 2, 2019, the account held a balance of $28,206.19.
+U|The funds wired to Orvane Import LLC were moved on to an account in Cyprus within a week of receipt.
+F|The official check to Brandvik Marine Sales was issued before the first wire to Orvane Import LLC was sent.
+T|Checks 1041 and 1042 cleared on March 20 and April 9, 2019, each in the amount of $1,150.00.
+U|The $9,900.00 deposited at the Mill Road branch on March 19, 2019 was handed over by someone other than the account holder.
+T|After the last transaction of the review period, a cash withdrawal on April 12, 2019, the account held $7,973.96.
+T|No cash was deposited to the account between April 2 and April 12, 2019.
+T|On April 12, 2019, $2,000.00 in cash was withdrawn at the Elm Street branch.
+F|On March 14, 2019, a payroll deposit of $1,142.77 was received from Tannery Grocers.
+U|The $18,500.00 official check to Brandvik Marine Sales paid for a used fishing boat.
+F|The eight cash deposits ranged in size from $8,750.00 to $9,900.00.
+F|On March 5, 2019, $9,200.00 in cash was deposited at the Elm Street branch.
+F|Two ATM withdrawals, one at Riverside and one at Elm Street, took a total of $900.00 out of the account.
+T|Cash was also deposited on two consecutive days, March 18 and March 19, 2019, for a combined $19,600.00.
+U|The eight cash deposits, which totaled $72,850.00, appear to have been kept small in order to avoid the filing of a currency transaction report.
+T|Taken together, the two wires to Orvane Import LLC amounted to $45,900.00.
+F|The cash deposits averaged $9,350.00 each.
+T|A wire of $17,900.00 to Orvane Import LLC left the account on April 2, 2019, one day after $8,750.00 in cash had been deposited at the Mill Road branch.
+F|No money left the account by wire after March 11, 2019.
+U|Orvane Import LLC is owned by a relative of the customer.
+T|On March 11, 2019, a wire of $28,000.00 was sent from the account to Orvane Import LLC.

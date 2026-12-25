@@ -1,0 +1,45 @@
+F|On September 13, 2022, the account received a $2,950.00 wire from Norvane Digital Exchange.
+U|The senders of the Zelle transfers have reported those payments to their own banks as fraudulent.
+T|The account received five Zelle transfers totaling $15,000.00 from three senders.
+T|The export shows no cash deposits to the account between September 2, 2022, and October 14, 2022.
+T|A check numbered 208 for $640.00 cleared the account on October 6, 2022.
+T|The account sent five wires to Norvane Digital Exchange totaling $22,850.00 between September 9, 2022, and October 11, 2022, inclusive.
+T|On September 21, 2022, the account received two Zelle transfers, $4,200.00 from Tobias Wren and $1,800.00 from Dario Kestrel.
+F|The average amount of the five wires to Norvane Digital Exchange was $5,470.00.
+U|The five Zelle transfers totaling $15,000.00 were funds that the account holder was instructed by a third party to forward.
+F|Lumera Dental payroll deposits to the account totaled $6,553.08 during the period.
+U|The $2,400.00 wire on September 9, 2022, was the first time this customer had ever sent funds to Norvane Digital Exchange.
+U|The $7,650.00 from Halvorsen Escrow Services on September 28, 2022, represented proceeds from the sale of the customer's vehicle.
+U|The account holder appears to be the victim of an online investment scam.
+F|A mobile check deposit of $890.00 posted to the account on October 7, 2022.
+T|A $500.00 ATM withdrawal was made at the Cedar Ave ATM on September 26, 2022.
+F|On September 9, 2022, the account wired $2,900.00 to Norvane Digital Exchange.
+T|Incoming credits to the account over the period totaled $32,367.44.
+U|When contacted by the bank, the customer stated that the Zelle transfers were gifts from friends.
+F|Wires to Norvane Digital Exchange from September 9, 2022, through September 22, 2022, totaled $13,750.00.
+T|On September 29, 2022, one day after receiving $7,650.00 from Halvorsen Escrow Services, the account wired $7,500.00 to Norvane Digital Exchange.
+T|The largest single debit in the export was a $7,500.00 wire to Norvane Digital Exchange on September 29, 2022.
+U|The account holder, who is paid $2,184.36 per deposit by Lumera Dental, works there as an office assistant.
+T|On September 8, 2022, the account received a $2,500.00 Zelle transfer from Dario Kestrel.
+U|The $22,850.00 wired to Norvane Digital Exchange was used to purchase cryptocurrency.
+T|Mirela Voss sent the account $3,000.00 on September 12, 2022, and $3,500.00 on October 5, 2022, both by Zelle.
+T|On October 11, 2022, the account sent a $4,100.00 wire to Norvane Digital Exchange, leaving a ledger balance of $4,439.79.
+U|The customer's account activity before September 2022 consisted only of salary and household expenses.
+T|The account paid $1,450.00 to Oakvale Apartments for rent by ACH debit on both September 6, 2022, and October 4, 2022.
+F|The account made three rent payments of $1,450.00 to Oakvale Apartments during the period.
+F|The wire to Norvane Digital Exchange on September 22, 2022, was sent before either of the September 21, 2022, Zelle transfers was received.
+F|The five incoming Zelle transfers totaled $16,500.00.
+T|Four direct deposits of $2,184.36 each from Lumera Dental payroll posted to the account.
+F|The $7,650.00 received from Halvorsen Escrow Services on September 28, 2022, was sent to the account by ACH.
+F|The September 12, 2022, Zelle credit of $3,000.00 came from Mirela Kestrel.
+T|A $7,650.00 incoming wire from Halvorsen Escrow Services was credited on September 28, 2022.
+F|The account sent six wires to Norvane Digital Exchange totaling $22,850.00.
+U|Dario Kestrel, Mirela Voss, and Tobias Wren are not related to the account holder.
+F|After the $5,900.00 wire to Norvane Digital Exchange on September 22, 2022, the ledger balance stood at $4,135.43.
+T|The account ended October 14, 2022, with a ledger balance of $6,624.15.
+F|The ledger balance dropped as low as $1,044.54 during the period covered by the export.
+F|A Zelle transfer of $4,200.00 from Tobias Wren was credited on September 23, 2022.
+T|The wires to Norvane Digital Exchange ranged from $2,400.00 to $7,500.00.
+T|On September 22, 2022, the account wired $5,900.00 to Norvane Digital Exchange.
+T|Dario Kestrel sent two Zelle transfers to the account totaling $4,300.00.
+T|The ledger balance peaked at $11,465.43 on September 28, 2022.

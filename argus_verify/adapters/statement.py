@@ -28,7 +28,7 @@ MAX_STATEMENT_ROWS = 100_000
 ACCOUNT_ID = "STATEMENT-ACCOUNT"
 OTHER_SIDE = "OUTSIDE"
 
-Role = Literal["date", "description", "out", "in", "amount", "kind", "balance", "currency", "from", "to", "id", "country_from", "country_to", "account", "check", "status", "side", "branch"]
+Role = Literal["date", "description", "out", "in", "amount", "kind", "balance", "currency", "from", "to", "id", "country_from", "country_to", "account", "check", "status", "side", "branch", "type"]
 
 
 class StatementError(LedgerError):
@@ -57,7 +57,7 @@ class StatementRead:
 
 
 _HEADER_WORDS: tuple[tuple[Role, str], ...] = (
-    ("id", r"id|(?:transaction|txn|trans|tx|reference|ref)(?: (?:id|no|number|#))?|event id"),
+    ("id", r"id|(?:transaction|wire|transfer|payment|reference|ref|event|confirmation|trace)(?: (?:id|number|#|ref|reference|code))|reference|ref|imad|omad"),
     ("date", r"(?:transaction |posting |posted |post |value |effective |booking |event |created |transfer |payment |settlement |trade |process(?:ed|ing) )?date|date posted|posted(?: on)?|when|"
              r"(?:transaction |event )?(?:time|timestamp|datetime)|date and time|day|(?:created|posted|completed|executed|occurred|sent|event|transferred) at(?: utc)?|(?:date|time|timestamp|datetime|sent|created|posted|completed)(?: at)?(?: (?:utc|gmt|e[sd]?t|c[sd]?t|m[sd]?t|p[sd]?t|local(?: time)?))?"),
     ("check", r"(?:check|cheque|chk) (?:number|no|num|#)|(?:check|cheque|chk) ?#|serial(?: number)?"),
@@ -72,8 +72,8 @@ _HEADER_WORDS: tuple[tuple[Role, str], ...] = (
     ("kind", r"(?:transaction |txn |payment |debit credit |dr cr )?(?:type|method|indicator|direction|channel|rail|mode|activity|category)|debit credit|dr cr|cr dr|credit debit|d c|c d"),
     ("balance", r"(?:running |closing |ledger |available |account |ending )?balance(?: usd)?"),
     ("currency", r"currency(?: code)?|ccy"),
-    ("from", r"from|sender|payer|originator|source|from account|sender name|debtor"),
-    ("to", r"to|receiver|recipient|beneficiary|destination|to account|receiver name|creditor|counterparty|other party"),
+    ("from", r"from|(?:sender|payer|originator|debtor|ordering customer|ordering party|originating party|sending party)(?: name)?|source|from (?:account|name|party)"),
+    ("to", r"to|(?:receiver|recipient|beneficiary|payee|creditor|counterparty|receiving party|beneficiary customer)(?: name)?|destination|to (?:account|name|party)|other party"),
     ("country_from", r"from country|(?:sender|originator|payer|source) country(?: code)?"),
     ("country_to", r"to country|(?:receiver|recipient|beneficiary|payee|counterparty|destination) country(?: code)?"),
 )
@@ -85,7 +85,11 @@ _HEADER_SHORT = {
 }
 _NO_MOVEMENT_RE = re.compile(r"\b(?:opening|beginning|starting|previous|closing|ending|final|brought forward|carried forward)\b.*\bbalance\b|\bbalance\s+(?:brought|carried)\s+forward\b|^\s*(?:opening|closing|beginning|ending)\s+balance\s*$|^\s*totals?\s*$", re.IGNORECASE)
 _METHODS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("Fee", re.compile(r"\bfees?\b|\bservice\s+charge\b|\bmaintenance\s+charge\b", re.IGNORECASE)),
+    ("Fee", re.compile(
+        # Only words about banking may stand before it: "CONSULTING FEES" is what a wire was for, not a fee.
+        r"^\W*(?:(?:wire|transfer|xfer|outgoing|incoming|outbound|inbound|domestic|international|intl|foreign|atm|ach|service|svc|monthly|maintenance|overdraft|nsf|returned?|item|deposited|account|acct|card|debit|"
+        r"credit|transaction|analysis|statement|stop|payment|check|cashier'?s|money|order|bank|deposit|withdrawal|minimum|balance|network|instant|standard|late|annual|chg|charge|cash|out|of|non|insufficient|funds|"
+        r"mobile|online|express|expedited|paper|\d+)\W+)*(?:fees?|(?:service|svc|maintenance|analysis)\s+(?:charge|chg))\b", re.IGNORECASE)),
     ("ATM", re.compile(r"\batm\b|\bcash machine\b", re.IGNORECASE)),
     ("Money order", re.compile(r"\bmoney orders?\b|\bcashier'?s\s+ch(?:ec)?k\b", re.IGNORECASE)),
     ("Wire", re.compile(r"\bwires?\b|\bfedwire\b|\bswift\b|\bchips\b", re.IGNORECASE)),
@@ -114,6 +118,14 @@ def _clean_header(text: str) -> str:
     return " ".join(_HEADER_SHORT.get(w, w) for w in words)
 
 
+_LOOSE_HEADERS: tuple[tuple[Role, str, str], ...] = (  # when no exact name fits: a word that must be there, and words that must not
+    ("date", r"\bdate\b", r"\brange\b|\bbirth\b"),
+    ("amount", r"\bamount\b", r"\bfee\b|\btax\b|\bbalance\b"),
+    ("description", r"\b(?:description|memo|narrative|details?|payee|particulars|merchant|remarks?|notes?|information|info|name)\b", r"\b(?:date|amount|id|number|balance|type|bank|country|currency|fee|account)\b"),
+    ("kind", r"^transaction$|\b(?:type|method|channel)\b", r"\b(?:account|currency)\b"),
+)
+
+
 def _find_columns(headers: Sequence[str]) -> dict[Role, int]:
     found: dict[Role, int] = {}
     for role, pattern in _HEADERS:
@@ -121,6 +133,15 @@ def _find_columns(headers: Sequence[str]) -> dict[Role, int]:
             if index not in found.values() and pattern.fullmatch(_clean_header(header)):
                 found[role] = index
                 break
+    for role, wanted, unwanted in _LOOSE_HEADERS:
+        clean = [_clean_header(h) for h in headers]
+        if role in found or (role == "amount" and ("out" in found or "in" in found)):
+            continue
+        loose = next((i for i, h in enumerate(clean) if i not in found.values() and re.search(wanted, h) and not re.search(unwanted, h)), None)
+        if loose is not None:
+            found[role] = loose
+    if "kind" in found and "transaction" in (clean := [_clean_header(h) for h in headers]) and clean.index("transaction") not in found.values():
+        found["type"] = clean.index("transaction")  # "Transaction: Wire transfer" beside "Credit/Debit"
     return found
 
 
@@ -203,7 +224,8 @@ def _method(text: str) -> str | None:
     return next((label for label, pattern in _METHODS if pattern.search(text)), None)
 
 
-def _table(raw: bytes) -> tuple[list[str], list[tuple[int, list[str]]]]:
+def _table(raw: bytes) -> tuple[list[str], list[tuple[int, list[str]]], str]:
+    """The heading row, the rows below it, and the account as named in the lines above it."""
     if not raw.strip():
         raise StatementError("The file is empty.")
     if len(raw) > MAX_STATEMENT_BYTES:
@@ -223,7 +245,9 @@ def _table(raw: bytes) -> tuple[list[str], list[tuple[int, list[str]]]]:
     lines = [(number, row) for number, row in enumerate(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter), 1) if any(cell.strip() for cell in row)]
     for position, (_, row) in enumerate(lines[:25]):
         if looks_like_statement(row):
-            return [c.strip() for c in row], lines[position + 1 :]
+            above = [" ".join(c.strip() for c in cells if c.strip()) for _, cells in lines[:position]]
+            named = next((re.sub(r"^\W*account(?:\s+(?:name|number|no\.?))?\W*", "", text, flags=re.IGNORECASE) for text in above if re.match(r"\W*account\b(?!\s+(?:activity|history|holder|statement))", text, re.IGNORECASE)), "")
+            return [c.strip() for c in row], lines[position + 1 :], named
     if not lines:
         raise StatementError("The file is empty.")
     seen = ", ".join(f'"{c.strip()}"' for c in lines[0][1][:8] if c.strip())
@@ -242,7 +266,7 @@ def read_statement(
     """Turn a statement into records. Raises `StatementQuestion` when the file can be read two ways."""
     raw = source.read_bytes() if isinstance(source, Path) else source.encode("utf-8") if isinstance(source, str) else source
     name = filename or (source.name if isinstance(source, Path) else "statement.csv")
-    headers, lines = _table(raw)
+    headers, lines, heading_account = _table(raw)
     columns = _find_columns(headers)
     if len(lines) > MAX_STATEMENT_ROWS:
         raise StatementError(f"The file has more than {MAX_STATEMENT_ROWS:,} rows.")
@@ -281,6 +305,8 @@ def read_statement(
                     {"Coming in": "in", "Going out": "out"},
                 )
 
+    # A list of wires need not say "wire" on every line: its headings do.
+    wires_by_heading = any(re.search(r"\b(?:wire|imad|omad|fedwire|swift|originator|beneficiary)\b", _clean_header(h)) for h in headers)
     used_columns = set(columns.values()) | {i for i, h in enumerate(headers) if looks_like_date_or_id(h)}
     entities: dict[str, dict[str, Any]] = {}
     accounts: dict[str, dict[str, Any]] = {ACCOUNT_ID: {"id": ACCOUNT_ID, "account_type": "CHECKING", "currency": currency}}
@@ -347,7 +373,11 @@ def read_statement(
             skipped.append(f"Row {number} has no amount.")
             continue
         code = (cell(row, "currency") or currency).upper()
-        method = _method(description) or _method(cell(row, "kind"))
+        stated = _method(cell(row, "type")) or _method(cell(row, "kind"))
+        # Beside named parties, the text says what the money was for, not how it was sent.
+        method = stated or ("Wire" if wires_by_heading else None) or (None if {"type", "kind"} & set(columns) else _method(description)) if has_parties else _method(description) or stated
+        if re.search(r"\bfees?\b", cell(row, "type"), re.IGNORECASE):
+            method = "Fee"
         record_id = f"ROW-{number}"
         record: dict[str, Any] = {
             "id": record_id, "amount": decimal_string(abs(value)), "currency": code if re.fullmatch(r"[A-Z]{3,5}", code) else currency,
@@ -368,6 +398,7 @@ def read_statement(
         transactions.append(record)
         check_number = re.sub(r"\D", "", cell(row, "check")).lstrip("0")
         kind = "" if _OUT_WORDS.match(cell(row, "kind")) or _IN_WORDS.match(cell(row, "kind")) else cell(row, "kind")
+        kind = " ".join(filter(None, [cell(row, "type"), kind]))
         extra = [text for i, text in enumerate(row) if i not in used_columns and re.search(r"[A-Za-z]{3}", text)]  # columns with words of their own, such as "Speed: Instant"
         notes[record_id] = [number, " | ".join(filter(None, [description, " ".join(filter(None, [kind, *extra]))]))[:300], decimal_string(balance) if balance is not None else None, check_number or None, cell(row, "branch")[:80] or None]
     if not transactions:
@@ -384,6 +415,8 @@ def read_statement(
     ledger.reconciliation = {**ledger.reconciliation, ("table_rows" if has_parties else "statement_rows"): notes}
     if any(re.search(r"\bfees?\b", _clean_header(h)) for h in headers):
         ledger.reconciliation["fees_in_a_column"] = True
+    if not numbers and heading_account:
+        numbers.add(heading_account[:80])
     if len(numbers) == 1 and not has_parties:
         ledger.reconciliation["statement_account"] = next(iter(numbers))
     return StatementRead(ledger, {role: headers[i] for role, i in columns.items()}, len(transactions), tuple(skipped), starts_with_day)

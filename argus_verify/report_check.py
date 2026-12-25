@@ -237,6 +237,7 @@ class _Judge:
         self._masks: dict[Cond, tuple[int, int]] = {}
         self.before: tuple[Row, ...] = ()  # rows the clause before was about
         self.used: set[str] = set()  # rows this sentence has already spoken of
+        self.by_figures = True  # every claim of the last reading was borne out by a figure, not only by words
         self.narrowed = False  # the sentence has words that may narrow the set: it may speak of fewer rows than found
 
     # ── choosing rows ──
@@ -256,7 +257,9 @@ class _Judge:
         if kind == "method":
             if self.records.fees_apart and value == frozenset({"fee"}):
                 return None
-            return True if row.kind in value else None if row.says_little else False
+            if row.kind in value:
+                return True
+            return None if row.kind == "unknown" and (row.says_little or not value & self.records.printed_kinds) else False
         if kind == "transfer":
             return row.kind in ("wire", "ach", "p2p", "book", "crypto") or (None if row.says_little else row.kind == "unknown")
         if kind == "labelled":
@@ -605,7 +608,7 @@ class _Judge:
                 limit = next((c for c in scope if c.kind == "amount"), None)
                 return _Finding(False, (), (self._problem("NOT_NONE", group.start, limit.end if limit else group.head[1], f"Your records show {self._some(rows, label)}{self._when(every)}{say_rows(rows)}.", rows),))
             context = tuple(self._rows_of(chosen_yes)) or self.rows
-            return _UNKNOWN if both_maybe or measures or lists else _Finding(True, context, counted=True)
+            return _UNKNOWN if both_maybe or measures or lists else _Finding(True, context)
 
         if quant in ("the", "every", "only") and not (quant == "the" and not group.plural and number is None):
             return self._universal(claim, group, named, scope, chosen_yes, chosen_maybe, both_yes, measures, lists, label)
@@ -732,10 +735,13 @@ class _Judge:
                 return _UNKNOWN
             if isinstance(answer, Problem):
                 problems.append(answer)
-            elif measure.role in ("total", "average", "range", "parties", "people", "places", "days", "count", "split", "ends"):
+            elif measure.role in ("total", "average", "range", "parties", "people", "places", "days", "count", "split", "ends") or (measure.role == "each" and not measure.value.bound):
                 counted = True
         if problems:
             return _Finding(False, (), tuple(problems))
+        # An amount or a date that found its row tells which reading was meant; "every wire was in June" does not.
+        telling = ("amount",) if group.quant == "every" or (group.quant == "the" and group.plural and group.number is None and not group.pick) else ("amount", "day", "check", "time")
+        counted = counted or any(c.kind in telling and not (c.kind == "amount" and c.value.bound) for c in conds)
         return _Finding(True, tuple(rows), counted=counted)
 
     def _still_wrong(self, measure: Measure, rows: Sequence[Row]) -> bool:
@@ -1360,12 +1366,13 @@ _HEDGE_RE = re.compile(
 
 
 def _judge_reading(judge: _Judge, claims: Sequence[Claim]) -> tuple[bool | None, list[Row], list[Problem], list[bool | None]]:
-    judge.before, judge.used = (), set()
+    judge.before, judge.used, judge.by_figures = (), set(), True
     rows: list[Row] = []
     problems: list[Problem] = []
     truths: list[bool | None] = []
     for claim in claims:
         finding = judge.claim(claim)
+        judge.by_figures = judge.by_figures and finding.counted
         truths.append(finding.truth)
         rows += finding.rows
         problems += finding.problems
@@ -1394,7 +1401,7 @@ def _judge_sentence(judge: _Judge, tokens: Sequence[Token], parser: Parser, star
                 continue
             seen.add(claims)
             truth, rows, problems, truths = _judge_reading(judge, claims)
-            if truth:
+            if truth and judge.by_figures:
                 return _Verdict("MATCHES", "Agrees with your records.", tuple(dict.fromkeys(rows)), (), ((start, end),), (), claims)
             readings.append((truth, rows, problems, truths, claims))
             if len(readings) >= MAX_READINGS:
@@ -1402,6 +1409,10 @@ def _judge_sentence(judge: _Judge, tokens: Sequence[Token], parser: Parser, star
     except TooLong:
         pass
     failed = [r for r in readings if r[0] is False]
+    agreed = [r for r in readings if r[0]]
+    if agreed and not failed:
+        # "No wire came in", "every deposit was in cash": no figure tells which reading was meant, so none may fail.
+        return _Verdict("MATCHES", "Agrees with your records.", tuple(dict.fromkeys(agreed[0][1])), (), ((start, end),), (), agreed[0][4])
     if readings and failed and len(failed) == len(readings):
         best = min(failed, key=lambda r: (len(r[2]), len(r[4])))
         return _Verdict("CONTRADICTS", best[2][0].found if best[2] else "", tuple(dict.fromkeys(best[1])), tuple(best[2]), (), (), best[4])

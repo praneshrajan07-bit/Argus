@@ -212,6 +212,7 @@ class Records:
                 self.rows = tuple(sorted(rows, key=lambda r: (r.day, r.minute or 0, -(r.row_number or 0))))
         self.first = self.rows[0].day if self.rows else None
         self.last = self.rows[-1].day if self.rows else None
+        self.printed_kinds = frozenset(r.kind for r in self.rows) - {"unknown"}  # methods this file puts a name to
         self.memo_words = frozenset(w for r in self.rows for w in r.words)
         self._phrases = frozenset(
             tuple(singular(w) for w in r.words[i : i + size]) for r in self.rows for i in range(len(r.words)) for size in range(1, 7) if i + size <= len(r.words)

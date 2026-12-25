@@ -2388,7 +2388,8 @@ class Parser:
         def whole(group: Group, *, totals: bool = False) -> bool:
             """Whether a set is named without anything that would have to be checked on its own."""
             told = [m for m in group.bits.measures if not (totals and m.role == "total")]
-            return group.quant in ("mass", "bare", "the", "every") and group.number is None and not group.pick and not told and not group.bits.lists
+            sized = any(c.kind == "amount" for c in group.conds)  # "less than $10,000" compares with an amount, not with a set
+            return group.quant in ("mass", "bare", "the", "every") and group.number is None and not group.pick and not told and not group.bits.lists and not sized
 
         for a, j in (*self.mass(i), *self.group(i, ())):
             if not whole(a, totals=True):

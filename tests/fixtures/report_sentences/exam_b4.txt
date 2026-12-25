@@ -1,0 +1,45 @@
+T|Four payroll ACH debits of $3,214.67 each were paid to Pinegate Payroll Svc.
+F|The three cash deposits at the Elm Street branch totaled $25,800.00.
+T|The account received nine cash deposits totaling $80,150.00 from March 4, 2019, through April 23, 2019.
+T|On March 28, 2019, the account wired $19,250.00 to Quillon Freight Co.
+F|Cash deposits from March 4, 2019, through March 13, 2019, totaled $46,750.00.
+T|The account balance stood at $261.23 after check number 1042 for $2,150.00 was paid on April 1, 2019.
+T|The account's highest recorded balance was $27,062.55, reached on March 5, 2019.
+T|The account closed the period on April 26, 2019, with a balance of $7,166.64.
+F|The $28,000.00 sent to Tessmer Trading LLC on April 12, 2019, was the largest outgoing wire in the export.
+T|Outgoing wires from the account totaled $75,750.00 across four transactions.
+T|The account sent three outgoing wires to Tessmer Trading LLC, totaling $56,500.00.
+F|The $19,250.00 outgoing wire on March 28, 2019, was sent to Quillon Logistics Group.
+F|On March 12, 2019, a cash deposit of $9,800.00 was made at the Oakridge branch.
+U|The cash deposits were deliberately kept below $10,000.00 to avoid the filing of currency transaction reports.
+T|Total credits to the account from March 4, 2019, through April 26, 2019, were $93,925.40.
+U|The $12,500.00 received from Ardenne Holdings Ltd on April 10, 2019, was a loan from a relative of the business owner.
+U|The nine cash deposits totaling $80,150.00 consisted of proceeds from unreported retail sales.
+T|Within three days after the $9,400.00 and $9,250.00 cash deposits of March 4 and March 5, 2019, $18,000.00 was wired to Tessmer Trading LLC on March 7, 2019.
+T|Six of the nine cash deposits were for amounts from $9,000.00 through $9,999.99.
+F|On April 12, 2019, the account received a $21,000.00 incoming wire from Tessmer Trading LLC.
+T|On April 9, 2019, $9,900.00 in cash was deposited at the Harbor Plaza branch, the largest cash deposit in the export.
+T|Cash deposits were made at three branches: Oakridge, Elm Street, and Harbor Plaza.
+F|Total debits from the account over the period were $59,171.31.
+F|The cash deposits to the account ranged from $7,300.00 to $9,900.00.
+F|The average of the nine cash deposits was $9,305.56.
+F|The account received eleven cash deposits totaling $80,150.00 between its first and last transaction dates.
+T|The account issued three checks, numbered 1041 through 1043, totaling $6,080.25.
+U|Tessmer Trading LLC, which received $56,500.00 in three wires, is a shell company with no operating business.
+F|The account's balance never fell below $1,000.00 during the period covered by the export.
+U|The bank had previously filed a suspicious activity report on this account in 2018.
+T|A mobile check deposit of $1,275.40 was credited to the account on March 20, 2019.
+U|The same individual personally made the deposits at the Oakridge, Elm Street, and Harbor Plaza branches.
+F|The $9,600.00 cash deposit at the Elm Street branch on March 25, 2019, was made after the $19,250.00 wire to Quillon Freight Co.
+T|On March 7, 2019, the account sent an $18,000.00 outgoing wire to Tessmer Trading LLC.
+U|The $19,250.00 wire sent to Quillon Freight Co on March 28, 2019, was payment for shipping services that were never performed.
+U|The account holder also structured cash deposits through accounts at other financial institutions.
+T|The account's only incoming wire in the export was $12,500.00 from Ardenne Holdings Ltd on April 10, 2019.
+F|The account sent a $17,500.00 wire to Tessmer Trading LLC on March 14, 2019.
+T|The three cash deposits at the Harbor Plaza branch totaled $29,250.00.
+U|The account holder told a branch employee that the cash came from weekend market receipts.
+U|The $18,000.00 wired to Tessmer Trading LLC on March 7, 2019, was subsequently transferred to an overseas account.
+F|The account paid five Pinegate Payroll Svc ACH debits of $3,214.67 each.
+T|On March 4, 2019, a cash deposit of $9,400.00 was made to the account at the Oakridge branch.
+F|The $12,500.00 credit from Ardenne Holdings Ltd on April 10, 2019, arrived by ACH transfer.
+T|No single cash deposit to the account exceeded $9,900.00 during the period from March 4, 2019, through April 26, 2019.

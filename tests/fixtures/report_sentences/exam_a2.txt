@@ -1,0 +1,45 @@
+T|The five outgoing wires averaged $40,680.00.
+T|Osprey Lane Medical Supply sent two ACH credits of $12,350.00 each, the first on June 16 and the second on July 8, 2022.
+U|The customer described the $46,500.00 wire to Vantorrel Trading FZE on June 13, 2022 as payment for refrigeration parts.
+T|Four incoming wires totaling $173,000.00 were credited to the account between June 10 and August 2, 2022.
+F|Bristlecone Holdings LLC wired a combined $139,500.00 into the account over the review period.
+T|The largest transaction of the period, in either direction, was the $62,000.00 incoming wire of June 27, 2022.
+T|No wires were sent or received between July 13 and August 1, 2022.
+F|No incoming wire was credited to the account before June 27, 2022.
+F|The three Zelle payments received by the account averaged $2,000.00.
+T|Every one of the outgoing wires in the review period was for more than $17,000.00.
+T|Zelle payments received from Margit Osterhaut, Dashiell Pomeroy-Kane and Tovah Ellingboe in June 2022 came to $5,650.00 in total.
+T|The $62,000.00 that arrived from Bristlecone Holdings LLC on June 27, 2022 was followed the next day by a $60,800.00 wire to Selwick Maritime Pte Ltd.
+F|During the review period, the wires to Selwick Maritime Pte Ltd added up to more than the wires to Vantorrel Trading FZE.
+T|The bank charged a fee of $45.00 on each of the five outgoing wires and $15.00 on each of the four incoming wires.
+T|Quillfeather Capital Partners sent a single wire to the account during the period, for $35,500.00, on July 11, 2022.
+U|The beneficial owner of the business did not respond to three written requests for information.
+U|Two related accounts at another bank received similar wires from Bristlecone Holdings LLC in May 2022.
+T|A cash withdrawal of $4,000.00 was made at the Dunmere Plaza branch on July 21, 2022.
+T|Total credits for the period were $214,450.00, against total debits of $211,792.37.
+T|In July 2022 one wire came in and one went out, and the outgoing wire was the larger of the two by $16,500.00.
+F|The cash deposit of $8,600.00 on July 5, 2022 was made at the Dunmere Plaza branch.
+F|The $26,900.00 wire to Selwick Maritime Pte Ltd went out on the same day that $27,500.00 arrived from Bristlecone Holdings LLC.
+T|Five international wires totaling $203,400.00 were sent to two beneficiaries, Vantorrel Trading FZE in Dubai and Selwick Maritime Pte Ltd in Singapore.
+U|The invoice supplied in support of the $60,800.00 wire to Selwick Maritime Pte Ltd appeared to have been altered.
+U|Margit Osterhaut, who sent $1,900.00 by Zelle on June 17, 2022, had answered an advertisement for a vacation rental that did not exist.
+T|Over the period as a whole, more money left the account by wire than came into it by wire.
+U|The $4,000.00 withdrawn in cash on July 21, 2022 was used to pay day laborers.
+F|Osprey Lane Medical Supply paid $12,350.00 into the account by wire on June 16, 2022.
+T|On July 25, 2022, $600.00 was sent by Zelle to Margit Osterhaut, from whom the account had received $1,900.00 on June 17.
+U|The $35,500.00 received from Quillfeather Capital Partners on July 11, 2022 originated with investors in a real estate fund.
+T|On June 13, 2022, three days after a $48,000.00 wire from Bristlecone Holdings LLC was credited, $46,500.00 was wired to Vantorrel Trading FZE.
+U|The account seems to have been opened for the purpose of moving money on behalf of third parties.
+F|On June 17, 2022, the account sent $2,000.00 by Zelle to Dashiell Pomeroy-Kane.
+F|The $4,000.00 cash withdrawal took place before the $8,600.00 cash deposit.
+T|Only one cash deposit appears in the activity, $8,600.00 at the Larkfield Ave branch on July 5, 2022.
+F|On July 12, 2022, $52,000.00 was wired from the account to Selwick Maritime Pte Ltd.
+U|The balance of the account stood at $11,480.22 at the close of business on July 29, 2022.
+F|Check 2003 cleared on July 18, 2022 in the amount of $3,725.00.
+F|The outgoing wires ranged from $17,200.00 to $62,000.00.
+T|Between June 13 and July 12, 2022, Vantorrel Trading FZE was paid $115,700.00 through three separate wires.
+F|Outgoing wires in June 2022 totaled $142,500.00.
+U|Bristlecone Holdings LLC is a shell company that shares a registered address with the customer.
+F|Vantorrel Trading FZE was the beneficiary of four wires during the period.
+T|Bristlecone Holdings LLC originated three of the four incoming wires, in the amounts of $48,000.00, $62,000.00 and $27,500.00.
+F|The $27,500.00 wire received on August 2, 2022 came from Quillfeather Capital Partners.
