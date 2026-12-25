@@ -748,8 +748,8 @@ def _probe_sidecar_mcp_manifest(
         )
         return
     tools = manifest_obj.get("tools")
-    if not isinstance(tools, list) or len(tools) != 10:
-        failures.append(f"MCP_MANIFEST_TOOL_COUNT_INVALID: expected 10, got {len(tools) if isinstance(tools, list) else type(tools).__name__}")
+    if not isinstance(tools, list) or len(tools) != 11:
+        failures.append(f"MCP_MANIFEST_TOOL_COUNT_INVALID: expected 11, got {len(tools) if isinstance(tools, list) else type(tools).__name__}")
         return
     for t in tools:
         schema = t.get("inputSchema") if isinstance(t, dict) else None

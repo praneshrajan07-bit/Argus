@@ -21,6 +21,7 @@ from typing import Any, Literal
 from ..canonical import decimal_string, sha256_hex
 from ..english import MONTHS
 from ..ledger import CanonicalLedger, LedgerError, SourceFileMeta
+from ..report_text import COUNTRY_CODES
 
 MAX_STATEMENT_BYTES = 20 * 1024 * 1024
 MAX_STATEMENT_ROWS = 100_000
@@ -67,7 +68,7 @@ _HEADER_WORDS: tuple[tuple[Role, str], ...] = (
     ("in", r"deposits?|credits?|(?:money|paid|amount|payments?) in|credit amount|deposit amount|(?:amount )?credited|inflow|receipts?|cr"),
     ("amount", r"(?:transaction |net |signed |payment |total |gross )?amounts?(?: usd| \$| total| gross)?|value|sum|amount usd|gross|total"),
     ("status", r"(?:transaction |payment )?(?:status|state)"),
-    ("branch", r"branch(?: (?:name|location))?|location|office"),
+    ("branch", r"branch(?: (?:name|location|channel|or channel|atm))?|channel branch|location|office"),
     ("side", r"funding source(?: destination)?|(?:bank|destination|external) account"),
     ("sign", r"(?:debit credit|credit debit|dr cr|cr dr|d c|c d)(?: (?:indicator|flag|code))?|direction|indicator|sign"),
     ("kind", r"(?:transaction |txn |payment |transfer )?(?:type|method|rail|mode|activity|category)|channel"),
@@ -108,6 +109,7 @@ _METHODS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("Cash App", re.compile(r"\bcash\s?app\b|\bsq(?:uare)?\s?\*?cash\b", re.IGNORECASE)),
     ("PayPal", re.compile(r"\bpaypal\b", re.IGNORECASE)),
     ("Cash", re.compile(r"\bcash(?:ed)?\b(?!\s*(?:back|advance))|\bcurrency\b|\bcounter\s+(?:deposit|withdrawal)\b|\bteller\b", re.IGNORECASE)),
+    ("P2P", re.compile(r"\bp2p\b|\b(?:person|peer)[\s-]to[\s-](?:person|peer)\b", re.IGNORECASE)),
     ("Interest", re.compile(r"\binterest\b", re.IGNORECASE)),
     ("Loan", re.compile(r"\bloan\b|\bmortgage\b", re.IGNORECASE)),
     ("Transfer", re.compile(r"\b(?:transfer|xfer|trf)\b", re.IGNORECASE)),
@@ -115,11 +117,13 @@ _METHODS: tuple[tuple[str, re.Pattern[str]], ...] = (
 # "Cash Out" in a payment app moves the balance to a bank account. No banknotes change hands, unless a teller does it.
 _CASH_OUT = re.compile(r"\bcash(?:ed)?[\s-]?outs?\b", re.IGNORECASE)
 _CASH_IN = re.compile(r"\bcash[\s-]?ins?\b|\badd(?:ed)?\s+cash\b|\bcash\s+added\b", re.IGNORECASE)
+_APP_TO_A_BANK = re.compile(r"\W*(?:(?:instant|standard)\s+(?:transfer|deposit)|transfer\s+to\s+(?:your\s+)?bank)\W*", re.IGNORECASE)  # how payment apps call it
 _AT_A_COUNTER = re.compile(r"\b(?:teller|branch|counter|atm|vault|lobby|drive[\s-]?(?:up|thru|through))\b", re.IGNORECASE)
 _TO_A_BANK = re.compile(r"\b(?:bank|savings|checking|credit\s+union|debit\s+card|instant|standard|linked|external|(?:account|acct|card)\s+ending|x\d{3,4})\b", re.IGNORECASE)
 _CLOCK = re.compile(rf"(?<![\d:])(\d{{1,2}}):(\d{{2}})(?::(\d{{2}})(?:\.\d+)?)?\s*(?:([ap])\.?\s?m\b\.?)?\s*(Z\b|[+-]\d{{2}}:?\d{{2}}\b|(?:{_ZONE_NAMES})\b)?", re.IGNORECASE)
 _OVER_A_COUNTER = re.compile(r"\W*(?:cash|currency|teller|vault|cash\s+(?:drawer|withdrawal|deposit)|(?:bank\s+)?teller\s+\w+)\W*", re.IGNORECASE)  # a "party" that is no party
 _NOT_DONE = re.compile(r"\b(?:fail\w*|cancel\w*|declin\w*|pending|reject\w*|void\w*|expired|denied|returned|reversed|refunded|on hold)\b", re.IGNORECASE)
+_KIND_COLUMNS: tuple[Role, ...] = ("type", "kind")
 _SIDES: tuple[Role, ...] = ("from", "to")
 _CLOCK_COLUMNS: tuple[Role, ...] = ("time", "date")
 _OUT_WORDS = re.compile(r"^(?:d|dr|debit|withdrawal|out|outgoing|outbound|sent|payment|-)$", re.IGNORECASE)
@@ -173,6 +177,34 @@ def _find_columns(headers: Sequence[str], roles: Mapping[str, str] | None = None
     if "kind" in found and "transaction" in (clean := [_clean_header(h) for h in headers]) and clean.index("transaction") not in found.values():
         found["type"] = clean.index("transaction")  # "Transaction: Wire transfer" beside "Credit/Debit"
     return found
+
+
+_HOLDER_HEADER = re.compile(r"^(?:(?:account|customer|member|client|company|business|cardholder|primary)(?: (?:name|title|holder|owner))+|(?:account )?(?:holder|title|owner)|customer|member|client|cardholder)$")
+_NOT_A_PLACE = re.compile(r"\W*(?:online|mobile(?: app)?|web|internet|phone|swift|fedwire|batch|system|ach|atm|wire|electronic|branch|teller|counter|app|pos|n/?a|none)\W*", re.IGNORECASE)
+_A_BRANCH = re.compile(r"[A-Za-z].*\s(?:br|brch|branch)\.?", re.IGNORECASE)
+
+
+def _whose_account(headers: Sequence[str], dated: Sequence[tuple[int, list[str]]]) -> tuple[int, str] | None:
+    """The column that repeats the customer's name on every row, and the name. None when it names several people."""
+    for index, header in enumerate(headers):
+        if _HOLDER_HEADER.fullmatch(_clean_header(header)):
+            said = {row[index].strip() for _, row in dated if index < len(row) and row[index].strip()}
+            if len(said) == 1 and re.search(r"[A-Za-z]{2}", name := next(iter(said))) and _method(name) is None:
+                return index, name
+    return None
+
+
+def _column_of_methods(headers: Sequence[str], dated: Sequence[tuple[int, list[str]]], columns: Mapping[Role, int], roles: Mapping[str, str]) -> int | None:
+    """A column whose heading says little ("Product") and whose words say how each payment was made ("WIRE OUT", "ACH DEBIT")."""
+
+    def telling(index: int) -> float:
+        said = [row[index].strip() for _, row in dated if index < len(row) and row[index].strip()]
+        return sum(_method(v) is not None for v in said) / len(said) if said and all(len(v.split()) <= 4 for v in said) else 0.0
+
+    known = telling(columns["kind"]) if "kind" in columns else 0.0
+    told = {h.strip().lower() for h in roles}
+    best = max((i for i, h in enumerate(headers) if i not in columns.values() and h.strip().lower() not in told and not looks_like_date_or_id(h)), key=telling, default=None)
+    return best if best is not None and telling(best) >= 0.8 and telling(best) > known else None
 
 
 def looks_like_statement(headers: Sequence[str], roles: Mapping[str, str] | None = None) -> bool:
@@ -271,6 +303,12 @@ def _zone(text: str) -> str:
     if word in ("", "Z", "UTC", "GMT", "+00:00", "+0000", "-00:00", "-0000"):
         return "UTC" if word else ""
     return word[0] + "T" if word[0].isalpha() else word if ":" in word else f"{word[:3]}:{word[3:]}"
+
+
+def _country_code(text: str) -> str:
+    """The two letters of a country, from "HK" or "Hong Kong"."""
+    said = text.strip()
+    return said.upper() if re.fullmatch(r"[A-Za-z]{2}", said) else COUNTRY_CODES.get(re.sub(r"\s+", " ", said.lower()), "")
 
 
 def _method(text: str) -> str | None:
@@ -392,6 +430,11 @@ def read_statement(
                 {f"{as_month:%B} {int(m.group(2))} (month first)": "false", f"{as_day:%B} {int(m.group(1))} (day first)": "true"},
             )
     starts_with_day = bool(order)
+    whose = _whose_account(headers, dated)
+    if whose is not None:
+        columns = {role: index for role, index in columns.items() if index != whose[0]}
+    if (methods := _column_of_methods(headers, dated, columns, roles or {})) is not None:
+        columns["kind"] = methods
     _ask_about_money_nobody_read(headers, dated, columns, roles or {})
 
     two_columns = "out" in columns or "in" in columns
@@ -410,7 +453,7 @@ def read_statement(
 
     # A list of wires need not say "wire" on every line: its headings do.
     wires_by_heading = any(re.search(r"\b(?:wire|imad|omad|fedwire|swift|originator|beneficiary)\b", _clean_header(h)) for h in headers)
-    used_columns = set(columns.values()) | {i for i, h in enumerate(headers) if looks_like_date_or_id(h)}
+    used_columns = set(columns.values()) | ({whose[0]} if whose is not None else set()) | {i for i, h in enumerate(headers) if looks_like_date_or_id(h)}
     entities: dict[str, dict[str, Any]] = {}
     accounts: dict[str, dict[str, Any]] = {ACCOUNT_ID: {"id": ACCOUNT_ID, "account_type": "CHECKING", "currency": currency}}
     relationships: dict[str, dict[str, Any]] = {}
@@ -432,8 +475,8 @@ def read_statement(
 
     for number, row in lines:
         where = f"Row {number}"
-        description = cell(row, "description")
-        if not has_parties and (other_side := cell(row, "to") or cell(row, "from")):  # one account, with the other side in a column of its own
+        description, other_side = cell(row, "description"), "" if has_parties else cell(row, "to") or cell(row, "from")
+        if other_side:  # one account, with the other side in a column of its own
             description = f"{description} - {other_side}" if description else other_side
         balance = _parse_amount(cell(row, "balance"), where) if cell(row, "balance") and re.search(r"\d", cell(row, "balance")) else None
         if _NO_MOVEMENT_RE.search(description):
@@ -490,6 +533,8 @@ def read_statement(
             method = "Fee"
         if has_parties and method is None and any(_OVER_A_COUNTER.fullmatch(cell(row, side)) for side in _SIDES):
             method = "Cash"
+        if has_parties and method in (None, "Transfer") and any(_APP_TO_A_BANK.fullmatch(cell(row, role)) for role in _KIND_COLUMNS):
+            method = "Cash out"
         if method == "Cash":
             method = _cash_or_app(row, " ".join((cell(row, "type"), cell(row, "kind"), description)), between_parties=has_parties)
         record_id = f"ROW-{number}"
@@ -513,9 +558,13 @@ def read_statement(
         kind = "" if _OUT_WORDS.match(cell(row, "kind")) or _IN_WORDS.match(cell(row, "kind")) else cell(row, "kind")
         kind = " ".join(filter(None, [cell(row, "type"), kind]))
         extra = [text for i, text in enumerate(row) if i not in used_columns and re.search(r"[A-Za-z]{3}", text)]  # columns with words of their own, such as "Speed: Instant"
+        branch = cell(row, "branch") if not _NOT_A_PLACE.fullmatch(cell(row, "branch")) else ""
+        branch = branch or next((t.strip() for t in (*extra, kind) if _A_BRANCH.fullmatch(t.strip()) and _method(t) is None), "")
+        extra = [t for t in extra if t.strip() != branch]
         minute = int(clock[:2]) * 60 + int(clock[3:5]) if clock else None
         printed = " | ".join(filter(None, [description, " ".join(filter(None, [kind, *extra]))]))[:300]
-        notes[record_id] = [number, printed, decimal_string(balance) if balance is not None else None, check_number or None, cell(row, "branch")[:80] or None, minute, cell(row, "bank_from")[:80] or None, cell(row, "bank_to")[:80] or None]
+        notes[record_id] = [number, printed, decimal_string(balance) if balance is not None else None, check_number or None, branch[:80] or None, minute, cell(row, "bank_from")[:80] or None, cell(row, "bank_to")[:80] or None,
+                            _country_code(cell(row, "country_to") or cell(row, "country_from")) or None, other_side[:200] or None]
     if not transactions:
         raise StatementError("I found the columns, but no row with both a date and an amount.")
     numbers.discard("")
@@ -535,6 +584,6 @@ def read_statement(
     stated_account = " ".join(filter(None, [above.get("type"), next(iter(numbers), "") or above.get("number", "")]))
     if stated_account and not has_parties:
         ledger.reconciliation["statement_account"] = stated_account
-    if above.get("holder") and not has_parties:
-        ledger.reconciliation["statement_holder"] = above["holder"]
+    if (holder := above.get("holder") or (whose[1] if whose is not None else "")) and (not has_parties or any(e["name"] == holder for e in entities.values())):
+        ledger.reconciliation["statement_holder"] = holder
     return StatementRead(ledger, {role: headers[i] for role, i in columns.items()}, len(transactions), tuple(skipped), starts_with_day)

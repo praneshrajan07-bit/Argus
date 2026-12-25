@@ -46,6 +46,45 @@ def test_ways_banks_write_amounts_and_dates(text: str, expected: list[tuple[str,
     assert _rows(text) == expected
 
 
+BANK_EXTRACT = """Acct,Acct Title,Value Dt,Dr/Cr,Amt (USD),Product,Counterparty,Cpty Country,Reference,Channel
+X5520,VANTREIGHT MARINE INC,10-Jan-2022,CR,48500.00,WIRE IN,SOLVANE TRADING FZE,AE,INV 2201,SWIFT
+X5520,VANTREIGHT MARINE INC,11-Jan-2022,DR,47000.00,WIRE OUT,TIDEWELL PAYROLL SERVICES,HK,FREIGHT 118,ONLINE
+X5520,VANTREIGHT MARINE INC,14-Jan-2022,DR,3215.40,ACH DEBIT,BELISAR SHIPPING SA,PA,PAYROLL 01A,BATCH
+X5520,VANTREIGHT MARINE INC,08-Mar-2022,DR,5000.00,CASH WITHDRAWAL,,,COUNTER,WHARF ROAD BR
+"""
+
+
+def test_a_column_says_how_the_money_moved_whatever_its_heading() -> None:
+    """"Product" holds the method. "Channel: ONLINE" does not turn a wire into something unknown."""
+    records = Records(read_statement(BANK_EXTRACT).ledger)
+    assert [r.kind for r in records.rows] == ["wire", "wire", "ach", "cash_withdrawal"]
+    assert records.rows[3].place == ("wharf", "road")
+
+
+def test_the_other_sides_name_and_country_come_from_their_columns() -> None:
+    records = Records(read_statement(BANK_EXTRACT).ledger)
+    assert records.rows[1].other == ("tidewell", "payroll", "services")  # not cut to "tidewell", and no "FREIGHT 118" in front
+    assert [r.country for r in records.rows] == ["AE", "HK", "PA", ""]
+    assert check_text("Belisar Shipping SA in Panama was sent $3,215.40.", records).verdict == "MATCHES"
+    assert check_text("Belisar Shipping SA in Cyprus was sent $3,215.40.", records).verdict == "CONTRADICTS"
+    assert check_text("One wire was sent to Hong Kong.", records).verdict == "MATCHES"
+
+
+@pytest.mark.parametrize("heading", ["Account Name", "ACCT_TITLE", "Customer", "Account Holder", "Member Name"])
+def test_a_column_that_repeats_one_name_names_the_customer(heading: str) -> None:
+    text = f"Date,{heading},Transaction Type,Description,Branch/Channel,Amount\n2024-01-02,ORSOLYA FENNIMORE,Wire Out,WIRE TO TAMSIN VALE LLC,Online,-900.00\n2024-01-03,ORSOLYA FENNIMORE,Cash Deposit,CASH DEPOSIT,Eastgate Branch,400.00\n"
+    records = Records(read_statement(text).ledger)
+    assert records.display["home"] == "ORSOLYA FENNIMORE"
+    assert "fennimore" not in records.rows[0].words
+    assert records.rows[0].place == () and records.rows[1].place == ("eastgate",)
+    assert check_text("On January 2, 2024, Fennimore wired $900.00 to Tamsin Vale LLC.", records).verdict == "MATCHES"
+
+
+def test_a_column_with_several_names_names_nobody() -> None:
+    text = "Date,Customer Name,Description,Amount\n2024-01-02,ANN POE,CASH DEPOSIT,900.00\n2024-01-03,BEN ROE,CASH DEPOSIT,400.00\n2024-01-04,ANN POE,CHECK 12,-5.00\n"
+    assert "statement_holder" not in read_statement(text).ledger.reconciliation
+
+
 def test_a_table_of_transfers_takes_its_parties_from_the_columns() -> None:
     text = "sent_at,sender,recipient,amount,currency,type,sender_country,recipient_country,status\n2024-01-02T09:00:00Z,A Co,B Co,10,USD,WIRE,US,KY,Completed\n2024-01-03 10:30,B Co,A Co,4,EUR,ACH,KY,US,Failed\n2024-01-04,A Co,C Co,7,USD,ACH,US,US,Completed\n"
     read = read_statement(text)

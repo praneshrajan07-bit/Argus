@@ -19,7 +19,7 @@ _KINDS = {
     "wire": "wire", "wires": "wire", "wire transfer": "wire", "fedwire": "wire", "swift": "wire", "chips": "wire", "check": "check", "cheque": "check",
     "checks": "check", "ach": "ach", "direct deposit": "ach", "card": "card", "credit card": "card", "debit card": "card", "pos": "card", "atm": "atm_withdrawal",
     "bitcoin": "crypto", "btc": "crypto", "crypto": "crypto", "usdc": "crypto", "pyusd": "crypto", "stablecoin": "crypto", "money order": "money_order",
-    "cashier's check": "money_order", "book transfer": "book", "internal transfer": "book", "transfer": "book", "zelle": "p2p", "venmo": "p2p", "cash app": "p2p",
+    "cashier's check": "money_order", "book transfer": "book", "internal transfer": "book", "transfer": "book", "zelle": "p2p", "venmo": "p2p", "cash app": "p2p", "p2p": "p2p",
     "paypal": "p2p", "fee": "fee", "interest": "interest", "merchant": "merchant", "loan": "loan", "cash out": "cash_out", "cash in": "cash_in",
     "cash or transfer": "unclear",
 }
@@ -109,6 +109,7 @@ class Row:
     balance: Decimal | None = None
     check_number: str | None = None
     banks: tuple[str, str] = ("", "")  # the bank that sent it and the bank that got it, where a wire log names them
+    country: str = ""  # of the other side, where a statement has a column for it
 
     @property
     def says_little(self) -> bool:
@@ -154,6 +155,11 @@ def _split_memo(memo: str, kind: str) -> tuple[tuple[str, ...], tuple[str, ...],
     if "branch" in rest or kind in CASH_KINDS:
         return every, (), rest[: rest.index("branch")] if "branch" in rest else rest
     return every, rest, ()
+
+
+def _method_free(name: str) -> bool:
+    """Whether a "counterparty" is one, and not "COUNTER" or "CASH"."""
+    return any(w not in METHOD_WORDS and not w.isdigit() for w in name_words(name))
 
 
 def country_name(code: str) -> str:
@@ -317,14 +323,16 @@ class Records:
             memo = memo.replace(" | ", " ")
             if len(note) > 4 and note[4]:  # the branch has a column of its own
                 place = tuple(w for w in name_words(str(note[4])) if w != "branch" and not w.isdigit())
-                words = (*words, "|", *place)
+                words = (*words, "|", *place, *(("branch",) if "branch" in name_words(str(note[4])) else ()))
+            if len(note) > 9 and note[9] and _method_free(str(note[9])):  # the other side has a column of its own
+                other = name_words(str(note[9]))
             balance = Decimal(str(note[2])) if len(note) > 2 and note[2] else None
             number = str(note[3]) if len(note) > 3 and note[3] else None
             if number is None and kind == "check" and (m := re.search(r"\b0*(\d{2,10})\b", memo)):
                 number = m.group(1)
             clock = note[5] if len(note) > 5 and isinstance(note[5], int) else None
             return Row(tx.id, when.date(), clock, ledger.net_amount(tx.id), tx.currency, kind, inflow, keys(tx.source_account_id), keys(tx.target_account_id),
-                       memo, int(note[0]), True, False, words, other, place, balance, number)
+                       memo, int(note[0]), True, False, words, other, place, balance, number, country=str(note[8]) if len(note) > 8 and note[8] else "")
         provenance = ledger.provenance.get(("transactions", tx.id))
         row_number = provenance.row_number if provenance is not None and provenance.row_number > 0 else None
         minute = when.hour * 60 + when.minute
@@ -454,8 +462,9 @@ def say_day(value: date) -> str:
 
 
 def say_money(value: Decimal, currency: str = "USD") -> str:
-    figure = f"{value:,.2f}" if value == value.quantize(Decimal("0.01")) else f"{value:,f}"
-    return f"${figure}" if currency == "USD" else f"{currency} {figure}"
+    size = abs(value)
+    figure = f"{size:,.2f}" if size == size.quantize(Decimal("0.01")) else f"{size:,f}"
+    return ("-" if value < 0 else "") + (f"${figure}" if currency == "USD" else f"{currency} {figure}")
 
 
 def say_count(count: int, label: str) -> str:

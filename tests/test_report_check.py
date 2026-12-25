@@ -365,6 +365,21 @@ def test_a_number_inside_a_time_or_a_sequence_counts(name: str, sentence: str, c
     ("own10", "The cash withdrawals increased from $4,000.00 to $4,500.00 to $6,000.00.", "The cash withdrawals increased from $4,500.00 to $4,000.00 to $6,000.00."),
     ("own10", "No wires were sent to anyone other than Garnet Escrow Services LLC.", "No wires were sent to anyone other than Marlon Devitt."),
     ("own10", "Each wire was larger than the one before.", "Each wire was smaller than the one before."),
+    ("exam_e2", "Two of the three wires came from Marguerite Ellsfield and totaled $56,050.00.", "Two of the three wires came from Marguerite Ellsfield and totaled $74,550.00."),
+    ("exam_e2", "No further payroll credits appear after September 13, 2022.", "No further payroll credits appear after September 12, 2022."),
+    ("exam_e2", 'The memo on the September 9, 2022 wire from Marguerite Ellsfield reads "INVESTMENT".', 'The memo on the August 19, 2022 wire from Marguerite Ellsfield reads "INVESTMENT".'),
+    ("exam_e2", "Fourteen of the 26 transactions were debits.", "Fourteen of the 26 transactions were credits."),
+    ("exam_e2", "On August 22 and August 23, 2022, a total of $16,500.00 was withdrawn in cash.", "On August 22 and August 23, 2022, a total of $17,500.00 was withdrawn in cash."),
+    ("exam_e3", "The lowest balance of the period, negative $3,338.74, was recorded on February 8, 2024.", "The lowest balance of the period, $3,338.74, was recorded on February 8, 2024."),
+    ("exam_f4", "Fennimore took $400.00 out of an ATM at the Maple Street branch on March 25, 2019.", "Fennimore took $400.00 out of an ATM at the Eastgate branch on March 25, 2019."),
+    ("exam_f5", "On July 26, 2024, Halina Dove and Jarrett Umber each sent Achterberg $650.00.", "On July 26, 2024, Halina Dove and Colette Marsh each sent Achterberg $650.00."),
+    ("exam_f5", "On July 12, 2024, three people sent Achterberg a combined $2,000.00.", "On July 12, 2024, two people sent Achterberg a combined $2,000.00."),
+    ("exam_f5", "The last activity in the export is a $425.00 payment to Idris Pemberton on August 15, 2024.", "The last activity in the export is a $200.00 payment to Tobiah Renwick on August 9, 2024."),
+    ("exam_f6", "The company sent $63,800.00 to Orrin Pacific Ltd on March 15, 2022, the day after Solvane Trading FZE wired in $64,400.00.",
+                "The company sent $63,800.00 to Orrin Pacific Ltd on March 15, 2022, the day before Solvane Trading FZE wired in $64,400.00."),
+    ("exam_f6", "Belisar Shipping SA in Panama was sent three wires amounting to $81,000.00.", "Belisar Shipping SA in Hong Kong was sent three wires amounting to $81,000.00."),
+    ("exam_f6", "All eight outgoing wires went to recipients in Hong Kong or Panama.", "All eight outgoing wires went to recipients in Hong Kong or Cyprus."),
+    ("exam_f6", "Orrin Pacific Ltd was the largest recipient of funds, collecting $233,700.00 in five wires.", "Orrin Pacific Ltd was the largest recipient of funds, collecting $233,700.00 in six wires."),
     ("own11", "Transfers to Bitvale Exchange ranged from 6,500.00 to 15,000.00.", "Transfers to Bitvale Exchange ranged from 6,500.00 to 15,100.00."),
     ("own11", "Each payment from Sandrel Imports Ltd was followed the next day by a transfer to Bitvale Exchange.", "Each payment from Sandrel Imports Ltd was followed the same day by a transfer to Bitvale Exchange."),
 ])
@@ -381,4 +396,7 @@ def test_figures_without_a_sign_are_money_only_when_the_file_has_one_currency() 
 
     assert amounts("paid 7,850.00 and 950.00 on September 1 and 3,900.00 later", "GBP") == ["7850.00", "950.00", "3900.00"]
     assert amounts("paid 7,850.00", "") == []
+    for signed in ("USD 303588.57", "303,588.57 USD", "$303,588.57", "303588.57 dollars"):  # the currency belongs to the amount
+        facts = [f for f in StatementReader(currency="GBP").read(signed, 0, len(signed)) if f.kind == "MONEY"]
+        assert [(f.start, f.end, f.currency) for f in facts] == [(0, len(signed), "USD")]
     assert amounts("about 84.25 percent, 12.50%, at 10.30 a.m., 7,850", "GBP") == []

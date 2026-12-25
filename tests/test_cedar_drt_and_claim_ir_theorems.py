@@ -751,7 +751,7 @@ def _clean_single_wire_fixture() -> tuple[CanonicalLedger, ProposedInvestigation
             SumByCurrencyClaim(
                 claim_id="CLM-1",
                 section="WHAT",
-                statement="Single USD 9500.00 wire.",
+                statement="Single USD 9500.00 cash payment.",
                 cited_event_ids=["TX-P1"],
                 currency="USD",
                 claimed_total="9500",

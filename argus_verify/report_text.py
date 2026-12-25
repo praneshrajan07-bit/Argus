@@ -337,6 +337,8 @@ _MONEY_RES = (
 )
 # "7,850.00": two decimals and no sign. It is money unless a percentage or a time follows.
 _BARE_MONEY_RE = re.compile(r"(?<![\w$€£₹.,/:-])(?P<num>\d{1,3}(?:,\d{3})+\.\d{2}|\d+\.\d{2})(?![\w/:]|[.,]\d|\s?(?:%|percent\b|per\s+cent\b|[ap]\.?m\b|times\b|days?\b|weeks?\b|months?\b|hours?\b))", re.IGNORECASE)
+_SIGN_BEFORE_RE = re.compile(rf"(?:\b(?:{_CODES})|[$€£₹])\s*\Z")
+_SIGN_AFTER_RE = re.compile(rf"\s?(?:dollars|euros|pounds|{_CODES})\b", re.IGNORECASE)
 _NUM_WORD = "|".join(sorted(set(ONES) | set(TENS) | set(SCALES), key=len, reverse=True))
 _NUM_PHRASE = rf"(?:{_NUM_WORD})(?:[\s-]+(?:and[\s-]+)?(?:{_NUM_WORD}))*"
 _SPELLED_MONEY_RE = re.compile(rf"\b(?P<num>{_NUM_PHRASE})\s+(?P<cur>dollars|euros|pounds|USD|EUR|GBP)\b(?!\s+{_THINGS})", re.IGNORECASE)
@@ -543,6 +545,8 @@ class StatementReader:
             for m in account_re.finditer(text):
                 add(Fact("ACCOUNT", m.start(), m.end(), word=m.group(1)))
         for m in _BARE_MONEY_RE.finditer(text) if self._currency else ():
+            if _SIGN_BEFORE_RE.search(text, 0, m.start()) or _SIGN_AFTER_RE.match(text, m.end()):
+                continue  # "USD 303588.57" says its currency, and is read with it below
             add(Fact("MONEY", m.start(), m.end(), amount=Decimal(m.group("num").replace(",", "")), currency=self._currency))
         for fact in _read_dates(text):
             add(fact)
