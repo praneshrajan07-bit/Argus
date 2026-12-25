@@ -1,6 +1,6 @@
 // The checker, in a thread of its own, so that typing never waits for it. It is the same Python engine as on the command
 // line, run by Pyodide. Every file it needs lies beside this one and is compared with its fingerprint. It can ask for
-// nothing else: see `fetch` below. The service worker keeps the files, so a later visit needs no network.
+// nothing else: see `fetch` below. Files that are right are kept on this device, so a later visit needs no network.
 
 const here = new URL("./", self.location.href);
 const say = (message) => self.postMessage(message);
@@ -10,15 +10,55 @@ let total = 0;
 
 const networkFetch = self.fetch.bind(self);
 
+const pause = (ms) => new Promise((over) => setTimeout(over, ms));
+const TRIES = 5;
+const SILENCE = 30_000; // a connection that sends nothing for this long is taken for broken
+
+/** One file, asked for again when the connection breaks off or something else arrives than was built. */
 async function bytesOf(file) {
-  const response = await networkFetch(new URL(file.name + (file.gzip ? ".gz" : ""), here).href, { credentials: "omit" });
-  if (!response.ok) throw new Error(`The server answered ${response.status} for ${file.name}.`);
+  const address = new URL(file.name + (file.gzip ? ".gz" : ""), here).href;
+  for (let attempt = 1; ; attempt++) {
+    const mine = { bytes: 0 };
+    try {
+      return await arrived(file, address, mine, attempt === 1 ? "default" : "reload");
+    } catch (error) {
+      done = Math.max(0, done - mine.bytes);
+      say({ kind: "progress", done, total });
+      await kept((cache) => cache.delete(address)); // whatever is there under this name is not to be served again
+      if (attempt === TRIES) throw new Error(`The connection broke off while ${file.name} was on its way. ${error?.message ?? error}`);
+      await pause(400 * 2 ** (attempt - 1));
+    }
+  }
+}
+
+/** What is kept on this device for the next visit. A private window may keep nothing, and that is no reason to stop. */
+async function kept(act) {
+  try {
+    if ("caches" in self) await act(await caches.open("argus-engine-v1"));
+  } catch {
+    /* not allowed, or the disk is full */
+  }
+}
+
+/** `how`: "reload" goes past the browser's own store, where a damaged copy would otherwise stay for good. */
+async function arrived(file, address, mine, how) {
+  const stop = new AbortController();
+  let timer = setTimeout(() => stop.abort(), SILENCE);
   const parts = [];
-  const reader = response.body.getReader();
-  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-    parts.push(chunk.value);
-    done += chunk.value.byteLength;
-    say({ kind: "progress", done, total });
+  try {
+    const response = await networkFetch(address, { credentials: "omit", cache: how, signal: stop.signal });
+    if (!response.ok) throw new Error(`The server answered ${response.status} for ${file.name}.`);
+    const reader = response.body.getReader();
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+      clearTimeout(timer);
+      timer = setTimeout(() => stop.abort(), SILENCE);
+      parts.push(chunk.value);
+      mine.bytes += chunk.value.byteLength;
+      done += chunk.value.byteLength;
+      say({ kind: "progress", done, total });
+    }
+  } finally {
+    clearTimeout(timer);
   }
   const served = new Blob(parts);
   // A server may have unpacked the file on the way ("Content-Encoding"); the first two bytes tell.
@@ -27,6 +67,7 @@ async function bytesOf(file) {
   const raw = packed ? await new Response(served.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer() : await served.arrayBuffer();
   const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", raw))].map((b) => b.toString(16).padStart(2, "0")).join("");
   if (digest !== file.sha256) throw new Error(`${file.name} did not arrive as it was built.`);
+  await kept((cache) => cache.put(address, new Response(served, { headers: { "Content-Type": "application/octet-stream" } })));
   return raw;
 }
 
@@ -48,6 +89,9 @@ async function start() {
   for (const file of fetched) known.set(file.name, bytesOf(file));
   await Promise.all(known.values());
   say({ kind: "starting" });
+  await kept(async (cache) => {
+    for (const old of await cache.keys()) if (!old.url.startsWith(here.href)) await cache.delete(old); // an earlier version
+  });
 
   const { loadPyodide } = await import(new URL("pyodide.mjs", here).href);
   const python = await loadPyodide({ indexURL: here.href });

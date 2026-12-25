@@ -37,20 +37,28 @@ async function newestOrKept(path, ask) {
   }
 }
 
+/** Small files are kept whole or not at all, and asked for again when the connection breaks off. */
 async function keptOrFetched(request, name) {
   const cache = await caches.open(name);
   const kept = await cache.match(request.url);
   if (kept) return kept;
-  const response = await fetch(request);
-  if (response.ok && response.type === "basic") {
-    await cache.put(request.url, response.clone()).catch(() => {}); // a full disk is no reason to stop
-    if (name === ENGINE) await forgetOlder(cache, new URL(request.url).pathname.split("/")[2]);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(request.url, { credentials: "omit", cache: attempt === 1 ? "default" : "reload" });
+      const body = await response.arrayBuffer();
+      const whole = () => new Response(body, { status: response.status, headers: response.headers });
+      if (response.ok) await cache.put(request.url, whole()).catch(() => {}); // a full disk is no reason to stop
+      return whole();
+    } catch (error) {
+      if (attempt === 4) throw error;
+      await new Promise((over) => setTimeout(over, 400 * attempt));
+    }
   }
-  return response;
 }
 
-async function forgetOlder(cache, version) {
-  for (const kept of await cache.keys()) if (new URL(kept.url).pathname.split("/")[2] !== version) await cache.delete(kept);
+/** The large files of the checker pass straight through. The checker keeps each one itself once its fingerprint is right. */
+async function keptOrPassedOn(request) {
+  return (await (await caches.open(ENGINE)).match(request.url)) ?? fetch(request);
 }
 
 self.addEventListener("fetch", (event) => {
@@ -59,6 +67,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
   if (request.mode === "navigate" && url.pathname === "/") event.respondWith(newestOrKept("/", keepPage));
   else if (url.pathname === "/engine/current.json") event.respondWith(newestOrKept(url.pathname, () => fetch(request, { cache: "no-store" })));
+  else if (/^\/engine\/[0-9a-f]{16}\/.+\.(?:gz|whl|zip)$/.test(url.pathname)) event.respondWith(keptOrPassedOn(request));
   else if (/^\/engine\/[0-9a-f]{16}\//.test(url.pathname)) event.respondWith(keptOrFetched(request, ENGINE));
   else if (url.pathname.startsWith("/assets/")) event.respondWith(keptOrFetched(request, PAGE));
 });

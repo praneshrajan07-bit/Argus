@@ -108,11 +108,13 @@ export function CheckPage() {
   const stale = result.text !== text || result.recordsKey !== recordsKey;
   const check = stale ? null : result.check;
 
+  const [attempt, setAttempt] = useState(1);
   useEffect(() => {
     const started = new Engine(setReadiness);
     engine.current = started;
+    held.current = "nothing";
     return () => started.stop();
-  }, []);
+  }, [attempt]);
 
   // Open where the person left off, and write down every change of their own work.
   const show = useCallback((work: Work) => {
@@ -321,7 +323,14 @@ export function CheckPage() {
         )}
       </section>
 
-      <Loading readiness={readiness} example={isExample} />
+      <Loading
+        readiness={readiness}
+        example={isExample}
+        again={() => {
+          setReadiness({ state: "loading", done: 0, total: 0 });
+          setAttempt(attempt + 1);
+        }}
+      />
 
       <div className="tools">
         <button type="button" className="main" disabled={!ready} onClick={() => reportInput.current?.click()}>
@@ -528,13 +537,16 @@ function SealedFile({ name, answer }: { name: string; answer: Answer }) {
   );
 }
 
-function Loading({ readiness, example }: { readiness: Readiness; example: boolean }) {
+function Loading({ readiness, example, again }: { readiness: Readiness; example: boolean; again: () => void }) {
   if (readiness.state === "ready") return null;
   if (readiness.state === "failed") {
     return (
-      <p className="loading failed" role="alert">
-        The checker could not start here: {readiness.why} {example ? "The example below was checked beforehand." : "Your report was not checked."} An up-to-date Chrome, Edge, Firefox or Safari runs it.
-      </p>
+      <div className="loading failed" role="alert">
+        <p>The checker could not start here: {readiness.why} {example ? "The example below was checked beforehand." : "Your report was not checked."} An up-to-date Chrome, Edge, Firefox or Safari runs it.</p>
+        <button type="button" onClick={again}>
+          <RotateCcw size={16} aria-hidden="true" /> Try again
+        </button>
+      </div>
     );
   }
   const fetched = readiness.state === "starting" || (readiness.total > 0 && readiness.done >= readiness.total);

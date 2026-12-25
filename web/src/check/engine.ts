@@ -127,14 +127,16 @@ export class Engine {
   private async start(): Promise<void> {
     try {
       await keepForOffline();
-      const response = await fetch("/engine/current.json");
+      const response = await fetch("/engine/current.json").catch(() => {
+        throw new Error("There is no connection to this site.");
+      });
       if (!response.ok) throw new Error("This copy of the page was put online without its checker.");
       const { version, bytes } = (await response.json()) as { version: string; bytes: number };
       if (this.stopped) return;
       this.onReadiness({ state: "loading", done: 0, total: bytes });
       const worker = new Worker(policy.createScriptURL(`/engine/${version}/worker.js`), { type: "module" });
       worker.onmessage = ({ data }) => this.receive(data);
-      worker.onerror = () => this.fail("The checker could not be loaded.");
+      worker.onerror = () => this.fail("It could not be loaded. The connection may have broken off.");
       this.worker = worker;
     } catch (error) {
       this.fail(error instanceof SyntaxError ? "This copy of the page was put online without its checker." : error instanceof Error ? error.message : "The checker could not be loaded.");

@@ -21,12 +21,11 @@ function must(what, holds, detail = "") {
   if (!holds) throw new Error(`${what}${detail === "" ? "" : `\n      ${String(detail).slice(0, 900)}`}`);
 }
 
-async function serve(slow = 0) {
-  const port = 20000 + Math.floor(Math.random() * 20000);
-  const child = spawn(PYTHON, [join(ROOT, "scripts/serve_public_page.py"), "--port", String(port), "--slow", String(slow)], { stdio: ["ignore", "pipe", "inherit"] });
+async function serve(slow = 0, { flaky = false, port = 20000 + Math.floor(Math.random() * 20000) } = {}) {
+  const child = spawn(PYTHON, [join(ROOT, "scripts/serve_public_page.py"), "--port", String(port), "--slow", String(slow), ...(flaky ? ["--flaky"] : [])], { stdio: ["ignore", "pipe", "inherit"] });
   left.push(() => child.kill());
   await new Promise((ready) => child.stdout.once("data", ready));
-  return { url: `http://127.0.0.1:${port}/`, stop: async () => { child.kill(); await wait(300); } };
+  return { port, url: `http://127.0.0.1:${port}/`, stop: async () => { child.kill(); await wait(300); } };
 }
 
 /** One browser with one page, and what it did: requests, messages, downloads, dialogs, new tabs. */
@@ -112,7 +111,7 @@ async function browser({ width = 1280, height = 900 } = {}) {
     give: async (nth, ...files) => { const { root } = await on("DOM.getDocument"); const { nodeIds } = await on("DOM.querySelectorAll", { nodeId: root.nodeId, selector: "input[type=file]" }); await on("DOM.setFileInputFiles", { nodeId: nodeIds[nth], files }); },
     files: () => readdirSync(saved).filter((f) => !f.endsWith(".crdownload")),
     download: async (label) => { const before = seen.finished; await it.click(label); for (let i = 0; i < 100 && seen.finished === before; i++) await wait(50); must(`"${label}" saves a file`, seen.finished > before); await wait(100); },
-    close: async () => { await send("Browser.close").catch(() => {}); await wait(400); for (const folder of [profile, saved]) try { rmSync(folder, { recursive: true, force: true }); } catch { /* Chrome lets go of it later */ } },
+    close: async () => { await send("Browser.close").catch(() => {}); await wait(400); for (const folder of [profile, saved]) try { rmSync(folder, { recursive: true, force: true, maxRetries: 12, retryDelay: 250 }); } catch { /* Chrome lets go of its files late */ } },
   };
   left.push(() => child.kill());
   return it;
@@ -266,6 +265,36 @@ const parts = {
     await b.close();
     await site.stop();
     return "each has its own report, and only the first is kept";
+  },
+
+  async "gets through a bad connection"() {
+    const site = await serve(0, { flaky: true });
+    const b = await browser();
+    await b.go(site.url);
+    await b.ready();
+    must("nothing is said to have failed", !(await b.run("return !!document.querySelector('.failed')")));
+    await b.give(0, join(NEWCOMER, "report.txt"));
+    await b.checked();
+    await b.close();
+    await site.stop();
+
+    // Cut off for good while it loads, and then the network comes back.
+    const slow = await serve(300);
+    const c = await browser();
+    await c.go(slow.url);
+    await c.until("the progress", "/MB/.test(document.querySelector('.loading')?.innerText)");
+    await slow.stop();
+    const said = await c.until("the failure", "document.querySelector('.failed')?.innerText", 45000);
+    must("it says that the connection broke off", /broke off|broken off|no connection/.test(said), said);
+    must("the example is still there", /3 statements are wrong/.test(await c.run("return document.querySelector('.standing').innerText")));
+    const back = await serve(0, { port: slow.port });
+    await c.click("Try again");
+    await c.ready();
+    await c.give(0, join(NEWCOMER, "report.txt"));
+    await c.checked();
+    await c.close();
+    await back.stop();
+    return "every file broke off or came damaged once; then cut for good and tried again";
   },
 
   async "works with the network cut"() {

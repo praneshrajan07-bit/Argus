@@ -1,6 +1,8 @@
 """Serve web/dist the way the public site does: the same security rules, routes and file types. For trying it and testing it.
 
-    python scripts/serve_public_page.py --port 8125 [--slow 200]      --slow: kilobytes per second
+    python scripts/serve_public_page.py --port 8125 [--slow 200] [--flaky]
+
+--slow: kilobytes per second. --flaky: every file of the checker breaks off halfway, or arrives damaged, the first time.
 """
 from __future__ import annotations
 
@@ -18,9 +20,10 @@ sys.path.insert(0, str(ROOT))
 from argus_verify.ui.showcase import public_site_config  # noqa: E402
 
 
-def make_server(folder: Path, port: int, slow: int = 0) -> http.server.ThreadingHTTPServer:
+def make_server(folder: Path, port: int, slow: int = 0, flaky: bool = False) -> http.server.ThreadingHTTPServer:
     config: dict[str, Any] = public_site_config()
     root = folder.resolve()
+    asked: set[str] = set()
 
     class Site(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -44,6 +47,13 @@ def make_server(folder: Path, port: int, slow: int = 0) -> http.server.Threading
                 self.send_header(name, value)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
+            if flaky and path.startswith("/engine/") and path.endswith((".gz", ".whl", ".zip")) and path not in asked:
+                asked.add(path)
+                if len(asked) % 2:
+                    self.wfile.write(body[: len(body) // 2])
+                    self.close_connection = True
+                    return
+                body = body[:-1] + bytes([body[-1] ^ 1])
             step = 16_384
             for at in range(0, len(body), step):
                 self.wfile.write(body[at : at + step])
@@ -61,9 +71,10 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=8125)
     parser.add_argument("--slow", type=int, default=0, help="Send this many kilobytes per second and file.")
     parser.add_argument("--folder", type=Path, default=ROOT / "web" / "dist")
+    parser.add_argument("--flaky", action="store_true", help="Break off or damage every file of the checker the first time.")
     args = parser.parse_args()
     print(f"http://127.0.0.1:{args.port}/", flush=True)
-    make_server(args.folder, args.port, args.slow).serve_forever()
+    make_server(args.folder, args.port, args.slow, args.flaky).serve_forever()
     return 0
 
 
