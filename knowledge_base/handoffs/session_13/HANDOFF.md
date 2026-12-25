@@ -27,33 +27,33 @@ This file wins over `SESSION_NOTES.md` wherever the two differ. The code wins ov
 | # | Stage | Done | Missing |
 |---|---|---|---|
 | 1 | Stop saying what isn't true | **Done.** The drug-trafficker report is refused at every step (`tests/test_open_statements.py`). The FinCEN file passes the official schema with 0 errors and is called ready only when nothing is missing (`fincen_schema.py`, `fincen_rules.py`, 124 tests). goAML is a draft and says so. Structuring counts cash alone (`tests/test_structuring_is_cash.py`). An edited exported page turns red in Chrome and Firefox (`ui/offline_page.py`, `tests/test_exported_page.py`). The console shows only what a server sent. The licence is the Apache text. One version, 3.0.0 | `COMMERCIAL-LICENSE.md` describes paid modules nobody could find: a decision for Pranesh |
-| 2 | Check any report | The engine: `report_text`, `report_grammar`, `report_records`, `report_consistency`, `report_check`. All 7 flawed FinCEN reports caught, no false alarm on the 21 samples. Both known wrong marks fixed. The bar of 70% is passed (576 of 710, 81%) | The third blind exam: on sentences it has never met about half of the true ones were confirmed so far, and the plan asks for 60%. Only Python can reach it: not the command line, the MCP server, the web, or the lazy exports in `__init__.py` |
-| 3 | Take files as they are | `adapters/statement.py` reads ordinary CSV statements and tables and asks when a column is unclear. The newcomer's files work unchanged and all 3 mistakes are found, from Python | `argus verify report.txt --ledger statement.csv` still ends in an error; Word files; asking the question on the command line |
-| 4 | Front page | A proof that the unmodified engine runs in the tab | All of the page |
-| 5 | Sign for what can't be proven | Open items, answers that count only from the checked reviewer, resealing | The screen for it, keeping work on the device, the one-page review sheet |
-| 6 | Put the rest in its place | Nothing | All |
-| 7 | Say only what is shown | `scripts/score_report_check.py`; exam scores in `tests/fixtures/README.md` | One-page README, `PROMISES.md`, `scripts/verify_promises.py` |
-| 8 | Try to break it, twice | Nothing | All, then the one-page script for real reviewers |
+| 2 | Check any report | The engine: `report_text`, `report_grammar`, `report_records`, `report_consistency`, `report_check`. All 7 flawed FinCEN reports caught, no false alarm on the 21 samples. The third blind exam ran at `d2e5433` and **missed the bar**: 48 of 120 true sentences confirmed, 5 wrongly marked false. Its causes (how files are read, everyday wording) are worked in since | A blind round that passes the bar (0 untrue green, at most 2 of 120 true red, at least 72 of 120 confirmed) |
+| 3 | Take files as they are | **Done.** `argus verify report.txt --ledger statement.csv`, Word and Excel, one plain question, `check_report` in Python, the MCP tool `argus_check_report`, `POST /v1/report/check`. All go through `report_files.py` | Nothing known |
+| 4 | Front page | **Built.** `web/src/check/`, the engine packed by `scripts/build_browser_engine.py`, its worker in `web/engine/`, offline through `web/public/sw.js`. `node web/scripts/try_the_page.mjs` uses it in a real Chrome: slow line, network cut, phone, own files | The fresh helper's trial (see stage 8) |
+| 5 | Sign for what can't be proven | **Done.** `signed_review.py`, `report_session.py`, `web/src/check/Sign.tsx`: an open statement blocks signing, a changed byte is noticed, work survives closing the page | FinCEN's own test system, which only Pranesh can register for |
+| 6 | Put the rest in its place | **Done.** The workbench is the operator's console under `/workbench`, and shows nothing without a server. goAML is behind the front, as a draft. The page test presses all 55 controls and the ones that appear later | Nothing known |
+| 7 | Say only what is shown | **Done.** One-page `README.md`, `PROMISES.md`, `scripts/verify_promises.py`, which GitHub runs on every change and the release runs before it publishes. The former README is `docs/MODULES.md` | Nothing known |
+| 8 | Try to break it, twice | Started | Two rounds in a row that find nothing worth fixing, the newcomer rerun word for word, a fourth blind round, the one-page script for real reviewers, the final account |
 
 ## Figures measured so far
 
-| What | Bar in the plan | Blind exam 1 (270 sentences) | Blind exam 2 (270 new sentences) | All 30 sets now (not blind) |
-|---|---|---|---|---|
-| Untrue or unprovable marked green | 0 | **1 of 150** | 0 of 150 | 0 |
-| True marked wrong | at most 2% | **13 of 120 (11%)** | **3 of 120 (2.5%)** | 0 |
-| True confirmed | at least 60% | **59 of 120 (49%)** | **53 of 120 (44%)** | 576 of 710 (81%) |
-| False caught | no bar | 64 of 90 | 59 of 90 | 286 of 397 (72%) |
+| What | Bar in the plan | Blind exam 1 (270 sentences) | Blind exam 2 (270 new) | Blind exam 3 (270 new) | All 36 sets now (not blind) |
+|---|---|---|---|---|---|
+| Untrue or unprovable marked green | 0 | **1 of 150** | 0 of 150 | 0 of 150 | 0 |
+| True marked wrong | at most 2% | **13 of 120 (11%)** | **3 of 120 (2.5%)** | **5 of 120 (4.2%)** | 0 |
+| True confirmed | at least 60% | **59 of 120 (49%)** | **53 of 120 (44%)** | **48 of 120 (40%)** | 672 of 830 (81%) |
+| False caught | no bar | 64 of 90 | 59 of 90 | 47 of 90 | 355 of 487 (73%) |
 
-Two rounds of 58 true sentences each on new accounts, written by the AI that works on the checker and scored before any change (`tests/fixtures/report_own`): 27 and 27 confirmed (47%), 3 and 2 wrongly marked false, 0 of 48 others confirmed. This, not the 81%, is what to expect of new sentences until the third exam.
+The AI that works on the checker also wrote practice accounts and scored them before changing anything (`tests/fixtures/report_own`): 47% in the first two rounds, 62 to 77% later. The third exam then came to 40%, so practice rounds are no guide.
 
-Only the blind columns say anything about new sentences. The plan says a missed mark gets published, so exams 1 and 2 stay in the record whatever exam 3 brings.
+Only the blind columns say anything about new sentences. The plan says a missed mark gets published, so all three stay in the record whatever comes next.
 
 ## Tests
 
 - `tests/test_report_check.py::test_most_labelled_sentences_are_settled` is green since `d56154a`. Its bar is still 70%.
 - The help command's 150 ms limit is measured as installed (81 ms here). It failed on this laptop because `PYTHONDONTWRITEBYTECODE=1` is set, so the source was compiled at every start.
-- After stage 1 every test file was run here once, in groups, and passed. All 34 journeys passed, each with proof that its check can fail. Not run here: the whole suite at once, coverage, the whole planted-bug run.
-- All 34 journeys passed once by script, the incident drill passed, and the canary gave 52 true and 28 caught of 80. The full suite, coverage and planted-bug runs belong on GitHub.
+- GitHub runs everything on the draft pull request (https://github.com/praneshrajan07-bit/Argus/pull/1): the whole suite on four Python versions with and without Z3, coverage, every planted fault, every journey, and the promises with the page in a real Chrome. Read its state with the `ccd_pr` tools. Its minutes are limited, so push in batches.
+- A planted fault whose quick test does not notice it falls back to the whole suite and times out on GitHub ("INCOMPETENT"). Give it a test that notices at once.
 
 ## Things learned the hard way
 
@@ -70,6 +70,9 @@ Only the blind columns say anything about new sentences. The plan says a missed 
 
 - **A file can hold other people's transactions.** "There were 10 transactions" turned green because ten people had one each. Every sentence is now judged twice, on the customer's own transactions and on all of them (`_settle_whose` in `report_check.py`).
 - Chrome refuses a script or style beside a page opened from disk once the page pins its hash. Exported pages were never checked at all until they became one file.
+- The practice files all wrote `$`. "USD 303,588.57" broke for a day until GitHub's older tests caught it. Titles ("Mr. Smith") were unread until FinCEN's own sample was tried.
+- What failed most in exam 3 was not wording but columns: a `Channel` column that hid the wires, a customer's name repeated on every row.
+- A dedicated worker takes its security policy from its own response. `import()` in it bypasses a replaced `fetch`.
 - OneDrive sometimes holds a file for a moment. Write again after half a second.
 
 ## Setting up on a new computer
