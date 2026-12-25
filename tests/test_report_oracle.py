@@ -8,6 +8,7 @@ import random
 from collections import Counter
 from collections.abc import Iterator, Sequence
 from datetime import date, timedelta
+from itertools import pairwise
 from typing import NamedTuple
 
 import pytest
@@ -143,10 +144,87 @@ def _sentences(rows: Sequence[Row], dice: random.Random) -> Iterator[tuple[str, 
     coming, going = sum(r.cents for r in rows if r.cents > 0), -sum(r.cents for r in rows if r.cents < 0)
     said = off(coming, coming + 100_00)
     yield f"Total credits were {_money(said)} and total debits were {_money(going)}.", said == coming
-    yield f"The account had {off(len(rows))} transactions.", False
-    yield f"The account had {len(rows)} transactions.", True
+    count = off(len(rows))
+    yield f"The account had {count} transactions.", count == len(rows)
     yield ("More money came in than went out." if coming > going else "More money went out than came in."), True
     yield ("More money came in than went out." if coming <= going else "More money went out than came in."), False
+
+
+def _spans(rows: Sequence[Row]) -> Iterator[tuple[str, list[Row], str]]:
+    """Openings that are true, and the set of transactions each one speaks of."""
+    for kind, plural in PLURAL.items():
+        of_kind = [r for r in rows if r.kind == kind]
+        for month in sorted({r.day.month for r in of_kind}):
+            some = [r for r in of_kind if r.day.month == month]
+            if len(some) > 1:
+                yield f"In {some[0].day:%B} {some[0].day.year}, there were {len(some)} {plural}.", some, plural
+        for who in sorted({r.who for r in of_kind if r.who}):
+            some = [r for r in of_kind if r.who == who]
+            if len(some) > 1:
+                yield f"{len(some)} {plural} {'were received from' if some[0].cents > 0 else 'were paid to' if kind == 'check' else 'were sent to'} {who}.", some, plural
+        for place in sorted({r.branch for r in of_kind if r.branch}):
+            some = [r for r in of_kind if r.branch == place]
+            if len(some) > 1 and kind == "cash deposit":
+                yield f"{len(some)} cash deposits were made at the {place} branch.", some, plural
+        for one, two in pairwise(of_kind):
+            article = "an" if kind[0] in "AiO" or kind.startswith("outgoing") else "a"
+            yield f"On {_day(one.day)}, there was {article} {kind} of {_money(one.cents)}. On {_day(two.day)}, there was {article} {kind} of {_money(two.cents)}.", [one, two], plural
+
+
+def _paragraphs(rows: Sequence[Row], dice: random.Random) -> Iterator[tuple[str, bool]]:
+    """An opening and a sentence that points back to it. The truth is that of the set the opening spoke of, and of no other."""
+    def total(some: Sequence[Row]) -> int:
+        return sum(abs(r.cents) for r in some)
+
+    openings = list(_spans(rows))
+    for opening, some, plural in dice.sample(openings, min(12, len(openings))):
+        of_kind = [r for r in rows if r.kind == some[0].kind]
+        true_sum, true_most, true_least = total(some), max(abs(r.cents) for r in some), min(abs(r.cents) for r in some)
+        said = dice.choice((true_sum, true_sum, total(of_kind), total(rows), true_sum + 100_00))
+        most = dice.choice((true_most, true_most, max(abs(r.cents) for r in of_kind), max(abs(r.cents) for r in rows), true_most + 100))
+        between = dice.choice(("", "", "The customer is a student. ", "\n\n"))
+        pointing = dice.choice(("These", "Those", "The", "Such"))
+        yield f"{opening} {between}{pointing} {plural} totaled {_money(said)}.", said == true_sum
+        yield f"{opening} These transactions totaled {_money(said)}.", said == true_sum
+        yield f"{opening} The total amount was {_money(said)}.", said == true_sum
+        yield f"{opening} The amounts ranged from {_money(true_least)} to {_money(most)}.", most == true_most
+        yield f"{opening} The {plural} ranged from {_money(true_least)} to {_money(most)}.", most == true_most
+        yield f"{opening} The largest amount was {_money(most)}.", most == true_most
+        yield f"{opening} The largest of these {plural} was {_money(most)}.", most == true_most
+        yield f"{opening} None of these {plural} exceeded {_money(most)}.", true_most <= most
+        yield f"{opening} Each of these {plural} was under {_money(most + 1)}.", true_most < most + 1
+        count = dice.choice((len(some), len(some), len(of_kind), len(rows)))
+        yield f"{opening} These {count} {plural} totaled {_money(true_sum)}.", count == len(some)
+        days = dice.choice((len({r.day for r in some}), len({r.day for r in of_kind})))
+        if days > 1:
+            yield f"{opening} These {plural} were made on {days} different days.", days == len({r.day for r in some})
+        whos = [r.who for r in of_kind if r.who]
+        if whos:
+            who = dice.choice(whos)
+            side = "were received from" if some[0].cents > 0 else "were paid to" if some[0].kind == "check" else "were sent to"
+            yield f"{opening} These {plural} {side} {who}.", {r.who for r in some} == {who}
+            yield f"{opening} All of the {plural} {side} {who}.", {r.who for r in some} == {who}
+        if some[0].branch:
+            place = dice.choice([r.branch for r in of_kind])
+            yield f"{opening} These {plural} were made at the {place} branch.", {r.branch for r in some} == {place}
+        other, others, other_plural = dice.choice(openings)
+        if other_plural != plural:
+            yield f"{opening} {other} These {other_plural} totaled {_money(total(others))}.", True
+            wide = total([r for r in rows if r.kind == others[0].kind])
+            yield f"{opening} {other} These {other_plural} totaled {_money(wide)}.", wide == total(others)
+            yield f"{opening} {other} The {plural} totaled {_money(said)}.", said == true_sum
+    for month in sorted({r.day.month for r in rows}):
+        inside = [r for r in rows if r.day.month == month]
+        for kind, plural in PLURAL.items():
+            there = [r for r in inside if r.kind == kind]
+            count = dice.choice((len(there), len([r for r in rows if r.kind == kind])))
+            if count > 1:
+                yield f"The review covered {inside[0].day:%B} {inside[0].day.year}. There were {count} {plural}.", count == len(there)
+    for r in dice.sample(rows, 5):
+        when = dice.choice((r.day, dice.choice(rows).day))
+        same = any(x.day == when and x.kind == "cash deposit" and x.cents == r.cents for x in rows)
+        if r.kind == "cash deposit":
+            yield f"On {_day(when)}, the customer came to the bank. {_money(r.cents)} was deposited in cash.", same
 
 
 def _checked(seed: int) -> tuple[list[str], Counter[str]]:
@@ -156,8 +234,6 @@ def _checked(seed: int) -> tuple[list[str], Counter[str]]:
     wrong: list[str] = []
     tally: Counter[str] = Counter()
     for sentence, true in _sentences(rows, dice):
-        if sentence == f"The account had {len(rows)} transactions.":
-            true = True
         checked = check_text(sentence, records)
         verdict = checked.verdict
         if any(s.status == "NO_CLAIM" for s in checked.statements):
@@ -178,3 +254,30 @@ def test_no_mark_is_wrong_on_random_accounts(group: int) -> None:
         tally += counted
     assert wrong == []
     assert tally["true MATCHES"] > 0.85 * sum(v for k, v in tally.items() if k.startswith("true")), dict(tally)
+
+
+def _paragraphs_checked(seed: int) -> tuple[list[str], Counter[str]]:
+    dice = random.Random(seed)
+    rows = _account(dice)
+    records = Records(read_records(_file(rows)).ledger)
+    wrong: list[str] = []
+    tally: Counter[str] = Counter()
+    for paragraph, true in _paragraphs(rows, dice):
+        status = check_text(paragraph, records).statements[-1].status
+        tally[f"{'true' if true else 'false'} {status}"] += 1
+        if status in ("NO_CLAIM", "CONTRADICTS" if true else "MATCHES"):
+            wrong.append(f"seed {seed}, {'true and' if true else 'false and'} {status}: {paragraph}")
+    return wrong, tally
+
+
+@pytest.mark.parametrize("group", range(4))
+def test_a_sentence_that_points_back_is_judged_on_what_was_said_before(group: int) -> None:
+    """ "In March there were ten cash deposits. These totaled $95,000." The ten decide, not all deposits on file."""
+    wrong: list[str] = []
+    tally: Counter[str] = Counter()
+    for seed in range(group * 100, group * 100 + 3):
+        found, counted = _paragraphs_checked(seed)
+        wrong += found
+        tally += counted
+    assert wrong == []
+    assert tally["true MATCHES"] > 0.6 * sum(v for k, v in tally.items() if k.startswith("true")), dict(tally)

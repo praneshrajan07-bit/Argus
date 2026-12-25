@@ -16,10 +16,11 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
+from functools import partial
 from itertools import combinations, pairwise
 from math import comb
 from typing import Any, Literal
@@ -2483,6 +2484,193 @@ _METHOD_LIST = frozenset("zelle venmo ach wire wires check checks cash card card
 _AFTER_A_CLAUSE = frozenset("and while but as for by which who to from after before with in at because since although though when where during through despite resulting".split())
 
 
+# ── What the sentence before was about ──────────────────────────────────────────────────
+
+_POINTS_BACK = re.compile(r"(?:the\s+)?(?:these|those|such|aforementioned|above|foregoing|said|this|that)\b", re.IGNORECASE)
+_OF_THE_WHOLE = re.compile(r"\b(?:overall|throughout|(?:entire|whole) (?:period|account|statement|review|history)|review period|period (?:under|of) review)\b", re.IGNORECASE)
+_SPEAKS_OF_ALL = frozenset({"the", "every", "whole", "no", "only", "most", "half", "nearly", "but"})
+_VAGUE = frozenset("frequent several numerous multiple many structured suspicious unusual regular repeated large various substantial".split())
+_NOT_CLEAR = "It is not clear which transactions this points back to. The records bear it out for some readings only, or for none that is certain."
+
+
+@dataclass(frozen=True)
+class _Said:
+    """What one statement was about, for the statements after it: "In March he made ten cash deposits. These deposits ..."."""
+
+    rows: int  # a mask over the records
+    sure: bool  # false when the statement has words that may narrow it to fewer rows than were found
+    period: tuple[date, date] | None
+    block: int  # the paragraph it stands in
+
+
+def _groups_of(claims: Iterable[Claim]) -> list[Group]:
+    out: list[Group] = []
+    for claim in claims:
+        parts = claim.other if isinstance(claim.other, tuple) else (claim.other,)
+        out += [g for g in (claim.group, *(p for p in parts if isinstance(p, Group))) if g is not None]
+        out += _groups_of(p for p in parts if isinstance(p, Claim))
+    return out
+
+
+class _Context:
+    """Judges a statement again on the transactions the report has just spoken of.
+
+    "Ten cash deposits were made in March. These deposits totaled $95,000." The second sentence is true or false of the ten,
+    not of every cash deposit on file. When the readings disagree, a person has to say which was meant.
+    """
+
+    def __init__(self, judge: _Judge, said: Sequence[_Said], block: int, again: Callable[[int, bool], _Verdict]) -> None:
+        self.judge = judge
+        self.near = [s for s in said if s.block == block]
+        self.far = [s for s in said if s.block == max((x.block for x in said if x.block < block and x.rows), default=-1)]
+        self.again = again  # (the rows that count, only by figures) -> what becomes of the sentence
+
+    def settle(self, first: _Verdict, dated: bool) -> _Verdict:
+        if first.status not in ("MATCHES", "CONTRADICTS") or not first.claims:
+            return first
+        judge, everything = self.judge, self.judge.everything
+        whole = bool(_OF_THE_WHOLE.search(judge.flat[first.claims[0].start : max(c.end for c in first.claims)]))
+        pointing: list[tuple[int, bool]] = []  # the rows a set could be, and whether it is several
+        generic = elliptic = False
+        groups = _groups_of(first.claims)
+        for group in groups:
+            words = judge.flat[group.start : max(group.head[1], group.start)].strip().lower()
+            bare_amount = _is_an_amount(group, words)
+            back = _POINTS_BACK.match(words) is not None or bare_amount
+            if not back and (whole or not (group.quant in _SPEAKS_OF_ALL or group.pick)):
+                continue
+            fits = 0
+            for meaning in group.meanings:
+                yes, maybe = judge._select((*(c for c in group.conds if c.kind != "rel"), *meaning))
+                fits |= yes | maybe
+            pointing.append((fits, group.plural or bool(group.pick) or group.quant not in ("the", "a", "bare") or (bare_amount and words not in ("the amount", "this amount", "that amount"))))
+            generic = generic or group.label == "transaction"
+            elliptic = elliptic or bare_amount
+        nearest, sure, wider = everything, True, [everything]
+        found = False
+        for fits, several in pointing:
+            rows, certain, unions = self._spoken_of(fits, several, self.near)
+            if not rows:  # a new paragraph, but it still speaks of what the last one told
+                rows, still, unions = self._spoken_of(fits, several, self.far)
+                certain = certain and still
+            sure = sure and certain
+            if rows:
+                found = True
+                nearest &= ~fits | rows
+                wider += [everything & ~fits | u for u in unions]
+        if elliptic and not found:
+            return _open(first, "The sentence does not say which transactions the amount is about.")
+        if not found and not dated and not whole:
+            period = next((s.period for s in reversed(self.near) if s.period is not None), None)
+            if period is not None:
+                yes, maybe = judge._select((Cond("day", period),))
+                nearest = yes | maybe
+        if not sure:
+            return _open(first, "The sentence before may speak of fewer transactions than your records show, so it is not certain which this one means." if first.status == "MATCHES" else _NOT_CLEAR)
+        if nearest == everything:
+            return first
+        now = self.again(nearest, first.status == "CONTRADICTS")
+        if now.status == "MATCHES":
+            return now
+        if first.status == "MATCHES":
+            what = "the transactions the report has just spoken of" if found else "the dates the report has just spoken of"
+            return _open(first, f"This is true of the whole account, but not of {what}. Check which is meant.")
+        certain = not (generic and len(groups) > 1)
+        if now.status == "CONTRADICTS" and certain and all(self.again(w, True).status == "CONTRADICTS" for w in dict.fromkeys(wider) if w not in (nearest, everything)):
+            return now
+        return _open(first, _NOT_CLEAR)
+
+    @staticmethod
+    def _spoken_of(fits: int, several: bool, said: Sequence[_Said]) -> tuple[int, bool, list[int]]:
+        """The set a phrase points back to: the last one named, or the single events told one after the other. And every wider one."""
+        run = chosen = union = events = 0
+        sure, unions = True, list[int]()
+        for s in reversed(said):
+            rows = s.rows & fits
+            if not chosen:
+                sure = sure and s.sure
+            if not rows:
+                continue
+            union |= rows
+            unions.append(union)
+            if chosen:
+                continue
+            if not several or (rows.bit_count() > 1 and run.bit_count() < 2):
+                chosen = rows
+            elif rows.bit_count() > 1:
+                chosen = run
+            else:
+                run |= rows
+                events += 1
+        chosen = chosen or (run if run.bit_count() > 1 else 0)
+        if run.bit_count() < events:  # two payments of the same amount on one day: which row each sentence meant is not certain
+            sure = False
+        return chosen, sure, [u for u in unions if u.bit_count() > 1 or not several]
+
+
+def _is_an_amount(group: Group, words: str) -> bool:
+    """ "The total amount was $518,501.60": of what, the sentence does not say."""
+    return group.label == "transaction" and all(c.kind == "currency" for c in group.conds) and re.search(r"\bamounts?$", words) is not None
+
+
+def _only_an_amount(judge: _Judge, verdict: _Verdict) -> bool:
+    return verdict.status in ("MATCHES", "CONTRADICTS") and any(_is_an_amount(g, judge.flat[g.start : max(g.head[1], g.start)].strip().lower()) for g in _groups_of(verdict.claims))
+
+
+def _judge_for(judge: _Judge, own_judge: _Judge | None, tokens: Sequence[Token], parser: Parser, piece: Piece) -> _Verdict:
+    verdict = _judge_sentence(judge, tokens, parser, piece.start, piece.end)
+    if own_judge is None:
+        return verdict
+    others = frozenset(t.name.key for t in tokens if t.name is not None and t.name.key.startswith(("party:", "account:")))
+    cited = judge.records.chosen and not any(t.text in _SAYS_WHOSE or (t.name is not None and t.name.key == HOME) for t in tokens)
+    return _settle_whose(_judge_sentence(own_judge, tokens, parser, piece.start, piece.end), verdict, others, of_those_cited=cited)
+
+
+def _judge_within(judge: _Judge, own_judge: _Judge | None, tokens: Sequence[Token], parser: Parser, piece: Piece, rows: int, only_by_figures: bool) -> _Verdict:
+    """The same sentence, as if the file held only these rows."""
+    near = _Judge(judge.flat, judge.records)
+    near.everything = rows
+    near.by_figures_only = judge.by_figures_only or only_by_figures
+    own = None
+    if own_judge is not None:
+        kept = {r.record_id for r in judge._rows_of(rows)}
+        own = _Judge(judge.flat, own_judge.records)
+        own.everything = sum(1 << i for i, r in enumerate(own.rows) if r.record_id in kept)
+        own.by_figures_only = near.by_figures_only
+    return _judge_for(near, own, tokens, _again(parser, tokens), piece)
+
+
+def _what_was_said(judge: _Judge, verdict: _Verdict, tokens: Sequence[Token], parser: Parser, reading: Reading, block: int, place_of: Mapping[str, int]) -> _Said:
+    rows = 0
+    for record_id in (*(r.record_id for r in verdict.rows), *(i for p in verdict.problems for i in p.record_ids)):
+        rows |= place_of.get(record_id, 0)
+    days = [d for f in reading.facts if f.kind in ("DAY", "SPAN") for d in (f.first, f.last) if d is not None]
+    period = (min(days), max(days)) if days else None
+    sure = True
+    if verdict.status == "NEEDS_A_PERSON" and rows:
+        sure = False
+    elif verdict.status == "NEEDS_A_PERSON":
+        group, _ = _lead_of(_again(parser, tokens), reading) if tokens else (None, None)
+        if group is not None:
+            when = (Cond("day", period),) if period is not None else ()
+            for meaning in group.meanings:
+                yes, maybe = judge._select((*(c for c in group.conds if c.kind != "rel"), *meaning, *when))
+                rows |= yes | maybe
+        known = VOCABULARY | GLUE | judge.records.memo_words
+        sure = (group is None and not any(f.kind == "MONEY" for f in reading.facts)) or _only_vague([t.text for t in tokens if t.kind == "w" and t.text not in known and t.text != "'s"])
+    return _Said(rows, sure, period, block)
+
+
+def _only_vague(strange: Sequence[str]) -> bool:
+    """ "Mr. Smith made frequent cash deposits": it stays open for a word that does not make them fewer."""
+    return bool(strange) and all(word in _VAGUE for word in strange)
+
+
+def _open(verdict: _Verdict, reason: str) -> _Verdict:
+    spans = tuple((c.start, c.end) for c in verdict.claims)
+    return _Verdict("NEEDS_A_PERSON", reason, verdict.rows, (), (), spans, verdict.claims)
+
+
 # ── The whole report ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -2563,8 +2751,14 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
     listed: dict[int, list[Row]] = {}
     borne_out: dict[int, Statement] = {}  # statements that contradict an earlier one and agree with the records
     pronoun_safe = True
+    told: list[_Said] = []
+    block, last_piece = 0, None
+    place_of = {r.record_id: 1 << i for i, r in enumerate(records.rows)} if records is not None else {}
     for reading, facts in zip(readings, values, strict=True):
         piece = reading.piece
+        if last_piece is not None and re.search(r"\n[^\S\n]*\n", text[last_piece.end : piece.start]) and not (piece.item and piece.lead is not None and piece.lead in (last_piece.lead, reading.index - 1)):
+            block += 1
+        last_piece = piece
         body = text[piece.start : piece.end]
         problems = list(inside.get(reading.index, []))
         if _is_heading(flat, piece, reading) or (not problems and is_method_note(body)):
@@ -2578,14 +2772,20 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
         parser = Parser(tokens, printed=records.printed, home_known=records.home_known, pronoun_safe=pronoun_safe, memo_words=records.memo_words, inherited=under[1] if under else None, period=under[2] if under else None,
                         account_words=records.account_words)
         # The same words, read with the same dates in the same place of a list, are judged once. Only what is typed is judged again.
-        same = (flat[piece.start : piece.end], pronoun_safe, by_figures_only, under[1:] if under else None, tuple((f.kind, f.start - piece.start, f.amount, f.currency, f.first, f.last, f.minute, f.problem) for f in facts))
+        around = tuple(s for s in told if s.block >= max((x.block for x in told if x.block < block and x.rows), default=block))
+        same = (flat[piece.start : piece.end], pronoun_safe, by_figures_only, under[1:] if under else None, tuple((s.rows, s.sure, s.period, s.block == block) for s in around), tuple((f.kind, f.start - piece.start, f.amount, f.currency, f.first, f.last, f.minute, f.problem) for f in facts))
         remembered = records.judged.get(same)
         try:
-            verdict = _moved_by(remembered[1], piece.start - remembered[0]) if remembered is not None else _judge_sentence(judge, tokens, parser, piece.start, piece.end) if tokens else _Verdict("NEEDS_A_PERSON", "Your records do not show this either way.")
-            if own_judge is not None and tokens and remembered is None:
-                others = frozenset(t.name.key for t in tokens if t.name is not None and t.name.key.startswith(("party:", "account:")))
-                cited = records.chosen and not any(t.text in _SAYS_WHOSE or (t.name is not None and t.name.key == HOME) for t in tokens)
-                verdict = _settle_whose(_judge_sentence(own_judge, tokens, parser, piece.start, piece.end), verdict, others, of_those_cited=cited)
+            if remembered is not None:
+                verdict = _moved_by(remembered[1], piece.start - remembered[0])
+            elif not tokens:
+                verdict = _Verdict("NEEDS_A_PERSON", "Your records do not show this either way.")
+            else:
+                verdict = _judge_for(judge, own_judge, tokens, parser, piece)
+                if around:
+                    verdict = _Context(judge, around, block, partial(_judge_within, judge, own_judge, tokens, parser, piece)).settle(verdict, any(f.kind in ("DAY", "SPAN") for f in facts) or any(c.dated() for c in verdict.claims))
+                elif _only_an_amount(judge, verdict):
+                    verdict = _open(verdict, "The sentence does not say which transactions the amount is about.")
             if remembered is None:
                 if len(records.judged) >= _REMEMBERED:
                     records.judged.clear()
@@ -2604,6 +2804,7 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
         concluded = _conclude(reading, body, verdict, problems, hidden, one_account)
         if problems and verdict.status == "MATCHES":
             borne_out[len(results)] = _conclude(reading, body, verdict, [], hidden, one_account)
+        told.append(_what_was_said(judge, verdict, tokens, parser, reading, block, place_of))
         results.append(replace(concluded, figures=_look_up(flat, tokens, records)) if concluded.status == "NEEDS_A_PERSON" else concluded)
         strangers.update(_names_not_on_file(flat, piece, tokens))
         mentioned.update(r.record_id for r in verdict.rows)

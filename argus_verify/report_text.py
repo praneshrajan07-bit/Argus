@@ -81,6 +81,8 @@ _STARTERS = frozenset(
     "subject deposits wires checks withdrawals based to".split()
 )
 _BULLET_RE = re.compile(r"\s*(?:[-*]\s+|\(?\d{1,2}[.)]\s+|\(?[A-Za-z]\)\s+|[A-Z]\.\)\s+)")
+_SETS = frozenset("those such several two three four five six seven eight nine ten eleven twelve every some most none cash checks wires deposits withdrawals transfers payments outgoing incoming".split())
+_COUNTS_RE = re.compile(r"\s+\d{1,4}\s+(?:[A-Za-z-]+\s+){0,3}(?:deposits?|withdrawals?|wires?|transfers?|payments?|checks?|transactions?|purchases?)\s+(?:[A-Za-z]+\s+){0,2}(?:was|were|came|went|totaled|totaling)\b")
 _END_RE = re.compile(r"[.!?]+[\"')\]]*(?=\s|$)")
 _PAGE_NUMBER_RE = re.compile(r"\s*(?:page\s+)?\d{1,4}\s*$", re.IGNORECASE)
 
@@ -205,7 +207,9 @@ def _ends_sentence(flat: str, dot: int, after: int, block_start: int) -> bool:
     following = re.match(r"\s+[\"'(\[]*([A-Za-z]+|\d)", flat[after:])
     next_word = following.group(1) if following else ""
     if word in _ABBREVIATIONS or (len(word) == 1 and word.isalpha()):
-        return word in _CAN_END and next_word[:1].isupper() and next_word.lower() in _STARTERS
+        if word in _CAN_END and next_word.isdigit():  # "... to Orchid Bay Trading Co. 2 cash deposits were made ..."
+            return _COUNTS_RE.match(flat, after) is not None
+        return word in _CAN_END and next_word[:1].isupper() and next_word.lower() in _STARTERS | _SETS
     return not (next_word and next_word[0].islower())
 
 
