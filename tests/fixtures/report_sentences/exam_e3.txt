@@ -1,0 +1,45 @@
+T|From January 8, 2024 through February 20, 2024, four checks with a combined value of $24,510.75 were deposited by mobile device.
+F|The mobile check deposits ranged in amount from $4,875.00 to $7,145.50.
+T|Two of the mobile check deposits, for $6,240.00 and $7,415.50, were later returned.
+U|Both returned checks had been drawn on the closed account of a construction company in another state.
+F|Three of the deposited checks were returned between January 8, 2024 and March 1, 2024.
+T|The value of the returned checks was $13,655.50.
+T|The $6,240.00 check deposited on January 16, 2024 was returned six days later, after $4,500.00 had already left the account through a transfer to savings and a payment to Corin Maddow.
+F|The $7,415.50 check was returned on February 8, 2024.
+T|The account was overdrawn by $389.74 once the returned check and the $15.00 fee had posted on January 22, 2024.
+F|The account was never overdrawn between January 8, 2024 and March 1, 2024.
+U|The customer explained that an online employer had offered $500.00 for each check deposited and forwarded.
+T|The lowest balance of the period, negative $3,338.74, was recorded on February 8, 2024.
+T|Five person-to-person payments totaling $11,000.00 were sent to two individuals, Corin Maddow and Neve Astbury.
+F|Person-to-person payments out of the account averaged $2,750.00.
+T|Corin Maddow was paid three times, for a total of $6,500.00.
+F|Neve Astbury received $4,500.00 in three separate person-to-person payments.
+U|Corin Maddow and the account holder were roommates at the time of the payments.
+F|On January 18, 2024, Corin Maddow paid $2,500.00 into the account.
+T|In the two days after the $7,415.50 deposit of January 29, 2024, payments of $2,500.00 each were sent to Corin Maddow and Neve Astbury.
+F|The first payment to Neve Astbury was made before the first payment to Corin Maddow.
+U|Neve Astbury forwarded the $4,500.00 to an account at a different bank on the day it arrived.
+T|Ashgrove Homeowners Assoc made two ACH payments of $3,100.00 each into the account, on January 25, 2024 and February 15, 2024.
+F|On February 15, 2024, Ashgrove Homeowners Assoc sent $3,100.00 to the account by wire transfer.
+U|The two $3,100.00 credits from Ashgrove Homeowners Assoc were compensation for snow removal and grounds work.
+T|All three ATM withdrawals were for $500.00, and two of them were made on February 2, 2024.
+F|ATM withdrawals for the period totaled $2,000.00.
+T|The sole cash deposit, $1,800.00 on February 9, 2024, was not enough to return the account to a positive balance.
+F|The $1,800.00 in cash was deposited at the Alder Street branch on February 9, 2024.
+U|The $1,800.00 in cash deposited on February 9, 2024 was borrowed from a family member.
+T|Activity with the linked savings account consisted of $2,000.00 transferred out on January 17, 2024 and $900.00 transferred in on March 1, 2024.
+T|The account stood at $6,023.15 after the last transaction on March 1, 2024.
+F|After the purchase at Harkwell Nursery on February 26, 2024, the account balance was $5,213.15.
+U|The $5,980.25 check deposited on February 20, 2024 was also counterfeit.
+T|The largest single credit to the account was the $7,415.50 mobile check deposit made on January 29, 2024.
+F|A $34.00 overdraft fee was assessed on January 22, 2024.
+T|Fees for the period came to $64.00, consisting of two returned item fees of $15.00 and one overdraft fee of $34.00.
+U|The mobile deposits were submitted from a device that had also been used to access four unrelated customer accounts.
+T|The average mobile check deposit was approximately $6,127.69.
+T|Two card purchases, one at Tillery Fuel Stop and one at Harkwell Nursery, together amounted to $480.54.
+F|A card purchase of $62.18 was made at Harkwell Nursery on January 9, 2024.
+T|Checks deposited by mobile device represented about 73 percent of all credits to the account.
+F|Payments to Corin Maddow accounted for less than half of the money sent out by person-to-person payment.
+U|The bank had reported a related account in October 2023 for deposits of altered checks totaling $9,300.00.
+T|The $5,980.25 deposited on February 20, 2024 was followed the next day by a $2,000.00 payment to Neve Astbury.
+U|Bank staff attempted to reach the customer by telephone on three occasions without success.

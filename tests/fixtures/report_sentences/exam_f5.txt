@@ -1,0 +1,45 @@
+U|Achterberg opened the app account with a false date of birth.
+F|The app charged a fee of $11.80 on the $1,180.00 instant transfer of July 9, 2024.
+F|The $1,300.00 moved to Northfall Credit Union on July 27, 2024 was sent as an instant transfer.
+F|The four payments to Idris Pemberton averaged $1,060.25.
+F|Achterberg sent more money to Idris Pemberton than to the Northfall Credit Union account.
+T|Achterberg sent four payments to Idris Pemberton, worth $4,025.00 in all.
+T|Nine of the 12 incoming payments, or three quarters of them, arrived in July 2024.
+F|Priya Lindqvist sent $750.00 to Achterberg on July 21, 2024.
+U|The payment to Marguerite Sable was declined because the app's fraud team had flagged the recipient.
+T|Colette Marsh paid Achterberg twice, sending $600.00 on July 8, 2024 and $900.00 on July 19, 2024.
+F|Achterberg made six payments to Idris Pemberton between July 12 and August 15, 2024.
+F|All of the payments Achterberg received were for less than $1,000.00.
+U|The payments were deposits on a rental apartment that Achterberg does not own.
+F|Wren Castellane paid Achterberg $550.00 on July 12, 2024.
+U|Achterberg found the people who sent money through an online classified advertisement.
+T|The incoming payments came from 11 different people.
+T|A payment of $900.00 that Achterberg tried to send to Marguerite Sable on July 23, 2024 was declined.
+T|In August 2024, Achterberg received three payments adding up to $2,405.00.
+F|Achterberg's $900.00 payment to Marguerite Sable on July 23, 2024 went through successfully.
+F|Payments received during July 2024 came to $6,900.00.
+T|Twenty-five minutes after Tobiah Renwick's $1,200.00 payment arrived on July 22, 2024, Achterberg sent $1,000.00 to Idris Pemberton.
+T|Incoming payments ranged from $480.00 to $1,200.00.
+T|The $1,100.00 received from Noor Easterling on August 2, 2024 was followed the next day by a payment of the same amount to Idris Pemberton.
+F|The $480.00 payment that arrived on August 7, 2024 was sent by Lucinda Farrow.
+U|The $4,180.00 moved to Northfall Credit Union was withdrawn in cash within hours of reaching the account there.
+T|The only card purchase in the export was $389.99 spent at Cobalt Electronics on July 31, 2024.
+T|Achterberg made four transfers totaling $4,180.00 from the app to a Northfall Credit Union account ending in 7731.
+T|The $600.00 that Benicio Thorne paid on July 8, 2024 carried the note "deposit unit 4B".
+T|On July 26, 2024, Halina Dove and Jarrett Umber each sent Achterberg $650.00.
+U|Achterberg bought a laptop at Cobalt Electronics for $389.99 and resold it the following week.
+T|On July 12, 2024, three people sent Achterberg a combined $2,000.00, and later that same day Achterberg sent $1,500.00 to Idris Pemberton.
+T|On August 9, 2024, Achterberg sent $200.00 to Tobiah Renwick with a note that read "partial refund sorry".
+F|The first incoming payment in the export was sent by Benicio Thorne.
+U|Achterberg controlled a second app account under another name, which took in a further $3,300.00 in July 2024.
+T|The three instant transfers to the credit union cost Achterberg $43.20 in fees.
+T|The last activity in the export is a $425.00 payment to Idris Pemberton on August 15, 2024.
+F|Achterberg received $1,100.00 from Idris Pemberton on August 3, 2024.
+U|Benicio Thorne told police that no keys were ever handed over for the unit on which $600.00 had been paid.
+F|Tobiah Renwick was the only person who paid Achterberg more than once.
+T|On average, the payments Achterberg received were worth about $750 each.
+T|Between July 8 and August 12, 2024, Rowan Achterberg received 12 payments totaling $9,005.00 through the app.
+T|The largest single payment received was $1,200.00, which Tobiah Renwick sent on July 22, 2024.
+U|Several of the people who paid Achterberg were college students moving to the area for the first time.
+F|On August 12, 2024, Achterberg moved $1,250.00 to Northfall Credit Union before Lucinda Farrow's $825.00 payment came in.
+U|Idris Pemberton, who received $4,025.00 from Achterberg, is Achterberg's roommate.

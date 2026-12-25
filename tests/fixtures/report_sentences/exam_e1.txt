@@ -1,0 +1,45 @@
+T|Between March 4, 2019 and April 16, 2019, nine cash deposits totaling $77,400.00 were credited to the account.
+T|No single cash deposit reached $10,000.00; the largest, $9,900.00, was made on March 22, 2019.
+U|The depositor kept each transaction below $10,000.00 in order to avoid the filing of a Currency Transaction Report.
+F|Cash deposited at the Pier Street branch over the review period came to $29,750.00.
+T|On March 11, 2019, cash was deposited at two different branches, $9,800.00 at Elmsford Road and $6,700.00 at Quarry Lane, for a combined $16,500.00.
+U|The same individual conducted both of the cash deposits made on March 11, 2019.
+T|Three wires totaling $50,650.00 were sent to Brellington Trade Ltd in Hong Kong between March 7 and March 26, 2019.
+F|The second wire to Brellington Trade Ltd, in the amount of $14,900.00, was sent on March 18, 2019.
+F|In all, five outgoing wires left the account between March 7, 2019 and April 5, 2019.
+T|The fourth and last outgoing wire, for $16,800.00, was sent on April 5, 2019 to Ostrey Freight Partners in Singapore.
+U|Tidewater Lantern Supply LLC reported expected annual revenue of $180,000.00 when the account was opened.
+T|The credit union charged a $30.00 fee on each of the four outgoing wires, or $120.00 altogether.
+F|On April 3, 2019, a cash deposit of $9,500.00 was made at the Quarry Lane branch.
+T|The $17,500.00 wire of March 7, 2019 went out two days after the second of two cash deposits that together amounted to $18,650.00.
+T|Once the wire and the related fee had posted on March 15, 2019, the account was left with a balance of $1,871.18.
+F|The largest outgoing wire of the review period went to Ostrey Freight Partners.
+U|Brellington Trade Ltd shares its registered address with a company controlled by a relative of the business owner.
+F|On March 21, 2019, $9,600.00 in cash was withdrawn at the Pier Street branch.
+T|Corvane Payroll Svc debited the account three times during the period, each time for exactly $3,187.42.
+F|Debits to Corvane Payroll Svc added up to $9,652.26 for the period.
+T|Checks 1182 and 1183 were each paid in the amount of $1,450.00.
+U|The owner told branch staff that the cash represented walk-in sales at two seasonal craft markets.
+T|The average of the nine cash deposits was $8,600.00.
+F|Every cash deposit made during the period was larger than $5,000.00.
+T|Each of the three branches involved took in three of the nine cash deposits.
+U|A prior suspicious activity report, filed in November 2017, described $112,300.00 in cash deposits by the same business.
+T|Six of the cash deposits, representing $54,650.00, were made in March 2019.
+F|More cash was deposited in April 2019 than in March 2019.
+T|The balance reached its highest level of the review period, $23,736.93, on March 22, 2019.
+F|The $18,250.00 wire to Brellington Trade Ltd was sent before the cash deposits of $9,600.00 and $9,900.00 were made.
+U|The $18,250.00 wire of March 26, 2019 paid for a container of lighting fixtures that was never shipped.
+T|The only item deposited by mobile device was a check for $2,365.75 on March 19, 2019.
+F|On March 19, 2019, $2,365.75 in currency was deposited to the account.
+T|Outgoing wires came to $67,450.00, which is roughly 84 percent of the $80,718.39 debited to the account during the period.
+F|The four outgoing wires averaged $17,862.50.
+T|The account did not receive a single incoming wire during the review period.
+U|A teller at the Pier Street branch noted that the $9,900.00 deposit consisted mainly of worn twenty-dollar bills.
+T|A lone ATM withdrawal of $400.00 was made on March 14, 2019.
+F|The balance never dropped below $1,000.00 at any point in the review period.
+T|Individual cash deposits ranged from a low of $4,300.00 to a high of $9,900.00.
+F|The first outgoing wire, $17,500.00 on March 7, 2019, was sent to Brellington Trade Ltd in Singapore.
+U|The business also maintains an account at another institution that took in similar cash deposits during the same weeks.
+T|Cash deposits of $8,950.00 on April 2, 2019 and $9,500.00 on April 3, 2019 were followed on April 5, 2019 by a wire of $16,800.00.
+F|The account finished the review period on April 30, 2019 with a balance of $2,367.95.
+U|Ostrey Freight Partners acts as the freight forwarder for the business and invoices it monthly.

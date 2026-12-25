@@ -18,5 +18,8 @@ The files named `exam_` were blind. Each round was written by new helpers and sc
 |---|---|---|---|---|---|---|
 | 1 | `exam_a1` to `exam_b6` | `18539b2` | 59 of 120 | 13 of 120 | 64 of 90 | **1 of 150** |
 | 2 | `exam_c1` to `exam_d6` | `5144985` | 53 of 120 | 3 of 120 | 59 of 90 | 0 of 150 |
+| 3 | `exam_e1` to `exam_f6` | `d2e5433` | 48 of 120 | 5 of 120 | 47 of 90 | 0 of 150 |
+
+The bar for a round is: none of the untrue or unprovable sentences confirmed, at most 2 of 120 true ones wrongly marked false, and at least 72 of 120 true ones confirmed. Every round missed it. Round 3 missed it on both counts of true sentences: more were marked false than in round 2, and fewer were confirmed. The practice rounds in between had scored 62 to 70 percent, so they are no guide to a blind one.
 
 What is not confirmed and not caught is handed to a person. To score any export and its sentences yourself: `python scripts/score_report_check.py <export.csv> <sentences.txt>`.
