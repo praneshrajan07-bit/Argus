@@ -1,0 +1,31 @@
+F|Approximately $340,000 was sent from beneficiaries in Hong Kong and the UAE.
+F|Tobias Renner sent two euro wires to Germany, EUR 12,400 on March 4 and EUR 9,850 on April 5, 2021.
+F|Every wire sent by Calloway Ridge went from a beneficiary outside the United States.
+F|The account sent $212,000 to Jade Meridian Ltd in five checks.
+F|Calloway Ridge Trading LLC sent $212,000 to Jade Meridian Ltd in Hong Kong in five deposits.
+F|Jade Meridian Ltd, based in Panama, was paid $72,500 on March 1, 2021.
+F|Jade Meridian Ltd, located in Germany, received $72,500 on March 1, 2021.
+T|Jade Meridian Ltd, based in Hong Kong, was paid $72,500 on March 1, 2021.
+F|Five wires totaling $212,000 were sent to individuals in Hong Kong.
+T|Five wires totaling $212,000 were sent to a company in Hong Kong.
+F|Calloway Ridge Trading LLC sent $72,500 to an individual in Hong Kong on March 1, 2021.
+F|Calloway Ridge Trading LLC sent $212,000 to one individual.
+F|On March 1, 2021, $72,500 was wired to Jade Meridian, then $75,000 came in from Orchard Lane Capital.
+T|On March 1, 2021, $75,000 came in from Orchard Lane Capital, then $72,500 was wired to Jade Meridian.
+F|On March 1, 2021, $75,000 came in from Orchard Lane Capital, after $72,500 was wired to Jade Meridian.
+F|On March 1, 2021, $72,500 was wired to Jade Meridian, and $75,000 was subsequently received from Orchard Lane Capital.
+F|On March 1, 2021, $72,500 was wired to Jade Meridian, and later that day $75,000 was received from Orchard Lane Capital.
+T|On March 1, 2021, $75,000 was received from Orchard Lane Capital, and later that day $72,500 was wired to Jade Meridian.
+F|Calloway Ridge Trading LLC sent $3,200 to a company in the United States on March 10, 2021.
+F|Every wire Calloway Ridge Trading LLC received came from the United States.
+F|All of the money Calloway Ridge Trading LLC received came from Orchard Lane Capital LLC.
+F|Orchard Lane Capital LLC sent four wires to Jade Meridian Ltd.
+F|Orchard Lane Capital LLC sent four wires totaling $280,000 to Hong Kong.
+F|Tobias Renner, located in the United States, sent two wires totaling EUR 22,250.
+F|Calloway Ridge Trading LLC, based in Hong Kong, sent five wires totaling $212,000 to Jade Meridian Ltd.
+F|Samuel Okonjo received two wires of $3,200.
+F|On March 22, 2021, $90,000 arrived at 3:33 p.m. UTC from Orchard Lane Capital LLC.
+F|On March 22, 2021, $45,000 was wired to Jade Meridian Ltd within 30 minutes of the $90,000 arriving.
+F|In April 2021, Jade Meridian Ltd was the only recipient of wires.
+F|Jade Meridian Ltd was the only recipient of wires in March 2021.
+U|Jade Meridian Ltd, an affiliate, received five wires totaling $212,000.

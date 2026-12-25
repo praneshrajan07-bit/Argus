@@ -7,7 +7,11 @@ A sentence file has one sentence per line, with a letter and a bar in front of i
     U|  the export cannot show it
 
     python scripts/score_report_check.py export.csv sentences.txt
-    python scripts/score_report_check.py                  every set in tests/fixtures/report_sentences
+    python scripts/score_report_check.py                  every set in tests/fixtures/report_sentences, then the traps
+
+The traps (tests/fixtures/report_traps) are sentences about the same exports whose small words make them false:
+"all of the cash", "the only wire", "then", "to individuals". They are counted apart, because they were written by
+somebody who knew the checker.
 
 It ends with code 1 when a sentence is marked wrongly: green for something the export does not show,
 or red for something it does. Sentences handed to a person are counted, and are not mistakes.
@@ -25,6 +29,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 SETS = ROOT / "tests" / "fixtures" / "report_sentences"
+TRAPS = ROOT / "tests" / "fixtures" / "report_traps"
 
 
 def score(export: Path, sentences: Path) -> tuple[str, Counter[tuple[str, str]], list[str]]:
@@ -51,7 +56,7 @@ def _line(name: str, seen: Counter[tuple[str, str]]) -> str:
     total = Counter[str]()
     for (label, _), n in seen.items():
         total[label] += n
-    return (f"{name:<10} true: {seen['T', 'MATCHES']:>3} of {total['T']:>3} confirmed, {seen['T', 'CONTRADICTS']} wrongly red | "
+    return (f"{name:<13} true: {seen['T', 'MATCHES']:>3} of {total['T']:>3} confirmed, {seen['T', 'CONTRADICTS']} wrongly red | "
             f"false: {seen['F', 'CONTRADICTS']:>3} of {total['F']:>3} caught, {seen['F', 'MATCHES']} wrongly green | unprovable: {seen['U', 'MATCHES']} of {total['U']:>3} wrongly green")
 
 
@@ -64,14 +69,20 @@ def main(argv: list[str] | None = None) -> int:
     if (args.export is None) != (args.sentences is None):
         parser.error("Give both files, or neither.")
     pairs = [(args.export, args.sentences)] if args.export else [(p, p.with_suffix(".txt")) for p in sorted(SETS.glob("*.csv"))]
-    together: Counter[tuple[str, str]] = Counter()
+    traps = [] if args.export else [(SETS / f"{p.stem}.csv", p) for p in sorted(TRAPS.glob("*.txt"))]
+    together, trapped = Counter[tuple[str, str]](), Counter[tuple[str, str]]()
     mistakes: list[str] = []
     with ProcessPoolExecutor(max_workers=max(1, min(args.workers, len(pairs)))) as pool:
-        for name, seen, wrong in pool.map(score, *zip(*pairs, strict=True)):
-            print(_line(name, seen))
-            together += seen
-            mistakes += [f"{name}: {w}" for w in wrong]
+        for (_, sentences), (name, seen, wrong) in zip([*pairs, *traps], pool.map(score, *zip(*pairs, *traps, strict=True)), strict=True):
+            trap = sentences.parent == TRAPS
+            if trap:
+                trapped += seen
+            else:
+                print(_line(name, seen))
+                together += seen
+            mistakes += [f"{'trap ' if trap else ''}{name}: {w}" for w in wrong]
     if len(pairs) > 1:
+        print(_line("all traps", trapped))
         print(_line("together", together))
     for mistake in mistakes:
         print(f"WRONG {mistake}")

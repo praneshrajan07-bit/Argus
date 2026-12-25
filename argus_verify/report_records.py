@@ -19,13 +19,16 @@ _KINDS = {
     "checks": "check", "ach": "ach", "direct deposit": "ach", "card": "card", "credit card": "card", "debit card": "card", "pos": "card", "atm": "atm_withdrawal",
     "bitcoin": "crypto", "btc": "crypto", "crypto": "crypto", "usdc": "crypto", "pyusd": "crypto", "stablecoin": "crypto", "money order": "money_order",
     "cashier's check": "money_order", "book transfer": "book", "internal transfer": "book", "transfer": "book", "zelle": "p2p", "venmo": "p2p", "cash app": "p2p",
-    "paypal": "p2p", "fee": "fee", "interest": "interest", "merchant": "merchant", "loan": "loan",
+    "paypal": "p2p", "fee": "fee", "interest": "interest", "merchant": "merchant", "loan": "loan", "cash out": "cash_out", "cash in": "cash_in",
+    "cash or transfer": "unclear",
 }
 KIND_LABELS = {
     "cash_deposit": "cash deposit", "cash_withdrawal": "cash withdrawal", "atm_withdrawal": "ATM withdrawal", "wire": "wire", "check": "check", "ach": "ACH payment",
     "card": "card payment", "crypto": "crypto transfer", "money_order": "money order", "book": "transfer between accounts", "p2p": "person-to-person payment",
     "fee": "fee", "interest": "interest payment", "merchant": "card-sales deposit", "loan": "loan payment", "unknown": "transaction",
+    "cash_out": "cash-out to a bank account", "cash_in": "transfer in from a bank account", "unclear": "cash-out",
 }
+# "Cash Out" in a payment app is a transfer to a bank account, so it is not here.
 CASH_KINDS = frozenset({"cash_deposit", "cash_withdrawal", "atm_withdrawal"})
 
 # Words a bank prints for the method itself. What is left of a description names a person, a firm or a branch.
@@ -47,8 +50,13 @@ _GENERIC_WORDS = frozenset(
 )
 _SAYS_NOTHING = frozenset("deposit deposits credit credits debit debits withdrawal withdrawals customer branch transaction misc miscellaneous counter regular teller in out |".split())
 _COMPANY_WORDS = frozenset(
-    "inc incorporated llc ltd limited corp corporation co company sa ag gmbh fze plc lp llp nv bv trading group holdings services supplies exchange logistics imports exports "
-    "enterprises foods partners capital consulting solutions industries store market grocery bank".split()
+    "inc incorporated llc ltd limited corp corporation co company sa ag gmbh fze plc lp llp nv bv pte pty sarl srl spa trading group holdings services service supplies supply exchange logistics imports "
+    "import exports export enterprises enterprise foods food partners capital consulting solutions industries industrial store stores market markets grocery bank trust fund foundation association "
+    "fabrication roofing cabinetry marine maritime shipping freight cargo contractors contracting construction builders development properties property management realty electric electronics utilities "
+    "utility cooperative insurance medical dental clinic hospital pharmacy drug university college school schools church city county state department agency restaurant cafe coffee bakery hotel motel "
+    "motors auto automotive detailing repair sales wholesale retail outlet mart plaza studio salon nail textiles garments jewelers jewelry metals mining energy oil gas fuel farms agri agricultural "
+    "commodities merchants merchant systems technologies technology tech digital software media communications telecom wireless airlines travel tours equipment rental machinery parts tools hardware "
+    "furniture payroll staffing federal credit union savings financial securities investments ventures international global".split()
 )
 _SHORT_FORMS = {
     "br": "branch", "brch": "branch", "ofc": "office", "st": "street", "ave": "avenue", "av": "avenue", "blvd": "boulevard", "rd": "road", "intl": "international", "co": "company",
@@ -207,6 +215,8 @@ class Records:
             if number and re.search(r"\d", number):
                 self.account_numbers.add(re.sub(r"[^0-9A-Za-z*]", "", number))
         self.account_known = not self.is_statement or bool(self.account_numbers)
+        zone = ledger.reconciliation.get("clock_zone")
+        self.zone = zone if isinstance(zone, str) else "UTC"  # "" when the file prints times and no zone
         self.fees_apart = bool(ledger.reconciliation.get("fees_in_a_column"))  # fees that are not rows of their own
         self.account_words = frozenset(name_words(stated)) - {"account"} if isinstance(stated, str) else frozenset()  # "Business Checking ...7315"
         owners: dict[str, set[str]] = {}
@@ -290,11 +300,15 @@ class Records:
             number = str(note[3]) if len(note) > 3 and note[3] else None
             if number is None and kind == "check" and (m := re.search(r"\b0*(\d{2,10})\b", memo)):
                 number = m.group(1)
-            return Row(tx.id, when.date(), None, ledger.net_amount(tx.id), tx.currency, kind, inflow, keys(tx.source_account_id), keys(tx.target_account_id),
+            clock = note[5] if len(note) > 5 and isinstance(note[5], int) else None
+            return Row(tx.id, when.date(), clock, ledger.net_amount(tx.id), tx.currency, kind, inflow, keys(tx.source_account_id), keys(tx.target_account_id),
                        memo, int(note[0]), True, False, words, other, place, balance, number)
         provenance = ledger.provenance.get(("transactions", tx.id))
         row_number = provenance.row_number if provenance is not None and provenance.row_number > 0 else None
-        return Row(tx.id, when.date(), when.hour * 60 + when.minute, ledger.net_amount(tx.id), tx.currency, kind, inflow,
+        minute = when.hour * 60 + when.minute
+        if isinstance(printed, Sequence) and len(printed) > 5:  # a table that prints no time has none, not midnight
+            minute = printed[5]
+        return Row(tx.id, when.date(), minute, ledger.net_amount(tx.id), tx.currency, kind, inflow,
                    keys(tx.source_account_id), keys(tx.target_account_id), str(printed[1]) if printed else "", int(printed[0]) if printed else row_number,
                    not self.home_accounts or out_of_home or into_home, tx.event_type in ("TRANSFER", "FX_CONVERSION"), name_words(str(printed[1])) if printed else ())
 

@@ -3,8 +3,8 @@
 A statement knows dates, descriptions and amounts. It rarely says whose account it is, and never the
 time of day. This reader keeps to that: it works out which column is which, takes the direction from
 the money columns or the sign, and takes the method only from words in the description. Whatever the
-file does not say stays unknown. When two readings are possible it asks one plain question instead
-of guessing.
+file does not say stays unknown: a row without a clock time has no time, and a time without a zone has
+none either. When two readings are possible it asks one plain question instead of guessing.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ MAX_STATEMENT_ROWS = 100_000
 ACCOUNT_ID = "STATEMENT-ACCOUNT"
 OTHER_SIDE = "OUTSIDE"
 
-Role = Literal["date", "description", "out", "in", "amount", "kind", "balance", "currency", "from", "to", "id", "country_from", "country_to", "account", "check", "status", "side", "branch", "type", "sign"]
+Role = Literal["date", "time", "description", "out", "in", "amount", "kind", "balance", "currency", "from", "to", "id", "country_from", "country_to", "account", "check", "status", "side", "branch", "type", "sign"]
 
 
 class StatementError(LedgerError):
@@ -79,6 +79,8 @@ _HEADER_WORDS: tuple[tuple[Role, str], ...] = (
     ("country_to", r"to country|(?:receiver|recipient|beneficiary|payee|counterparty|destination) country(?: code)?"),
 )
 _HEADERS = tuple((role, re.compile(rf"^(?:{pattern})$")) for role, pattern in _HEADER_WORDS)
+_ZONE_NAMES = r"utc|gmt|e[sd]?t|c[sd]?t|m[sd]?t|p[sd]?t"
+_TIME_ONLY = re.compile(rf"^(?:(?:transaction|posting|posted|event|sent|created|local|payment|transfer) )?time(?: (?:{_ZONE_NAMES}|local(?: time)?))?$")  # a clock time beside a date of its own
 _HEADER_SHORT = {
     "dt": "date", "dte": "date", "amt": "amount", "bal": "balance", "desc": "description", "descr": "description", "dep": "deposit", "deps": "deposits", "wd": "withdrawal", "wdl": "withdrawal",
     "wthdrl": "withdrawal", "curr": "currency", "acct": "account", "chk": "check", "ck": "check", "txn": "transaction", "trans": "transaction", "tran": "transaction", "tx": "transaction", "cd": "code",
@@ -103,12 +105,21 @@ _METHODS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("Venmo", re.compile(r"\bvenmo\b", re.IGNORECASE)),
     ("Cash App", re.compile(r"\bcash\s?app\b|\bsq(?:uare)?\s?\*?cash\b", re.IGNORECASE)),
     ("PayPal", re.compile(r"\bpaypal\b", re.IGNORECASE)),
-    ("Cash", re.compile(r"\bcash\b(?!\s*(?:back|advance))|\bcurrency\b|\bcounter\s+(?:deposit|withdrawal)\b|\bteller\b", re.IGNORECASE)),
+    ("Cash", re.compile(r"\bcash(?:ed)?\b(?!\s*(?:back|advance))|\bcurrency\b|\bcounter\s+(?:deposit|withdrawal)\b|\bteller\b", re.IGNORECASE)),
     ("Interest", re.compile(r"\binterest\b", re.IGNORECASE)),
     ("Loan", re.compile(r"\bloan\b|\bmortgage\b", re.IGNORECASE)),
     ("Transfer", re.compile(r"\b(?:transfer|xfer|trf)\b", re.IGNORECASE)),
 )
+# "Cash Out" in a payment app moves the balance to a bank account. No banknotes change hands, unless a teller does it.
+_CASH_OUT = re.compile(r"\bcash(?:ed)?[\s-]?outs?\b", re.IGNORECASE)
+_CASH_IN = re.compile(r"\bcash[\s-]?ins?\b|\badd(?:ed)?\s+cash\b|\bcash\s+added\b", re.IGNORECASE)
+_AT_A_COUNTER = re.compile(r"\b(?:teller|branch|counter|atm|vault|lobby|drive[\s-]?(?:up|thru|through))\b", re.IGNORECASE)
+_TO_A_BANK = re.compile(r"\b(?:bank|savings|checking|credit\s+union|debit\s+card|instant|standard|linked|external|(?:account|acct|card)\s+ending|x\d{3,4})\b", re.IGNORECASE)
+_CLOCK = re.compile(rf"(?<![\d:])(\d{{1,2}}):(\d{{2}})(?::(\d{{2}})(?:\.\d+)?)?\s*(?:([ap])\.?\s?m\b\.?)?\s*(Z\b|[+-]\d{{2}}:?\d{{2}}\b|(?:{_ZONE_NAMES})\b)?", re.IGNORECASE)
+_OVER_A_COUNTER = re.compile(r"\W*(?:cash|currency|teller|vault|cash\s+(?:drawer|withdrawal|deposit)|(?:bank\s+)?teller\s+\w+)\W*", re.IGNORECASE)  # a "party" that is no party
 _NOT_DONE = re.compile(r"\b(?:fail\w*|cancel\w*|declin\w*|pending|reject\w*|void\w*|expired|denied|returned|reversed|refunded|on hold)\b", re.IGNORECASE)
+_SIDES: tuple[Role, ...] = ("from", "to")
+_CLOCK_COLUMNS: tuple[Role, ...] = ("time", "date")
 _OUT_WORDS = re.compile(r"^(?:d|dr|debit|withdrawal|out|outgoing|outbound|sent|payment|-)$", re.IGNORECASE)
 _IN_WORDS = re.compile(r"^(?:c|cr|credit|deposit|in|incoming|inbound|received|\+)$", re.IGNORECASE)
 
@@ -129,11 +140,15 @@ _LOOSE_HEADERS: tuple[tuple[Role, str, str], ...] = (  # when no exact name fits
 
 def _find_columns(headers: Sequence[str]) -> dict[Role, int]:
     found: dict[Role, int] = {}
+    clocks = [i for i, h in enumerate(headers) if _TIME_ONLY.fullmatch(_clean_header(h))]
     for role, pattern in _HEADERS:
-        for index, header in enumerate(headers):
-            if index not in found.values() and pattern.fullmatch(_clean_header(header)):
-                found[role] = index
-                break
+        fitting = [i for i, h in enumerate(headers) if i not in found.values() and pattern.fullmatch(_clean_header(h))]
+        if role == "date" and any(i not in clocks for i in fitting):  # "Date" beside "Time (UTC)"
+            fitting = [i for i in fitting if i not in clocks]
+        if fitting:
+            found[role] = fitting[0]
+    if "date" in found and (beside := next((i for i in clocks if i not in found.values()), None)) is not None:
+        found["time"] = beside
     for role, wanted, unwanted in _LOOSE_HEADERS:
         clean = [_clean_header(h) for h in headers]
         if role in found or (role == "amount" and ("out" in found or "in" in found)):
@@ -201,19 +216,19 @@ def _dates_need_an_answer(values: Sequence[str]) -> bool | None:
 
 
 def _parse_date(raw: str, day_first: bool, where: str) -> tuple[date, str]:
+    """The day, and whatever is written after it, such as "T09:14:22Z" or " 9:14 AM"."""
     text = raw.strip()
-    clock = re.search(r"[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)", text)
     try:
         m = _NUMERIC_DATE.match(text)
         if m is not None:
             if len(m.group(1)) == 4:
-                return date(int(m.group(1)), int(m.group(2)), int(m.group(3))), clock.group(1) if clock else ""
+                return date(int(m.group(1)), int(m.group(2)), int(m.group(3))), text[m.end() :]
             a, b = int(m.group(1)), int(m.group(2))
-            return (date(_year(m.group(3)), b, a) if day_first else date(_year(m.group(3)), a, b)), ""
+            return (date(_year(m.group(3)), b, a) if day_first else date(_year(m.group(3)), a, b)), text[m.end() :]
         m = _NAMED_DATE.match(text)
         if m is not None:
             day, name, year = (m.group(1), m.group(2), m.group(3)) if m.group(1) else (m.group(5), m.group(4), m.group(6))
-            return date(_year(year), MONTHS[name.lower()], int(day)), ""
+            return date(_year(year), MONTHS[name.lower()], int(day)), text[m.end() :]
         if re.fullmatch(r"\d{8}", text):
             return date(int(text[:4]), int(text[4:6]), int(text[6:])), ""
     except (ValueError, KeyError) as exc:
@@ -221,8 +236,42 @@ def _parse_date(raw: str, day_first: bool, where: str) -> tuple[date, str]:
     raise StatementError(f'{where}: "{raw.strip()}" is not a date I can read.')
 
 
+def _parse_clock(text: str) -> tuple[str, str]:
+    """`("09:14:22", zone)`, or `("", "")` when no time is written. The zone is empty when none is stated."""
+    m = _CLOCK.search(text)
+    if m is None:
+        return "", ""
+    hour, minute, second = int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)
+    if m.group(4):
+        if not 1 <= hour <= 12:
+            return "", ""
+        hour = hour % 12 + (12 if m.group(4).lower() == "p" else 0)
+    if hour > 23 or minute > 59 or second > 59:
+        return "", ""
+    return f"{hour:02d}:{minute:02d}:{second:02d}", _zone(m.group(5) or "")
+
+
+def _zone(text: str) -> str:
+    """One name for a zone however it is written: "UTC", "ET", "CT", "MT", "PT", or an offset such as "-05:00"."""
+    word = text.strip().upper()
+    if word in ("", "Z", "UTC", "GMT", "+00:00", "+0000", "-00:00", "-0000"):
+        return "UTC" if word else ""
+    return word[0] + "T" if word[0].isalpha() else word if ":" in word else f"{word[:3]}:{word[3:]}"
+
+
 def _method(text: str) -> str | None:
     return next((label for label, pattern in _METHODS if pattern.search(text)), None)
+
+
+def _cash_or_app(row: Sequence[str], said: str, *, between_parties: bool) -> str:
+    """What "Cash Out" means here. "Cash or transfer" when the row does not tell a teller from a payment app."""
+    out, into = _CASH_OUT.search(said), _CASH_IN.search(said)
+    whole = " ".join(row)
+    if not (out or into) or _AT_A_COUNTER.search(whole):
+        return "Cash"
+    if _TO_A_BANK.search(whole):
+        return "Cash out" if out else "Cash in"
+    return "Cash or transfer" if between_parties else "Cash"
 
 
 def _above_the_table(lines: Sequence[Sequence[str]]) -> dict[str, str]:
@@ -329,6 +378,8 @@ def read_statement(
     skipped: list[str] = []
     numbers: set[str] = set()
     previous_balance: Decimal | None = None
+    zones: set[str] = set()
+    column_zone = next((_zone(m.group(0)) for role in _CLOCK_COLUMNS if role in columns and (m := re.search(rf"\b(?:{_ZONE_NAMES})$", _clean_header(headers[columns[role]])))), "")
 
     def party(label: str, country: str) -> str:
         account_id = f"ACCT-{label}"[:120]
@@ -354,7 +405,10 @@ def read_statement(
         if _NOT_DONE.search(cell(row, "status")):
             skipped.append(f'Row {number} did not go through: its status is "{cell(row, "status")}".')
             continue
-        when, clock = _parse_date(cell(row, "date"), starts_with_day, where)
+        when, after_the_day = _parse_date(cell(row, "date"), starts_with_day, where)
+        clock, zone = _parse_clock(cell(row, "time") or after_the_day)
+        if clock:
+            zones.add(zone or column_zone)
         inflow: bool | None = None
         if two_columns:
             out_value, in_value = _parse_amount(cell(row, "out"), where), _parse_amount(cell(row, "in"), where)
@@ -393,13 +447,16 @@ def read_statement(
         method = stated or ("Wire" if wires_by_heading else None) or (None if {"type", "kind"} & set(columns) else _method(description)) if has_parties else _method(description) or stated
         if re.search(r"\bfees?\b", cell(row, "type"), re.IGNORECASE):
             method = "Fee"
+        if has_parties and method is None and any(_OVER_A_COUNTER.fullmatch(cell(row, side)) for side in _SIDES):
+            method = "Cash"
+        if method == "Cash":
+            method = _cash_or_app(row, " ".join((cell(row, "type"), cell(row, "kind"), description)), between_parties=has_parties)
         record_id = f"ROW-{number}"
         record: dict[str, Any] = {
             "id": record_id, "amount": decimal_string(abs(value)), "currency": code if re.fullmatch(r"[A-Z]{3,5}", code) else currency,
-            "event_at": f"{when.isoformat()}T{clock or '00:00:00Z'}", "posted_at": f"{when.isoformat()}T{clock or '00:00:00Z'}", "payment_format": method,
+            # The day and the time as printed. A ledger has no field for "zone unknown"; `clock_zone` below says what the file states.
+            "event_at": f"{when.isoformat()}T{clock or '00:00:00'}Z", "posted_at": f"{when.isoformat()}T{clock or '00:00:00'}Z", "payment_format": method,
         }
-        if clock and not re.search(r"(?:Z|[+-]\d{2}:?\d{2})$", clock):
-            record["event_at"] = record["posted_at"] = f"{when.isoformat()}T{clock}Z"
         numbers.add(re.sub(r"[^0-9A-Za-z*]", "", cell(row, "account")))
         if has_parties:
             other = cell(row, "side") or "Unknown"
@@ -415,7 +472,8 @@ def read_statement(
         kind = "" if _OUT_WORDS.match(cell(row, "kind")) or _IN_WORDS.match(cell(row, "kind")) else cell(row, "kind")
         kind = " ".join(filter(None, [cell(row, "type"), kind]))
         extra = [text for i, text in enumerate(row) if i not in used_columns and re.search(r"[A-Za-z]{3}", text)]  # columns with words of their own, such as "Speed: Instant"
-        notes[record_id] = [number, " | ".join(filter(None, [description, " ".join(filter(None, [kind, *extra]))]))[:300], decimal_string(balance) if balance is not None else None, check_number or None, cell(row, "branch")[:80] or None]
+        minute = int(clock[:2]) * 60 + int(clock[3:5]) if clock else None
+        notes[record_id] = [number, " | ".join(filter(None, [description, " ".join(filter(None, [kind, *extra]))]))[:300], decimal_string(balance) if balance is not None else None, check_number or None, cell(row, "branch")[:80] or None, minute]
     if not transactions:
         raise StatementError("I found the columns, but no row with both a date and an amount.")
     numbers.discard("")
@@ -428,6 +486,8 @@ def read_statement(
         source_files=[SourceFileMeta(f"sf-statement-{sha256_hex(raw)[:12]}", "transactions", Path(name).name, sha256_hex(raw), len(raw))],
     )
     ledger.reconciliation = {**ledger.reconciliation, ("table_rows" if has_parties else "statement_rows"): notes}
+    if zones:  # one zone for the whole file, or none that can be relied on
+        ledger.reconciliation["clock_zone"] = next(iter(zones)) if len(zones) == 1 else ""
     if any(re.search(r"\bfees?\b", _clean_header(h)) for h in headers):
         ledger.reconciliation["fees_in_a_column"] = True
     stated_account = " ".join(filter(None, [above.get("type"), next(iter(numbers), "") or above.get("number", "")]))

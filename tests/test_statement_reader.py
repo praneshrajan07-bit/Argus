@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from argus_verify.adapters.statement import StatementError, StatementQuestion, looks_like_statement, read_statement
-from argus_verify.report_check import check_report
+from argus_verify.report_check import check_report, check_text
 from argus_verify.report_records import Records
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -92,6 +92,60 @@ def test_what_cannot_be_read_is_said_in_plain_words(raw: bytes, says: str) -> No
     with pytest.raises(StatementError) as refused:
         read_statement(raw)
     assert says in str(refused.value)
+
+
+# ── Clock times ──
+
+_TIMES = "Date,Time{zone},Type,From,To,Amount\n2024-01-02,09:14:22,Payment,Ann Poe,Bob Ray,+10.00\n2024-01-02,22:47:00,Payment,Ann Poe,Bob Ray,+20.00\n2024-01-05,08:00:00,Payment,Ann Poe,Bob Ray,+30.00\n"
+
+
+@pytest.mark.parametrize(("zone", "sentence", "verdict"), [
+    (" (UTC)", "On January 2, 2024, at 09:14 UTC, Ann Poe sent $10.00 to Bob Ray.", "MATCHES"),
+    (" (UTC)", "On January 2, 2024, at 09:41 UTC, Ann Poe sent $10.00 to Bob Ray.", "CONTRADICTS"),
+    (" (UTC)", "On January 2, 2024, at 9:14 a.m., Ann Poe sent $10.00 to Bob Ray.", "MATCHES"),  # the same minute, no zone named
+    (" (UTC)", "On January 2, 2024, at 4:14 a.m., Ann Poe sent $10.00 to Bob Ray.", "NEEDS_A_PERSON"),  # perhaps another zone
+    (" (UTC)", "On January 2, 2024, at 9:14 a.m. ET, Ann Poe sent $10.00 to Bob Ray.", "NEEDS_A_PERSON"),
+    ("", "On January 2, 2024, at 10:47 p.m., Ann Poe sent $20.00 to Bob Ray.", "MATCHES"),
+    ("", "On January 2, 2024, at 10:47 a.m., Ann Poe sent $20.00 to Bob Ray.", "CONTRADICTS"),
+    ("", "On January 2, 2024, at 10:47 p.m. UTC, Ann Poe sent $20.00 to Bob Ray.", "NEEDS_A_PERSON"),
+    (" (ET)", "On January 2, 2024, at 10:47 p.m. EST, Ann Poe sent $20.00 to Bob Ray.", "MATCHES"),
+])
+def test_a_time_in_a_column_of_its_own(zone: str, sentence: str, verdict: str) -> None:
+    read = read_statement(_TIMES.format(zone=zone))
+    assert read.columns["date"] == "Date"
+    assert read.columns["time"] == f"Time{zone}"
+    assert check_report(sentence, read.ledger, holder="Bob Ray").verdict == verdict
+
+
+def test_a_file_without_times_has_none() -> None:
+    """Midnight would be an invention: "at 12:00 a.m." must not agree with a file that prints only days."""
+    records = Records(read_statement("Date,Type,From,To,Amount\n2024-01-02,Payment,Ann Poe,Bob Ray,+10.00\n2024-01-03,Payment,Ann Poe,Bob Ray,+20.00\n").ledger, holder="Bob Ray")
+    assert {r.minute for r in records.rows} == {None}
+    assert check_text("On January 2, 2024, at 12:00 a.m., Ann Poe sent $10.00 to Bob Ray.", records).verdict == "NEEDS_A_PERSON"
+
+
+@pytest.mark.parametrize(("stamp", "minute"), [("01/31/2024 9:14 PM", 1274), ("Jan 31, 2024 9:14 PM", 1274), ("2024-01-31T21:14:00Z", 1274), ("31 Jan 2024 12:05 am", 5), ("2024-01-31", None), ("01/31/2024 25:99", None)])
+def test_a_time_after_the_date(stamp: str, minute: int | None) -> None:
+    records = Records(read_statement(f'Date,Description,Amount\n"{stamp}",CASH DEPOSIT,5.00\n2024-02-01,CASH WITHDRAWAL,-5.00\n').ledger)
+    assert records.rows[0].minute == minute
+
+
+# ── "Cash Out" ──
+
+
+@pytest.mark.parametrize(("text", "kind"), [
+    ("Date,Type,From,To,Amount\n2024-01-02,Cash Out,Bob Ray,Bank account ending 8092,-10.00\n2024-01-03,Payment,Ann Poe,Bob Ray,+20.00\n", "cash_out"),
+    ("Date,Type,From,To,Amount\n2024-01-02,Cash Out,Bob Ray,Teller 4 Main Street Branch,-10.00\n2024-01-03,Payment,Ann Poe,Bob Ray,+20.00\n", "cash_withdrawal"),
+    ("Date,Type,From,To,Amount\n2024-01-02,Cash Out,Bob Ray,,-10.00\n2024-01-03,Payment,Ann Poe,Bob Ray,+20.00\n", "unclear"),  # the file does not say which
+    ("Date,Description,Amount\n2024-01-02,CASH OUT TELLER 04 MAIN ST BRANCH,-10.00\n", "cash_withdrawal"),
+    ("Date,Description,Amount\n2024-01-02,CASHED OUT TO SAVINGS X4471,-10.00\n", "cash_out"),
+    ("Date,Type,From,To,Amount\n2024-01-02,Withdrawal,Bob Ray,CASH,-10.00\n2024-01-03,Payment,Ann Poe,Bob Ray,+20.00\n", "cash_withdrawal"),
+])
+def test_a_payment_app_cash_out_is_a_transfer_and_a_tellers_is_cash(text: str, kind: str) -> None:
+    records = Records(read_statement(text).ledger, holder="Bob Ray")
+    assert records.rows[0].kind == kind
+    said = check_text("There were no cash withdrawals from the account.", records).verdict
+    assert said == {"cash_out": "MATCHES", "cash_withdrawal": "CONTRADICTS", "unclear": "NEEDS_A_PERSON"}[kind]
 
 
 def test_encodings() -> None:

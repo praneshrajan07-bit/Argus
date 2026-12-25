@@ -1,0 +1,8 @@
+U|On March 8, 2019, two cash deposits were made, the first for $6,400.00 and the second for $9,800.00.
+T|On March 8, 2019, two cash deposits were made, the first for $9,800.00 and the second for $6,400.00.
+F|The cash withdrawal of April 12, 2019 was made at an ATM.
+F|Both wires were sent to Orvane Import LLC on the same day.
+F|Wires of $17,900.00 and $28,000.00 were sent on March 11 and April 2, 2019, respectively.
+F|All of the cash was deposited at three branches in March 2019.
+F|The wires were followed by a cash withdrawal the next day.
+F|After the $28,000.00 wire on March 11, 2019, the balance was $8,815.51.

@@ -1,0 +1,11 @@
+F|Marcus Reyes withdrew $7,150.00 in cash.
+F|Marcus Reyes made four cash withdrawals totaling $7,150.00.
+T|There were no cash withdrawals during the period.
+F|On August 9, 2023, at 10:47 a.m., Marcus Reyes sent $1,800.00 to Hollis Grant.
+T|On August 9, 2023, at 10:47 p.m., Marcus Reyes sent $1,800.00 to Hollis Grant.
+F|Each of the three payments to Hollis Grant was sent before 10:00 p.m.
+T|Each of the three payments to Hollis Grant was sent after 10:00 p.m.
+F|Every incoming payment was under $1,000.
+F|All incoming payments came from Jolene Abernathy.
+F|Hollis Grant received three payments, the first for $2,400.00.
+U|On August 9, 2023, at 10:47 p.m. UTC, Marcus Reyes sent $1,800.00 to Hollis Grant.

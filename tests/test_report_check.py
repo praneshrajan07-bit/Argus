@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -11,11 +12,13 @@ import pytest
 from argus_verify.adapters.statement import read_statement
 from argus_verify.ledger import CanonicalLedger
 from argus_verify.report_check import check_report, check_text
+from argus_verify.report_grammar import Bits, Parser, left_over, tokenize
 from argus_verify.report_records import Records
-from argus_verify.report_text import plain
+from argus_verify.report_text import StatementReader, plain
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SETS = sorted(p.stem for p in (FIXTURES / "report_sentences").glob("*.csv"))
+TRAPS = sorted(p.stem for p in (FIXTURES / "report_traps").glob("*.txt"))
 
 
 def _labelled(name: str) -> tuple[CanonicalLedger, list[tuple[str, str]]]:
@@ -40,6 +43,33 @@ def test_no_labelled_sentence_is_marked_wrongly(verdicts: dict[str, list[tuple[s
     """Never green for a sentence the records do not show, never red for one they do."""
     wrong = [f"{label} {verdict}: {sentence}" for label, verdict, sentence in verdicts[name] if (label != "T" and verdict == "MATCHES") or (label == "T" and verdict == "CONTRADICTS")]
     assert wrong == []
+
+
+@pytest.mark.parametrize("name", TRAPS)
+def test_no_trap_is_marked_wrongly(name: str) -> None:
+    """ "All of the cash", "the only wire", "then", "to individuals": small words that make a sentence false.
+
+    Every one of these was read and passed over once: the figures agreed, and the word that was wrong counted for nothing.
+    """
+    ledger, _ = _labelled(name)
+    records = Records(ledger)
+    lines = (FIXTURES / "report_traps" / f"{name}.txt").read_text(encoding="utf-8").splitlines()
+    found = [(line[0], check_text(line[2:], records).verdict, line[2:]) for line in lines]
+    assert [f for f in found if (f[0] != "T" and f[1] == "MATCHES") or (f[0] == "T" and f[1] != "MATCHES")] == []
+
+
+def test_a_word_nobody_compared_blocks_the_green_mark() -> None:
+    """The last barrier: when a reading agrees but passes over a word, the sentence goes to a person."""
+    ledger, _ = _labelled("case1")
+    records = Records(ledger)
+    text = "Seven cash deposits totaling $62,200.00 were made to the account."
+    tokens = tokenize(text, 0, len(text), [f for f in StatementReader().read(text, 0, len(text), only_values=True) if f.kind != "RANGE"], records)
+    parser = Parser(tokens, printed=records.printed, home_known=True, pronoun_safe=True, memo_words=records.memo_words)
+    claims = next(parser.sentences())
+    assert left_over(tokens, claims) == []
+    dropped = replace(claims[0], scope=Bits())  # the same reading, had the grammar lost "to the account" ...
+    without_total = replace(dropped, group=replace(dropped.group, bits=Bits()) if dropped.group else None)  # ... and the total
+    assert "totaling" in [t.text for t in left_over(tokens, (without_total,))]
 
 
 def test_most_labelled_sentences_are_settled(verdicts: dict[str, list[tuple[str, str, str]]]) -> None:

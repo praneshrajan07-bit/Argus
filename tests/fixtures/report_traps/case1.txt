@@ -1,0 +1,109 @@
+F|All of the cash was deposited at Elmwood.
+F|All cash was deposited at the Elmwood branch.
+F|Most of the cash was deposited at Downtown.
+F|The cash was deposited at Elmwood.
+T|Cash was deposited at Elmwood.
+F|Most of the cash deposits were made at Riverside.
+F|The majority of the cash deposits were made at Riverside.
+F|Nearly all of the cash was deposited at Elmwood.
+F|Nearly all of the cash deposits were made at Elmwood.
+F|Almost every cash deposit was made at Elmwood.
+F|Cash was deposited mainly at Riverside.
+F|Cash was deposited exclusively at Elmwood.
+F|Cash was deposited only at Elmwood.
+F|Half of the cash deposits were made at Elmwood.
+F|All but two of the cash deposits were made at Elmwood.
+F|All but one of the cash deposits were under $9,000.
+T|All but one of the cash deposits were over $9,000.
+F|Seven cash deposits were made, all but one of them at Elmwood.
+F|Seven cash deposits were made, mostly at Downtown.
+F|Cash was deposited at all four branches.
+F|Cash was deposited at every branch except Downtown.
+F|Cash was first deposited at Riverside.
+F|Cash was last deposited at Elmwood.
+F|The first cash deposit was made at Riverside.
+F|The only wire to Delmar Imports SA was sent in June 2024.
+F|The only ATM withdrawal was made in June 2024.
+F|The only check cleared in June 2024.
+F|Each wire went to a different recipient.
+F|The wires each went to a different company.
+F|Two wires totaling $53,500 were sent to two companies.
+F|Three wires totaling $62,250 were sent to individuals.
+F|Three wires totaling $62,250 were received.
+F|Three wires brought in $62,250.
+F|Wires of $25,000 and $28,500 brought $53,500 into the account.
+F|On June 13, $28,500 was wired to Delmar Imports, after which $9,600 in cash was deposited at Elmwood.
+F|A $9,600 cash deposit at Elmwood followed the $28,500 wire to Delmar Imports.
+F|On June 13, 2024, $28,500 was wired to Delmar Imports, then $9,600 in cash was deposited at Elmwood on June 12.
+F|$28,500 was wired to Delmar Imports, and $9,600 in cash was subsequently deposited at Elmwood.
+F|$28,500 was wired to Delmar Imports after $9,400 in cash was deposited at Downtown.
+F|$28,500 was wired to Delmar Imports on June 13, 2024, after $9,400 in cash was deposited at Downtown on June 20, 2024.
+F|$9,400 in cash was deposited at Downtown before $28,500 was wired to Delmar Imports.
+F|The $9,800 cash deposit was followed by two wires totaling $99,000.
+F|The $9,800 cash deposit was followed by two wires totaling $62,250.
+F|Every cash deposit was followed the next day by another cash deposit.
+F|In addition to cash, the account received three checks.
+F|The account received nothing but cash.
+F|The account received only cash deposits.
+F|Only cash was deposited to the account.
+F|Only cash came into the account.
+F|No money other than cash came into the account.
+F|Cash was deposited every day between June 3 and June 12, 2024.
+F|Cash was deposited daily from June 3 through June 12, 2024.
+F|Cash was deposited every week in June 2024.
+F|Cash was deposited twice a day.
+F|Cash deposits were made on consecutive days from June 3 to June 12, 2024.
+F|Cash deposits were made on June 3, June 4, June 5 and June 6, 2024.
+F|The account received seven cash deposits, each larger than the one before.
+F|The account received seven cash deposits, including two wires.
+F|Credits of $65,993.25 included nine cash deposits.
+F|The account was credited with $65,993.25, including nine cash deposits.
+F|The account received $62,200 in seven wires.
+F|$62,200 was deposited in seven checks.
+F|The account received $62,200 in seven withdrawals.
+F|$53,500 was sent to Delmar Imports SA in two checks.
+F|$53,500 was sent to Delmar Imports SA by check.
+F|Two wires were sent to Delmar Imports SA on the same day.
+F|Two wires were sent to Delmar Imports SA on consecutive days.
+F|Cash deposits of $9,800 and $9,500 were made at Elmwood and Downtown, respectively.
+F|On June 3 and June 4, 2024, cash deposits of $9,500 and $9,800 were made, respectively.
+F|The $500 ATM withdrawal was made at the Downtown branch.
+F|The ATM withdrawals were made at a teller window.
+F|The balance never rose above $30,000.
+F|The balance was above $30,000 on June 10, 2024.
+F|By June 12, 2024 the balance had fallen to $34,230.85.
+F|The balance dropped to $37,840.15 on June 5, 2024.
+F|The balance rose to $5,730.85 on June 13, 2024.
+F|The account balance increased to $12,627.68 after the June 6 wire.
+F|After the June 13 wire the balance had risen to $5,730.85.
+F|The June 13 wire left the account overdrawn.
+F|A $25,000 wire to Delmar Imports SA was returned on June 6, 2024.
+F|A $25,000 wire to Delmar Imports SA was cancelled on June 6, 2024.
+U|A $25,000 wire to Delmar Imports SA was attempted on June 6, 2024.
+U|A $25,000 wire to Delmar Imports SA was requested on June 6, 2024.
+U|On June 10, 2024, cash was deposited first at Riverside and then at Downtown.
+U|On June 3, 2024, a new account was opened with a $9,800.00 cash deposit.
+U|Three wires totaling $62,250 were sent abroad.
+U|Three domestic wires totaling $62,250 were sent.
+U|A $25,000 wire was sent to Delmar Imports SA's account at Banco Norte on June 6, 2024.
+U|Delmar Imports SA, an electronics importer, received two wires totaling $53,500.
+U|The customer's brother deposited $9,800 at Elmwood on June 3, 2024.
+U|The customer deposited $9,800 of business income at Elmwood on June 3, 2024.
+U|The customer deposited $9,800 in small bills at Elmwood on June 3, 2024.
+U|The customer deposited $9,800 in cash at the Elmwood drive-through on June 3, 2024.
+U|Seven cash deposits totaling $62,200.00 were made to the account without explanation.
+U|Seven structured cash deposits totaling $62,200.00 were made.
+U|Three wires totaling $62,250 were sent to related companies.
+U|Three wires totaling $62,250 were sent to shell companies.
+U|Seven cash deposits totaling $62,200.00 were made to the account by three people.
+U|Seven cash deposits totaling $62,200.00 were made to the account in person.
+F|The only outgoing wire, sent on June 6, 2024, went to Delmar Imports SA.
+F|All of the outgoing wires, which were sent to Delmar Imports SA, were over $20,000.
+F|The last cash deposit, made at Elmwood on June 12, 2024, was for $9,600.
+F|The first outgoing wire, sent on June 13, 2024, was for $28,500.
+T|The last cash deposit, made at Downtown on June 20, 2024, was for $9,400.
+T|The first outgoing wire, sent on June 6, 2024, was for $25,000.
+F|The largest cash deposit, made at Riverside, was for $9,500.
+F|The cash deposits, all made at Elmwood, totaled $29,300.
+F|The cash deposits, made at Elmwood, totaled $29,300.
+F|The three outgoing wires, sent to Delmar Imports SA, totaled $62,250.
