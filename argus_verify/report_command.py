@@ -64,6 +64,9 @@ def _wrong(page: _Page, statement: Statement) -> None:
     page.write(" ".join(statement.text.split()), indent=6, first=f"{statement.number:>4}  ")
     for problem in statement.problems:
         page.write(f'"{" ".join(problem.said.split())}": {problem.found}' if problem.said else problem.found, indent=6, style="red")
+    rest = [f'"{" ".join(statement.text[a - statement.start : b - statement.start].split())}"' for a, b in statement.unconfirmed if b - a < statement.end - statement.start]
+    if rest:
+        page.write(f"Your records also say nothing about {', '.join(rest[:8])}.", indent=6, style="yellow")
 
 
 def _open(page: _Page, statement: Statement) -> None:

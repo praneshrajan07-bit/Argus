@@ -4432,6 +4432,14 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
         replacement='        if not be:',
         fast_tests=("tests/test_report_context.py::test_the_verb_after_an_opening_is_not_swallowed",),
     ),
+    ComplianceMutant(
+        mutant_id="M461",
+        module="argus_verify.report_check",
+        description="Say nothing about an account number nobody compared",
+        target='    return replace(statement, reason=f"{statement.reason} {told}") if told else statement',
+        replacement='    return statement',
+        fast_tests=("tests/test_report_files.py::test_what_became_of_the_account_number_is_said",),
+    ),
 )
 
 _WORKER_SCRIPT = r"""

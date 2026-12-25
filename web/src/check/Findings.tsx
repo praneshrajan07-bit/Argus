@@ -18,6 +18,12 @@ function rowsOf(statement: Statement): string[] {
   return [...new Set([...statement.problems.flatMap((p) => p.record_ids), ...statement.record_ids])];
 }
 
+/** Words of a wrong statement that nobody has compared either, so that correcting the number is not taken for all there is. */
+function alsoOpen(s: Statement): string[] {
+  const characters = [...s.text];
+  return s.unconfirmed.filter(([a, b]) => b - a < s.end - s.start).slice(0, 8).map(([a, b]) => `“${characters.slice(a - s.start, b - s.start).join("")}”`);
+}
+
 /** Which rows of the records a statement rests on, as they are numbered in the person's own file. */
 export function rowNumbers(ids: string[], rows: RecordRow[]): string {
   const numbers = rows.filter((r) => ids.includes(r.id) && r.row !== null).map((r) => r.row);
@@ -61,6 +67,7 @@ export function Findings(props: {
                       </span>
                     ))
                   : s.status === "NEEDS_A_PERSON" && <span className="found">{s.reason}</span>}
+                {s.status === "CONTRADICTS" && alsoOpen(s).length > 0 && <span className="found small">Your records also say nothing about {alsoOpen(s).join(", ")}.</span>}
                 {s.status === "NEEDS_A_PERSON" &&
                   s.figures.slice(0, 3).map((f) => (
                     <span key={f.start} className="found small">

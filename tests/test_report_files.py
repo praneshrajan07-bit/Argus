@@ -392,3 +392,25 @@ def test_checking_a_report_is_allowed_while_everything_else_is_halted() -> None:
     halted = client.post("/v1/admin/emergency-halt", json={"reason": "Testing that reading still works.", "operator_id": "op-1"})
     assert halted.status_code == 200
     assert client.post("/v1/report/check", json=_request()).status_code == 200
+
+
+def test_what_became_of_the_account_number_is_said() -> None:
+    """A newcomer gave the wrong number and got the same answer, without a word about it."""
+    unknown = check_report(REPORT, STATEMENT).statements[0]
+    assert unknown.status == "NEEDS_A_PERSON" and "do not give the number of the account, so 1234567 was not compared" in unknown.reason
+    other = check_report(REPORT, STATEMENT, account_number="7654321").statements[0]
+    assert "Your records are of account 7654321, not 1234567." in other.reason
+    same = check_report(REPORT, STATEMENT, account_number="1234567").statements[0]
+    assert "account 1234567" not in same.reason and "not compared" not in same.reason
+
+
+def test_a_wrong_statement_also_says_what_else_is_open(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli_main(["verify", str(REPORT), "--ledger", str(STATEMENT)]) == 1
+    said = " ".join(capsys.readouterr().out.split())
+    assert 'Your records also say nothing about "payable", "Doe", "Auto", "XYZ".' in said
+
+
+def test_help_begins_with_the_job(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli_main(["--help"]) == 0
+    first = capsys.readouterr().out.split("positional arguments")[0]
+    assert "check a suspicious activity report against the bank's records" in first and "argus verify report.docx --ledger statement.csv" in first

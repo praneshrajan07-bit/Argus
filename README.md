@@ -24,6 +24,8 @@ WRONG (3)
       7, 8, 10, 12).
 ```
 
+It names the other two just as plainly: a deposit of $9,300 that was $9,800, and a check dated June 18 that was paid on June 13.
+
 The report can be text or Word. The records can be a bank statement or a table, as CSV or Excel, as the bank exports it. When a file can be read in two ways, ARGUS asks one plain question.
 
 **In the browser:** the page opens on FinCEN's own sample report, already marked. Change a number and it turns red as you type. Then open your own files, settle what is open, and sign. The check runs inside the tab. The page is not online yet; to run it on your computer you also need Node 24:

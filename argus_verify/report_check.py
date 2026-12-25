@@ -3027,7 +3027,7 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
             pronoun_safe = False
         if flat[piece.start : piece.end].rstrip().endswith(":"):
             lead = (reading.index, *_lead_of(parser, reading))
-        concluded = _conclude(reading, body, verdict, problems, hidden, one_account)
+        concluded = _with_its_account(_conclude(reading, body, verdict, problems, hidden, one_account), reading, records)
         if problems and verdict.status == "MATCHES":
             borne_out[len(results)] = _conclude(reading, body, verdict, [], hidden, one_account)
         results.append(replace(concluded, figures=_look_up(flat, tokens, records, reading.facts)) if concluded.status == "NEEDS_A_PERSON" else concluded)
@@ -3137,6 +3137,19 @@ def _conclude(reading: Reading, body: str, verdict: _Verdict, problems: list[Pro
         return Statement(reading.index + 1, body, piece.start, piece.end, "MATCHES", verdict.reason, (), verdict.confirmed, (), evidence)
     reason = "Contains characters a reader cannot see." if unseen else verdict.reason if verdict.status == "NEEDS_A_PERSON" else "The report speaks of more than one account, and these records are of one."
     return Statement(reading.index + 1, body, piece.start, piece.end, "NEEDS_A_PERSON", reason, (), verdict.confirmed, (*verdict.unconfirmed, *unseen), evidence)
+
+
+def _with_its_account(statement: Statement, reading: Reading, records: Records) -> Statement:
+    """Say what became of an account number, which is easily taken for checked when nothing is said about it."""
+    if statement.status != "NEEDS_A_PERSON":
+        return statement
+    numbers = [f for f in reading.facts if f.kind == "ACCOUNT" and re.search(r"\d", f.word) and not records.owns_number(f.word, f.word)]
+    if not numbers:
+        return statement
+    said = numbers[0].word.strip(" .,#") or numbers[0].word
+    known = sorted(records.account_numbers)
+    told = f"Your records are of account {known[0]}, not {said}." if records.account_known and len(known) == 1 else f"Your records do not give the number of the account, so {said} was not compared." if not records.account_known else ""
+    return replace(statement, reason=f"{statement.reason} {told}") if told else statement
 
 
 def _told_right_later(results: list[Statement], borne_out: Mapping[int, Statement]) -> list[Statement]:
