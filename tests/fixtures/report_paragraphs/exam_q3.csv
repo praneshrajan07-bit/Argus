@@ -1,0 +1,33 @@
+Transaction Date,Reference,Code,Party / Location,DR/CR,Amount
+"Aug 30, 2021",71559,CHK PD,Check no. 5024,DR,"$1,980.00"
+"Aug 27, 2021",71522,ATM WD,Harbor View,DR,$300.00
+"Aug 26, 2021",71485,CHK DEP,Rosalind Achterberg,CR,"$4,850.00"
+"Aug 23, 2021",71448,DEBIT CARD,Brisk Fuel Stop,DR,$94.10
+"Aug 19, 2021",71411,WIRE DR,Northgate Auto Auction LLC,DR,"$41,800.00"
+"Aug 17, 2021",71374,WIRE CR,Tamarind Export SA,CR,"$45,000.00"
+"Aug 16, 2021",71337,CHK PD,Check no. 5023,DR,"$3,150.00"
+"Aug 12, 2021",71300,CASH DEP,Quarry Road branch,CR,"$5,350.00"
+"Aug 10, 2021",71263,ATM WD,Harbor View,DR,$500.00
+"Aug 9, 2021",71226,CASH DEP,Harbor View branch,CR,"$9,400.00"
+"Aug 4, 2021",71189,WIRE DR,Ilse Marchetti-Crane,DR,"$22,000.00"
+"Aug 3, 2021",71152,WIRE CR,Blue Quay Motors FZE,CR,"$27,600.00"
+"Jul 30, 2021",71115,XFER DR,To checking ...8812,DR,"$10,000.00"
+"Jul 27, 2021",71078,CHK DEP,Rosalind Achterberg,CR,"$11,400.00"
+"Jul 23, 2021",71041,DEBIT CARD,Castellan Office Supply,DR,$318.75
+"Jul 20, 2021",71004,WIRE DR,Ilse Marchetti-Crane,DR,"$15,000.00"
+"Jul 16, 2021",70967,CHK PD,Check no. 5022,DR,"$3,150.00"
+"Jul 14, 2021",70930,CASH DEP,Linden Park branch,CR,"$8,250.00"
+"Jul 13, 2021",70893,CASH DEP,Linden Park branch,CR,"$8,250.00"
+"Jul 8, 2021",70856,ATM WD,Linden Park,DR,$500.00
+"Jul 8, 2021",70819,WIRE DR,Northgate Auto Auction LLC,DR,"$47,300.00"
+"Jul 6, 2021",70782,WIRE CR,Tamarind Export SA,CR,"$52,500.00"
+"Jul 1, 2021",70745,CASH DEP,Harbor View branch,CR,"$6,000.00"
+"Jun 28, 2021",70708,WIRE DR,Ilse Marchetti-Crane,DR,"$15,000.00"
+"Jun 24, 2021",70671,XFER CR,From checking ...8812,CR,"$10,000.00"
+"Jun 21, 2021",70634,DEBIT CARD,Brisk Fuel Stop,DR,$94.10
+"Jun 18, 2021",70597,CASH DEP,Linden Park branch,CR,"$7,500.00"
+"Jun 16, 2021",70560,CHK PD,Check no. 5021,DR,"$3,150.00"
+"Jun 14, 2021",70523,WIRE DR,Northgate Auto Auction LLC,DR,"$38,200.00"
+"Jun 10, 2021",70486,WIRE CR,Tamarind Export SA,CR,"$45,000.00"
+"Jun 9, 2021",70449,CASH DEP,Harbor View branch,CR,"$6,000.00"
+"Jun 7, 2021",70412,CASH DEP,Harbor View branch,CR,"$6,000.00"

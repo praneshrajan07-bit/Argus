@@ -1,0 +1,23 @@
+ID,Datetime,Type,Status,Note,From,To,Amount (total),Fee
+41260417,2024-10-01T09:14:20,Payment,Complete,rent help,Tavia Brinkholt,Devrin Okolasz,+ $300.00,
+41268336,2024-10-01T21:37:05,Payment,Complete,tix,Corwin Paszek,Devrin Okolasz,+ $250.00,
+41276255,2024-10-02T08:05:41,Instant Transfer,Complete,,Devrin Okolasz,Visa Debit x4417,- $540.00,$9.45
+41284174,2024-10-04T19:20:33,Payment,Complete,concert,Jessamy Thorvund,Devrin Okolasz,+ $400.00,
+41292093,2024-10-05T22:48:12,Payment,Complete,rent help,Tavia Brinkholt,Devrin Okolasz,+ $300.00,
+41300012,2024-10-06T07:52:50,Instant Transfer,Complete,,Devrin Okolasz,Visa Debit x4417,- $700.00,$12.25
+41307931,2024-10-08T12:30:09,Payment,Complete,gas,Devrin Okolasz,Lorcan Weitzfeld,- $150.00,
+41315850,2024-10-11T18:03:27,Payment,Complete,sofa,Nerys Calloway,Devrin Okolasz,+ $600.00,
+41323769,2024-10-11T23:15:48,Payment,Complete,tix,Corwin Paszek,Devrin Okolasz,+ $250.00,
+41331688,2024-10-12T08:31:02,Instant Transfer,Complete,,Devrin Okolasz,Visa Debit x4417,- $850.00,$14.88
+41339607,2024-10-15T20:44:19,Payment,Complete,puppy deposit,Bram Ostervelt,Devrin Okolasz,+ $500.00,
+41347526,2024-10-16T13:09:55,Payment,Complete,gas,Devrin Okolasz,Lorcan Weitzfeld,- $200.00,
+41355445,2024-10-18T17:55:36,Payment,Complete,concert,Jessamy Thorvund,Devrin Okolasz,+ $450.00,
+41363364,2024-10-19T09:40:14,Standard Transfer,Complete,,Devrin Okolasz,Checking x9032,- $700.00,
+41371283,2024-10-22T21:02:58,Payment,Complete,apartment,Ilka Rosendahl,Devrin Okolasz,+ $750.00,
+41379202,2024-10-23T10:16:40,Crypto Purchase,Complete,BTC,Devrin Okolasz,Bitcoin,- $500.00,
+41387121,2024-10-25T19:33:21,Payment,Complete,puppy balance,Bram Ostervelt,Devrin Okolasz,+ $500.00,
+41395040,2024-10-26T08:12:07,Instant Transfer,Complete,,Devrin Okolasz,Visa Debit x4417,- $600.00,$10.50
+41402959,2024-10-29T22:10:44,Payment,Complete,sofa,Nerys Calloway,Devrin Okolasz,+ $350.00,
+41410878,2024-10-30T07:45:30,Instant Transfer,Complete,,Devrin Okolasz,Visa Debit x4417,- $450.00,$7.88
+41418797,2024-11-02T15:28:16,Payment,Complete,cleaning,Devrin Okolasz,Sunniva Achterberg,- $125.00,
+41426716,2024-11-04T11:11:53,Standard Transfer,Complete,,Devrin Okolasz,Checking x9032,- $175.00,

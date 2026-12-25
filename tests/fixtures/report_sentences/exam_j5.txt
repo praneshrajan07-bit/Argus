@@ -1,0 +1,45 @@
+T| During August 2021 the account took in $140,965.00 and paid out $132,379.00.
+U| Tidewrack Auto Export LLC also keeps an operating account at a credit union in Delaware, from which its employees are paid.
+F| In July 2021, the company sent four outgoing wires totaling $132,050.00.
+T| Merrow Street Dealers paid the company by ACH twice, sending $8,640.00 on July 22, 2021 and $11,215.00 on August 18, 2021.
+F| The first wire to Quillon Holdings Ltd was sent before the first wire from Sable Crescent Trading FZE arrived.
+U| The $62,000.00 received from Sable Crescent Trading FZE on July 15, 2021 was payment for six used sport utility vehicles shipped from Baltimore.
+F| Cobalt Freight Lines debited $5,118.75 from the account by ACH on August 12, 2021.
+F| On July 28, 2021, Quillon Holdings Ltd wired $34,000.00 to Tidewrack Auto Export LLC.
+T| Lakeshore Auto Auction was paid by wire on three occasions: July 7, July 16 and August 9, 2021.
+T| Checks numbered 2201, 2202 and 2203, each for $3,900.00, were paid to Pemberly Property Management in July, August and September 2021 respectively.
+F| Check number 2202, payable to Pemberly Property Management for $3,900.00, was posted on August 21, 2021.
+U| Drovane Motors GmbH and Ostrel Klee s.r.o. have the same beneficial owner.
+T| Between July 6, 2021 and September 3, 2021, Tidewrack Auto Export LLC received six incoming wires totaling $305,900.00.
+T| The largest source of incoming funds was Sable Crescent Trading FZE, a counterparty in the United Arab Emirates, whose three wires totaled $191,750.00.
+F| The $11,215.00 that Merrow Street Dealers paid on August 18, 2021 reached the account by wire transfer.
+T| No cash deposits and no cash withdrawals were posted to the account between July 6, 2021 and September 13, 2021.
+T| Of the $268,750.00 that the company sent out by wire, roughly 60 percent went to Quillon Holdings Ltd.
+T| Two wires left the account on 16 July 2021, one of $27,850.00 to Lakeshore Auto Auction and one of $30,000.00 to Quillon Holdings Ltd.
+F| The three wires from Sable Crescent Trading FZE averaged $59,350.00 each.
+T| One day after receiving $58,250.00 from Sable Crescent Trading FZE on August 24, 2021, the company wired $52,000.00 to Quillon Holdings Ltd.
+U| The four wires to Quillon Holdings Ltd, totaling $161,000.00, were intended to hide the true origin of the money.
+T| Incoming wires ranged in size from $29,900.00 to $71,500.00.
+T| Cobalt Freight Lines collected three ACH debits from the account, for a combined $13,354.50.
+T| On August 5, 2021, the account was credited with a $71,500.00 wire from Sable Crescent Trading FZE, and the following day $45,000.00 was wired to Quillon Holdings Ltd.
+U| The bank had already reported Tidewrack Auto Export LLC for unusual activity in the spring of 2020.
+F| The smallest incoming wire was the $35,750.00 received from Drovane Motors GmbH on July 26, 2021.
+U| The company's owner told the relationship manager that Quillon Holdings Ltd is a supplier of spare parts.
+T| The company made only one payment to Ostrel Klee s.r.o. of the Czech Republic, a wire of $26,300.00 on September 7, 2021.
+T| Tidewrack Auto Export LLC sent four wires totaling $161,000.00 to Quillon Holdings Ltd in Hong Kong.
+F| On September 7, 2021, the company wired $26,300.00 to Ostrel Klee s.r.o., a beneficiary in Hong Kong.
+F| All three ACH debits by Cobalt Freight Lines were for more than $4,000.00.
+U| The vehicles bought with the $31,200.00 wire of July 7, 2021 to Lakeshore Auto Auction were exported under false customs declarations.
+U| The three checks of $3,900.00 to Pemberly Property Management covered the rent of a warehouse that stood empty all summer.
+T| The wires to Quillon Holdings Ltd grew each time, from $30,000.00 on July 16, 2021 to $34,000.00 on July 28, $45,000.00 on August 6 and $52,000.00 on August 25.
+T| Total credits of $325,755.00 exceeded total debits of $293,804.50 by $31,950.50 over the period under review.
+F| Payments to Lakeshore Auto Auction added up to $84,150.00 over the review period.
+T| The eight outgoing wires had an average value of $33,593.75.
+F| Quillon Holdings Ltd received six wires from the company, together worth $161,000.00.
+T| Drovane Motors GmbH of Germany sent the company three wires, for $48,500.00, $35,750.00 and $29,900.00, which together came to $114,150.00.
+F| On July 15, 2021, Tidewrack Auto Export LLC received a wire of $62,000.00 from Drovane Motors GmbH.
+U| When the account was opened, the company stated that it had four employees and expected yearly sales of $1.2 million.
+F| On August 25, 2021, the company wired $25,000.00 to Quillon Holdings Ltd in Hong Kong.
+U| Quillon Holdings Ltd is a shell company that shares its registered address with several hundred other firms.
+F| No money left the account after the wire of September 7, 2021 to Ostrel Klee s.r.o.
+T| The largest single transaction on the account was the $71,500.00 wire received from Sable Crescent Trading FZE on August 5, 2021.

@@ -1,0 +1,71 @@
+T| Tamarind Export SA wired money to the account three times, on June 10, July 6 and August 17, 2021.
+T| The first and third wires were for $45,000.00 each, while the second was for $52,500.00.
+F| The three wires totaled $170,100.00.
+U| Open-source searches produced nothing to show that Tamarind deals in vehicles.
+
+T| On June 14, 2021, four days after a wire of $45,000.00 had come in from Tamarind Export SA, $38,200.00 was wired to Northgate Auto Auction LLC.
+F| This was the largest of the wires sent to Northgate.
+U| It was presumably used to buy vehicles at auction.
+
+T| On June 7, 2021, $6,000.00 in cash was deposited at the Harbor View branch.
+T| The same amount was deposited in cash at that branch two days later and again on July 1.
+F| These three deposits came to $19,500.00.
+
+T| Three cash deposits were made in June 2021, for a total of $19,500.00.
+T| The largest of these, for $7,500.00, was made at the Linden Park branch on June 18.
+F| In the following month, cash deposits fell to $14,750.00.
+U| The owner attributed the cash to down payments made by car buyers.
+
+T| Cash deposits of $8,250.00 each were made on July 13 and July 14, 2021.
+T| Both were made at the Linden Park branch.
+F| Together the two deposits came to $24,000.00.
+U| Branch staff believe that they were brought in by the same person.
+
+T| Ilse Marchetti-Crane was the beneficiary of three wires from the account.
+T| The first two, sent on June 28 and July 20, 2021, were for $15,000.00 each.
+F| The third, sent on August 4, was for $27,600.00.
+U| Marchetti-Crane is the former spouse of the owner of the dealership.
+
+T| On August 3, 2021, a wire of $27,600.00 arrived from Blue Quay Motors FZE.
+F| It was the largest wire that the account received that month.
+F| Three days later, $22,000.00 was wired to Ilse Marchetti-Crane.
+U| Blue Quay shows many of the features of a shell company.
+
+F| Northgate Auto Auction LLC received three wires with a combined value of $179,300.00.
+T| They were sent on June 14, July 8 and August 19, 2021.
+T| The second was the largest, at $47,300.00.
+
+T| Checks 5021, 5022 and 5023 were paid on June 16, July 16 and August 16, 2021, respectively.
+T| Each of the three was for $3,150.00.
+F| A fourth check, number 5024, was paid two weeks after the last of them and was for the same amount.
+U| All four were made out to the landlord of the sales lot.
+
+T| On June 24, 2021, $10,000.00 was transferred into the account from a checking account ending in 8812.
+T| The same amount was transferred back to that account on July 30.
+U| This looks like a short-term loan between two businesses under common ownership.
+
+T| In August 2021 there were two cash deposits, one at the Harbor View branch and the other at the Quarry Road branch.
+T| The latter, for $5,350.00, was the only cash deposit made at Quarry Road during the review period.
+F| The two August deposits totaled $15,750.00.
+
+T| Cash was taken from ATMs three times, for a total of $1,300.00.
+F| Two of these withdrawals were made at Linden Park.
+T| The last one, on August 27, 2021, was the smallest.
+
+T| Two checks from Rosalind Achterberg were deposited, the first on July 27 and the second on August 26, 2021.
+F| The first was for $4,850.00.
+U| Achterberg is said to have bought two cars from the dealership.
+
+T| Over the whole review period, eight cash deposits were made at three different branches.
+F| The eight deposits totaled $27,400.00.
+T| Harbor View was used four times, more often than either of the other two branches.
+U| Spreading the cash over several branches was evidently meant to avoid attention.
+
+T| Two wires were sent from the account in July 2021, one to Northgate Auto Auction LLC and the other to Ilse Marchetti-Crane.
+T| Together they amounted to $62,300.00.
+F| Both were sent on July 8.
+U| They were ordered by telephone by someone other than the owner.
+
+T| The debit card was used for three purchases during the review period.
+T| Two of them, for $94.10 each, were made at Brisk Fuel Stop.
+F| The third, at Castellan Office Supply, was for $506.95.

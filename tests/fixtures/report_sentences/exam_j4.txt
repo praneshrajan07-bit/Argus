@@ -1,0 +1,45 @@
+T| Every cash deposit into the account was below $10,000.00, and the largest was the $9,900.00 deposited at the Tarn Street branch on March 9, 2023.
+F| The cash deposit of $9,600.00 on April 5, 2023 was made at the Tarn Street branch.
+F| The review identified eleven cash deposits totaling $78,300.00, all of them made between February 6, 2023 and April 7, 2023.
+T| The $9,500.00 deposited on February 8, 2023 and the $9,200.00 deposited on February 9, 2023 brought $18,700.00 in cash into the account over two consecutive days.
+T| Two checks, numbered 1047 and 1048, cleared the account on March 6, 2023 and April 3, 2023, each for $1,350.00.
+U| The $12,000.00 wire received from Odalys Ferrante on March 24, 2023 was the repayment of a personal loan made the previous summer.
+U| The $75,500.00 wired to Kestrel Bay Imports LLC is believed to represent the proceeds of narcotics sales.
+T| Immediately after the $18,500.00 wire to Kestrel Bay Imports LLC on February 24, 2023, the account balance stood at $7,533.69.
+T| The nine cash deposits were spread over three branches, with four made at Elmridge, three at Tarn Street and two at Copper Mill.
+F| The largest outgoing wire during the period was the $19,750.00 sent to Kestrel Bay Imports LLC on March 13, 2023.
+T| A single incoming wire of $12,000.00 from Odalys Ferrante was credited on March 24, 2023, and three days later $11,500.00 was wired out to Varga & Strom Trading.
+F| Three cash deposits were made into the account in March 2023.
+F| The wire to Varga & Strom Trading was sent before any of the wires to Kestrel Bay Imports LLC.
+T| On 03/09/2023, cash was deposited at two different branches on the same day: $9,900.00 at Tarn Street and $9,300.00 at Copper Mill.
+F| The five outgoing wires averaged $18,875.00 each.
+U| The customer holds a second checking account at another bank, where similar amounts of cash were deposited during the same weeks.
+T| The nine cash deposits averaged $8,700.00 apiece.
+T| In February 2023 alone, five cash deposits brought $42,100.00 into the account.
+T| Four outgoing wires to Kestrel Bay Imports LLC, totaling $75,500.00, left the account between February 10, 2023 and April 10, 2023.
+F| Odalys Ferrante wired $12,000.00 into the account on March 14, 2023.
+F| On February 21, 2023, $9,700.00 was deposited by check at the Copper Mill branch.
+T| The account received five payroll direct deposits from Brightline Dental, each in the amount of $1,862.40.
+F| On March 13, 2023, the account received an incoming wire of $19,750.00 from Kestrel Bay Imports LLC.
+T| Cash deposited at the Elmridge branch came to $32,500.00 over the review period.
+T| Each of the five outgoing wires was for more than $11,000.00.
+U| The account holder works as a receptionist and has no second job that would explain large amounts of cash.
+U| Kestrel Bay Imports LLC has no website, no listed telephone number and no known employees.
+F| Following the $21,000.00 wire on February 10, 2023, the account balance dropped to $9,714.56.
+U| The bank filed an earlier suspicious activity report on the same customer in 2021.
+T| Between February 6, 2023 and April 7, 2023, the account received nine cash deposits totaling $78,300.00.
+T| The $16,250.00 wire to Kestrel Bay Imports LLC on April 10, 2023 was sent three days after a $7,400.00 cash deposit at the Tarn Street branch.
+U| The two cash deposits of March 9, 2023, for $9,900.00 and $9,300.00, were handed in by two different people acting on the customer's instructions.
+T| The account balance at the end of the period, on April 19, 2023, was $11,571.84.
+F| On February 24, 2023, the account sent an outgoing wire of $18,500.00 to Varga & Strom Trading.
+U| The customer told the teller at the Elmridge branch that the $9,200.00 deposited on February 9, 2023 came from the sale of a used truck.
+F| The account made two online bill payments to Northfork Electric, and both were for more than $200.00.
+T| From February 6, 2023 through April 19, 2023, deposits of all kinds totaled $99,612.00 and withdrawals of all kinds totaled $91,254.72.
+T| On February 10, 2023, a wire transfer of $21,000.00 was sent from the account to Kestrel Bay Imports LLC.
+F| Cash deposited at the Copper Mill branch came to $21,400.00 over the review period.
+T| The running balance reached its highest point, $27,033.24, on March 9, 2023.
+U| The nine cash deposits totaling $78,300.00 were deliberately kept under $10,000.00 so that the bank would not file a currency transaction report.
+F| Payroll direct deposits from Brightline Dental added up to $11,174.40 between February 17, 2023 and April 14, 2023.
+T| ATM withdrawals were limited to two transactions, $400.00 on March 20, 2023 and $600.00 on April 12, 2023, for a total of $1,000.00.
+F| The individual cash deposits ranged from $7,400.00 to $9,900.00.
+U| Kestrel Bay Imports LLC and Varga & Strom Trading are owned and controlled by the same individual.

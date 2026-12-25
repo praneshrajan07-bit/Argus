@@ -21,17 +21,19 @@ The files named `exam_` were blind. Each round was written by new helpers and sc
 | 2 | `exam_c1` to `exam_d6` | `5144985` | 53 of 120 | 3 of 120 | 59 of 90 | 0 of 150 |
 | 3 | `exam_e1` to `exam_f6` | `d2e5433` | 48 of 120 | 5 of 120 | 47 of 90 | 0 of 150 |
 | 4 | `exam_g1` to `exam_h6` | `6ae0fe2` | 69 of 120 | 4 of 120 | 68 of 90 | 0 of 150 |
+| 5 | `exam_i1` to `exam_j6` | `fa8d8fd` | 79 of 120 | 3 of 120 | 62 of 90 | 0 of 150 |
 
-The bar for a round is: none of the untrue or unprovable sentences confirmed, at most 2 of 120 true ones wrongly marked false, and at least 72 of 120 true ones confirmed. Every round missed it. Round 4 came closest: 69 instead of 72 confirmed, and 4 instead of 2 wrongly marked false. Practice rounds before round 3 had scored 62 to 70 percent, so they are no guide to a blind one.
+The bar for a round is: none of the untrue or unprovable sentences confirmed, at most 2 of 120 true ones wrongly marked false, and at least 72 of 120 true ones confirmed. Every round missed it. Round 5 missed it by one sentence: enough true ones were confirmed for the first time, but 3 instead of 2 were wrongly marked false. Practice rounds before round 3 had scored 62 to 70 percent, so they are no guide to a blind one.
 
 ### Whole paragraphs
 
-The rounds above judge one sentence at a time. A report is read as a whole, and "These deposits totaled $30,000" depends on what was said before. `report_paragraphs/` holds paragraphs whose labels are about each sentence as a reader understands it there. The first blind round, `exam_p1` to `exam_p3`, was scored once at commit `6ae0fe2`:
+The rounds above judge one sentence at a time. A report is read as a whole, and "These deposits totaled $30,000" depends on what was said before. `report_paragraphs/` holds paragraphs whose labels are about each sentence as a reader understands it there. Each round was scored once, like the others:
 
-| Files | True sentences confirmed | True sentences wrongly marked false | False sentences caught | Untrue or unprovable sentences confirmed |
-|---|---|---|---|---|
-| `exam_p1` to `exam_p3` | 37 of 83 | 5 of 83 | 11 of 47 | 0 of 78 |
+| Round | Files | Checker at commit | True sentences confirmed | True sentences wrongly marked false | False sentences caught | Untrue or unprovable sentences confirmed |
+|---|---|---|---|---|---|---|
+| 1 | `exam_p1` to `exam_p3` | `6ae0fe2` | 37 of 83 | 5 of 83 | 11 of 47 | 0 of 78 |
+| 2 | `exam_q1` to `exam_q3` | `fa8d8fd` | 42 of 87 | 0 of 87 | 12 of 48 | 0 of 81 |
 
-About half of its false sentences give a figure that is true of something else, such as the whole account. None of them was confirmed, but most were handed to a person instead of being marked false.
+About half of the false sentences give a figure that is true of something else, such as the whole account. None of them was confirmed, but most were handed to a person instead of being marked false.
 
 What is not confirmed and not caught is handed to a person. To score any export and its sentences yourself: `python scripts/score_report_check.py <export.csv> <sentences.txt>`.

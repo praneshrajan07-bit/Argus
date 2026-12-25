@@ -1,0 +1,45 @@
+U| Okolasz moved the money out early in the morning so that the senders could not reverse their payments.
+F| Bram Ostervelt sent Okolasz more money over the period than any other person did, and Nerys Calloway sent the least.
+F| Corwin Paszek paid Okolasz a total of $750.00 in two payments.
+T| Two standard transfers, $700.00 on October 19, 2024 and $175.00 on November 4, 2024, went to the checking account ending in 9032.
+F| The $700.00 sent to the checking account ending in 9032 on October 19, 2024 was moved by instant transfer.
+T| Not counting fees, outgoing transactions came to $4,990.00, of which $4,015.00 went to the debit card ending in 4417 or the checking account ending in 9032.
+T| Okolasz received no payments in November 2024.
+T| Bram Ostervelt paid Okolasz $500.00 on October 15, 2024 with the note "puppy deposit" and a further $500.00 on October 25, 2024 with the note "puppy balance".
+F| Over the period, Okolasz sent payments to four different people.
+T| Between October 1, 2024 and October 29, 2024, Devrin Okolasz received 11 payments totaling $4,650.00.
+U| Okolasz was out of work during the autumn of 2024 and depended on a relative for housing.
+T| The largest payment received was $750.00 from Ilka Rosendahl on October 22, 2024, sent with the note "apartment".
+T| Fees on the five instant transfers came to $54.96 in total.
+F| The instant transfer of $850.00 on October 12, 2024 carried a fee of $12.25.
+F| On October 22, 2024, Ilka Rosendahl sent Okolasz $750.00 with the note "sofa".
+T| Corwin Paszek sent $250.00 at 9:37 p.m. on October 1, 2024 and the same amount at 11:15 p.m. on October 11, 2024.
+T| On the morning of October 12, 2024, Okolasz moved $850.00 out by instant transfer, after payments of $600.00 and $250.00 had come in on October 11, 2024.
+T| The incoming payments came from six different people.
+F| Bram Ostervelt's first payment arrived before Nerys Calloway's first payment.
+F| The 11 payments received by Okolasz averaged $465.00 each.
+U| Two other users had complained about Okolasz to the payment company in September 2024.
+T| Okolasz moved $3,140.00 to the Visa debit card ending in 4417 through five instant transfers.
+U| Okolasz controlled two further payment app profiles that were opened under other names.
+U| The $500.00 of Bitcoin bought on October 23, 2024 was later forwarded to a wallet linked to an illegal online market.
+T| No payment that Okolasz received was smaller than $250.00 or larger than $750.00.
+U| The $3,140.00 moved to the debit card ending in 4417 was withdrawn in cash at a casino.
+F| The two standard transfers to the checking account ending in 9032 totaled $975.00.
+F| Okolasz paid Sunniva Achterberg $125.00 at 3:28 a.m. on November 2, 2024.
+U| None of the six people who paid Okolasz had ever met Okolasz in person.
+T| Tavia Brinkholt sent Okolasz $300.00 on October 1, 2024 and another $300.00 on October 5, 2024, both times with the note "rent help".
+T| On October 23, 2024, Okolasz spent $500.00 on a purchase of Bitcoin.
+U| Bram Ostervelt never received the puppy for which $1,000.00 had been paid.
+T| All five instant transfers were made before 9:00 a.m.
+U| Ilka Rosendahl told the payment company that the $750.00 sent on October 22, 2024 was a deposit on an apartment that did not exist.
+F| Jessamy Thorvund sent Okolasz $480.00 on October 4, 2024 with the note "concert".
+U| Lorcan Weitzfeld received the $350.00 as a share of the proceeds for helping to write the advertisements.
+T| Okolasz sent Lorcan Weitzfeld two payments, $150.00 on October 8, 2024 and $200.00 on October 16, 2024, for a combined $350.00.
+F| Okolasz bought $500.00 of Bitcoin on October 28, 2024.
+T| The average instant transfer was $628.00.
+F| The payments received by Okolasz ranged from $300.00 to $750.00.
+T| Nerys Calloway paid Okolasz $950.00 in two parts, $600.00 on 10/11/2024 and $350.00 on 10/29/2024, each marked "sofa".
+F| Okolasz made seven instant transfers, totaling $3,140.00, to the debit card ending in 4417.
+T| The last transaction in the export is a standard transfer of $175.00 on November 4, 2024.
+F| On October 16, 2024, Okolasz received $200.00 from Lorcan Weitzfeld.
+T| Jessamy Thorvund sent $400.00 on October 4, 2024 and $450.00 on October 18, 2024, adding up to $850.00.
