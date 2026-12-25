@@ -279,7 +279,7 @@ _OBSERVED = (
     "listed", "list", "contains", "contained", "contain", "found", "noted", "confirms", "confirmed", "confirm", "records", "recorded", "documented", "documents", "detected",
 )
 _ALSO_NOTED = (
-    "also noted was", "also noted were", "also observed was", "also observed were", "noted was", "noted were", "it was noted that", "it was observed that", "also of note was", "of note ,", "of note is",
+    "for example ,", "for instance ,", "also noted was", "also noted were", "also observed was", "also observed were", "noted was", "noted were", "it was noted that", "it was observed that", "also of note was", "of note ,", "of note is",
     "of note was", "of note were", "we observed", "we identified", "we noted", "we also observed", "we also noted", "the bank identified", "the bank observed", "in addition ,", "additionally ,", "notably ,",
     "specifically ,", "in particular ,", "in detail ,", "as noted ,", "the reviewer noted", "the analyst noted", "the analyst identified", "furthermore ,", "moreover ,", "by comparison ,", "in contrast ,",
     "also identified were", "also identified was", "also seen was", "also seen were", "meanwhile ,", "separately ,", "of these ,", "to summarize ,", "in summary ,", "during this time ,",
@@ -524,6 +524,7 @@ _SAME_AS: tuple[tuple[str, str], ...] = (
     ("within one day of each other", "within one day"), ("within two days of each other", "within two days"),
     *((f"{lead} {same} amount , M", f"{lead} M") for lead in ("for", "of", "in") for same in ("the same", "an identical", "the identical", "the exact same", "an equal")),
     *((f"{was} each {limit} M", f"{was} {limit} M") for was in ("were", "are") for limit in ("below", "under", "less than", "for less than", "over", "above", "more than", "for more than", "for under", "for over")),
+    *((f"and the other {where}", f"and one {where}") for where in ("at", "to", "from", "for", "on", "in")), ("not one of", "none of"),
     ("each one", "each"), ("sent with the note", "with the note"), ("sent with the memo", "with the memo"), ("sent with a note of", "with a note of"), ("had an average value of M", "averaged M"), ("had an average of M", "averaged M"),
     *((f"{noun} {over} M", f"{noun} of {meant} M") for noun in ("wire", "wires", "deposit", "deposits", "withdrawal", "withdrawals", "transfer", "transfers", "payment", "payments", "check", "checks", "transaction", "transactions", "purchase", "purchases")
       for over, meant in (("over", "more than"), ("above", "more than"), ("exceeding", "more than"), ("in excess of", "more than"), ("greater than", "more than"), ("larger than", "more than"), ("that exceeded", "more than"), ("that was over", "more than"),
@@ -1063,8 +1064,9 @@ class Parser:
             if j := self.p(i, words):
                 for anchor, k in self._event(j):
                     yield done(low, high, "order", k, anchor)
-        limit = self.w(i, "less than", "under", "within", "no more than", "just", "only", "not more than", "in less than", "in under")
-        j = limit or i
+        limit = self.w(i, "less than", "under", "within", "no more than", "not more than", "in less than", "in under")
+        exactly = self.w(i, "just", "only", "a mere", "barely")  # "only three days after" are three, and not at most three
+        j = limit or exactly or i
         found = (1, j + 1) if self.text(j) in ("a", "an", "one") else self.number(j)
         if found is not None:
             size, j = found
@@ -2203,7 +2205,10 @@ class Parser:
         if left:
             for source in (self.when, self.who):
                 for bits, j in source(i):
-                    for more, k in self._leads(self.w(j, ",", ":") or j, done, left - 1):
+                    comma = self.w(j, ",", ":")
+                    for more, k in self._leads(comma or j, done, left - 1):
+                        if not comma and any(c.kind == "rel" and c.value.anchor is not None for c in bits.conds) and any(c.kind == "day" for c in more.conds):
+                            continue  # "One day after receiving $58,250 on August 25, the company ...": it was received on August 25
                         yield bits + more, k
             if j := self.p(i, _MANNER):
                 yield from self._leads(self.w(j, ",") or j, done, left - 1)

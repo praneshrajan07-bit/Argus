@@ -303,6 +303,8 @@ def _paragraphs(rows: Sequence[Row], dice: random.Random) -> Iterator[tuple[str,
         yield f"{opening} The largest was {_money(most)}.", most == true_most
         yield f"{opening} None of them exceeded {_money(most)}.", true_most <= most
         yield f"{opening} Each of them was for less than {_money(most + 1)}.", true_most < most + 1
+        yield f"{opening} The {len(some)} {plural} totaled {_money(said)}.", said == true_sum
+        yield f"{opening} Together the {len(some)} {plural} came to {_money(said)}.", said == true_sum
         number = {2: "Both", 3: "All three", 4: "All four"}.get(len(some))
         if number:
             yield f"{opening} {number} were for {_money(true_most)}.", true_least == true_most
@@ -310,11 +312,27 @@ def _paragraphs(rows: Sequence[Row], dice: random.Random) -> Iterator[tuple[str,
         ordered = [r.day for r in some]
         if len(set(ordered)) == len(ordered):
             told, when = dice.choice(some), dice.choice(some).day
+            yield f"{opening} The last one was for {_money(told.cents)}.", abs(told.cents) == abs(some[-1].cents)
             yield f"{opening} The first was for {_money(told.cents)}.", abs(told.cents) == abs(some[0].cents)
             yield f"{opening} The last of them, on {_day(when)}, was for {_money(some[-1].cents)}.", when == some[-1].day
             yield f"{opening} The first was for {_money(some[0].cents)} and the second for {_money(told.cents)}.", abs(told.cents) == abs(some[1].cents)
             yield f"{opening} The first {some[0].kind} was for {_money(some[0].cents)} and the second for {_money(told.cents)}.", abs(told.cents) == abs(some[1].cents)
             yield f"{opening} The second was made on {_day(when)}.", when == some[1].day
+        # Said of the whole account, whatever was spoken of before.
+        for kind_said, plural_said in ((some[0].kind, plural), ("outgoing wire", "outgoing wires"), ("cash deposit", "cash deposits")):
+            everywhere = [r for r in rows if r.kind == kind_said]
+            within = [r for r in some if r.kind == kind_said]
+            if not everywhere:
+                continue
+            yield f"{opening} The account had only one {kind_said}.", len(everywhere) == 1
+            for amount in {total(everywhere), total(within), abs(some[0].cents)} - {0}:
+                yield f"{opening} The total of all {plural_said} was {_money(amount)}.", amount == total(everywhere)
+                yield f"{opening} In total, {plural_said} came to {_money(amount)}.", amount == total(everywhere)
+            yield f"{opening} There were no other {plural_said}.", not [r for r in everywhere if r not in some]
+        incoming = [r for r in rows if r.cents > 0]
+        for limit in (50, 90):
+            cash = total([r for r in incoming if r.kind == "cash deposit"])
+            yield f"{opening} More than {limit} percent of all incoming money was cash.", cash * 100 > limit * total(incoming)
         # Compared with the rest of the account, which "these" alone cannot tell.
         rest = [r for r in of_kind if r not in some]
         yield f"{opening} These were the only {plural}.", not rest
@@ -362,6 +380,20 @@ def _paragraphs(rows: Sequence[Row], dice: random.Random) -> Iterator[tuple[str,
             count = dice.choice((len(there), len([r for r in rows if r.kind == kind])))
             if count > 1:
                 yield f"The review covered {inside[0].day:%B} {inside[0].day.year}. There were {count} {plural}.", count == len(there)
+    for r in dice.sample(rows, 3):  # a sentence about one day, and then one about the account
+        article = "an" if r.kind[0] in "AiO" or r.kind.startswith("outgoing") else "a"
+        opening = f"On {_day(r.day)}, there was {article} {r.kind} of {_money(r.cents)}."
+        for kind, plural in PLURAL.items():
+            everywhere, that_day = [x for x in rows if x.kind == kind], [x for x in rows if x.kind == kind and x.day == r.day]
+            if everywhere:
+                yield f"{opening} The account had only one {kind}.", len(everywhere) == 1
+                yield f"{opening} There was only one {kind}.", len(everywhere) == 1
+                for amount in {total(everywhere), total(that_day)} - {0}:
+                    yield f"{opening} In total, {plural} came to {_money(amount)}.", amount == total(everywhere)
+                    yield f"{opening} {plural[0].upper()}{plural[1:]} totaled {_money(amount)}.", amount == total(everywhere)
+                    yield f"{opening} All {plural} together came to {_money(amount)}.", amount == total(everywhere)
+            else:
+                yield f"{opening} There were no {plural}.", True
     for r in dice.sample(rows, 5):
         when = dice.choice((r.day, dice.choice(rows).day))
         same = any(x.day == when and x.kind == "cash deposit" and x.cents == r.cents for x in rows)

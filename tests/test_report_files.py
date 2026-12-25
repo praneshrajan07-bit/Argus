@@ -414,3 +414,13 @@ def test_help_begins_with_the_job(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli_main(["--help"]) == 0
     first = capsys.readouterr().out.split("positional arguments")[0]
     assert "check a suspicious activity report against the bank's records" in first and "argus verify report.docx --ledger statement.csv" in first
+
+
+def test_a_newcomers_own_report() -> None:
+    """Invented by a test user with four planted mistakes: a total, a date, a sender and a count. Those four are wrong, and nothing else."""
+    own = Path("tests/fixtures/newcomer_own")
+    check = check_report(own / "report.txt", own / "statement.csv")
+    wrong = {s.number: s.reason for s in check.statements if s.status == "CONTRADICTS"}
+    assert sorted(wrong) == [4, 11, 12, 14]
+    for number, says in ((4, "$85,200.00"), (11, "$28,000.00 on March 23, 2026"), (12, "Selwick Import Group"), (14, "3 wires")):
+        assert says in wrong[number], wrong[number]

@@ -8,6 +8,7 @@ import pytest
 from argus_verify.report_check import Statement, check_text
 from argus_verify.report_files import read_records
 from argus_verify.report_records import Records
+from scripts.score_report_check import score
 
 RECORDS = Records(read_records(Path("web/example/statement.csv").read_bytes()).ledger)
 ALL = "Mr. Smith made 28 cash deposits."  # $263,450 of $532,035.77 in all
@@ -35,7 +36,8 @@ def test_a_smaller_set_named_before_decides(gap: str) -> None:
 
 
 def test_a_period_named_before_covers_an_undated_sentence() -> None:
-    assert last("The review covered March 2024. There were 10 cash deposits.").status == "MATCHES"
+    of_march = last("The review covered March 2024. There were 10 cash deposits.")  # it was green once, by the rule that made the seven sentences below green
+    assert of_march.status == "NEEDS_A_PERSON" and "true of the dates the report has just spoken of, but not of the whole account" in of_march.reason
     assert last("The review covered March 2024. There were 28 cash deposits.").status == "NEEDS_A_PERSON"
     assert last("The review covered March 2024. There were 11 cash deposits.").status == "CONTRADICTS"
     assert last("The review covered March 2024. Overall, there were 28 cash deposits.").status == "MATCHES"
@@ -220,3 +222,97 @@ def test_a_plain_country_column_is_that_of_the_other_side() -> None:
     records = Records(read_records(raw).ledger)
     for sentence, status in (("Drovane Motors GmbH of Germany sent $48,500.", "MATCHES"), ("One wire was sent to Hong Kong.", "MATCHES"), ("One wire was sent to Germany.", "CONTRADICTS"), ("One wire was received from Germany.", "MATCHES")):
         assert check_text(sentence, records).verdict == status, sentence
+
+
+def test_the_three_are_the_three_just_named() -> None:
+    before = "Three wires were sent to International Finance Bank."  # $75,000
+    for says in ("The three wires totaled {}.", "Taken together, the three wires came to {}.", "Those three wires totaled {}.", "These three wires totaled {}."):
+        assert last(f"{before} {says.format('$75,000')}").status == "MATCHES"
+        assert last(f"{before} {says.format('$76,000')}").status == "CONTRADICTS"
+    assert last(f"{before} The two wires totaled $51,000.").status == "NEEDS_A_PERSON"
+
+
+def test_one_here_and_the_other_there() -> None:
+    said = "Two cash deposits were made from February 1 to February 5, 2024, one for $8,900 and the other for {}."
+    assert last(said.format("$9,200")).status == "MATCHES"
+    assert last(said.format("$9,300")).status == "CONTRADICTS"
+
+
+def test_the_first_two_and_the_last_one() -> None:
+    before = "Three wires were sent to International Finance Bank."  # 25,000, 26,000, 24,000
+    assert last(f"{before} The first two were for more than $24,500.").status == "MATCHES"
+    assert last(f"{before} The last one was for $24,000.").status == "MATCHES"
+    assert last(f"{before} The last one was for $26,000.").status != "MATCHES"
+    assert last(f"{before} The two largest were for more than $25,500.").status != "MATCHES"
+
+
+@pytest.mark.parametrize("says", [
+    "The customer sent only one wire.", "In total the customer wired $27,000.", "In total, $27,000 was wired out.", "The customer made only one wire transfer to XYZ Bank.", "The total of all wires was $27,000.", "All wires totaled $27,000.",
+    "There was only one wire.", "Wires totaled $27,000.", "There were no cash deposits.", "The only transaction was a wire of $27,000.",
+])
+def test_the_day_named_before_never_makes_a_sentence_about_the_account_green(says: str) -> None:
+    """Found by a newcomer with their own report: after a sentence about one day, seven false sentences about the account were green."""
+    assert last(f"On February 13, 2024, a wire of $27,000 was sent to XYZ Bank. {says}").status != "MATCHES"
+
+
+def test_in_total_is_never_one_payment() -> None:
+    assert last("In total the customer wired $145,000 to XYZ Bank.").status == "MATCHES"
+    one = last("In total the customer wired $27,000 to XYZ Bank.")
+    assert one.status == "CONTRADICTS" and "adding up to $145,000.00" in one.reason
+
+
+def test_a_round_share_needs_every_meaning_of_the_word() -> None:
+    """Of what this bank calls deposits, all are cash. Of all that came in, cash is two thirds."""
+    raw = b"Date,Description,Withdrawals,Deposits\n2024-01-02,CASH DEPOSIT ELM BR,,8000.00\n2024-01-03,ACH CREDIT KESTREL ROW LLC,,4000.00\n2024-01-04,CHECK 101,500.00,\n"
+    records = Records(read_records(raw).ledger)
+    for sentence, status in (("More than 60 percent of all deposits were cash.", "MATCHES"), ("More than 90 percent of all deposits were cash.", "NEEDS_A_PERSON"), ("100 percent of all deposits were cash.", "NEEDS_A_PERSON")):
+        assert check_text(sentence, records).verdict == status, sentence
+
+
+def test_the_two_of_nine_are_not_wrong_for_want_of_incoming_ones() -> None:
+    """Nine wires went out and none came in. "The two wires totaled $51,000" was red, because there were no incoming ones."""
+    assert last("The two wires totaled $51,000.").status == "NEEDS_A_PERSON"
+
+
+def test_a_day_named_before_does_not_hold_back_what_is_said_of_the_account() -> None:
+    day = "On February 13, 2024, a wire of $27,000 was sent to XYZ Bank."
+    for says in ("There were 28 cash deposits.", "Cash deposits totaled $263,450.", "Three of the wires were sent to International Finance Bank.", "Every cash deposit was below the $10,000 reporting threshold."):
+        assert last(f"{day} {says}").status == "MATCHES"
+    assert last("On February 14, 2024, the customer came to the bank. $9,200 was deposited in cash.").status == "NEEDS_A_PERSON"  # that was on February 5
+
+
+def test_a_sentence_with_a_day_of_its_own_is_not_about_the_days_before() -> None:
+    assert last(f"{TWO} The smallest cash deposit was $8,500 on February 8, 2024.").status == "MATCHES"
+
+
+def test_only_the_real_threshold_is_known() -> None:
+    assert last("Every cash deposit was below the $10,000 currency transaction reporting threshold.").status == "MATCHES"
+    assert last("Every cash deposit was below the $12,000 reporting threshold.").status == "NEEDS_A_PERSON"
+
+
+def test_as_many_branches_as_are_named() -> None:
+    raw = b"Date,Description,Withdrawals,Deposits\n2024-01-02,CASH DEPOSIT EASTGATE BR,,8000.00\n2024-01-03,CASH DEPOSIT MILLBROOK BR,,4000.00\n2024-01-04,CASH DEPOSIT QUARRY ROAD BR,,900.00\n"
+    records = Records(read_records(raw).ledger)
+    said = "Three cash deposits were made. They were made at {} different branches: {}."
+    for number, names, status in (("three", "Eastgate, Millbrook and Quarry Road", "MATCHES"), ("two", "Eastgate, Millbrook and Quarry Road", "CONTRADICTS"), ("two", "Eastgate and Millbrook", "CONTRADICTS")):
+        assert check_text(said.format(number, names), records).statements[-1].status == status, names
+
+
+def test_only_three_days_after_are_three() -> None:
+    """The wire went out one day after the deposit. "Only three days after" was green, as if it said "at most"."""
+    said = "On February 13, 2024, {} after a $9,100 cash deposit, a wire of $27,000 was sent."
+    for words, status in (("only one day", "MATCHES"), ("just one day", "MATCHES"), ("one day", "MATCHES"), ("less than three days", "MATCHES"), ("only three days", "CONTRADICTS"), ("just two days", "CONTRADICTS")):
+        assert last(said.format(words)).status == status, words
+
+
+def test_the_date_in_an_opening_belongs_to_what_the_opening_tells() -> None:
+    said = "One day after depositing $9,100 in cash on February {}, 2024, the customer wired $27,000 to XYZ Bank."
+    assert last(said.format(12)).status == "MATCHES"
+    assert last(said.format(13)).status != "MATCHES"
+
+
+@pytest.mark.parametrize("name", sorted(p.stem for p in Path("tests/fixtures/report_paragraphs").glob("*.csv")))
+def test_no_paragraph_is_marked_wrongly(name: str) -> None:
+    """Never green for what a reader would call false in its paragraph, never red for what is true there."""
+    folder = Path("tests/fixtures/report_paragraphs")
+    assert score(folder / f"{name}.csv", folder / f"{name}.txt")[2] == []

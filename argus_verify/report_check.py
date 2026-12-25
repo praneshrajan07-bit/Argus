@@ -717,6 +717,11 @@ class _Judge:
         told = tuple(c for c in named if c in apart or (c.kind == "amount" and not c.value.bound and (group.pick in ("largest", "smallest") or c.start >= group.head[1] >= 0)))
         return tuple(c for c in named if c not in told), told
 
+    @staticmethod
+    def _apart_from_the_rest(group: Group) -> tuple[Cond, ...]:
+        """The conditions of a set without those that a comma sets apart: "the first two, sent on June 28", are not the first two of those sent."""
+        return tuple(c for c in group.conds if not 0 <= group.comma <= c.start)
+
     def _holds(self, conds: Iterable[Cond], rows: Iterable[Row]) -> bool:
         kept = [self._mask(c)[0] for c in conds]
         return all(yes >> self.rows.index(r) & 1 for r in rows for yes in kept)
@@ -904,7 +909,8 @@ class _Judge:
                 return one_way
             if one_way.truth:
                 return one_way if group.number is not None else _UNKNOWN
-            if one_way.truth is False and group.number is not None and not any(p.code == "COUNT_DIFFERS" for p in one_way.problems):
+            that_way = max(self._select((*group.conds, *m, Cond("way", way)))[0].bit_count() for m in group.meanings)
+            if one_way.truth is False and group.number is not None and that_way == group.number and not any(p.code == "COUNT_DIFFERS" for p in one_way.problems):
                 return one_way  # there are three that way, and these are what the sentence is wrong about
         return finding
 
@@ -1044,7 +1050,9 @@ class _Judge:
                 return self._counted(claim, group, every, fresh, both_maybe, measures, lists, label)
             if fresh:
                 return self._describe(claim, group, fresh if len(fresh) > 1 and (measures or lists) else fresh[:1] if len(fresh) > 1 else fresh, every, measures, lists, label, universal=False, options=fresh)
-            return _UNKNOWN if both_maybe or rows else self._missing(every, label, group.head)
+            # "A second wire of $28,000 followed on March 24": where it is instead is not a question of what it followed
+            where = [c for c in every if c.kind != "order"]
+            return _UNKNOWN if both_maybe or rows else self._missing(where if not self._select(where)[0] else every, label, group.head)
         if quant == "count" and number is not None and len(rows) > number and lists and all(c.kind == "day" for x in lists for item in x.items for c in item) and not self.narrowed:
             on_those_days = [r for r in rows if any(self._holds(item, [r]) for x in lists for item in x.items)]
             rows = on_those_days or rows  # "two wires totaling $235,000 on August 21 and 22": the wires of those two days
@@ -1848,6 +1856,10 @@ class _Judge:
         named = [g for g in (whole, claim.other) if g is not None]
         if self.narrowed or any((g.bits.measures or g.bits.lists) and not any(self._denoted(replace(g, quant="bare"), m) for m in g.meanings) for g in named):
             return _UNKNOWN
+        # "Deposits" may be all money that came in, or only what the bank calls a deposit. A plain figure such as 63.4 percent tells
+        # which was meant. "More than 90", "100" and "half" do not, so there every meaning has to agree.
+        undecided = isinstance(near, str) or percent in (0, 50, 100)
+        answers: list[_Finding] = []
         for meaning in whole.meanings:
             base = (*whole.conds, *meaning)
             yes, maybe = self._select(base)
@@ -1872,12 +1884,13 @@ class _Judge:
                 if claim.other is not None and claim.other.number is not None and len(chosen) != claim.other.number:
                     continue
                 share = _sum(chosen) * 100 / _sum(rows)
-                if isinstance(near, str):
-                    if _NumberBounds[near](percent, share):
-                        return _Finding(True, tuple(chosen or rows), counted=True)
-                    if len(whole.meanings) == 1:
+                if undecided:
+                    slack = Decimal("2.5") if near else Decimal("0.5")
+                    if _NumberBounds[near](percent, share) if isinstance(near, str) else abs(share - percent) <= slack:
+                        answers.append(_Finding(True, tuple(chosen or rows), counted=True))
+                    else:
                         found = f"In your records it is {share.quantize(Decimal('0.1'))} percent: {say_money(_sum(chosen), rows[0].currency)} of {say_money(_sum(rows), rows[0].currency)}."
-                        return _Finding(False, (), (self._problem("SHARE_DIFFERS", claim.start, claim.end, found, chosen),))
+                        answers.append(_Finding(False, (), (self._problem("SHARE_DIFFERS", claim.start, claim.end, found, chosen),)))
                     continue
                 in_words = percent != percent.quantize(Decimal("0.01"))  # "about two thirds"
                 slack = Decimal("2.5") if near and (in_words or percent in (25, 50, 75)) else Decimal(1) if near else Decimal("0.5")
@@ -1887,7 +1900,7 @@ class _Judge:
                     found = f"In your records it is {share.quantize(Decimal('0.1'))} percent: {say_money(_sum(chosen), rows[0].currency)} of {say_money(_sum(rows), rows[0].currency)}."
                     last = _Finding(False, (), (self._problem("SHARE_DIFFERS", claim.start, claim.end, found, chosen),))
                     return last if len(whole.meanings) == 1 else _UNKNOWN
-        return _UNKNOWN
+        return answers[0] if answers and len({a.truth for a in answers}) == 1 else _UNKNOWN
 
     def _claim_parts(self, claim: Claim) -> _Finding:
         """ ", of which $13,200 went to Quillfeather and $7,150 to Brightwick"."""
@@ -2316,6 +2329,8 @@ def _judge_reading(judge: _Judge, claims: Sequence[Claim]) -> tuple[bool | None,
     truth = False if False in truths else None if None in truths else True
     if truth and len(claims) > 1 and not _within_the_last_dates(judge, claims):
         truth = None
+    if truth and (short := _not_the_total(judge, claims[0])) is not None:
+        return False, [], [short], [False, *truths[1:]]
     return truth, rows, problems, truths
 
 
@@ -2323,6 +2338,31 @@ def _pairs(claim: Claim) -> bool:
     """Whether it sets one list beside another: these amounts, and these days."""
     lists = (*claim.scope.lists, *(claim.group.bits.lists if claim.group is not None else ()))
     return sum(len(x.items) > 1 for x in lists) > 1
+
+
+_IN_TOTAL = re.compile(r"\b(?:in total|in all|altogether|all told|overall|in aggregate|taken together|in sum)\b\s*,?\s*$", re.IGNORECASE)
+
+
+def _not_the_total(judge: _Judge, claim: Claim) -> Problem | None:
+    """ "In total the customer wired $27,500 to Corvane" is about all that was wired there, not about one wire of that size."""
+    if claim.form not in ("rows", "money"):
+        return None
+    opening = re.match(r"\s*(?:in total|in all|altogether|all told|overall|in aggregate|taken together|in sum)\b\s*,?\s*", judge.flat[claim.start : claim.start + 24], re.IGNORECASE)
+    if opening is None and _IN_TOTAL.search(judge.flat[max(0, claim.start - 24) : claim.start]) is None:
+        return None
+    conds = (*(claim.group.conds if claim.group is not None else ()), *claim.scope.conds)
+    sizes = [c for c in conds if c.kind == "amount"] 
+    if claim.form == "money" and isinstance(claim.value, tuple) and isinstance(claim.value[0], Value):
+        sizes = [Cond("amount", claim.value[0], claim.value[0].start, claim.value[0].end)]
+    measured = (*claim.scope.measures, *(claim.group.bits.measures if claim.group is not None else ()))
+    if len(sizes) != 1 or sizes[0].value.bound or measured or (claim.group is not None and claim.group.number is not None):
+        return None
+    yes, maybe = judge._select((*(c for c in conds if c.kind not in ("amount", "rel")), *(claim.group.meanings[0] if claim.group is not None else ())))
+    rows = judge._rows_of(yes)
+    if maybe or not rows or len({r.currency for r in rows}) > 1 or _fits(sizes[0].value, _sum(rows), rounded=True):
+        return None
+    found = f"Your records show {say_count(len(rows), 'transaction')} of this kind, adding up to {say_money(_sum(rows), rows[0].currency)}{say_rows(rows)}."
+    return judge._problem("TOTAL_DIFFERS", sizes[0].start, sizes[0].end, found, rows)
 
 
 def _within_the_last_dates(judge: _Judge, claims: Sequence[Claim]) -> bool:
@@ -2590,6 +2630,7 @@ _AFTER_A_CLAUSE = frozenset("and while but as for by which who to from after bef
 # ── What the sentence before was about ──────────────────────────────────────────────────
 
 _POINTS_BACK = re.compile(r"(?:the\s+)?(?:these|those|such|aforementioned|above|foregoing|said|this|that)\b", re.IGNORECASE)
+_SPEAKS_OF_THE_ACCOUNT = re.compile(r"\b(?:only|all|every|any|none|never|always|total|totals|altogether|percent|percentage|majority|most|entire|whole|other|others|combined|aggregate|sole|single)\b|%", re.IGNORECASE)
 _OF_THE_WHOLE = re.compile(r"\b(?:overall|throughout|(?:entire|whole) (?:period|account|statement|review|history)|review period|period (?:under|of) review)\b", re.IGNORECASE)
 _SPEAKS_OF_ALL = frozenset({"the", "every", "whole", "no", "only", "most", "half", "nearly", "but"})
 _VAGUE = frozenset("frequent several numerous multiple many structured suspicious unusual regular repeated large various substantial".split())
@@ -2609,8 +2650,17 @@ class _Said:
     sure: bool  # false when the statement has words that may narrow it to fewer rows than were found
     period: tuple[date, date] | None
     block: int  # the paragraph it stands in
+    stated: bool = False  # it says "in March" or "between ... and ...", and does not only tell of single days
     label: str = ""  # what its transactions are called, when it speaks of one kind only: "cash deposit"
     right: bool = False  # the records bear it out, so what points back to it stands on firm ground
+
+
+def _about_a_set(claims: Sequence[Claim]) -> bool:
+    """Whether it counts, adds up or speaks of all of something, and does not tell of a single event."""
+    return all(
+        c.form != "money" and (c.group is None or (c.group.quant not in ("a", "another", "bare", "mass") or bool(c.scope.measures or c.group.bits.measures)) and (c.group.quant != "count" or (c.group.number or 0) > 1 or bool(c.group.bound)))
+        for c in claims
+    )
 
 
 def _every_claim(claims: Iterable[Claim]) -> Iterator[Claim]:
@@ -2645,9 +2695,12 @@ class _Context:
         self.far = [s for s in said if s.block == max((x.block for x in said if x.block < block and x.rows), default=-1)]
         self.again = again  # (the rows that count, only by figures) -> what becomes of the sentence
 
-    def settle(self, first: _Verdict, dated: bool, spelled_out: bool = False) -> _Verdict:
-        """`spelled_out`: the sentence said "they" or "the first", and was given the noun of the sentence before."""
-        if not first.claims or (first.status not in ("MATCHES", "CONTRADICTS") and not spelled_out):
+    def settle(self, first: _Verdict, dated: bool, spelled_out: bool = False, counted_before: bool = False) -> _Verdict:
+        """`spelled_out`: the sentence said "they" or "the first", and was given the noun of the sentence before.
+
+        `counted_before`: it said "the three wires", and the account has more than three.
+        """
+        if not first.claims or (first.status not in ("MATCHES", "CONTRADICTS") and not spelled_out and not counted_before):
             return first
         judge, everything = self.judge, self.judge.everything
         whole = bool(_OF_THE_WHOLE.search(judge.flat[first.claims[0].start : max(c.end for c in first.claims)]))
@@ -2666,7 +2719,8 @@ class _Context:
             fits = 0
             for meaning in group.meanings:
                 # "The last of them, on May 21, was for $3,488": the day tells about the last one. It does not say what it is the last of.
-                yes, maybe = judge._select((*(c for c in group.conds if c.kind != "rel" and not (group.pick and c.kind in ("day", "amount"))), *meaning))
+                choosing = judge._told_of_pick(group, judge._apart_from_the_rest(group))[0] if group.pick else group.conds
+                yes, maybe = judge._select((*(c for c in choosing if c.kind != "rel" and not (group.pick and c.kind in ("day", "amount"))), *meaning))
                 fits |= yes | maybe
             if not back and (whole or not (group.quant in _SPEAKS_OF_ALL or group.pick)):
                 others |= fits
@@ -2679,6 +2733,9 @@ class _Context:
         nearest, sure, wider = everything, True, [everything]
         left_out = 0  # rows of the same kind that the sentence before was not about
         found = False
+        group_count = next((g.number for g in groups if g.number is not None and g.quant in ("the", "those") and not g.pick), None)
+        if counted_before and len(pointing) != 1:
+            return first
         for fits, several in pointing:
             rows, certain, unions = self._spoken_of(fits, several, self.near)
             if not rows:  # a new paragraph, but it still speaks of what the last one told
@@ -2687,6 +2744,8 @@ class _Context:
                     rows, still, unions = 0, True, []  # "The cash deposits ..." opens a paragraph: they may well be all there are
                 certain = certain and still
             sure = sure and certain
+            if rows and counted_before and group_count is not None and rows.bit_count() != group_count:
+                return first  # three were spoken of, and this says "the two"
             if rows:
                 found = True
                 nearest &= ~fits | rows
@@ -2698,15 +2757,23 @@ class _Context:
         if elliptic and not found:
             return _open(first, "The sentence does not say which transactions the amount is about.")
         if not found and not dated and not whole:
-            period = next((s.period for s in reversed(self.near) if s.period is not None), None)
-            if period is not None:
-                yes, maybe = judge._select((Cond("day", period),))
+            last = next((s for s in reversed(self.near) if s.period is not None), None)
+            if last is not None and first.status == "MATCHES" and not last.stated and _about_a_set(first.claims):
+                last = None  # after a sentence about one day, "five of the cash deposits were made at Eastgate" is about the account
+            if last is not None:
+                yes, maybe = judge._select((Cond("day", last.period),))
                 nearest = yes | maybe
+        if dated and found and first.status == "MATCHES" and not plainly and not all(any(r is judge.rows[i] for i in range(len(judge.rows)) if nearest >> i & 1) for r in first.rows):
+            return first  # "The largest deposit was $9,800 on April 6", after a sentence about March: its own day says that it is not about those
         if not sure:
             return _open(first, "The sentence before may speak of fewer transactions than your records show, so it is not certain which this one means." if first.status == "MATCHES" else _NOT_CLEAR)
         if nearest == everything:
             return first
         now = self.again(nearest, first.status == "CONTRADICTS" and not (plainly and found))  # "these" are the ones just named, with or without a figure
+        if now.status == "MATCHES" and first.status == "CONTRADICTS" and not plainly and (not found or _SPEAKS_OF_THE_ACCOUNT.search(judge.flat[first.claims[0].start : max(c.end for c in first.claims)])):
+            # After a sentence about March 12, "the customer sent only one wire" is true of that day and false of the account. What came before never makes such a sentence green.
+            what = "the transactions the report has just spoken of" if found else "the dates the report has just spoken of"
+            return _open(first, f"This is true of {what}, but not of the whole account. Say which is meant.")
         if now.status == "MATCHES":
             return now
         if first.status == "MATCHES":
@@ -2716,7 +2783,8 @@ class _Context:
         others_too = [w for w in dict.fromkeys(wider) if w not in (nearest, everything)]
         others_too = others_too if len(others_too) <= 5 else [*others_too[:4], others_too[-1]]  # the nearest and the widest, or a long paragraph takes seconds
         if now.status == "CONTRADICTS" and certain and all(self.again(w, True).status == "CONTRADICTS" for w in others_too):
-            return now
+            # What the file holds is said of the whole file: "your records have no such wire" must not be said of a part of it.
+            return now if found and now.problems and not any(p.found.startswith("Your records have no") for p in now.problems) else first
         return _open(first, _NOT_CLEAR)
 
     def _compares_with_the_rest(self, first: _Verdict, named: Sequence[tuple[int, int]]) -> bool:
@@ -2750,6 +2818,41 @@ class _Context:
         if run.bit_count() < events:  # two payments of the same amount on one day: which row each sentence meant is not certain
             sure = False
         return chosen, sure, [u for u in unions if u.bit_count() > 1 or not several]
+
+
+_THRESHOLD_WORDS = frozenset("reporting ctr currency transaction report federal bsa cash".split())
+
+
+def _without_what_is_known(tokens: Sequence[Token]) -> list[Token]:
+    """Leave out what needs no records: that $10,000 is the reporting threshold (31 CFR 1010.311), and how many names a list has.
+
+    "Below the $9,000 reporting threshold" and "at three branches: Eastgate and Millbrook" are not left out, because they are not so.
+    """
+    out = list(tokens)
+    for i, token in enumerate(out):
+        if token.kind == "M" and token.fact is not None:
+            end = next((j for j in range(i + 1, min(i + 7, len(out))) if out[j].text not in _THRESHOLD_WORDS), len(out))
+            if end < len(out) and out[end].text in ("threshold", "limit", "requirement", "level") and end > i + 1:
+                if token.fact.amount != 10_000 or token.fact.currency != "USD":
+                    out[end] = replace(out[end], text="a threshold that does not exist")
+                    return out
+                first = i - 1 if i and out[i - 1].text in ("the", "a") else i
+                return [*out[:first], token, *out[end + 1 :]]
+    for i, token in enumerate(out):
+        if token.kind != "Q" or token.fact is None or i == 0 or out[i - 1].text not in ("at", "in"):
+            continue
+        noun = next((j for j in range(i + 1, min(i + 4, len(out))) if out[j].text in ("branches", "locations", "offices")), None)
+        if noun is None or any(t.text not in ("different", "separate", "distinct", "bank") for t in out[i + 1 : noun]):
+            continue
+        named = noun + 2 if noun + 1 < len(out) and out[noun + 1].text in (":", ",") else 0
+        named += 1 if named and named < len(out) and out[named].text == "namely" else 0
+        if not named or out[noun + 1].text == "," and out[named - 1].text != "namely":
+            continue
+        rest = [t.text for t in out[named:] if t.text != "."]
+        listed = sum(1 for k, w in enumerate(rest) if w == "," or (w == "and" and rest[k - 1] != ",")) + 1
+        if listed == int(token.fact.amount) and all(t.kind in ("w", "N", ",") for t in out[named:-1]):
+            return [*out[:i], *out[named:]]
+    return out
 
 
 def _in_full(tokens: Sequence[Token]) -> list[Token]:
@@ -2813,6 +2916,15 @@ def _spelled_out(tokens: Sequence[Token], label: str) -> list[Token] | None:
         elif word in _WHICH_OF_THEM and text(i - 1) == "the" and follows in _BEFORE_WHAT_IT_DID and not (follows == "of" and text(i + 2) not in ("$",) and tokens[min(i + 2, len(tokens) - 1)].kind != "M"):
             out.append(token)
             put(one, token.end)
+        elif token.kind == "Q" and text(i - 1) in _WHICH_OF_THEM and text(i - 2) == "the" and follows in _BEFORE_WHAT_IT_DID:
+            if word == "one":  # "the last one was for $300"
+                put(one, token.start)
+            else:  # "the first two were for $800 each"
+                out.append(token)
+                put(many, token.end)
+        elif word in _WHICH_OF_THEM and i > 1 and tokens[i - 1].kind == "Q" and text(i - 2) == "the" and follows in _BEFORE_WHAT_IT_DID:  # "the two largest were"
+            out.append(token)
+            put(many, token.end)
         elif token.kind == "Q" and text(i - 1) in ("those", "these", "the", "all") and (follows in _DOES or not follows[:1].isalnum()):
             out.append(token)
             put(many, token.end)
@@ -2850,6 +2962,8 @@ def _from_before(judge: _Judge, own_judge: _Judge | None, tokens: Sequence[Token
         if written is not None:
             again = partial(_judge_within, judge, own_judge, words, parser, piece)
             verdict = _Context(judge, said, block, again).settle(verdict, True, spelled_out=True)
+        elif any(g.number is not None and g.quant in ("the", "those") and not g.pick for g in _groups_of(verdict.claims)):  # "The three wires came to $109,500": which three was said before
+            verdict = _Context(judge, said, block, partial(_judge_within, judge, own_judge, words, parser, piece)).settle(verdict, True, counted_before=True)
         elif not any(c.kind == "rel" and c.value.anchor is None for claim in verdict.claims for c in _every_cond(claim)):
             return None  # nothing in it was taken from before
     finally:
@@ -2893,7 +3007,10 @@ def _what_was_said(judge: _Judge, verdict: _Verdict, tokens: Sequence[Token], pa
     days = [d for f in reading.facts if f.kind in ("DAY", "SPAN") for d in (f.first, f.last) if d is not None]
     period = (min(days), max(days)) if days else None
     sure = True
-    if verdict.status == "NEEDS_A_PERSON" and rows:
+    alike = Counter((r.day, r.amount, r.kind, r.inflow) for r in judge.rows) if verdict.status == "MATCHES" and len(verdict.rows) == 1 else Counter[Any]()
+    if any(alike[(r.day, r.amount, r.kind, r.inflow)] > 1 for r in verdict.rows):
+        sure = False  # two deposits of the same amount on one day: which of them was meant is not known
+    elif verdict.status == "NEEDS_A_PERSON" and rows:
         sure = False
     elif verdict.status == "NEEDS_A_PERSON":
         group, _ = _lead_of(_again(parser, tokens), reading) if tokens else (None, None)
@@ -2905,7 +3022,7 @@ def _what_was_said(judge: _Judge, verdict: _Verdict, tokens: Sequence[Token], pa
         known = VOCABULARY | GLUE | judge.records.memo_words
         sure = (group is None and not any(f.kind == "MONEY" for f in reading.facts)) or _only_vague([t.text for t in tokens if t.kind == "w" and t.text not in known and t.text != "'s"])
     labels = {g.label for g in _groups_of(verdict.claims)} | {judge._label_for(c.scope.conds) for c in verdict.claims if c.form == "money"}
-    return _Said(rows, sure, period, block, labels.pop() if len(labels) == 1 else "", verdict.status == "MATCHES")
+    return _Said(rows, sure, period, block, any(f.kind == "SPAN" for f in reading.facts), labels.pop() if len(labels) == 1 else "", verdict.status == "MATCHES")
 
 
 def _only_vague(strange: Sequence[str]) -> bool:
@@ -3017,13 +3134,13 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
         if records is None or judge is None:
             results.append(_without_records(reading, body, problems))
             continue
-        tokens = _in_full(tokenize(flat, piece.start, piece.end, facts, records))
+        tokens = _in_full(_without_what_is_known(tokenize(flat, piece.start, piece.end, facts, records)))
         under = lead if piece.item and lead is not None and piece.lead == lead[0] else None
         parser = Parser(tokens, printed=records.printed, home_known=records.home_known, pronoun_safe=pronoun_safe, memo_words=records.memo_words, inherited=under[1] if under else None, period=under[2] if under else None,
                         account_words=records.account_words)
         # The same words, read with the same dates in the same place of a list, are judged once. Only what is typed is judged again.
         around = (*far, *near)
-        same = (flat[piece.start : piece.end], pronoun_safe, by_figures_only, under[1:] if under else None, tuple((s.rows, s.sure, s.period, s.block == block, s.label, s.right) for s in around), tuple((f.kind, f.start - piece.start, f.amount, f.currency, f.first, f.last, f.minute, f.problem) for f in facts))
+        same = (flat[piece.start : piece.end], pronoun_safe, by_figures_only, under[1:] if under else None, tuple((s.rows, s.sure, s.period, s.stated, s.block == block, s.label, s.right) for s in around), tuple((f.kind, f.start - piece.start, f.amount, f.currency, f.first, f.last, f.minute, f.problem) for f in facts))
         remembered = records.judged.get(same)
         try:
             if remembered is not None:
