@@ -40,6 +40,9 @@ def _account(dice: random.Random) -> list[Row]:
         kind = dice.choice(("cash deposit", "cash deposit", "cash deposit", "outgoing wire", "outgoing wire", "incoming wire", "check", "Zelle payment", "Zelle payment", "ATM withdrawal"))
         size = dice.randrange(2_000, 99_00) * 100 if kind != "ATM withdrawal" else dice.choice((200_00, 400_00, 500_00))
         size += dice.choice((0, 0, 0, 25, 50))
+        alike = [abs(r.cents) for r in rows if r.kind == kind]
+        if alike and dice.random() < 0.2:  # amounts do repeat, and two may tie for the largest
+            size = dice.choice(alike)
         rows.append(Row(day, kind, -size if kind in ("outgoing wire", "check", "ATM withdrawal") else size, dice.choice(firms) if "wire" in kind or kind == "check" else dice.choice(people) if kind == "Zelle payment" else "",
                         dice.choice(BRANCHES[:3]) if kind in ("cash deposit", "ATM withdrawal") else ""))
     return rows
@@ -133,6 +136,7 @@ def _sentences(rows: Sequence[Row], dice: random.Random) -> Iterator[tuple[str, 
             yield f"No cash was deposited at the {place} branch.", place not in places
             told = off(len(set(places)))
             yield f"The cash deposits were made at {told} {'branch' if told == 1 else 'different branches'}.", told == len(set(places))
+    yield from _more(rows, dice)
     for r in dice.sample(rows, 4):
         after = [x for x in rows if x.day == r.day + timedelta(days=1)]
         for x in after[:1]:
@@ -148,6 +152,72 @@ def _sentences(rows: Sequence[Row], dice: random.Random) -> Iterator[tuple[str, 
     yield f"The account had {count} transactions.", count == len(rows)
     yield ("More money came in than went out." if coming > going else "More money went out than came in."), True
     yield ("More money came in than went out." if coming <= going else "More money went out than came in."), False
+
+
+def _more(rows: Sequence[Row], dice: random.Random) -> Iterator[tuple[str, bool]]:
+    """Order, months, averages, limits and shares."""
+    for kind, plural in PLURAL.items():
+        of_kind = [r for r in rows if r.kind == kind]
+        n = len(of_kind)
+        if n < 2:
+            continue
+        sizes = sorted((abs(r.cents) for r in of_kind), reverse=True)
+        total = sum(sizes)
+        ties = sizes.count(sizes[0])
+        said = dice.choice((sizes[0], sizes[0] * ties, sizes[0] + sizes[1], sizes[1]))
+        yield f"The largest {kind} was {_money(said)}.", said == sizes[0]
+        yield f"The largest {kind} was in the amount of {_money(said)}.", said == sizes[0]
+        said = dice.choice((sizes[-1], sizes[-1] * sizes.count(sizes[-1]), sizes[-2]))
+        yield f"The smallest {kind} was {_money(said)}.", said == sizes[-1]
+        said = dice.choice((sizes[0] + sizes[1], sizes[0], sizes[0] + sizes[-1], total))
+        yield f"The two largest {plural} totaled {_money(said)}.", said == sizes[0] + sizes[1]
+        first, last = of_kind[0].day, of_kind[-1].day
+        when = dice.choice((first, last, of_kind[1].day))
+        yield f"The first {kind} was made on {_day(when)}.", when == first
+        yield f"The last {kind} was made on {_day(when)}.", when == last
+        when = dice.choice((last, last + timedelta(days=1), of_kind[-2].day))
+        yield f"The {plural} were made between {_day(first)} and {_day(when)}.", when >= last
+        when = dice.choice((first, of_kind[1].day))
+        yield f"All {plural} were made on or after {_day(when)}.", when <= first
+        mean = (total + n // 2) // n
+        said = dice.choice((mean, mean + 500, (max(sizes) + min(sizes)) // 2))
+        yield f"The average {kind} was {_money(said)}.", abs(said * n - total) <= n // 2 + 1
+        limit = dice.choice((sizes[0], sizes[-1], sizes[n // 2], 5_000_00))
+        above, below = sum(s > limit for s in sizes), sum(s < limit for s in sizes)
+        count = dice.choice((above, above + 1, sum(s >= limit for s in sizes)))
+        if count > 1:
+            yield f"{count} {plural} were over {_money(limit)}.", count == above
+        count = dice.choice((below, below + 1, sum(s <= limit for s in sizes)))
+        if count > 1:
+            yield f"{count} of the {plural} were under {_money(limit)}.", count == below
+        yield f"At least one {kind} was over {_money(limit)}.", above > 0
+        count = dice.choice((n, n - 1, n + 1))
+        yield f"There were at least {count} {plural}.", n >= count
+        yield f"There were more than {count} {plural}.", n > count
+        yield f"There were fewer than {count} {plural}.", n < count
+        yield f"There were no more than {count} {plural}.", n <= count
+        month = dice.choice(sorted({r.day.month for r in rows}))
+        inside = [r for r in of_kind if r.day.month == month]
+        name = f"{date(2024, month, 1):%B} 2024"
+        count = dice.choice((len(inside), n, len(inside) + 1))
+        if count > 1:
+            yield f"In {name}, there were {count} {plural}.", count == len(inside)
+            yield f"{count} {plural} were made in {name}.", count == len(inside)
+        yield f"There were no {plural} in {name}.", not inside
+        their = sum(abs(r.cents) for r in inside)
+        if len(inside) > 1:
+            said = dice.choice((their, total, their + 100))
+            yield f"In {name}, {plural} totaled {_money(said)}.", said == their
+        day = dice.choice(of_kind).day
+        same = [r for r in of_kind if r.day == day]
+        count = dice.choice((len(same), len(same) + 1))
+        if count > 1:
+            yield f"On {_day(day)}, there were {count} {plural} totaling {_money(sum(abs(r.cents) for r in same))}.", count == len(same)
+        amount = dice.choice(sizes)
+        count = dice.choice((sizes.count(amount), sizes.count(amount) + 1))
+        if count > 1:
+            yield f"There were {count} {plural} of {_money(amount)} each.", count == sizes.count(amount)
+        yield f"All {plural} were in the same amount.", len(set(sizes)) == 1
 
 
 def _spans(rows: Sequence[Row]) -> Iterator[tuple[str, list[Row], str]]:

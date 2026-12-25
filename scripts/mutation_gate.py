@@ -4352,6 +4352,22 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
         replacement='            changes=() if',
         fast_tests=("tests/test_signed_review.py::test_the_changes_are_sealed_and_printed",),
     ),
+    ComplianceMutant(
+        mutant_id="M451",
+        module="argus_verify.report_check",
+        description="Add up a tie for the largest",
+        target='            if group.pick in ("largest", "smallest") and not group.plural and number in (None, 1):',
+        replacement='            if False:',
+        fast_tests=("tests/test_report_context.py::test_a_tie_for_the_largest_is_not_added_up",),
+    ),
+    ComplianceMutant(
+        mutant_id="M452",
+        module="argus_verify.report_check",
+        description="Want all to be over when at least one was",
+        target='        if each and (len(fitting) == number or enough):',
+        replacement='        if each and len(fitting) == number:',
+        fast_tests=("tests/test_report_context.py::test_at_least_one_need_not_be_all",),
+    ),
 )
 
 _WORKER_SCRIPT = r"""

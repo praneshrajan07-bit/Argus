@@ -106,3 +106,18 @@ def test_the_ten_days_from_and_to_must_be_ten() -> None:
     assert last(said.format(30)).status != "MATCHES"
     assert last("Over the 13-week period, Mr. Smith made 28 cash deposits.").status == "MATCHES"
     assert last("Over the 5-week period, Mr. Smith made 28 cash deposits.").status == "CONTRADICTS"
+
+
+def test_a_tie_for_the_largest_is_not_added_up() -> None:
+    """Three deposits of $9,900 tie. "The largest cash deposit was $29,700." was green; random accounts found it."""
+    for says in ("was {}", "totaled {}", "was in the amount of {}", "amounted to {}"):
+        assert last(f"The largest cash deposit {says.format('$9,900')}.").status == "MATCHES"
+        assert last(f"The largest cash deposit {says.format('$29,700')}.").status == "CONTRADICTS"
+    assert last("The three largest cash deposits totaled $29,700.").status == "MATCHES"
+
+
+def test_at_least_one_need_not_be_all() -> None:
+    assert last("At least one cash deposit was over $9,000.").status == "MATCHES"
+    assert last("More than one cash deposit was over $9,000.").status == "MATCHES"
+    assert last("At least one cash deposit was over $9,900.").status == "CONTRADICTS"
+    assert last("At least five cash deposits were over $9,800.").status == "CONTRADICTS"

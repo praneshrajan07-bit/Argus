@@ -925,6 +925,9 @@ class _Judge:
             chosen = self._picked(group, self._rows_of(chosen_yes))
             if group.pick == "nth":
                 number = None
+            if group.pick in ("largest", "smallest") and not group.plural and number in (None, 1):
+                # Two of the same size may both be "the largest deposit", but it is still one deposit: they are not added up.
+                measures = tuple(replace(m, role="each") if m.role == "total" else m for m in measures)
             if (number is not None and len(chosen) < number) or not chosen:
                 return _UNKNOWN
             differs = [r for r in chosen if not self._holds(told_of_it, [r])]
@@ -1105,7 +1108,8 @@ class _Judge:
             return bool(_money_agrees(low.currency, row) and low.amount <= row.amount <= high.amount)
 
         fitting = [r for r in rows if all(described(r, m) for m in each)]
-        if each and len(fitting) == number:
+        enough = group.bound in ("at_least", "over") and _NumberBounds[group.bound](number, len(fitting))  # "at least one deposit was over $9,000": not all of them
+        if each and (len(fitting) == number or enough):
             rows, measures = fitting, [m for m in measures if m.role != "each"]  # the ends of a range are still checked
         agrees = _NumberBounds[group.bound](number, len(rows)) if group.bound in _NumberBounds else abs(len(rows) - number) <= number * 0.1 if group.bound == "about" else len(rows) == number
         if maybe:
