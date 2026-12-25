@@ -1,0 +1,3 @@
+starting | 23 ms  BLOCKED (worker) require-trusted-types-for trusted-types-sink | 1669 ms  python ready in the tab | 2255 ms  libraries ready | 4570 ms  engine import + first check 2211 ms (PASSED); seal 42 ms, 10687 bytes; repeat check 6 ms | 4570 ms  DONE
+starting | 60 ms  BLOCKED (worker) require-trusted-types-for trusted-types-sink | 1800 ms  python ready in the tab | 2575 ms  libraries ready | 4704 ms  engine import + first check 2015 ms (PASSED); seal 33 ms, 10685 bytes; repeat check 6 ms | 4705 ms  DONE
+starting | 49 ms  BLOCKED (worker) require-trusted-types-for trusted-types-sink | 1735 ms  python ready in the tab | 2296 ms  libraries ready | 5016 ms  engine import + first check 2634 ms (PASSED); seal 35 ms, 10679 bytes; repeat check 8 ms | 5016 ms  DONE

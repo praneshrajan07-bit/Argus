@@ -1,0 +1,62 @@
+{
+  "disposition": "SAR_ESCALATION_DRAFT",
+  "classification": "BSA_PRIVILEGED_SAR_DRAFT",
+  "typologies": [
+    "STRUCTURING"
+  ],
+  "proposer_model": "starter-workspace-claim-ir",
+  "contributors": [
+    "agent-starter-proposer"
+  ],
+  "claim_ir": {
+    "case_id": "CASE-PILOT-001",
+    "subject_id": "ENT-APEX-TRADING",
+    "event_legs": [
+      {
+        "binding_id": "LEG-1",
+        "event_id": "TX-DEMO-01"
+      },
+      {
+        "binding_id": "LEG-2",
+        "event_id": "TX-DEMO-02"
+      },
+      {
+        "binding_id": "LEG-3",
+        "event_id": "TX-DEMO-03"
+      },
+      {
+        "binding_id": "LEG-4",
+        "event_id": "TX-DEMO-04"
+      },
+      {
+        "binding_id": "LEG-5",
+        "event_id": "TX-DEMO-05"
+      }
+    ],
+    "aggregates": [
+      {
+        "binding_id": "AGG-USD-SUM",
+        "metric": "SUM_BY_CURRENCY",
+        "currency": "USD",
+        "event_ids": [
+          "TX-DEMO-01",
+          "TX-DEMO-02",
+          "TX-DEMO-03",
+          "TX-DEMO-04",
+          "TX-DEMO-05"
+        ],
+        "claim_id": "CLM-USD-SUM"
+      }
+    ],
+    "ownerships": [
+      {
+        "binding_id": "OWN-1",
+        "account_id": "ACCT-SMURF-01",
+        "entity_id": "ENT-APEX-TRADING",
+        "event_id": "TX-DEMO-01",
+        "claim_id": "CLM-OWN-1"
+      }
+    ],
+    "methodology_note": "Deterministic ClaimIR structuring proof over Unit21 wire export."
+  }
+}
