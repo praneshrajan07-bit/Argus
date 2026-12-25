@@ -4,6 +4,7 @@
 |---|---|---|
 | `fincen_samples/` | The narratives FinCEN publishes to teach banks how to write one: 17 from its 2003 guidance, 4 from its current page. Text unchanged. | [2003 guidance](https://www.irs.gov/pub/irs-tege/itg_sarc_prep.pdf) and [current page](https://www.fincen.gov/resources/sar/sar-narratives-best-practices/), both read on 25 December 2026. Works of the United States Government, not under copyright there. |
 | `report_sentences/` | Bank exports, each with a list of sentences about it. `T` the export shows it, `F` the export shows something else, `U` the export cannot show it. | Written for this project by AI helpers who had not seen how the checker works. All people, firms and accounts are invented. |
+| `report_paragraphs/` | Bank exports, each with paragraphs about it, one labelled sentence per line. | Written like `report_sentences/`. |
 | `report_own/` | More exports with sentences, in the same form. | Written by the AI that works on the checker, a few at a time, scored before anything was changed because of them. In the first two rounds 27 of 58 and 27 of 58 true sentences were confirmed, 3 and 2 were wrongly marked false, and none of the 44 others was confirmed. In the later rounds, `own7` to `own11`, the first score was 46 of 60, 28 of 45, 25 of 40, 28 of 40 and 8 of 37 true sentences, with 2, 2, 0, 1 and 2 wrongly marked false. Most of the last file went unread because its amounts carry no currency sign. |
 | `report_traps/` | More sentences about the exports in `report_sentences/`, each false or unprovable because of a small word: "all of the cash", "the only wire", "then", "to individuals". | Written by the AI that works on the checker, knowing how it works. They say what must never go wrong again, and nothing about how often it goes wrong on new sentences. |
 | `newcomer/` | The report and statement a first-time user brought, with three planted mistakes. | Modelled on FinCEN's 2003 "Doe's Auto Sales" sample. |
@@ -19,7 +20,18 @@ The files named `exam_` were blind. Each round was written by new helpers and sc
 | 1 | `exam_a1` to `exam_b6` | `18539b2` | 59 of 120 | 13 of 120 | 64 of 90 | **1 of 150** |
 | 2 | `exam_c1` to `exam_d6` | `5144985` | 53 of 120 | 3 of 120 | 59 of 90 | 0 of 150 |
 | 3 | `exam_e1` to `exam_f6` | `d2e5433` | 48 of 120 | 5 of 120 | 47 of 90 | 0 of 150 |
+| 4 | `exam_g1` to `exam_h6` | `6ae0fe2` | 69 of 120 | 4 of 120 | 68 of 90 | 0 of 150 |
 
-The bar for a round is: none of the untrue or unprovable sentences confirmed, at most 2 of 120 true ones wrongly marked false, and at least 72 of 120 true ones confirmed. Every round missed it. Round 3 missed it on both counts of true sentences: more were marked false than in round 2, and fewer were confirmed. The practice rounds in between had scored 62 to 70 percent, so they are no guide to a blind one.
+The bar for a round is: none of the untrue or unprovable sentences confirmed, at most 2 of 120 true ones wrongly marked false, and at least 72 of 120 true ones confirmed. Every round missed it. Round 4 came closest: 69 instead of 72 confirmed, and 4 instead of 2 wrongly marked false. Practice rounds before round 3 had scored 62 to 70 percent, so they are no guide to a blind one.
+
+### Whole paragraphs
+
+The rounds above judge one sentence at a time. A report is read as a whole, and "These deposits totaled $30,000" depends on what was said before. `report_paragraphs/` holds paragraphs whose labels are about each sentence as a reader understands it there. The first blind round, `exam_p1` to `exam_p3`, was scored once at commit `6ae0fe2`:
+
+| Files | True sentences confirmed | True sentences wrongly marked false | False sentences caught | Untrue or unprovable sentences confirmed |
+|---|---|---|---|---|
+| `exam_p1` to `exam_p3` | 37 of 83 | 5 of 83 | 11 of 47 | 0 of 78 |
+
+About half of its false sentences give a figure that is true of something else, such as the whole account. None of them was confirmed, but most were handed to a person instead of being marked false.
 
 What is not confirmed and not caught is handed to a person. To score any export and its sentences yourself: `python scripts/score_report_check.py <export.csv> <sentences.txt>`.

@@ -1,0 +1,45 @@
+F|The $73,400.00 wire to Jade Harbour Components Co was sent one day before $75,000.00 arrived from Sable Reef Holdings Ltd in February 2021.
+U|Quillhaven was the subject of a prior suspicious activity report filed in August 2020, which concerned $158,000.00 in transfers.
+T|On February 5, 2021, two outgoing wires left the account, one of $22,000.00 to Jade Harbour Components Co and one of $11,500.00 to Varga Consulting Kft.
+F|On February 14, 2021, Tidewell Yachts Inc sent $9,850.00 under invoice INV 2215.
+F|Incoming wires in January 2021 totaled $111,250.00.
+T|Individual wires to Jade Harbour Components Co ranged from $22,000.00 to $86,500.00.
+T|Sable Reef Holdings Ltd accounted for about 71 percent of the value of all incoming wires.
+U|The $88,000.00 that Sable Reef Holdings Ltd sent on March 15, 2021 had been obtained by defrauding an elderly investor.
+T|Between January 11 and March 26, 2021, Quillhaven Marine Parts LLC was party to 19 wire transfers, nine of them incoming and ten outgoing.
+U|Oltramar Shipping FZE has been refused an account by at least one other bank.
+T|The largest wire in the log was the $88,000.00 received from Sable Reef Holdings Ltd on March 15, 2021, and its payment details read "NO REFERENCE".
+U|No engine parts were ever shipped against invoice INV 2209, for which Quillhaven was paid $137,500.00.
+U|The $26,600.00 paid to Varga Consulting Kft was a kickback to a former port official.
+U|Jade Harbour Components Co forwarded the $86,500.00 it received on March 16, 2021 to a personal account in Macau.
+F|Sable Reef Holdings Ltd sent Quillhaven five wires over the period, for a total of $274,250.00.
+T|Oltramar Shipping FZE, whose bank is in the United Arab Emirates, sent two wires that together came to $76,050.00.
+T|Sable Reef Holdings Ltd, which banks with Bank of Limareth in Cyprus, sent Quillhaven four wires totaling $274,250.00.
+T|The three wires that Tidewell Yachts Inc sent to Quillhaven amounted to $37,450.00.
+F|Over the whole period, outgoing wires exceeded incoming wires by $27,850.00.
+T|Tidewell Yachts Inc is the only counterparty that both sent money to Quillhaven and received money from it.
+F|The largest outgoing wire was sent to Lindqvist Fabrication AB.
+T|On January 28, 2021 Quillhaven received $62,500.00 from Sable Reef Holdings Ltd, and on January 29 it wired $61,000.00, or roughly 98 percent of that sum, to Jade Harbour Components Co.
+U|A manager of Quillhaven told the bank on March 22, 2021 that the money from Cyprus consisted of loans.
+F|On January 12, 2021, Quillhaven wired $49,700.00 to Jade Harbour Components Co.
+T|The ten outgoing wires averaged $35,990.00 each.
+U|Quillhaven employs only two people and operates from a rented mailbox.
+T|Varga Consulting Kft received one wire in each of January, February and March 2021, for a total of $26,600.00.
+T|The smallest wire in the log was a $2,500.00 payment to Tidewell Yachts Inc on March 18, 2021.
+F|Quillhaven sent two wires to Jade Harbour Components Co during March 2021.
+T|Two wires from Sable Reef Holdings Ltd, dated January 28 and February 16, 2021, cited the same invoice number, INV 2209, although the amounts were $62,500.00 and $75,000.00.
+F|Varga Consulting Kft wired $11,500.00 to Quillhaven on February 5, 2021.
+T|No wire was recorded from February 6 through February 15, 2021.
+F|Wires to Jade Harbour Components Co between January 12 and March 16, 2021 came to $209,800.00.
+F|The payments to Varga Consulting Kft grew larger every month from January to March 2021.
+F|Both wires from Oltramar Shipping FZE were sent through Bank of Limareth.
+F|All of the wires that Quillhaven received came from banks outside the United States.
+T|A single wire of $40,000.00 went to Lindqvist Fabrication AB in Sweden on March 3, 2021, one day after $41,250.00 arrived from Oltramar Shipping FZE.
+T|Each of the four wires received from Sable Reef Holdings Ltd was followed on the next calendar day by a wire to Jade Harbour Components Co.
+T|Seven wires were recorded in March 2021, of which three were incoming and four were outgoing.
+T|Jade Harbour Components Co in Hong Kong was the beneficiary of five wires from Quillhaven with a combined value of $290,800.00.
+U|The arrangement was designed to evade customs duties on imported marine engines.
+F|The payment details of the $40,000.00 wire to Lindqvist Fabrication AB on March 3, 2021 read "ENGINE PARTS".
+U|Sable Reef Holdings Ltd and Jade Harbour Components Co are controlled by the same beneficial owner.
+T|Incoming wires totaled $387,750.00 and outgoing wires totaled $359,900.00, a difference of $27,850.00.
+F|The average incoming wire was for $38,775.00.

@@ -1,0 +1,67 @@
+T| Between March 4 and March 6, 2024, three cash deposits were made into the account.
+T| These deposits totaled $28,200.00, and each of them was for less than $10,000.
+T| On the day after the last deposit, $27,000.00 was wired to Torvald Marine Supply Ltd.
+U| The customer kept the individual amounts below $10,000 in order to avoid the filing of a currency transaction report.
+
+T| The account received ten cash deposits over the review period.
+T| They were made at three branches: Millbrook, Eastgate and Riverside.
+F| The largest was $9,500.00, deposited at the Millbrook branch.
+
+T| Dellacorte Freight Inc sent two wires to the account, the first on March 15, 2024, and the second on April 10, 2024.
+F| The second was the larger of the two.
+U| The wires were payment for repair work carried out on Dellacorte's warehouse equipment.
+
+T| In April 2024, cash was deposited on five different days.
+F| The total amount was $90,800.00.
+T| The smallest of these deposits, for $6,400.00, was made on April 16.
+
+T| On March 22, 2024, a second wire went to Torvald Marine Supply Ltd, this time for $22,500.00.
+F| Two days earlier, $8,900.00 in cash had been deposited at the Riverside branch.
+U| Torvald Marine Supply Ltd is controlled by a relative of the account holder.
+
+T| Quillon Trading FZE first appeared as a wire beneficiary in April 2024 and received two wires that month.
+T| The first, for $28,400.00, was sent on April 4.
+F| The second followed nine days later and was for $15,000.00.
+
+T| Four checks, numbered 1041 through 1044, were paid from the account.
+T| Three of them were written for the same amount, $1,850.00.
+F| In total, the four checks came to $5,550.00.
+U| They were most likely written to cover the rent on the customer's workshop.
+
+T| Cash was withdrawn at ATMs on three occasions during the review period.
+F| These withdrawals totaled $800.00.
+F| The last of them, on April 12, 2024, was for $500.00.
+
+T| From April 1 to April 3, 2024, cash was deposited on three consecutive days, each time at a different branch.
+T| The deposits added up to $28,800.00.
+F| The funds were then wired to Torvald Marine Supply Ltd on April 4.
+
+T| On April 15 and April 16, 2024, two cash deposits were made at the Millbrook branch.
+T| The first was for $9,500.00 and the second for $6,400.00, a combined $15,900.00.
+T| One day after the second deposit, $15,000.00 left the account by wire.
+U| The beneficiary of that wire has no legitimate business connection to the customer.
+
+T| Two online transfers were made to a savings account ending in 7719, one in March and the other in April 2024.
+F| Together they came to $3,000.00.
+U| The savings account is held in the name of the customer's spouse.
+
+T| The Millbrook branch took in more of the cash deposits than any other branch, five in all.
+F| These five deposits totaled $46,100.00.
+U| The customer favored this branch because one of its tellers did not ask about the source of the cash.
+
+T| Outgoing wires over the review period totaled $92,900.00.
+T| They were sent to two beneficiaries, Torvald Marine Supply Ltd and Quillon Trading FZE.
+F| Of the two, Quillon Trading FZE received the larger sum.
+U| Neither company carries on any genuine trade.
+
+F| Four debit card purchases were posted to the account during the review period.
+T| The largest, for $214.37, was made at Pine Crest Hardware.
+U| The purchases were for the customer's personal use rather than for the business.
+
+T| On March 19, 2024, $8,900.00 in cash was deposited at the Riverside branch.
+F| A further $9,200.00 in cash followed the next day at the Eastgate branch.
+U| It is suspected that this cash was the proceeds of narcotics sales.
+
+T| On April 22, 2024, a check for $3,120.00 was deposited by mobile device.
+F| It was the only credit in the review period that was not a cash deposit.
+T| Two days later, $3,000.00 was moved to savings.

@@ -1,0 +1,70 @@
+T| The account received four incoming wires between September 2 and October 12, 2021.
+T| They came from three different senders.
+F| Together these wires totaled $52,000.00.
+U| None of the senders had ever met the account holder in person.
+
+T| On September 2, 2021, a wire of $15,000.00 arrived from Harold P. Winterbourne.
+T| The next day, $6,500.00 was withdrawn in cash and $8,000.00 was wired to Kestrel Impex Ltd.
+F| As a result, more money left the account that day than had arrived by wire the day before.
+U| Winterbourne sent the money in the belief that it would pay for the account holder's medical treatment.
+
+T| Lucille A. Trembath sent two wires to the account.
+F| The first, for $22,000.00, arrived on September 14, 2021.
+T| The second, for $9,500.00, was credited on October 12, 2021.
+U| Trembath has since said that the money was meant as a loan.
+
+F| Kestrel Impex Ltd received four wires from the account during the review period.
+T| The largest of the wires to that company was for $12,500.00 and was sent on September 14, 2021.
+U| Kestrel Impex Ltd is a front company with no physical office.
+
+T| Payroll from Linden Grove Care Ctr was credited to the account four times during the review period.
+T| Each of these credits was for the same amount, $1,284.16.
+F| Taken together, they amounted to $3,852.48.
+
+T| Three cash deposits were made, two at the Cedar Mill branch and one at the Harbor Point branch.
+T| These deposits totaled $7,900.00.
+F| The largest was made at the Cedar Mill branch.
+U| The cash was money the account holder had earned by cleaning houses.
+
+T| On September 13, 2021, $22,000.00 was received by wire from Lucille A. Trembath.
+T| Within the next two days, the account holder wired out $12,500.00 and purchased a cashier's check for $9,000.00.
+F| The cashier's check was made payable to Darius Fenwicke.
+U| It was later used as a down payment on a vehicle.
+
+T| Three Zelle payments were sent from the account to Darius Fenwicke.
+F| The total amount was $3,500.00.
+T| The largest, for $2,000.00, was made on October 6, 2021.
+
+T| On September 29, 2021, the account was credited with a $15,000.00 wire from George T. Abernethy-Cole.
+T| One day later, $8,000.00 was wired out to Kestrel Impex Ltd.
+F| The day after that, $6,500.00 in cash was withdrawn at the Cedar Mill branch.
+
+T| ATM withdrawals were made on three dates: September 9, September 20 and October 15, 2021.
+F| Each of them was for $500.00.
+F| All three were made at the Cedar Mill branch.
+
+T| In October 2021 only one wire was received, in the amount of $9,500.00.
+T| It was credited on October 12, and a wire of $9,000.00 to Belvoir & Sons Export went out the following day.
+U| That company operates from a jurisdiction with weak anti-money laundering controls.
+
+T| Two cash withdrawals were made at the teller window, one on September 3 and the other on October 1, 2021.
+T| Both were for $6,500.00.
+F| Combined, they came to $14,800.00.
+U| On each occasion the account holder was accompanied by an unidentified person who appeared to be giving instructions.
+
+T| Checks 207 and 208 were paid on September 24 and October 20, 2021, respectively.
+F| The second was written for a larger amount than the first.
+U| Both were for the rent on the account holder's apartment.
+
+T| Outgoing wires over the entire review period amounted to $37,500.00.
+F| All of them were sent to Kestrel Impex Ltd.
+U| When asked, the account holder could not give a credible reason for them.
+
+T| Only three card purchases were recorded between August 31 and October 22, 2021.
+T| Two of them were made at Bristlecone Grocery.
+F| The third, at Northlight Electronics, was for $1,439.99.
+U| It was a gift for someone the account holder had met online.
+
+T| On October 4, 2021, $2,400.00 in cash was deposited at the Cedar Mill branch.
+F| Two days later, $1,500.00 was sent by Zelle to Darius Fenwicke.
+T| Another Zelle payment, for $1,500.00, went to the same recipient on October 18.

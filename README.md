@@ -52,9 +52,9 @@ Each promise has a command that proves it, and all of them run before every rele
 
 ## How good is it, really
 
-Three times, AI helpers who had never seen this project wrote new accounts with labelled sentences, and ARGUS was scored once on each before anything was changed. The latest round, 120 true and 150 untrue or unprovable sentences: <!-- latest-round -->**48 true ones confirmed, 5 wrongly marked wrong, none of the others confirmed**<!-- /latest-round -->.
+Four times, AI helpers who had never seen this project wrote new accounts with labelled sentences, and ARGUS was scored once on each before anything was changed. The latest round, 120 true and 150 untrue or unprovable sentences: <!-- latest-round -->**69 true ones confirmed, 4 wrongly marked wrong, none of the others confirmed**<!-- /latest-round -->.
 
-So today it leaves more than half of the true sentences for you to compare, and about one true sentence in 25 was marked wrong. Those five had one cause, which is fixed; no new round has tested that yet. All rounds: [tests/fixtures/README.md](tests/fixtures/README.md#practice-and-exams).
+So today it leaves about four in ten true sentences for you to compare, and about one true sentence in 30 was marked wrong. Sentences that depend on the one before them ("These deposits totaled ...") are harder: in a round of whole paragraphs it confirmed 37 of 83 true ones, marked 5 of them wrong, and confirmed none of the 78 others. All rounds: [tests/fixtures/README.md](tests/fixtures/README.md#practice-and-exams).
 
 ## What it does not do
 
