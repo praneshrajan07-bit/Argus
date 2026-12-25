@@ -340,3 +340,45 @@ def test_the_count_beside_a_largest_or_smallest_is_checked(sentence: str, verdic
 def test_a_number_inside_a_time_or_a_sequence_counts(name: str, sentence: str, confirmed: bool) -> None:
     ledger, _ = _labelled(name)
     assert (check_text(sentence, Records(ledger)).verdict == "MATCHES") is confirmed
+
+
+@pytest.mark.parametrize(("name", "true", "twin"), [
+    ("own8", "The customer sent three Zelle payments and one wire, for a total of $12,800.00.", "The customer sent three Zelle payments and one wire, for a total of $4,500.00."),
+    ("own8", "The customer sent one wire and three Zelle payments totaling $8,300.00.", "The customer sent one wire and three Zelle payments, totaling $8,300.00."),
+    ("own8", "Priya Holm, Dario Wintle and Ivo Castellan each sent two Zelle payments.", "Priya Holm, Dario Wintle and Cora Messner each sent two Zelle payments."),
+    ("own8", "Of the six incoming Zelle payments, two came from Ivo Castellan.", "Of the six incoming Zelle payments, three came from Ivo Castellan."),
+    ("own8", "Cora Messner received $2,500.00, $3,000.00 and $2,800.00 on February 5, 12 and 25, respectively.", "Cora Messner received $2,500.00, $2,800.00 and $3,000.00 on February 5, 12 and 25, respectively."),
+    ("own7", "Apart from the cash deposits, the account received two ACH credits, one Zelle payment and one wire.", "Apart from the cash withdrawals, the account received two ACH credits, one Zelle payment and one wire."),
+    ("own7", "Apart from the cash deposits, the account received two ACH credits, one Zelle payment and one wire.", "Apart from the check deposits, the account received two ACH credits, one Zelle payment and one wire."),
+    ("own7", "The account was left with less than $3,000.00 after each outgoing wire.", "The account was left with less than $2,500.00 after each outgoing wire."),
+    ("own7", "Five cash deposits totaling $47,150.00 were followed by three outgoing wires totaling $64,500.00.", "Five cash deposits totaling $47,150.00 were followed by four outgoing wires totaling $64,500.00."),
+    ("own7", "Total deposits during May 2025 were $66,860.80, of which $47,150.00 was in cash.", "Total deposits during May 2025 were $66,860.80, of which $48,150.00 was in cash."),
+    ("own9", "Between August 1 and September 5, 2024, the account received three incoming wires totaling $485,000.00 and sent five outgoing wires totaling $473,000.00.",
+             "Between August 1 and September 4, 2024, the account received three incoming wires totaling $485,000.00 and sent five outgoing wires totaling $473,000.00."),
+    ("own9", "The company received $60,000.00 from Breckon Trade LLC on September 4 and wired $57,500.00 to Pelagia Shipping SA the next day.",
+             "The company received $60,000.00 from Breckon Trade LLC on September 4 and wired $57,500.00 to Pelagia Shipping SA the same day."),
+    ("own9", "Approximately 97.5% of the funds received by wire were wired out.", "Approximately 97.5% of the funds sent by wire were wired out."),
+    ("own9", "Wires to Panama totaled $269,500.00.", "Wires to Panama totaled $473,000.00."),
+    ("own9", "The wire with reference 40155 was for $120,000.00.", "The wire with reference 40118 was for $120,000.00."),
+    ("own4", "Within two days of the August 12 and August 13 deposits, $17,200.00 was wired out.", "Within two days of the August 12 and August 20 deposits, $17,200.00 was wired out."),
+    ("own10", "The customer transferred a total of $37,000.00 from savings account 4417 in two transfers.", "The customer sent $9,800.00 by wire from Garnet Escrow Services LLC."),
+    ("own10", "The cash withdrawals increased from $4,000.00 to $4,500.00 to $6,000.00.", "The cash withdrawals increased from $4,500.00 to $4,000.00 to $6,000.00."),
+    ("own10", "No wires were sent to anyone other than Garnet Escrow Services LLC.", "No wires were sent to anyone other than Marlon Devitt."),
+    ("own10", "Each wire was larger than the one before.", "Each wire was smaller than the one before."),
+    ("own11", "Transfers to Bitvale Exchange ranged from 6,500.00 to 15,000.00.", "Transfers to Bitvale Exchange ranged from 6,500.00 to 15,100.00."),
+    ("own11", "Each payment from Sandrel Imports Ltd was followed the next day by a transfer to Bitvale Exchange.", "Each payment from Sandrel Imports Ltd was followed the same day by a transfer to Bitvale Exchange."),
+])
+def test_a_true_sentence_is_confirmed_and_its_twin_is_not(name: str, true: str, twin: str) -> None:
+    """The two differ in one fact. A form the checker learns has to tell them apart."""
+    records = Records(_labelled(name)[0])
+    assert check_text(true, records).verdict == "MATCHES"
+    assert check_text(twin, records).verdict != "MATCHES"
+
+
+def test_figures_without_a_sign_are_money_only_when_the_file_has_one_currency() -> None:
+    def amounts(text: str, currency: str) -> list[str]:
+        return [str(f.amount) for f in StatementReader(currency=currency).read(text, 0, len(text)) if f.kind == "MONEY"]
+
+    assert amounts("paid 7,850.00 and 950.00 on September 1 and 3,900.00 later", "GBP") == ["7850.00", "950.00", "3900.00"]
+    assert amounts("paid 7,850.00", "") == []
+    assert amounts("about 84.25 percent, 12.50%, at 10.30 a.m., 7,850", "GBP") == []

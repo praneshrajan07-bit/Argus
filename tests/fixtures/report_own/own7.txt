@@ -1,0 +1,89 @@
+T|Five cash deposits totaling $47,150.00 were followed by three outgoing wires totaling $64,500.00.
+T|The first two cash deposits, totaling $19,150.00, were followed by a $21,000.00 wire on May 6, 2025.
+T|Two cash deposits totaling $18,500.00 on May 12 were followed two days later by a $19,500.00 wire to Kasten Precision GmbH.
+T|Between May 2 and May 19, 2025, the customer made five cash deposits, each under $10,000, totaling $47,150.00.
+T|The customer made five cash deposits and sent three wires.
+T|The customer deposited cash five times and wired money out three times.
+T|Cash was deposited on four different days in May 2025.
+T|On May 12, 2025, the customer made two cash deposits at two different branches, $9,900.00 at Linden Ave and $8,600.00 at Pier Road.
+T|Each of the three wires was sent to Kasten Precision GmbH in Berlin.
+T|All three outgoing wires went to the same beneficiary, Kasten Precision GmbH.
+T|Kasten Precision GmbH was the only beneficiary of outgoing wires.
+T|Kasten Precision GmbH received a total of $64,500.00 in three wires.
+T|The three wires to Kasten Precision GmbH, for $21,000.00, $19,500.00 and $24,000.00, totaled $64,500.00.
+T|Three wires were sent to Kasten Precision GmbH: $21,000.00 on May 6, $19,500.00 on May 14 and $24,000.00 on May 30.
+U|Within one to two days of the cash deposits, the funds were wired to Kasten Precision GmbH.
+T|The balance fell to $2,360.55 after the first wire.
+T|After the wire of May 14, the balance was $2,725.70.
+T|The account balance never exceeded $27,000.00.
+T|The account was left with less than $3,000.00 after each wire.
+T|The account closed the month with a balance of $1,966.10.
+T|The account opened with a balance of $4,210.55 and ended with $1,966.10.
+T|The account received $12,500.00 by wire from Nordlay Imports AB on May 28, 2025, and two days later sent $24,000.00 to Kasten Precision GmbH.
+T|Total deposits during May 2025 were $66,860.80, of which $47,150.00 was in cash.
+T|Cash accounted for about 71 percent of all deposits.
+T|Total withdrawals were $69,105.25.
+T|Wire fees of $40.00 were charged on each outgoing wire.
+T|The account was charged three wire fees totaling $120.00.
+T|Two ACH credits of $3,280.40 each were received from Holloway Freight LLC.
+T|Holloway Freight LLC paid $3,280.40 on May 9 and again on May 27.
+T|Checks 2051 and 2052, both payable to Arden Supply Co, totaled $4,085.25.
+T|The only ATM withdrawal was for $400.00 on May 23, 2025.
+T|Cash deposits ranged from $8,600.00 to $9,900.00.
+T|Cash deposits ranged in amount from $8,600.00 to $9,900.00.
+T|The largest cash deposit, $9,900.00, was made at the Linden Ave branch on May 12, 2025.
+T|Three of the five cash deposits were made at the Linden Ave branch and two at the Pier Road branch.
+T|The Linden Ave branch received three cash deposits totaling $28,800.00.
+T|No cash deposit was made at any other branch.
+T|None of the cash deposits exceeded $10,000.00.
+T|All of the cash deposits were in amounts below the $10,000.00 reporting threshold.
+T|Four of the five cash deposits were for more than $9,000.00.
+T|The average cash deposit was $9,430.00.
+T|Two of the cash deposits were made on the same day, May 12, 2025.
+T|Mira Tollefsen sent $650.00 by Zelle on May 20, 2025.
+T|A single Zelle payment of $650.00 was received from Mira Tollefsen.
+T|The incoming wire of $12,500.00 was the only wire received during the period.
+T|Outgoing wires totaled $64,500.00, compared with $47,150.00 in cash deposits.
+T|The outgoing wires exceeded the cash deposits by $17,350.00.
+T|More money left the account than came in.
+T|During the review period, 18 transactions posted to the account.
+T|The customer withdrew $400.00 from an ATM at Pier Road on May 23.
+T|The largest single transaction was the $24,000.00 wire on May 30, 2025.
+T|The wires were sent on May 6, May 14 and May 30, 2025.
+T|The first wire was sent four days after the first cash deposit.
+T|The last cash deposit was made on May 19, 2025, 11 days before the last wire.
+T|On May 5, 2025, $9,750.00 in cash was deposited at the Pier Road branch, and the next day $21,000.00 was wired to Germany.
+T|$21,000.00 was wired out on May 6, one day after a cash deposit of $9,750.00.
+T|The customer used two branches, Linden Ave and Pier Road, to deposit cash.
+T|Cash deposits were made at two branches.
+T|Apart from the cash deposits, the account received two ACH credits, one Zelle payment and one wire.
+T|Money left the account by wire, check and ATM.
+F|Five cash deposits totaling $47,150.00 were followed by four outgoing wires totaling $64,500.00.
+F|Five cash deposits totaling $47,150.00 were followed by three outgoing wires totaling $64,000.00.
+F|Three outgoing wires were followed by two cash deposits totaling $18,000.00.
+F|The customer deposited cash five times and wired money out four times.
+F|The customer deposited cash four times and wired money out three times.
+F|All three outgoing wires went to the same beneficiary, Holloway Freight LLC.
+F|Kasten Precision GmbH was the only beneficiary of outgoing wires and checks.
+F|Holloway Freight LLC was the only beneficiary of outgoing wires.
+F|Total deposits during May 2025 were $66,860.80, of which $48,150.00 was in cash.
+F|The account was charged four wire fees totaling $120.00.
+F|The account was charged three wire fees totaling $125.00.
+F|All of the cash deposits were in amounts below $9,800.00.
+F|Outgoing wires totaled $64,500.00, compared with $46,150.00 in cash deposits.
+F|The outgoing wires exceeded the cash deposits by $18,350.00.
+F|The wires were sent on May 6, May 15 and May 30, 2025.
+F|Each of the three wires was sent to Nordlay Imports AB.
+F|The first wire was sent five days after the first cash deposit.
+F|The last cash deposit was made on May 19, 2025, 12 days before the last wire.
+F|The customer used two branches, Linden Ave and Harbor Street, to deposit cash.
+F|Cash deposits were made at three branches.
+F|Apart from the cash deposits, the account received two ACH credits, one Zelle payment and two wires.
+F|Apart from the cash deposits, the account received only two ACH credits and one Zelle payment.
+F|$21,000.00 was wired out on May 6, two days after a cash deposit of $9,750.00.
+F|Two of the cash deposits were made on the same day, May 13, 2025.
+F|The account was left with less than $2,500.00 after each wire.
+F|Cash deposits ranged in amount from $8,600.00 to $9,750.00.
+U|The cash deposits came from the customer's restaurant.
+U|The customer said the wires paid for machine parts.
+U|The branch staff noted that the customer appeared nervous.

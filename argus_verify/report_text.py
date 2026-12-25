@@ -335,6 +335,8 @@ _MONEY_RES = (
     re.compile(rf"(?<![\w$])(?P<cur>US\$|R\$|[$€£₹]|(?:{_CODES})(?=\s?\d))\s?(?P<num>{_FIGURE}){_MULT}(?![\w])"),
     re.compile(rf"(?<![\w$.,/-])(?P<num>{_FIGURE}){_MULT}\s?(?P<cur>dollars|euros|pounds|{_CODES})\b(?!\s+{_THINGS})", re.IGNORECASE),
 )
+# "7,850.00": two decimals and no sign. It is money unless a percentage or a time follows.
+_BARE_MONEY_RE = re.compile(r"(?<![\w$€£₹.,/:-])(?P<num>\d{1,3}(?:,\d{3})+\.\d{2}|\d+\.\d{2})(?![\w/:]|[.,]\d|\s?(?:%|percent\b|per\s+cent\b|[ap]\.?m\b|times\b|days?\b|weeks?\b|months?\b|hours?\b))", re.IGNORECASE)
 _NUM_WORD = "|".join(sorted(set(ONES) | set(TENS) | set(SCALES), key=len, reverse=True))
 _NUM_PHRASE = rf"(?:{_NUM_WORD})(?:[\s-]+(?:and[\s-]+)?(?:{_NUM_WORD}))*"
 _SPELLED_MONEY_RE = re.compile(rf"\b(?P<num>{_NUM_PHRASE})\s+(?P<cur>dollars|euros|pounds|USD|EUR|GBP)\b(?!\s+{_THINGS})", re.IGNORECASE)
@@ -499,8 +501,12 @@ _COUNTRY_CODE_RE = re.compile(r"(?<![\w-])(US|UK|UAE)(?![\w$-])")
 class StatementReader:
     """Find every fact in one statement. Overlapping matches keep the first, most specific reading."""
 
-    def __init__(self, names: Mapping[str, str] | None = None, *, within: str | None = None) -> None:
-        """`within` is the report itself: with thousands of names on file, only those it mentions matter."""
+    def __init__(self, names: Mapping[str, str] | None = None, *, within: str | None = None, currency: str = "") -> None:
+        """`within` is the report itself: with thousands of names on file, only those it mentions matter.
+
+        `currency` is what an amount without a sign is in: the one currency of the records, or nothing when they have several.
+        """
+        self._currency = currency
         self._names = {plain(k).lower(): v for k, v in (names or {}).items() if len(k.strip()) >= 2}
         if within is not None:
             lowered = plain(within).lower()
@@ -536,6 +542,8 @@ class StatementReader:
         for account_re in _ACCOUNT_RES:
             for m in account_re.finditer(text):
                 add(Fact("ACCOUNT", m.start(), m.end(), word=m.group(1)))
+        for m in _BARE_MONEY_RE.finditer(text) if self._currency else ():
+            add(Fact("MONEY", m.start(), m.end(), amount=Decimal(m.group("num").replace(",", "")), currency=self._currency))
         for fact in _read_dates(text):
             add(fact)
         for money_re in _MONEY_RES:

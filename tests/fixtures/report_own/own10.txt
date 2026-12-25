@@ -1,0 +1,63 @@
+T|From June 9 through June 26, 2025, the customer withdrew $14,500.00 in cash and wired $42,300.00 to Garnet Escrow Services LLC.
+T|Three cash withdrawals totaling $14,500.00 were made at two branches between June 9 and June 18, 2025.
+T|The withdrawals consisted of $4,000.00 on June 9, $4,500.00 on June 10 and $6,000.00 on June 18.
+T|The cash withdrawals increased from $4,000.00 to $4,500.00 to $6,000.00.
+T|Three wires were sent to Garnet Escrow Services LLC in the amounts of $9,800.00, $14,500.00 and $18,000.00.
+T|Each wire was larger than the one before.
+T|The wire amounts increased over time, from $9,800.00 on June 11 to $18,000.00 on June 26.
+T|On June 16, 2025, the customer moved $25,000.00 from savings to checking, and the next day wired $14,500.00 to Garnet Escrow Services LLC.
+T|The customer transferred a total of $37,000.00 from savings account 4417 in two transfers.
+U|Two transfers from savings, $25,000.00 on June 16 and $12,000.00 on June 25, funded the last two wires.
+T|One day after each transfer from savings, a wire was sent to Garnet Escrow Services LLC.
+T|A $7,500.00 cashier's check payable to Marlon Devitt was purchased on June 23, 2025.
+T|A cashier's check for $7,500.00 was issued to Marlon Devitt.
+T|The account balance declined from $31,406.18 on June 2 to $3,718.80 on June 30, 2025.
+T|By the end of June, the balance had fallen to $3,718.80.
+T|The balance fell below $4,000.00 after the final wire.
+U|The customer's only regular income was a monthly Social Security deposit of $1,842.00.
+T|The customer received one Social Security payment of $1,842.00 on June 2, 2025.
+T|In less than three weeks, the customer sent $42,300.00 by wire to a single recipient.
+T|All three wires went to Garnet Escrow Services LLC.
+T|No wires were sent to anyone other than Garnet Escrow Services LLC.
+T|The first wire was sent on June 11, 2025, one day after a $4,500.00 cash withdrawal.
+T|The last cash withdrawal, for $6,000.00, took place at the Tolland Rd branch.
+T|Two of the three cash withdrawals were made at the Elmwood branch.
+T|The customer withdrew $8,500.00 in cash over two consecutive days, June 9 and June 10, 2025.
+T|Total debits for June 2025 were $64,688.52.
+T|Credits to the account totaled $38,843.14.
+T|Of the $38,843.14 credited, $37,000.00 came from the customer's savings account.
+T|Cash withdrawals, wires and the cashier's check together totaled $64,300.00.
+T|The customer paid three wire fees of $30.00 each.
+T|There were no cash deposits.
+T|No incoming wires were received.
+T|The customer wrote one check, number 811, for $212.40.
+T|The largest single debit was the $18,000.00 wire of June 26, 2025.
+T|The average wire was $14,100.00.
+T|The customer sent the first wire two days after the first cash withdrawal.
+T|Eight days after the June 18 withdrawal, the customer wired $18,000.00 to Garnet Escrow Services LLC.
+T|At the start of the period the account held more than $31,000.00; at the end it held $3,718.80.
+T|The wires accounted for nearly two thirds of all money leaving the account.
+T|Garnet Escrow Services LLC received $9,800.00 on June 11, $14,500.00 on June 17 and $18,000.00 on June 26.
+F|Each wire was smaller than the one before.
+F|No wires were sent to anyone other than Marlon Devitt.
+F|No checks were sent to anyone other than Garnet Escrow Services LLC.
+F|By June 20, the balance had risen to $17,247.66.
+F|The balance fell below $3,000.00 after the final wire.
+F|The balance fell below $4,000.00 after the first wire.
+F|The customer transferred a total of $38,000.00 from savings account 4417 in two transfers.
+F|The customer transferred a total of $37,000.00 from savings account 4417 in three transfers.
+F|The customer transferred a total of $37,000.00 to savings account 4417 in two transfers.
+F|The customer withdrew $8,500.00 in cash over three consecutive days, June 9 and June 10, 2025.
+F|The customer withdrew $8,500.00 in cash over two consecutive days, June 10 and June 11, 2025.
+F|On June 16, 2025, the customer moved $25,000.00 from savings to checking, and the same day wired $14,500.00 to Garnet Escrow Services LLC.
+F|Three cash withdrawals totaling $14,500.00 were made at three branches between June 9 and June 18, 2025.
+F|Of the $38,843.14 credited, $38,000.00 came from the customer's savings account.
+F|The wires accounted for nearly three quarters of all money leaving the account.
+F|Nine days after the June 18 withdrawal, the customer wired $18,000.00 to Garnet Escrow Services LLC.
+F|All three wires and the cashier's check went to Garnet Escrow Services LLC.
+F|The first wire was sent on June 11, 2025, one day after a $4,000.00 cash withdrawal.
+F|The customer paid two wire fees of $30.00 each.
+F|The customer wrote two checks, numbers 811 and 812.
+U|The customer was instructed by telephone to send the wires.
+U|Marlon Devitt is the customer's nephew.
+U|The teller warned the customer about scams.

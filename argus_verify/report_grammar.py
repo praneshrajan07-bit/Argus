@@ -17,6 +17,7 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from functools import wraps
+from itertools import pairwise
 from typing import Any, ParamSpec, TypeVar
 
 from .report_records import CASH_KINDS, HOME, METHOD_WORDS, Name, Records, name_words, singular
@@ -147,6 +148,14 @@ class Claim:
     other: Any = None
     frame: tuple[Cond, ...] = ()  # the opening words, such as "In January 2022,"
     actor: Name | None = None  # who sent or received, for "and, within the hour, sent $45,000 to ..."
+    loose: bool = False  # read without the opening words that may cover it too: "In May, it received $900 and sent $700"
+
+    def dated(self) -> bool:
+        """Whether it says for itself when it happened."""
+        said = [*self.scope.conds, *(c for x in self.scope.lists for item in x.items for c in item)]
+        if self.group is not None:
+            said += [*self.group.conds, *self.group.bits.conds, *(c for x in self.group.bits.lists for item in x.items for c in item)]
+        return any(c.kind in ("day", "rel", "order", "edge_day") for c in said) or (isinstance(self.other, tuple) and any(isinstance(c, Claim) and c.dated() for c in self.other))
 
 
 class TooLong(Exception):
@@ -513,7 +522,7 @@ _SAME_AS: tuple[tuple[str, str], ...] = (
     ("within one day of each other", "within one day"), ("within two days of each other", "within two days"),
     ("the identical amount", "the same amount"), ("identical in amount", "in the same amount"), ("of equal size", "of equal amounts"), ("equal in amount", "in equal amounts"), ("of the same size", "of equal amounts"),
     ("pair of", "two"), ("a pair of", "two"), ("withdrawals and debits", "debits"), ("debits and withdrawals", "debits"), ("withdrawals and other debits", "debits"), ("deposits and credits", "credits"), ("credits and deposits", "credits"), ("deposits and other credits", "credits"),
-    ("money coming in", "credits"), ("money going out", "debits"), ("one or more", "at least one"), ("no fewer than", "at least"), ("not a single", "no"), ("a handful of", "several"),
+    ("money coming in", "credits"), ("money going out", "debits"), ("total outgoings", "total debits"), ("outgoings", "debits"), ("one or more", "at least one"), ("no fewer than", "at least"), ("not a single", "no"), ("a handful of", "several"),
     ("each time with the memo", "each with the memo"), ("each time with the note", "each with the note"), ("every time with the memo", "each with the memo"), ("reduced it to", "reduced the balance to"), ("brought it down to", "reduced the balance to"), ("brought it to", "brought the balance to"),
     ("leaving it at", "leaving a balance of"), ("dropped it to", "reduced the balance to"), ("raised it to", "raised the balance to"), ("took it to", "took the balance to"), ("lowered it to", "reduced the balance to"),
     ("in currency transactions", "in cash"), ("in the form of cash", "in cash"), ("in the form of currency", "in cash"), ("made up entirely of cash", "in cash"),
@@ -692,7 +701,8 @@ def _remembered(step: Callable[_P, Iterator[_T]]) -> Callable[_P, Iterator[_T]]:
         if kept is None or kept.broken:
             kept = parser.memory[key] = _Shared(step(*args, **options))
             parser.kept_alive.append(args[1:])
-        return iter(kept)
+        found: Iterator[_T] = iter(kept)
+        return found
 
     return again
 
@@ -922,6 +932,8 @@ class Parser:
                 yield Bits((cond,), (Measure("length", found[0], start, self.to(k)),)), k + 1
         if j := self.p(i, _WHOLE_PERIOD):
             yield Bits(), j
+        if (j := self.w(i, "for the month", "during the month", "in the month", "over the month", "that month", "for that month")) and self.text(j) != "of":
+            yield Bits((Cond("one_month", None, start, self.to(j)),)), j  # the whole period, when the file covers a single month
         for words in (("by the end of", "by the close of", "by", "as of the end of"), ("at the end of", "at the close of")):
             if j := self.p(i, words):
                 for ahead, days in _each(((("the following day", "the next day", "the day after"), 1), (("that day", "the same day", "that same day", "the day"), 0))):
@@ -929,6 +941,8 @@ class Parser:
                         yield Bits((Cond("rel", Rel(days, days, "day"), start, self.to(k)),)), k
         if (j := self.w(i, "at the end of", "at the close of", "as of the end of", "at close of business on", "at the close of business on")) and self.kind(j) == "D" and (cond := self._day_cond(j)) is not None:
             yield Bits((replace(cond, start=start),)), j + 1
+        if (j := self.w(i, "at the end of", "at the close of", "as of the end of", "by the end of", "at month-end", "at the end of the month of")) and self.kind(j) == "P" and (cond := self._day_cond(j)) is not None:
+            yield Bits((Cond("day", (date.min, cond.value[1]), start, self.to(j + 1)),)), j + 1  # the last moment of that month
         if (j := self.w(i, "from", "beginning")) and self.kind(j) == "D" and (k := self.w(j + 1, "onward", "onwards", "on", "forward")) and (cond := self._day_cond(j)) is not None:
             yield Bits((Cond("day", (cond.value[0], date.max), start, self.to(k)),)), k
         if (j := self.w(i, "beginning", "beginning on", "starting", "starting on")) and self.kind(j) == "D" and (k := self.w(j + 1, "and ending", "and ending on", "and ended", "and ending with")) and self.kind(k) == "D":
@@ -1086,14 +1100,14 @@ class Parser:
                         yield Bits(measures=(Measure("spread", (found[0], unit, limit), start, self.to(m)),)), m
         if (apart := self.number(i)) and (unit_at := self.w(apart[1], "minutes", "minute", "hours", "hour", "days", "day")) and (m := self.w(unit_at, "apart")):
             yield Bits(measures=(Measure("apart", (apart[0], self.text(unit_at - 1).rstrip("s")), start, self.to(m)),)), m
-        j = self.w(i, "on") or i
+        j = self.w(i, "on", "over") or i
         found = self.number(j)
         k = found[1] if found is not None else j
         kind = "consecutive" if (m := self.w(k, "consecutive", "straight", "successive")) else ""
         k = m or self.w(k, "different", "separate", "distinct") or k
         business = self.w(k, "business", "banking")
         k = business or k
-        if (m := self.w(k, "days", "dates", "occasions")) and (found is not None or kind):
+        if (m := self.w(k, "days", "dates", "occasions")) and (found is not None or kind) and not (j == i and self.w(m, "after", "before", "later", "earlier", "following", "prior")):  # "four days after" is a distance
             yield Bits(measures=(Measure("days", (found[0] if found else None, kind, bool(business)), start, self.to(m)),)), m
             if found is not None and not kind and self.text(m - 1) == "occasions":
                 yield Bits(measures=(Measure("count", found[0], start, self.to(m)),)), m
@@ -1634,6 +1648,10 @@ class Parser:
             for same, j in self.group(i, ()):
                 if (same.quant == "a" and same.conds or same.pick) and (self.text(j) == "," or self.is_end(j)):
                     yield Bits(measures=(Measure("is", replace(same, quant="the"), start_of(self.t, i), self.to(j)),)), j
+        if (j := self.w(i, "with reference number", "with reference", "under reference number", "under reference", "bearing reference", "reference number", "reference", "with the reference", "ref", "with ref", "with confirmation number")) and self.kind(self.w(j, "#", ":") or j) in ("w", "Q", "A", "K"):
+            j = self.w(j, "#", ":") or j
+            if any(ch.isdigit() for ch in self.text(j)):
+                yield Bits((Cond("printed", self.text(j), self.at(i), self.to(j + 1)),)), j + 1
         if j := self.p(i, _MANNER):
             yield Bits(), j
         if j := self.w(i, "on average"):
@@ -1749,8 +1767,10 @@ class Parser:
             yield {"quant": quant, **more}, j
 
         if j := self.w(i, "none of", "not one of", "no"):
-            j = (self.p(j, _THE) or j) if self.text(i) != "no" else (self.w(j, "single", "individual", "further", "additional", "other", "more") or j)
+            j = (self.p(j, _THE) or j) if self.text(i) != "no" else (self.w(j, "single", "individual") or j)
             yield from with_number("no", j)
+            if self.text(i) == "no" and (k := self.w(j, "further", "additional", "other", "more")):
+                yield {"quant": "no other"}, k  # besides those the sentence has named
         if j := self.w(i, "each successive", "each subsequent", "every subsequent"):
             yield {"quant": "every"}, j
         if j := self.w(i, "all of", "all", "each of", "every one of", "every", "each", "each one of", "any of", "any", "each and every", "every single"):
@@ -2083,7 +2103,8 @@ class Parser:
             if any(c.kind == "day" for c in lead.conds):
                 done = tuple(replace(c, group=replace(c.group, conds=tuple(x for x in c.group.conds if x.kind != "day"))) if c.group is not None else c for c in done)
             for claim, k in self._core(j, done, lead, nested=nested):
-                yield replace(claim, start=min(claim.start, self.at(i)), frame=tuple(c for c in lead.conds if c.kind == "day") if not done else ()), k
+                yield replace(claim, start=min(claim.start, self.at(i)), frame=tuple(c for c in lead.conds if c.kind == "day") if not done else (),
+                              loose=bool(opening) and i > 0 and self.text(i - 1) in ("and", "while") and not lead.conds and not claim.dated()), k
 
     def _leads(self, i: int, done: Sequence[Claim], left: int = 3) -> _Found:
         if left:
@@ -2183,6 +2204,8 @@ class Parser:
             yield from self._fee_on_each(i, done, lead)
             yield from self._only_through(i, done, lead)
             yield from self._each_their_own(i, done, lead)
+            yield from self._each_larger(i, done, lead)
+            yield from self._nobody_else(i, done, lead)
             yield from self._net(i, lead)
             yield from self._of_the_sum(i, done, lead)
             for found, j in self.values(i):  # "$9,250.00 and $9,800.00 in cash were deposited on March 12 and March 14"
@@ -2285,7 +2308,7 @@ class Parser:
                 if conds is not None:
                     yield Claim("rows", group.start, self.to(m), floating, replace(bits, conds=conds)), m
         # what they were
-        k = self.p(j, ("for", "in the amount of", "in the amounts of", "of", "in amounts of")) or j
+        k = self.p(j, ("for", "in the amount of", "in the amounts of", "of", "in amounts of", "in amounts")) or j
         for value, m in self.value(k):
             each = self.p(m, _PER_ONE)
             end = each or m
@@ -2361,7 +2384,7 @@ class Parser:
             if named is not None:  # "Eligible USD activity totals 28600"
                 yield from finish(k + 1, Measure("total", Value(told.amount, named, self.at(k), self.to(k + 1)), self.at(j), self.to(k + 1)))
         elif k := self.p(j, _TOTALED):
-            for value, m in self.value(k):
+            for value, m in self.value(self.w(k, "just", "only", "a mere") or k):
                 m = self.p(m, _IN_ALL) or m
                 role = "average" if lead.average else "total"
                 if lead.average and group.quant == "a":
@@ -2400,6 +2423,9 @@ class Parser:
                             break
                         steps.append(step[0])
                         at = step[1]
+                        said = [c.value.amount for item in steps for c in item if c.kind == "amount"]
+                        if any((b <= a) if grows else (b >= a) for a, b in pairwise(said)):
+                            break  # "increased from $4,500 to $4,000": the list is not in the order it claims
                         yield from finish(at, Measure("trend", grows, self.at(j), self.to(m)), None, Items(tuple(steps), self.at(start), self.to(at), True) if len(steps) > 2 else Items(tuple(steps), self.at(start), self.to(at)))
             if q := self.w(m, "each time", "over time", "with each one", "every time", "with every payment", "steadily", "over the period"):
                 yield from finish(q, Measure("trend", grows, self.at(j), self.to(q)))
@@ -2489,6 +2515,9 @@ class Parser:
         if k := self.w(j, "were followed ,", "was followed ,", "were followed", "was followed", "were each followed"):  # "was followed two days later by"
             followed += [(q, bits.conds[0]) for bits, m in self.when(k) if len(bits.conds) == 1 and bits.conds[0].kind in ("rel", "day") and (q := self.w(m, "by", ", by"))]
         for k, gap in followed:
+            for later, m in (*self.group(k, done), *self.mass(k)) if k and gap is None else ():  # "Five cash deposits were followed by three wires"
+                if not any(c.kind == "rel" for c in later.conds):
+                    yield Claim("then", group.start, self.to(m), group, other=later), m
             for later, m in self.group(k, done) if k else ():
                 if gap is not None and gap.kind == "day":
                     yield Claim("followed", group.start, self.to(m), group, value=Rel(0, 31, "day"), other=replace(later, conds=(*later.conds, gap))), m
@@ -2607,6 +2636,13 @@ class Parser:
                 if m := self.w(k, ","):
                     for main, q in self._said_of_party(name, m, (*done, aside), lead, first):
                         yield Claim("all", start, self.to(q), other=(aside, main)), q
+        if name.key == HOME and (j := self.w(i, "used", "visited", "made use of")) and (told_places := self.number(self.w(j, "just", "only") or j)) and (noun := self.p(self.w(told_places[1], "different", "separate", "of the bank's") or told_places[1], _PLACES)):
+            listed, m = self._names_after(noun, place=True)  # "used two branches, Linden Ave and Pier Road, to deposit cash"
+            m = self.w(m, ",") or m
+            for words, kinds, way in _each(((("to deposit cash", "for cash deposits", "for the cash deposits", "to make cash deposits", "to make the cash deposits", "for its cash deposits", "for depositing cash", "to deposit the cash", "to make the deposits"), CASH_KINDS, True), (("to withdraw cash", "for cash withdrawals", "to make cash withdrawals"), CASH_KINDS, False))):
+                if q := self.p(m, words):
+                    cash = Group(start, self.to(q), "bare", conds=(Cond("way", way, self.at(m), self.to(q)), Cond("method", kinds, self.at(m), self.to(q))), label="cash deposit" if way else "cash withdrawal", head=(self.at(m), self.to(q)))
+                    yield Claim("rows", start, self.to(q), self._framed(cash, lead), Bits(measures=(Measure("places", (told_places[0], "at", listed), self.at(i), self.to(m)),))), q
         be = self.p(i, _BE)
         if be:
             for bits, k in self._country(be, "party"):
@@ -2621,7 +2657,8 @@ class Parser:
                 if k := self.p(be, words):
                     yield from self._objects(k, (Cond(side, name, start, self.to(k)),), done, lead, start)
             for words, side in _each(((("recipient", "beneficiary", "payee", "receiver"), "to"), (("sender", "source", "originator", "payer", "remitter", "contributor", "funder"), "from"))):
-                if (k := self.w(be, "the largest", "the biggest", "the single largest", "the main", "the primary", "the principal", "the largest single")) and (m := self.p(k, words)):
+                own = (self.p(be, _HOME) if self.home_known else 0) or self.w(be, "its", "their", "his", "her")
+                if (k := self.w(self.w(own, "'s") or own, "largest", "biggest", "main", "primary", "principal", "largest single", "single largest") if own else self.w(be, "the largest", "the biggest", "the single largest", "the main", "the primary", "the principal", "the largest single")) and (m := self.p(k, words)):
                     m = self.w(m, "of funds", "of money", "of all funds", "of the funds", "of payments", "of wires", "of incoming funds", "of outgoing funds", "of outgoing wires", "of incoming wires", "of credits", "of transfers") or m
                     by_wire = (Cond("method", frozenset({"wire"}), self.at(k), self.to(m)),) if self.text(m - 1) == "wires" else ()
                     if holder := self.w(m, "to"):
@@ -2648,12 +2685,17 @@ class Parser:
                     k = 0
                 for noun, side in _each(((("payee", "recipient", "beneficiary", "receiver"), "to"), (("sender", "payer", "originator", "remitter", "source of funds", "source of incoming funds", "source of money", "source"), "from"))) if k else ():
                     if m := self.p(k, noun):
-                        if holder := self.w(m, "of"):
+                        if holder := self.w(m, "of", "of the", "on the", "of any"):
+                            for some, q in self.group(holder, done) if crossing not in ("domestic", "foreign", "international") else ():  # "the only beneficiary of outgoing wires"
+                                if some.quant in ("bare", "the") and some.number is None and not some.pick and not some.bits.measures and not some.bits.lists:
+                                    yield Claim("only_party", start, self.to(q), None, lead + Bits((*some.conds, *some.meanings[0])), value=side, other=name), q
                             m = next((q for whose, q in self.party(holder) if whose.key == HOME), 0)
                         for bits, q in self.adjuncts(m, left=3) if m else ():
                             sided = tuple(replace(c, value=(c.value[0], side, c.value[2])) if c.kind == "country" else c for c in bits.conds) + (
                                 (Cond("cross", crossing != "domestic", self.at(be), self.to(k)),) if crossing in ("domestic", "foreign", "international") else ())
                             yield Claim("only_party", start, self.to(q), None, lead + replace(bits, conds=sided), value=side, other=name), q
+            if name.key == HOME and (k := self.w(be, "charged", "assessed", "billed", "debited")):  # "the account was charged three wire fees totaling $120"
+                yield from self._objects(k, (Cond("way", False, start, self.to(k)),), done, lead, start)
             for phrase in ("sent", "wired", "paid", "transferred", "remitted", "credited"):
                 if k := self.p(be, (phrase,)):
                     who = (Cond("to", name, start, self.to(k)), *((Cond("method", frozenset({"wire"}), self.at(be), self.to(k)),) if phrase == "wired" else ()))
@@ -2693,7 +2735,11 @@ class Parser:
             yield from self._objects(k, tuple(conds), done, lead, start, light=doing == "light")
 
     def _objects(self, i: int, who: tuple[Cond, ...], done: Sequence[Claim], lead: Bits, start: int, *, light: bool = False) -> Iterator[tuple[Claim, int]]:
-        """What was sent or received: a set, one amount, or several."""
+        """What was sent or received: a set, several sets, one amount, or several."""
+        for several, j in self._group_list(i, done):
+            if len(several) > 1 and all(g.quant in ("a", "count") for g in several) and self.text(i) not in ("only", "just", "solely", "nothing"):  # "received two ACH credits, one Zelle payment and one wire"
+                sets = tuple(Claim("rows", g.start, g.end, self._framed(g, lead), Bits(who)) for g in several)
+                yield Claim("all", start, self.to(j), other=sets), j
         for group, j in self.group(i, done):
             for bits, k in self.adjuncts(j, plural=group.plural):
                 yield Claim("rows", start, self.to(k), self._framed(group, lead), replace(bits, conds=(*who, *bits.conds))), k
@@ -2704,15 +2750,30 @@ class Parser:
                 if bits.measures or bits.conds:
                     group = Group(self.at(i), self.to(j), "bare", label="payment", head=(self.at(i), self.to(j)))
                     yield Claim("rows", start, self.to(k), self._framed(group, lead), replace(bits, conds=(*who, Cond("to", name, self.at(i), self.to(j)), *bits.conds))), k
-        i = i if light else self.w(i, "a total of", "a combined total of", "a combined", "a further", "an additional", "another", "an aggregate of") or i
+        summed = 0 if light else self.w(i, "a total of", "a combined total of", "a combined", "an aggregate of", "an aggregate total of", "a total amount of")
+        said_at = self.at(i)
+        i = summed or i if light else summed or self.w(i, "a further", "an additional", "another") or i
         for before, j in self.adjuncts(i, left=2) if not light else ():
             for value, k in self.value(j):
+                whole_sum = replace(value, start=said_at) if summed else value
+                if (m := self.w(k, "in", "worth of", "in total in")) and not value.bound:  # "paid $175.00 in wire fees"
+                    for group, q in self.group(m, done):
+                        if group.quant == "bare" and group.label != "transaction" and not group.bits.measures and not group.bits.lists:
+                            for bits, r in self.adjuncts(q, left=3):
+                                yield Claim("rows", start, self.to(r), self._framed(replace(group, plural=False, mass=True), lead), before + replace(bits, conds=(*who, *bits.conds), measures=(*bits.measures, Measure("total", whole_sum, whole_sum.start, value.end)))), r
                 for bits, m in self.adjuncts(k):
-                    yield Claim("money", start, self.to(m), None, lead + before + replace(bits, conds=(*who, *bits.conds)), value=(value, False)), m
+                    yield Claim("money", start, self.to(m), None, lead + before + replace(bits, conds=(*who, *bits.conds)), value=(whole_sum, bool(summed))), m
                     for group, q in self._in_payments(m):
                         more = before + bits
                         total = Measure("total", value, value.start, value.end)
                         yield Claim("rows", start, self.to(q), self._framed(group, lead), replace(more, conds=(*who, *more.conds), measures=(*more.measures, total))), q
+            for sums, k in self.values(j):  # "received $2,500, $3,000 and $2,800 on February 5, 12 and 25, respectively"
+                for days, m in self.days(self.w(k, "on") or self.n):
+                    dated = [self._day_cond(self.t.index(d)) for d in days]
+                    if len(sums) == len(dated) and all(c is not None for c in dated):
+                        pairs = tuple((Cond("amount", v, v.start, v.end), c) for v, c in zip(sums, dated, strict=True) if c is not None)
+                        q = self.w(m, ", respectively", "respectively") or m
+                        yield Claim("rows", start, self.to(q), self._framed(Group(self.at(i), self.to(k), "bare", label="transaction", head=(self.at(j), self.to(k))), lead), before + Bits(who, lists=(Items(pairs, self.at(j), self.to(q)),))), q
             for found, k in self.items(j):
                 if all(any(c.kind in ("amount", "same_as_before") for c in item) for item in found):
                     for bits, m in self.adjuncts(k):
@@ -2740,6 +2801,13 @@ class Parser:
             group = Group(self.at(i), self.to(j), "count", size, label="payment", head=(self.at(i), self.to(j)))
             for bits, k in self.adjuncts(j):
                 yield Claim("rows", start, self.to(k), self._framed(group, lead), replace(bits, conds=(*who, *bits.conds))), k
+        if (j := self.w(i, "cash", "funds", "money")) and (k := self.w(j, "in", "out") or j):  # "deposited cash five times and wired money out three times"
+            told = self.number(k)
+            many = next(((n, q) for words, n in _TIMES if (q := self.p(k, words))), None) or ((told[0], q) if told is not None and (q := self.w(told[1], "times", "separate times")) else None)
+            if many is not None:
+                counted = Group(self.at(i), self.to(many[1]), "count", many[0], meanings=_MASS[self.text(i)][1], label="payment" if self.text(i) != "cash" else "cash transaction", head=(self.at(i), self.to(many[1])))
+                for bits, m in self.adjuncts(many[1]):
+                    yield Claim("rows", start, self.to(m), self._framed(counted, lead), replace(bits, conds=(*who, *bits.conds))), m
         if j := self.w(i, "cash", "funds", "money"):
             group = Group(self.at(i), self.to(j), "mass", meanings=_MASS[self.text(i)][1], label=_MASS[self.text(i)][0], head=(self.at(i), self.to(j)))
             for bits, k in self.adjuncts(j):
@@ -2816,6 +2884,10 @@ class Parser:
                     if len(bits.conds) == 1 and bits.conds[0].kind == "day" and not bits.measures and not bits.lists:
                         kept = tuple(c for c in before.group.conds if c.kind != "day")
                         yield Claim("rows", self.at(i), self.to(m), replace(before.group, start=self.at(i), quant="bare", number=None, conds=kept, bits=Bits(), plural=True), Bits((*(c for c in before.scope.conds if c.kind != "day"), *bits.conds), (Measure("total", value, self.at(i), value.end),))), m
+                if q := self.w(k, "in", "of", "worth of"):  # "wires totaled $64,500, compared with $47,150 in cash deposits"
+                    for other, m in (*self.mass(q), *self.group(q, done)):
+                        if other.quant in ("bare", "mass", "the", "whole") and not value.bound and other.number is None and not other.pick and not other.bits.measures and not other.bits.lists:
+                            yield Claim("rows", self.at(i), self.to(m), replace(self._framed(other, lead), quant="bare", plural=False), Bits(measures=(Measure("total", value, self.at(i), value.end),))), m
             for other, k in (*self.mass(j), *self.group(j, done)):
                 if other.quant in ("bare", "mass", "the", "whole", "every") and any(m2.role == "total" for m2 in other.bits.measures):
                     yield Claim("rows", self.at(i), self.to(k), replace(self._framed(other, lead), quant="bare"), Bits()), k
@@ -2884,6 +2956,15 @@ class Parser:
             same_set = replace(before.group, bits=Bits(), quant="every", number=None, conds=(*before.group.conds, *before.scope.conds))
             for value, m in self.value(k):
                 yield Claim("rows", self.at(i), self.to(m), same_set, Bits(measures=(Measure("total", value, self.at(i), self.to(m)),))), m
+        if (j := self.w(i, "of which", "of this", "of that", "of this amount", "of that amount")) and before.group is not None:  # "deposits were $66,860.80, of which $47,150.00 was in cash"
+            for value, k in self.value(self.w(j, ",") or j):
+                if be := self.p(k, _BE) or self.w(k, "came"):
+                    part = replace(before.group, start=self.at(i), quant="bare", number=None, whole=None, pick="", plural=False, mass=True, bits=Bits(), conds=(*before.group.conds, *before.scope.conds), det=(self.at(i), self.to(j)))
+                    for bits, m in self.adjuncts(be, left=3):
+                        if bits.conds and not bits.measures and not bits.lists and not value.bound:
+                            yield Claim("rows", self.at(i), self.to(m), part, bits + Bits(measures=(Measure("total", value, value.start, value.end),))), m
+                    if m := self.w(be, "cash", "in cash", "in currency"):
+                        yield Claim("rows", self.at(i), self.to(m), part, Bits((Cond("method", CASH_KINDS, self.at(be), self.to(m)),), (Measure("total", value, value.start, value.end),))), m
         if j := self.w(i, "of which"):
             for part, k in (*self.group(j, ()), *self.mass(j)):
                 if part.quant in ("bare", "the", "mass", "whole") and (m := self.w(k, "accounted for", "made up", "were", "represented", "totaled", "amounted to")):
@@ -2927,8 +3008,8 @@ class Parser:
     def _balance(self, i: int, lead: Bits) -> Iterator[tuple[Claim, int]]:
         j = self.w(i, "the account balance", "the balance", "the ledger", "the ledger balance", "the balance of the account", "the ending balance", "the closing balance", "the account's balance", "the running balance", "the account 's balance")
         if j3 := self.w(i, "the balance", "the account balance", "the ledger balance", "the running balance", "the account"):
-            for words, highest, bound in _each(((("never fell below", "never dropped below", "stayed above", "remained above", "did not fall below", "did not drop below"), False, "at_least"),
-                                          (("never exceeded", "never rose above", "stayed below", "remained below", "did not exceed", "stayed under"), True, "at_most"))):
+            for words, highest, bound in _each(((("never fell below", "never dropped below", "stayed above", "remained above", "did not fall below", "did not drop below", "never held less than", "never had less than"), False, "at_least"),
+                                          (("never exceeded", "never rose above", "stayed below", "remained below", "did not exceed", "stayed under", "never held more than", "at no time held more than", "never had more than"), True, "at_most"))):
                 if k := self.p(j3, words):
                     for value, m in self.value(k):
                         m = self.w(m, "after any posted transaction", "at any point", "at any time") or m
@@ -2942,6 +3023,10 @@ class Parser:
                     m = self.w(m, ",") or m
                     for bits, q in self.adjuncts(m, left=2):
                         yield Claim("extreme_balance", self.at(i), self.to(q), None, lead + bits, value=(value, not low)), q
+        if j and (k := self.w(j, "fell", "dropped", "dipped", "had fallen", "had dropped", "rose", "had risen", "sank")) and self.text(k) in ("below", "under", "above", "over"):
+            for value, m in self.value(k):
+                for bits, q in self.adjuncts(m, left=2):
+                    yield Claim("balance", self.at(i), self.to(q), None, lead + bits, value=value, other=self._moved(j, k)), q
         for words, highest in _each(((("highest", "peak", "maximum", "top", "largest", "high"), True), (("lowest", "minimum", "smallest", "low"), False))):
             if (k := self.w(i, "the", "its", "the account's", "the account 's")) and (m := self.p(k, words)):
                 m = self.w(m, "running", "account", "ledger", "recorded", "daily", "end-of-day", "posted", "posted account", "closing") or m
@@ -3289,6 +3374,30 @@ class Parser:
                             if all(self._named_whole(g) for g in others):
                                 yield Claim("made_of", self.at(i), self.to(q), None, lead + bits + Bits((Cond("way", doing == "deposit", self.at(at), self.to(k)),)), value=value, other=others), q
 
+    def _each_larger(self, i: int, done: Sequence[Claim], lead: Bits) -> Iterator[tuple[Claim, int]]:
+        """ "Each wire was larger than the one before"."""
+        for group, j in self.group(i, done):
+            if group.quant != "every" or not (k := self.w(j, "was", "were")):
+                continue
+            for words, up in _each(((("larger", "bigger", "higher", "greater"), True), (("smaller", "lower"), False))):
+                if (m := self.p(k, words)) and (q := self.w(m, "than the one before", "than the last", "than the previous one", "than the one before it", "than the one that came before", "than the previous", "than the preceding one")):
+                    yield Claim("rows", self.at(i), self.to(q), self._framed(replace(group, quant="the", plural=True), lead), Bits(measures=(Measure("trend", up, self.at(k), self.to(q)),))), q
+
+    def _nobody_else(self, i: int, done: Sequence[Claim], lead: Bits) -> Iterator[tuple[Claim, int]]:
+        """ "No wires were sent to anyone other than Garnet Escrow": every wire that was sent went there."""
+        for group, j in self.group(i, done):
+            if group.quant != "no" or not (be := self.p(j, _BE)):
+                continue
+            for _, (doing, method), k in self.verb(be, _PARTICIPLES):
+                if doing not in ("in", "out") or method:
+                    continue
+                side = next((s for s in ("to", "from") if self.text(k) == s), "")
+                m = self.w(k + 1, "anyone other than", "anyone else but", "any party other than", "any beneficiary other than", "any recipient other than", "any company other than", "any person other than", "anybody other than", "anyone except", "anyone but") if side else 0
+                for name, q in self.party(m) if m and (side == "to") == (doing == "out") else ():
+                    way = Cond("way", doing == "in", self.at(be), self.to(k))
+                    all_of_them = replace(group, quant="every", conds=(*group.conds, way))
+                    yield Claim("rows", self.at(i), self.to(q), self._framed(all_of_them, lead), Bits((Cond(side, name, self.at(k), self.to(q)),))), q
+
     def _each_their_own(self, i: int, done: Sequence[Claim], lead: Bits) -> Iterator[tuple[Claim, int]]:
         """ "Marla Oyelaran and Petra Lindqvale sent Volkmer $1,975.00 and $1,500.00, respectively"."""
         for names, j in self._party_list(i):
@@ -3300,6 +3409,13 @@ class Parser:
                 start = whom[1] if whom is not None else k
                 also = ((Cond("to", whom[0], self.at(k), self.to(whom[1])),) if whom is not None else ()) + ((Cond("method", frozenset({method}), self.at(j), self.to(k)),) if method else ())
                 group = Group(self.at(i), self.to(k), "bare", label="payment", head=(self.at(i), self.to(k)))
+                if self.w(j, "each"):  # "A, B and C each sent two Zelle payments"
+                    for own, m in self.group(start, done):
+                        if own.quant in ("a", "count") and not own.whole:
+                            for bits, q in self.adjuncts(m, plural=own.plural, left=3):
+                                if not any(x.role == "total" for x in (*bits.measures, *own.bits.measures)):
+                                    yield Claim("all", self.at(i), self.to(q), other=tuple(
+                                        Claim("rows", own.start, self.to(q), self._framed(own, lead), replace(bits, conds=(Cond(side, n, self.at(i), self.to(k)), *also, *bits.conds))) for n in names)), q
                 for found, m in self.values(start):
                     if len(found) != len(names):
                         continue
@@ -3492,6 +3608,10 @@ class Parser:
                         part = replace(whole, quant="count", number=found[0], start=self.at(m), whole=None, det=(self.at(m), self.to(found[1])))
                         for claim, q in self._after_be(self._framed(part, lead), be, done, lead, i):
                             yield Claim("all", self.at(i), self.to(q), part, other=(first, claim)), q
+                    elif found is not None:  # "Of the six incoming payments, two came from Ivo Castellan"
+                        part = replace(whole, quant="count", number=found[0], start=self.at(m), whole=None, head=(self.at(m), self.to(found[1])), det=(self.at(m), self.to(found[1])))
+                        for claim, q in self._active(self._framed(part, lead), found[1], done, lead):
+                            yield Claim("all", self.at(i), self.to(q), part, other=(first, claim)), q
 
     def _of_the_sum(self, i: int, done: Sequence[Claim], lead: Bits) -> Iterator[tuple[Claim, int]]:
         """ "Of the $335,025.00 received, $282,500.00 came from Oriel Bay Holdings Ltd"."""
@@ -3561,7 +3681,7 @@ _CLAIMS_NOTHING = frozenset(
 _CLAIMED_AS = {  # words that stand for a measure or a condition, which must then be there
     "average": "average", "averaged": "average", "averaging": "average", "mean": "average", "total": "total", "totals": "total", "combined": "total", "aggregate": "total", "followed": "rel",
 }
-_ASIDE = tuple(tuple(p.replace(",", " ").split()) for p in (*_MANNER, *_WHOLE_PERIOD, *_ALSO_NOTED, *_SHOWS, *_THERE, *_HOME, "in the amount of", "in the amounts of", "in amounts of", "for the amount of"))
+_ASIDE = tuple(tuple(p.replace(",", " ").split()) for p in (*_MANNER, *_WHOLE_PERIOD, *_ALSO_NOTED, *_SHOWS, *_THERE, *_HOME, "in the amount of", "in the amounts of", "in amounts of", "in amounts", "for the amount of"))
 
 
 def _spans(part: Any) -> Iterator[tuple[int, int]]:
