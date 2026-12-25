@@ -224,6 +224,14 @@ def test_a_plain_country_column_is_that_of_the_other_side() -> None:
         assert check_text(sentence, records).verdict == status, sentence
 
 
+def test_every_one_of_these_points_back() -> None:
+    raw = b"Date,Description,Withdrawals,Deposits\n2024-01-02,CASH DEPOSIT ELM BR,,9000.00\n2024-01-03,WIRE IN KESTREL ROW LLC,,41000.00\n2024-01-04,CASH DEPOSIT ELM BR,,9500.00\n2024-02-04,CASH DEPOSIT ELM BR,,12000.00\n"
+    records = Records(read_records(raw).ledger)
+    before = "In January 2024, two cash deposits were made."
+    for says, status in (("Every one of these deposits was below $10,000.", "MATCHES"), ("Each of these deposits was below $9,200.", "CONTRADICTS"), ("None of these deposits exceeded $10,000.", "MATCHES")):
+        assert check_text(f"{before} {says}", records).statements[-1].status == status, says
+
+
 def test_the_three_are_the_three_just_named() -> None:
     before = "Three wires were sent to International Finance Bank."  # $75,000
     for says in ("The three wires totaled {}.", "Taken together, the three wires came to {}.", "Those three wires totaled {}.", "These three wires totaled {}."):

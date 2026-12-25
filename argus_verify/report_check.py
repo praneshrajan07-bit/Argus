@@ -2629,7 +2629,7 @@ _AFTER_A_CLAUSE = frozenset("and while but as for by which who to from after bef
 
 # ── What the sentence before was about ──────────────────────────────────────────────────
 
-_POINTS_BACK = re.compile(r"(?:the\s+)?(?:these|those|such|aforementioned|above|foregoing|said|this|that)\b", re.IGNORECASE)
+_POINTS_BACK = re.compile(r"(?:the\s+)?(?:these|those|such|aforementioned|above|foregoing|said|this|that)\b|.{0,24}\bof (?:these|those)\b", re.IGNORECASE)
 _SPEAKS_OF_THE_ACCOUNT = re.compile(r"\b(?:only|all|every|any|none|never|always|total|totals|altogether|percent|percentage|majority|most|entire|whole|other|others|combined|aggregate|sole|single)\b|%", re.IGNORECASE)
 _OF_THE_WHOLE = re.compile(r"\b(?:overall|throughout|(?:entire|whole) (?:period|account|statement|review|history)|review period|period (?:under|of) review)\b", re.IGNORECASE)
 _SPEAKS_OF_ALL = frozenset({"the", "every", "whole", "no", "only", "most", "half", "nearly", "but"})
@@ -2962,7 +2962,7 @@ def _from_before(judge: _Judge, own_judge: _Judge | None, tokens: Sequence[Token
         if written is not None:
             again = partial(_judge_within, judge, own_judge, words, parser, piece)
             verdict = _Context(judge, said, block, again).settle(verdict, True, spelled_out=True)
-        elif any(g.number is not None and g.quant in ("the", "those") and not g.pick for g in _groups_of(verdict.claims)):  # "The three wires came to $109,500": which three was said before
+        elif any((g.number is not None and g.quant in ("the", "those") and not g.pick) or _POINTS_BACK.match(judge.flat[g.start : max(g.head[1], g.start)]) for g in _groups_of(verdict.claims)):  # "The three wires came to $109,500": which three was said before
             verdict = _Context(judge, said, block, partial(_judge_within, judge, own_judge, words, parser, piece)).settle(verdict, True, counted_before=True)
         elif not any(c.kind == "rel" and c.value.anchor is None for claim in verdict.claims for c in _every_cond(claim)):
             return None  # nothing in it was taken from before
