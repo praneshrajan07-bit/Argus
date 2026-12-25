@@ -1,6 +1,8 @@
 # Handoff: where the work stands (25 December 2026)
 
-Branch `check-any-report`, four commits on top of `main` (`de8be75`), last commit `b2da3eb`. It is pushed to `origin` (private). There is no pull request yet, and nothing is merged, published or deployed. No tests have run on GitHub for this branch.
+Branch `check-any-report`, on top of `main` (`de8be75`). It is pushed to `origin` (private) after each stage; `git log main..HEAD` is the record of what was done. Nothing is merged, published or deployed.
+
+**The second session (from commit `8dd25bc` on) found that the first one's "nothing marked wrongly" held only for the labelled sentences.** "All of the cash was deposited at Elmwood" was confirmed although the cash went to three branches. 48 of 238 sentences written to try such words were confirmed wrongly. They are closed, kept in `tests/fixtures/report_traps`, and `left_over()` in `report_grammar.py` now refuses to confirm a sentence when a word was passed over.
 
 This file wins over `SESSION_NOTES.md` wherever the two differ. The code wins over both.
 
@@ -25,7 +27,7 @@ This file wins over `SESSION_NOTES.md` wherever the two differ. The code wins ov
 | # | Stage | Done | Missing |
 |---|---|---|---|
 | 1 | Stop saying what isn't true | An unproven sentence can no longer sit under a green verdict: verify, seal, approval, filing, screen and command line all refuse. 14 tests in `tests/test_open_statements.py` | Everything else in the stage: the FinCEN file still has 6 errors against the official schema; "ready" labels; goAML marked as a draft; structuring counts cash only; an edited exported page turns red; false badges and figures on the static page; true Apache-2.0 text; one version number |
-| 2 | Check any report | The engine: `report_text`, `report_grammar`, `report_records`, `report_consistency`, `report_check`. All 7 flawed FinCEN reports caught, no false alarm on the 21 samples | Coverage. Only Python can reach it so far: not the command line, the MCP server, the web, or the lazy exports in `__init__.py` |
+| 2 | Check any report | The engine: `report_text`, `report_grammar`, `report_records`, `report_consistency`, `report_check`. All 7 flawed FinCEN reports caught, no false alarm on the 21 samples. Both known wrong marks fixed. The bar of 70% is passed (576 of 710, 81%) | The third blind exam: on sentences it has never met about half of the true ones were confirmed so far, and the plan asks for 60%. Only Python can reach it: not the command line, the MCP server, the web, or the lazy exports in `__init__.py` |
 | 3 | Take files as they are | `adapters/statement.py` reads ordinary CSV statements and tables and asks when a column is unclear. The newcomer's files work unchanged and all 3 mistakes are found, from Python | `argus verify report.txt --ledger statement.csv` still ends in an error; Word files; asking the question on the command line |
 | 4 | Front page | A proof that the unmodified engine runs in the tab | All of the page |
 | 5 | Sign for what can't be proven | Open items, answers that count only from the checked reviewer, resealing | The screen for it, keeping work on the device, the one-page review sheet |
@@ -39,14 +41,16 @@ This file wins over `SESSION_NOTES.md` wherever the two differ. The code wins ov
 |---|---|---|---|---|
 | Untrue or unprovable marked green | 0 | **1 of 150** | 0 of 150 | 0 |
 | True marked wrong | at most 2% | **13 of 120 (11%)** | **3 of 120 (2.5%)** | 0 |
-| True confirmed | at least 60% | **59 of 120 (49%)** | **53 of 120 (44%)** | 481 of 710 (68%) |
-| False caught | no bar | 64 of 90 | 59 of 90 | 277 of 397 (70%) |
+| True confirmed | at least 60% | **59 of 120 (49%)** | **53 of 120 (44%)** | 576 of 710 (81%) |
+| False caught | no bar | 64 of 90 | 59 of 90 | 286 of 397 (72%) |
+
+Two rounds of 58 true sentences each on new accounts, written by the AI that works on the checker and scored before any change (`tests/fixtures/report_own`): 27 and 27 confirmed (47%), 3 and 2 wrongly marked false, 0 of 48 others confirmed. This, not the 81%, is what to expect of new sentences until the third exam.
 
 Only the blind columns say anything about new sentences. The plan says a missed mark gets published, so exams 1 and 2 stay in the record whatever exam 3 brings.
 
 ## Tests
 
-- **Red on purpose:** `tests/test_report_check.py::test_most_labelled_sentences_are_settled`. It asks for 70% and gets 68%. Raise the coverage. Do not lower the bar.
+- `tests/test_report_check.py::test_most_labelled_sentences_are_settled` is green since `d56154a`. Its bar is still 70%.
 - **Red on this laptop, before and after:** `test_layer4…::test_cli_help_strictly_5_mece_verbs_and_sub_150ms_latency`. 230 ms here against 150 ms, about 200 ms before this work. See what GitHub says.
 - Every other test file passed at its last run after the verdict gate went in. The last four fixes, in `b2da3eb`, were followed only by the report, statement, open-statement, policy, bundle, repair, journey and architecture tests.
 - All 34 journeys passed once by script, the incident drill passed, and the canary gave 52 true and 28 caught of 80. The full suite, coverage and planted-bug runs belong on GitHub.
@@ -54,7 +58,10 @@ Only the blind columns say anything about new sentences. The plan says a missed 
 ## Things learned the hard way
 
 - A sentence is read by a grammar that must account for every word. An earlier version matched facts loosely: it confirmed 5 of 40 true sentences and gave a false green.
-- After any change to the checker, run `scripts/score_report_check.py` (seconds) and then `tools/mutate.py` on several sets. Reading what stays green after one changed fact found four real mistakes on the last day.
+- After any change to the checker, run `scripts/score_report_check.py` (seconds) and then `tools/mutate.py` on several sets. Reading what stays green after one changed fact found four real mistakes on the last day of the first session and six in the second.
+- Also read which sentences are green on an account they were not written for. That found "the balance never exceeded $21,000" confirmed in a file without balances.
+- What a word table accepts without turning it into a condition becomes a false green. Every new form needs traps of its own.
+- What stands after a comma describes a set and does not choose it ("the last purchase, posted on August 10").
 - Pyodide must be 0.29.3. Version 314.0.2 aborts on `cryptography`.
 - Tests that seal a draft with filler prose now fail, correctly. Use `with_proven_text` from `tests/proven_text.py` when the test is about something else.
 - Several tests, and the mutation gate, pin exact source lines and exact phrases. If one fails after an edit, read why it pins them.
