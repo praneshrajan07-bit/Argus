@@ -324,3 +324,8 @@ def test_no_paragraph_is_marked_wrongly(name: str) -> None:
     """Never green for what a reader would call false in its paragraph, never red for what is true there."""
     folder = Path("tests/fixtures/report_paragraphs")
     assert score(folder / f"{name}.csv", folder / f"{name}.txt")[2] == []
+
+
+def test_never_more_than_is_said_of_every_one() -> None:
+    for sentence, status in (("The customer never wired more than $35,000.", "MATCHES"), ("The customer never wired more than $31,000.", "CONTRADICTS"), ("The customer never deposited more than $9,900 in cash.", "MATCHES"), ("The customer never deposited more than $9,800 in cash.", "CONTRADICTS")):
+        assert last(sentence).status == status, sentence

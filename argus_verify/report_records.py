@@ -478,7 +478,7 @@ def say_money(value: Decimal, currency: str = "USD") -> str:
 
 
 def say_count(count: int, label: str) -> str:
-    special = {"money order or cashier's check": "money orders or cashier's checks", "transfer between accounts": "transfers between accounts"}
+    special = {"money order or cashier's check": "money orders or cashier's checks", "transfer between accounts": "transfers between accounts", "cash": "cash transactions"}
     many = special.get(label) or (label + "es" if label.endswith(("ch", "sh", "x", "ss")) else label if label.endswith("s") else label + "s")
     return f"{'no' if count == 0 else count} {label if count == 1 else many}"
 

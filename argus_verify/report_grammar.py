@@ -525,6 +525,9 @@ _SAME_AS: tuple[tuple[str, str], ...] = (
     *((f"{lead} {same} amount , M", f"{lead} M") for lead in ("for", "of", "in") for same in ("the same", "an identical", "the identical", "the exact same", "an equal")),
     *((f"{was} each {limit} M", f"{was} {limit} M") for was in ("were", "are") for limit in ("below", "under", "less than", "for less than", "over", "above", "more than", "for more than", "for under", "for over")),
     *((f"and the other {where}", f"and one {where}") for where in ("at", "to", "from", "for", "on", "in")), ("not one of", "none of"),
+    *((f"{the}fees {of} {the2}{way} wires", f"{way} wire fees") for the in ("the ", "") for of in ("for", "on", "of") for the2 in ("the ", "") for way in ("outgoing", "incoming")),
+    *((f"{who} never {did} more than M", f"no {what} exceeded M") for who in ("the customer", "the account holder", "the subject", "the account") for did, what in (("wired", "outgoing wire"), ("wired out", "outgoing wire"))),
+    *((f"{who} never {did} more than M in cash", f"no {what} exceeded M") for who in ("the customer", "the account holder", "the subject") for did, what in (("deposited", "cash deposit"), ("withdrew", "cash withdrawal"))),
     ("each one", "each"), ("sent with the note", "with the note"), ("sent with the memo", "with the memo"), ("sent with a note of", "with a note of"), ("had an average value of M", "averaged M"), ("had an average of M", "averaged M"),
     *((f"{noun} {over} M", f"{noun} of {meant} M") for noun in ("wire", "wires", "deposit", "deposits", "withdrawal", "withdrawals", "transfer", "transfers", "payment", "payments", "check", "checks", "transaction", "transactions", "purchase", "purchases")
       for over, meant in (("over", "more than"), ("above", "more than"), ("exceeding", "more than"), ("in excess of", "more than"), ("greater than", "more than"), ("larger than", "more than"), ("that exceeded", "more than"), ("that was over", "more than"),
