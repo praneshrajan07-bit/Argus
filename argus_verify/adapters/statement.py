@@ -28,7 +28,7 @@ MAX_STATEMENT_ROWS = 100_000
 ACCOUNT_ID = "STATEMENT-ACCOUNT"
 OTHER_SIDE = "OUTSIDE"
 
-Role = Literal["date", "time", "description", "out", "in", "amount", "kind", "balance", "currency", "from", "to", "id", "country_from", "country_to", "account", "check", "status", "side", "branch", "type", "sign"]
+Role = Literal["date", "time", "description", "out", "in", "amount", "kind", "balance", "currency", "from", "to", "id", "country_from", "country_to", "bank_from", "bank_to", "account", "check", "status", "side", "branch", "type", "sign"]
 
 
 class StatementError(LedgerError):
@@ -75,6 +75,8 @@ _HEADER_WORDS: tuple[tuple[Role, str], ...] = (
     ("currency", r"currency(?: code)?|ccy"),
     ("from", r"from|(?:sender|payer|originator|debtor|ordering customer|ordering party|originating party|sending party)(?: name)?|source|from (?:account|name|party)"),
     ("to", r"to|(?:receiver|recipient|beneficiary|payee|creditor|counterparty|receiving party|beneficiary customer)(?: name)?|destination|to (?:account|name|party)|other party"),
+    ("bank_from", r"(?:sender|sending|originator|originating|ordering|payer|remitting|from)(?: 's)? (?:bank|institution|fi)(?: name)?"),
+    ("bank_to", r"(?:receiver|receiving|recipient|beneficiary|payee|creditor|destination|to)(?: 's)? (?:bank|institution|fi)(?: name)?"),
     ("country_from", r"from country|(?:sender|originator|payer|source) country(?: code)?"),
     ("country_to", r"to country|(?:receiver|recipient|beneficiary|payee|counterparty|destination) country(?: code)?"),
 )
@@ -84,7 +86,7 @@ _TIME_ONLY = re.compile(rf"^(?:(?:transaction|posting|posted|event|sent|created|
 _HEADER_SHORT = {
     "dt": "date", "dte": "date", "amt": "amount", "bal": "balance", "desc": "description", "descr": "description", "dep": "deposit", "deps": "deposits", "wd": "withdrawal", "wdl": "withdrawal",
     "wthdrl": "withdrawal", "curr": "currency", "acct": "account", "chk": "check", "ck": "check", "txn": "transaction", "trans": "transaction", "tran": "transaction", "tx": "transaction", "cd": "code",
-    "typ": "type", "eff": "effective", "pstd": "posted", "proc": "processed", "cpty": "counterparty", "loc": "location", "ldgr": "ledger", "num": "number", "nbr": "number", "no": "number",
+    "run": "running", "typ": "type", "eff": "effective", "pstd": "posted", "proc": "processed", "cpty": "counterparty", "loc": "location", "ldgr": "ledger", "num": "number", "nbr": "number", "no": "number",
 }
 _NO_MOVEMENT_RE = re.compile(r"\b(?:opening|beginning|starting|previous|closing|ending|final|brought forward|carried forward)\b.*\bbalance\b|\bbalance\s+(?:brought|carried)\s+forward\b|^\s*(?:opening|closing|beginning|ending)\s+balance\s*$|^\s*totals?\s*$", re.IGNORECASE)
 _METHODS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -473,7 +475,8 @@ def read_statement(
         kind = " ".join(filter(None, [cell(row, "type"), kind]))
         extra = [text for i, text in enumerate(row) if i not in used_columns and re.search(r"[A-Za-z]{3}", text)]  # columns with words of their own, such as "Speed: Instant"
         minute = int(clock[:2]) * 60 + int(clock[3:5]) if clock else None
-        notes[record_id] = [number, " | ".join(filter(None, [description, " ".join(filter(None, [kind, *extra]))]))[:300], decimal_string(balance) if balance is not None else None, check_number or None, cell(row, "branch")[:80] or None, minute]
+        printed = " | ".join(filter(None, [description, " ".join(filter(None, [kind, *extra]))]))[:300]
+        notes[record_id] = [number, printed, decimal_string(balance) if balance is not None else None, check_number or None, cell(row, "branch")[:80] or None, minute, cell(row, "bank_from")[:80] or None, cell(row, "bank_to")[:80] or None]
     if not transactions:
         raise StatementError("I found the columns, but no row with both a date and an amount.")
     numbers.discard("")

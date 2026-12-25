@@ -57,6 +57,7 @@ from .report_records import (
     say_rows,
 )
 from .report_text import (
+    COUNTRY_CODES,
     GLUE,
     HEADING_WORDS,
     JUDGEMENT_RE,
@@ -226,12 +227,12 @@ _WHAT_CODES = {
     "amount": "AMOUNT_DIFFERS", "day": "DATE_DIFFERS", "rel": "DATE_DIFFERS", "at": "PLACE_DIFFERS", "to": "PARTY_DIFFERS", "from": "PARTY_DIFFERS", "party": "PARTY_DIFFERS",
     "way": "DIRECTION_REVERSED", "method": "METHOD_DIFFERS", "words": "METHOD_DIFFERS", "country": "PLACE_DIFFERS", "cross": "PLACE_DIFFERS", "currency": "CURRENCY_DIFFERS",
     "time": "TIME_DIFFERS", "check": "CHECK_NUMBER_DIFFERS", "one_of": "CHECK_NUMBER_DIFFERS", "at_branch": "METHOD_DIFFERS", "transfer": "METHOD_DIFFERS", "labelled": "METHOD_DIFFERS",
-    "place_is": "PLACE_DIFFERS", "both": "PLACE_DIFFERS", "party_is": "PARTY_DIFFERS", "order": "ORDER_DIFFERS", "not": "METHOD_DIFFERS", "none_of": "METHOD_DIFFERS",
+    "to_a_bank": "PARTY_DIFFERS", "in_an_app": "METHOD_DIFFERS", "place_is": "PLACE_DIFFERS", "both": "PLACE_DIFFERS", "party_is": "PARTY_DIFFERS", "order": "ORDER_DIFFERS", "not": "METHOD_DIFFERS", "none_of": "METHOD_DIFFERS",
 }
 # Which extra words each form of claim compares: c conditions, m measures, l lists. Whatever a form does not read must
 # not be there: a claim that would drop some words of the sentence is left to a person.
 _READS = {
-    "rows": "cml", "money": "cml", "share": "c", "more": "c", "balance": "cml", "overdrawn": "c", "only_party": "c", "owns": "cml", "extreme_balance": "cml", "balance_move": "cml",
+    "net": "cml", "made_of": "c", "rows": "cml", "money": "cml", "share": "c", "more": "c", "balance": "cml", "overdrawn": "c", "only_party": "c", "owns": "cml", "extreme_balance": "cml", "balance_move": "cml",
 }
 _NOT_EVENTS = frozenset({"located", "role_located", "identity", "owns", "jurisdictions", "timeframe"})  # they say what somebody is, not what happened
 _BRANCH_WORDS = frozenset({"branch", "office", "center", "centre", "teller", "counter"})
@@ -248,6 +249,7 @@ class _Judge:
         self._masks: dict[Cond, tuple[int, int]] = {}
         self.before: tuple[Row, ...] = ()  # rows the clause before was about
         self.used: set[str] = set()  # rows this sentence has already spoken of
+        self.event: tuple[Row, ...] = ()  # rows of the last event a time was counted from
         self.by_figures_only = False
         self.by_figures = True  # every claim of the last reading was borne out by a figure, not only by words
         self.narrowed = False  # the sentence has words that may narrow the set: it may speak of fewer rows than found
@@ -305,6 +307,12 @@ class _Judge:
             if zone == self.records.zone:  # both in one zone, or neither says which
                 return inside
             return True if inside and low == high and not zone else None  # the same minute, by a report that names no zone
+        if kind == "to_a_bank":
+            if row.inflow is not False or row.kind in ("cash_withdrawal", "atm_withdrawal", "check", "card", "fee"):
+                return False
+            return True if row.kind == "cash_out" or {"bank", "savings", "checking"} & set(row.words) else None
+        if kind == "in_an_app":
+            return True if row.kind in ("p2p", "cash_out", "cash_in") or (row.is_transfer and "cash_out" in self.records.printed_kinds) else None
         if kind == "place_is":
             if value == "atm":
                 return row.kind == "atm_withdrawal" or "atm" in row.words
@@ -316,9 +324,6 @@ class _Judge:
             return False if False in answers else None if None in answers else True
         if kind == "check":
             return bool(row.check_number == value)
-        if kind == "none_of":  # "excluding payroll"
-            answers = [self._test(c, row) for c in value]
-            return True if False in answers else None if None in answers else False
         if kind == "one_of":
             return any(all(self._test(c, row) for c in item) for item in value)
         if kind == "at_branch":
@@ -347,6 +352,10 @@ class _Judge:
             if name.unclear:
                 return None
             return role in ("at", "party") or (None if row.inflow is None else row.inflow == (role == "from"))
+        if name.key.startswith("bank:"):  # "from Seaboard Union Bank", "at Gulf Meridian Bank"
+            sent, got = row.banks
+            bank = name.key.removeprefix("bank:")
+            return None if name.unclear or not (sent or got) else bank == (got if role == "to" else sent) if role in ("to", "from") else bank in (sent, got)
         side = row.target if role == "to" else row.source if role == "from" else row.source | row.target
         return None if name.unclear else name.key in side
 
@@ -354,6 +363,9 @@ class _Judge:
         codes, side, outside = value
         keys = row.target if side == "to" else row.source if side == "from" else frozenset(k for k in row.source | row.target if k != HOME)
         found = self.records.countries_of(keys)
+        if not found and row.words and not outside:  # no column for countries, but the description may print one: "... FZE DUBAI AE"
+            printed = " ".join(row.words)
+            return True if any(re.search(rf"\b{re.escape(name)}\b", printed) for name, code in COUNTRY_CODES.items() if code in codes) or any(code.lower() in row.words[-3:] for code in codes) else None
         return None if not found else not (found & set(codes)) if outside else bool(found & set(codes))
 
     def _is_a(self, wanted: str, side: str, row: Row) -> bool | None:
@@ -375,6 +387,9 @@ class _Judge:
             return self._relative(cond.value)
         if cond.kind == "order":
             return self._in_order(cond.value)
+        if cond.kind == "none_of":  # "apart from the wires and their fees"
+            sure, unsure = self._select(cond.value)
+            return self.everything & ~(sure | unsure), unsure
         known = self._masks.get(cond)
         if known is None:
             yes = maybe = 0
@@ -388,7 +403,9 @@ class _Judge:
         return known
 
     def _relative(self, rel: Rel) -> tuple[int, int]:
-        anchors = self.before if rel.anchor is None else self._event_rows(rel.anchor)
+        anchors = self.before or self.event if rel.anchor is None else self._event_rows(rel.anchor)
+        if rel.anchor is not None:
+            self.event = anchors  # "Following a deposit on September 6, withdrawals over the next two days": counted from the deposit
         if not anchors:
             return 0, self.everything
         if rel.unit == "day" and rel.low == rel.high != 0 and len({a.day for a in anchors}) > 1 and getattr(rel.anchor.group if isinstance(rel.anchor, Claim) else rel.anchor, "number", None):
@@ -457,7 +474,7 @@ class _Judge:
 
     def _select(self, conds: Iterable[Cond]) -> tuple[int, int]:
         yes, possible = self.everything, self.everything
-        for cond in conds:
+        for cond in sorted(conds, key=lambda c: c.kind == "rel" and c.value.anchor is None):  # an event before what is counted from it
             sure, maybe = self._mask(cond)
             yes &= sure
             possible &= sure | maybe
@@ -623,13 +640,13 @@ class _Judge:
         yes, maybe = self._select(c for c in named if c not in apart)
         return bool(maybe) or not self._holds(apart, self._rows_of(yes))
 
-    def _denoted(self, group: Group, meaning: Sequence[Cond]) -> list[Row] | None:
+    def _denoted(self, group: Group, meaning: Sequence[Cond], *, among: Sequence[Row] | None = None) -> list[Row] | None:
         """The rows a phrase such as "the $28,500 wire to Delmar" stands for. None when that is not certain."""
         choosing, told_of_it = self._told_of_pick(group, (*group.conds, *meaning))
         yes, maybe = self._select(choosing)
         if maybe:
             return None
-        rows = self._rows_of(yes)
+        rows = [r for r in self._rows_of(yes) if among is None or r in among]
         if group.pick and group.whole is not None and len(rows) != group.whole:
             return None
         if group.pick and rows:
@@ -641,9 +658,12 @@ class _Judge:
         if group.number is not None and group.pick != "nth" and len(rows) != group.number:
             return None
         if rows and (group.bits.measures or group.bits.lists):  # "two rent debits, $4,800.00 combined": what is said in passing must hold too
-            told = self._describe(Claim("rows", group.start, group.end, group), group, rows, (*group.conds, *meaning), group.bits.measures, group.bits.lists, group.label, universal=True)
+            named_all = not (group.quant in ("bare", "count") and group.bits.lists)  # "cash deposits of $9,400 on March 11 and $9,650 on March 12" are those two
+            told = self._describe(Claim("rows", group.start, group.end, group), group, rows, (*group.conds, *meaning), group.bits.measures, group.bits.lists, group.label, universal=named_all)
             if told.truth is not True:
                 return None
+            if not named_all:
+                rows = list(told.rows)
         return rows
 
     def claim(self, claim: Claim) -> _Finding:
@@ -654,7 +674,7 @@ class _Judge:
         finding = {
             "rows": self._claim_rows, "money": self._claim_money, "same": self._claim_same, "share": self._claim_share, "more": self._claim_more, "balance": self._claim_balance,
             "overdrawn": self._claim_overdrawn, "located": self._claim_located, "all": self._claim_all, "followed": self._claim_followed, "role_located": self._claim_role_located, "only_party": self._claim_only_party, "beyond": self._claim_beyond, "parts": self._claim_parts, "owns": self._claim_owns, "identity": self._claim_identity, "jurisdictions": self._claim_jurisdictions, "timeframe": self._claim_timeframe, "only_parties": self._claim_only_parties, "extreme_balance": self._claim_extreme_balance,
-            "balance_move": self._claim_balance_move,
+            "balance_move": self._claim_balance_move, "net": self._claim_net, "each_with": self._claim_each_with, "made_of": self._claim_made_of,
         }[claim.form](claim)
         if finding.rows and claim.form not in _NOT_EVENTS:
             self.before = finding.rows
@@ -740,6 +760,12 @@ class _Judge:
             rows = self._rows_of(chosen_yes)
             return _Finding(False, (), (self._problem("COUNT_DIFFERS", group.start, group.head[1], f"Your records show {say_count(len(rows), label)}{self._when(named)}{say_rows(rows)}.", rows),))
 
+        if quant == "rest":  # "Eight of the nine ..., while the remaining one ..."
+            left = [r for r in self._rows_of(chosen_yes) if r not in self.before]
+            if chosen_maybe or not self.before or not left or not all(chosen_yes >> self.rows.index(r) & 1 for r in self.before) or (number is not None and len(left) != number):
+                return _UNKNOWN
+            outside = [r for r in left if not self._holds(scope, [r])]
+            return self._disagree(outside, scope, label, group) if outside else self._describe(claim, group, left, every, measures, lists, label, universal=True)
         if quant in ("most", "half", "nearly", "but"):
             return self._proportion(claim, group, chosen_yes, chosen_maybe, both_yes, measures, lists, label) if scope else _UNKNOWN
         if quant == "no":
@@ -797,7 +823,11 @@ class _Judge:
 
         "No cash withdrawals were made to the account" would then be true of any account, and mean nothing.
         """
+        conds = tuple(conds)
+        named = {c.kind for c in conds if c.kind in ("to", "from") and c.value.key != HOME and not c.value.key.startswith("tx:")}
         ways = {c.value if c.kind == "way" else c.kind == "to" for c in conds if c.kind == "way" or (c.kind in ("to", "from") and c.value.key == HOME)}
+        if ways and len(named) == 1:  # "received" and "to Norvane": it came in, and it went to somebody else
+            ways |= {"from" in named}
         kinds = [c.value for c in conds if c.kind == "method"]
         return len(ways) > 1 or (len(kinds) > 1 and not frozenset.intersection(*kinds))
 
@@ -1124,12 +1154,33 @@ class _Judge:
             shown = f"{say_money(rows[0].amount, currency)} on {say_day(rows[0].day)} and {say_money(rows[-1].amount, currency)} on {say_day(rows[-1].day)}"
             return self._problem("EXTREME_DIFFERS", start, end, f"In your records the first and the last are {shown}{tail}.", [rows[0], rows[-1]])
         if role == "split":
-            for count, wanted in value:
-                some = [r for r in rows if all(self._test(c, r) for c in wanted)]
-                if len(some) != count:
-                    first = wanted[0]
+            for count, amount, wanted, told in value:
+                if any(self._mask(c)[1] >> self.rows.index(r) & 1 for c in wanted for r in rows):
+                    return None
+                some = [r for r in rows if self._holds(wanted, [r])]
+                first = next((c for c in wanted if c.start >= 0), wanted[0])
+                if count is not None and len(some) != count:
                     return self._problem("COUNT_DIFFERS", first.start, first.end, f"Your records show {len(some)} there{say_rows(some)}.", some or rows)
+                if amount is not None and (not some or not all(_money_agrees(amount.currency, r) for r in some) or not _fits(amount, _sum(some), rounded=True)):
+                    return self._problem("TOTAL_DIFFERS", amount.start, amount.end, f"Your records show {say_money(_sum(some), currency)} there{say_rows(some)}.", some or rows)
+                for inner in told:
+                    answer = self._measured(inner, some, conds, label, when)
+                    if answer is not True:
+                        return answer
             return True
+        if role == "composed":
+            union: list[Row] = []
+            for part in value:
+                found = next((r for r in (self._denoted(part, m, among=rows) for m in part.meanings) if r), None)
+                if not found or any(r in union for r in found):
+                    return None
+                union += found
+            extra = [r for r in rows if r not in union]
+            return self._problem("LEFT_OUT", start, end, f"Your records also show {self._some(extra, 'transaction')}{say_rows(extra)}.", extra) if extra else True
+        if role == "one_day":
+            return True if len({r.day for r in rows}) == 1 else self._problem("PERIOD_DIFFERS", start, end, f"In your records they fall on {len({r.day for r in rows})} different days{tail}.", rows)
+        if role == "leads":
+            return self._leads(value, rows, conds, start, end)
         if role == "days_differ":
             return True if len({r.day for r in rows}) == len(rows) else self._problem("PERIOD_DIFFERS", start, end, f"In your records some fall on the same day{tail}.", rows)
         if role == "includes":
@@ -1171,6 +1222,28 @@ class _Judge:
         if role == "spread":
             return self._spread(value, rows, start, end, tail)
         return self._distinct(measure, rows, label, tail)
+
+    def _leads(self, side: str, rows: Sequence[Row], conds: Sequence[Cond], start: int, end: int) -> Problem | bool | None:
+        """ "Wes Calloway sent three payments totaling $2,785.00, more than any other sender"."""
+        ruled = ("at", "place_is", "both") if side == "at" else ("to", "from", "party", "party_is")
+        rest = [c for c in conds if c.kind not in ruled and c.kind not in ("amount", "one_of", "rel", "order")]
+        if side != "at":
+            rest.append(Cond("way", side == "from"))
+        yes, maybe = self._select(rest)
+        named = [(" ".join(r.place) if side == "at" else self.records.party_of(r, side), r) for r in self._rows_of(yes)]
+        if maybe or any(not name for name, _ in named) or len({r.currency for _, r in named}) != 1:
+            return None
+        sums: dict[str, Decimal] = {}
+        for name, r in named:
+            sums[name or ""] = sums.get(name or "", Decimal(0)) + r.amount
+        own = {name for name, r in named if r in rows}
+        if len(own) != 1 or len(sums) < 2:
+            return None
+        mine = sums.pop(own.pop() or "")
+        first = max(sums, key=lambda n: sums[n])
+        if mine > sums[first]:
+            return True
+        return self._problem("COMPARISON_WRONG", start, end, f"Your records show {say_money(mine, rows[0].currency)} against {say_money(sums[first], rows[0].currency)} for {self.records.display.get(first, first.title())}.", rows) if mine < sums[first] else None
 
     def _days(self, value: tuple[int | None, str, bool], rows: Sequence[Row], start: int, end: int, tail: str) -> Problem | bool | None:
         number, kind, business = value
@@ -1233,7 +1306,20 @@ class _Judge:
         value, is_total = claim.value
         conds = claim.scope.conds
         if claim.scope.lists:
-            return _UNKNOWN
+            entries = [item for x in claim.scope.lists for item in x.items]
+            if len(claim.scope.lists) > 1 or any(c.kind not in ("day", "at") for item in entries for c in item) or self.narrowed:
+                return _UNKNOWN
+            named_days = Cond("one_of", tuple(entries), claim.scope.lists[0].start, claim.scope.lists[0].end)
+            among, unsure = self._select((*conds, named_days))
+            rows = self._rows_of(among)
+            if unsure or not rows or not all(any(self._holds(item, [r]) for r in rows) for item in entries):
+                return _UNKNOWN  # some day of the list has nothing like it
+            if not all(_money_agrees(value.currency, r) for r in rows) or any(self._measured(m, rows, conds, self._label_for(conds), "") is not True for m in claim.scope.measures):
+                return _UNKNOWN
+            if _fits(value, _sum(rows), rounded=True):
+                return _Finding(True, tuple(rows), counted=True)
+            found = f"Your records show {self._some(rows, self._label_for(conds))}{say_rows(rows)}, {say_money(_sum(rows), rows[0].currency)} together."
+            return _Finding(False, (), (self._problem("AMOUNT_DIFFERS", value.start, value.end, found, rows),))
         amount = Cond("amount", value, value.start, value.end)
         yes, maybe = self._select(conds)
         label = self._label_for(conds)
@@ -1342,6 +1428,8 @@ class _Judge:
         others: Sequence[Group] = claim.other
         listed: list[Row] = []
         for group in others:
+            if group.whole is not None and not group.pick:  # "check 3318 was one of the two checks to clear"
+                return self._one_of_them(claim, group) if len(others) == 1 else _UNKNOWN
             rows = next((r for r in (self._denoted(group, m) for m in group.meanings) if r), None)
             if rows is None:
                 if any(self._select((*group.conds, *m))[1] for m in group.meanings) or group.number is not None:
@@ -1386,13 +1474,26 @@ class _Judge:
             return _Finding(False, (), (self._problem("EXTREME_DIFFERS", picked.start, picked.end, f"In your records the {picked.pick} {picked.label} is {say_money(first.amount, first.currency)} on {say_day(first.day)}{say_rows([first])}.", [first]),))
         return _UNKNOWN
 
+    def _one_of_them(self, claim: Claim, group: Group) -> _Finding:
+        """ "The $9,800 deposit was one of the seven cash deposits": it is among them, and there are seven."""
+        subject = claim.group
+        rows = next((r for r in (self._denoted(subject, m) for m in subject.meanings) if r), None) if subject is not None else list(self.before)
+        yes, maybe = self._select((*group.conds, *group.meanings[0]))
+        among = self._rows_of(yes)
+        if not rows or maybe or self.narrowed or group.bits.measures or group.bits.lists or len(rows) != group.number:
+            return _UNKNOWN
+        if len(among) != group.whole:
+            found = f"Your records show {say_count(len(among), group.label)}{say_rows(among)}."
+            return _Finding(False, (), (self._problem("COUNT_DIFFERS", group.start, group.head[1], found, among),))
+        return _Finding(True, tuple(rows), counted=True) if all(r in among for r in rows) else _UNKNOWN
+
     def _claim_share(self, claim: Claim) -> _Finding:
         """ "Cash made up about 94% of everything credited to the account"."""
         whole = claim.group
         assert whole is not None
         if claim.other is not None and claim.scope.conds:
             return _UNKNOWN
-        percent, near = claim.value
+        percent, near, *beside = claim.value
         named = [g for g in (whole, claim.other) if g is not None]
         if self.narrowed or any((g.bits.measures or g.bits.lists) and not any(self._denoted(replace(g, quant="bare"), m) for m in g.meanings) for g in named):
             return _UNKNOWN
@@ -1408,6 +1509,10 @@ class _Judge:
             else:
                 conds = [(*base, *claim.scope.conds)]
             for wanted in conds:
+                if claim.other is not None and self._impossible(wanted):  # "wires out came to 97% of wires in": two sets, not a part and its whole
+                    if beside != [True]:
+                        return _UNKNOWN
+                    wanted = wanted[len(base) :]
                 some, unsure = self._select(wanted)
                 if unsure or not rows or len({r.currency for r in rows}) > 1:
                     continue
@@ -1472,7 +1577,7 @@ class _Judge:
                 return _UNKNOWN
             sides.append((_sum(rows), rows))
         (left, left_rows), (right, right_rows) = sides
-        if left == right:
+        if left == right or not left_rows or not right_rows:
             return _UNKNOWN
         currency = (left_rows or right_rows)[0].currency
         for stated, actual, rows in zip(claim.other[2:4], (left, right), (left_rows, right_rows), strict=False):
@@ -1493,12 +1598,30 @@ class _Judge:
         after = next((c.value for c in claim.scope.conds if c.kind == "rel"), None)
         if any(c.kind not in ("rel", "day") for c in claim.scope.conds) or claim.scope.measures or claim.scope.lists:
             return _UNKNOWN
+        if after is not None and after.unit == "day":  # "two days later it had fallen to $4,854.75", "by the end of the following day"
+            anchors = self.before if after.anchor is None else self._event_rows(after.anchor)
+            if not anchors or after.low != after.high or len(claim.scope.conds) != 1:
+                return _UNKNOWN
+            then = max(r.day for r in anchors) + timedelta(days=after.low)
+            if not self.records.covers(then, then):
+                return _UNKNOWN
+            until = [r for r in self.rows if r.day <= then]
+            if not until or until[-1].balance is None:
+                return _UNKNOWN
+            last, held = until[-1], until[-1].balance
+            if _fits(value, held, rounded=True):
+                return self._went(claim, last)
+            return _Finding(False, (), (self._problem("BALANCE_DIFFERS", value.start, value.end, f"Your records show a balance of {say_money(held, last.currency)} after {say_day(last.day)}{say_rows([last])}.", [last]),))
         if after is not None:
             anchors = self.before if after.anchor is None else self._event_rows(after.anchor)
             spans = [c.value for c in claim.scope.conds if c.kind == "day"]
             if any(not all(a <= r.day <= b for a, b in spans) for r in anchors):
                 return _UNKNOWN
             row = max(anchors, key=lambda r: self.rows.index(r)) if anchors else None
+            for _, close in spans:  # "At the close of March 18, once the wire had posted, the balance was ...": true of both moments
+                until = [r for r in self.rows if r.day <= close]
+                if row is None or not until or until[-1].balance is None or not _fits(value, until[-1].balance, rounded=True):
+                    return _UNKNOWN
             if row is not None and after.unit == "order" and after.high <= 0:  # the balance before something happened
                 row = min(anchors, key=lambda r: self.rows.index(r))
                 if row.balance is None or row.inflow is None:
@@ -1534,6 +1657,67 @@ class _Judge:
             found = f"In your records the balance {'rose' if row.inflow else 'fell'} to {say_money(row.balance, row.currency)}, from {say_money(opened, row.currency)}{say_rows([row])}."
             return _Finding(False, (), (self._problem("BALANCE_DIFFERS", claim.start, claim.end, found, [row]),))
         return _UNKNOWN
+
+    def _claim_net(self, claim: Claim) -> _Finding:
+        """ "a net decrease of $627.23": what came in less what went out."""
+        value: Value = claim.value
+        days = [c.value for c in claim.scope.conds if c.kind == "day"]
+        if self.narrowed or len(days) != len(claim.scope.conds) or claim.scope.measures or claim.scope.lists or not self._covered(claim.scope.conds):
+            return _UNKNOWN
+        rows = [r for r in self.rows if r.touches_home and all(a <= r.day <= b for a, b in days)]
+        if not rows or any(r.inflow is None for r in rows) or len({r.currency for r in rows}) > 1:
+            return _UNKNOWN
+        net = _sum(r for r in rows if r.inflow) - _sum(r for r in rows if not r.inflow)
+        if _fits(value, abs(net), rounded=True) and (not claim.other or (claim.other == "up") == (net > 0)):
+            return _Finding(True, tuple(rows), counted=True)
+        found = f"In your records more money {'came in than went out' if net > 0 else 'went out than came in'}, by {say_money(abs(net), rows[0].currency)}."
+        return _Finding(False, (), (self._problem("TOTAL_DIFFERS", claim.start, claim.end, found),))
+
+    def _claim_each_with(self, claim: Claim) -> _Finding:
+        """ "Each of the four outgoing wires carried a $45.00 fee": for every wire a fee row of its own, on the same day."""
+        subject, fee = claim.group, claim.other
+        assert subject is not None
+        rows = next((r for r in (self._denoted(subject, m) for m in subject.meanings) if r), None)
+        if not rows or self.narrowed or fee.bits.measures or fee.bits.lists or self.records.fees_apart:
+            named = subject.number
+            meant = self._rows_of(self._select((*subject.conds, *subject.meanings[0]))[0])
+            if named is not None and meant and len(meant) != named and not self.narrowed and not self._select((*subject.conds, *subject.meanings[0]))[1]:
+                return _Finding(False, (), (self._problem("COUNT_DIFFERS", subject.start, subject.head[1], f"Your records show {say_count(len(meant), subject.label)}{say_rows(meant)}.", meant),))
+            return _UNKNOWN
+        yes, maybe = self._select((*(c for c in fee.conds if c.kind not in ("rel", "order")), *fee.meanings[0]))
+        fees = self._rows_of(yes)
+        if any(c.kind in ("rel", "order") and not (c.kind == "rel" and c.value == Rel(0, 0, "day")) for c in fee.conds):
+            return _UNKNOWN
+        free = list(fees)
+        without: list[Row] = []
+        for row in rows:
+            own = next((f for f in free if f.day == row.day and f is not row), None)
+            if own is None:
+                without.append(row)
+            else:
+                free.remove(own)
+        if not without:
+            return _Finding(True, (*rows, *(f for f in fees if f not in free)), counted=any(c.kind == "amount" for c in fee.conds) or subject.number is not None)
+        if maybe:
+            return _UNKNOWN
+        first = without[0]
+        found = f"Your records show no such fee on {say_day(first.day)}, the day of the {subject.label} for {say_money(first.amount, first.currency)}{say_rows([first])}."
+        return _Finding(False, (), (self._problem("NOT_FOLLOWED", fee.start, fee.end, found, without),))
+
+    def _claim_made_of(self, claim: Claim) -> _Finding:
+        """ "$4,600 left the account through a $1,900 transfer to X and a $2,700 debit to Y"."""
+        value: Value = claim.value
+        union: list[Row] = []
+        for part in claim.other:
+            found = next((r for r in (self._denoted(part, m) for m in part.meanings) if r), None)
+            if not found or self.narrowed or any(r in union for r in found):
+                return _UNKNOWN
+            union += found
+        if not self._holds((c for c in claim.scope.conds), union) or not all(_money_agrees(value.currency, r) for r in union):
+            return _UNKNOWN
+        if _fits(value, _sum(union), rounded=True):
+            return _Finding(True, tuple(union), counted=True)
+        return _Finding(False, (), (self._problem("TOTAL_DIFFERS", value.start, value.end, f"In your records these add up to {say_money(_sum(union), union[0].currency)}{say_rows(union)}.", union),))
 
     def _claim_identity(self, claim: Claim) -> _Finding:
         """ "Subject Apex Trading LLC (ENT-1)": the name and the number belong together, and the records know them."""
@@ -1693,7 +1877,7 @@ _HEDGE_RE = re.compile(
 
 
 def _judge_reading(judge: _Judge, claims: Sequence[Claim]) -> tuple[bool | None, list[Row], list[Problem], list[bool | None]]:
-    judge.before, judge.used, judge.by_figures = (), set(), True
+    judge.before, judge.used, judge.event, judge.by_figures = (), set(), (), True
     rows: list[Row] = []
     problems: list[Problem] = []
     truths: list[bool | None] = []

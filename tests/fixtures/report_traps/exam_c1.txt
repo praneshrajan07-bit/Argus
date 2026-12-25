@@ -1,0 +1,34 @@
+F|The cash was brought to three branches, with four deposits made at Millbrook, two at Oak Street and three at Riverside.
+F|Nine cash deposits were made, with three at Millbrook, four at Oak Street and two at Riverside.
+T|Nine cash deposits were made, with four at Millbrook, three at Oak Street and two at Riverside.
+F|Nine cash deposits were made, including four at Oak Street.
+F|Eight of the nine cash deposits ranged from $8,750.00 to $9,900.00, while the remaining one was for $4,900.00.
+F|Seven of the nine cash deposits ranged from $8,750.00 to $9,900.00, while the remaining one was for $4,700.00.
+F|Each of the four outgoing wires carried a $35.00 fee posted on the same day.
+F|Each of the five outgoing wires carried a $45.00 fee posted on the same day.
+F|Each of the four outgoing wires carried a $45.00 fee posted the next day.
+F|Each cash deposit carried a $45.00 fee.
+F|The bank charged a fee of $45.00 on each of the three outgoing wires.
+T|The bank charged a fee of $45.00 on each of the four outgoing wires.
+F|The account opened the period with $2,587.43 and closed it on March 15, 2019 with $3,214.66.
+F|The account opened the period with $3,214.66 and closed it on March 11, 2019 with $2,587.43.
+F|The account closed the period with a balance of $2,612.43.
+T|The account closed the period with a balance of $2,587.43.
+F|Between the first and the last transaction the account showed a net increase of $627.23.
+F|The account opened the period with $3,214.66 and closed it with $2,587.43, a net increase of $627.23.
+F|The account opened the period with $3,214.66 and closed it with $2,587.43, a net decrease of $672.23.
+F|On February 27, 2019, $17,200.00 was wired to Belltower Imports Ltd in Panama.
+F|Cash deposits at the Oak Street branch amounted to $28,300.00, made up of $9,200.00, $9,500.00 and $9,800.00.
+F|Cash deposits at the Oak Street branch amounted to $18,700.00, made up of $9,200.00 and $9,500.00.
+F|The balance reached its highest point, $26,419.66, on February 13, 2019 and had dropped below $2,000.00 by the end of the following day.
+F|The balance reached its highest point, $26,419.66, on February 14, 2019.
+F|After the February 27, 2019 wire to Belltower Imports Ltd and its fee had posted, the balance stood at $2,276.08.
+F|Apart from the wires and their fees, money left the account only through two checks.
+F|Money left the account only through wires and checks.
+F|Millbrook took in less of the cash than any other branch.
+F|Riverside took in more of the cash than any other branch.
+T|Millbrook took in more of the cash than any other branch.
+F|The $9,400.00 and $9,900.00 cash deposits of February 4 and February 5, 2019 were made in cash.
+F|None of the cash deposits reached $10,000.00, although three of them were made on the same date.
+F|Checks 1042 and 1043 were each paid in the amount of $1,350.00, on February 8 and February 27, 2019 respectively.
+F|The nine cash deposits were made on the same day.

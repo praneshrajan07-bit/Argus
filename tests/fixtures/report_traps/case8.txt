@@ -9,3 +9,6 @@ F|Brightwick Holdings Inc sent two wires to Quillfeather Imports LLC.
 F|Every transfer to Dacian Volkmer was for $2,000.
 F|Sunpetal Nail Studio sent two payments to Quillfeather Imports LLC, the first for $3,120.00 and the second for $4,275.50.
 U|Dacian Volkmer received transfers from five friends.
+F|On August 17, 2023, Marla Oyelaran and Petra Lindqvale sent Volkmer $1,500.00 and $1,975.00, respectively.
+T|On August 17, 2023, Marla Oyelaran and Petra Lindqvale sent Volkmer $1,975.00 and $1,500.00, respectively.
+F|Petra Lindqvale sent more to Volkmer than any other sender.

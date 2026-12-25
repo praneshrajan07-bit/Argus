@@ -62,7 +62,7 @@ _SHORT_FORMS = {
     "br": "branch", "brch": "branch", "ofc": "office", "st": "street", "ave": "avenue", "av": "avenue", "blvd": "boulevard", "rd": "road", "intl": "international", "co": "company",
     "corp": "corporation", "ltd": "limited", "inc": "incorporated", "ctr": "center", "svc": "service", "svcs": "services", "hwy": "highway", "dr": "drive", "merch": "merchant",
     "setl": "settlement", "settl": "settlement", "mgmt": "management", "prop": "property", "pt": "point", "chg": "charge", "dept": "department", "sq": "square", "pk": "park", "mkt": "market",
-    "inv": "invoice", "natl": "national", "assoc": "association", "assn": "association", "univ": "university", "hts": "heights", "ln": "lane", "pkwy": "parkway", "plz": "plaza", "bnk": "bank",
+    "soc": "social", "sec": "security", "inv": "invoice", "natl": "national", "assoc": "association", "assn": "association", "univ": "university", "hts": "heights", "ln": "lane", "pkwy": "parkway", "plz": "plaza", "bnk": "bank",
 }
 _COUNTRY_NAMES: dict[str, str] = {}
 for _name, _code in COUNTRY_CODES.items():
@@ -107,6 +107,7 @@ class Row:
     place: tuple[str, ...] = ()  # the branch or machine
     balance: Decimal | None = None
     check_number: str | None = None
+    banks: tuple[str, str] = ("", "")  # the bank that sent it and the bank that got it, where a wire log names them
 
     @property
     def says_little(self) -> bool:
@@ -175,6 +176,7 @@ class Records:
         if not self.home_accounts and subject_id is None:
             self.home_accounts, self.home_is_a_guess = self._busiest(ledger), True
         self.home_known = bool(self.home_accounts)
+        self.rows: tuple[Row, ...] = ()
         self.display: dict[str, str] = {HOME: holder.strip() if holder and holder.strip() else "the account"}
         self.account_numbers: set[str] = set()
         self.party_types: dict[str, str] = {}
@@ -223,7 +225,7 @@ class Records:
         for rel in ledger.relationships:
             owners.setdefault(rel.account_id, set()).add(rel.entity_id)
         rows = [self._row(ledger, tx, owners, notes.get(tx.id), printed.get(tx.id)) for tx in ledger.transactions.values() if (only is None or tx.id in only) and ledger.eligibility(tx.id)[0]]
-        self.rows: tuple[Row, ...] = tuple(sorted(rows, key=lambda r: (r.day, r.minute or 0, r.row_number or 0, r.record_id)))
+        self.rows = tuple(sorted(rows, key=lambda r: (r.day, r.minute or 0, r.row_number or 0, r.record_id)))
         if notes and len(self.rows) > 1:
             numbers = [r.row_number or 0 for r in rows]
             days = [r.day for r in sorted(rows, key=lambda r: r.row_number or 0)]
@@ -236,6 +238,9 @@ class Records:
         self._phrases = frozenset(
             tuple(singular(w) for w in r.words[i : i + size]) for r in self.rows for i in range(len(r.words)) for size in range(1, 7) if i + size <= len(r.words)
         )
+        for bank in {b for row in self.rows for b in row.banks if b}:
+            self.display.setdefault(f"bank:{bank}", bank.title())
+            self._index(tuple(bank.split()), f"bank:{bank}")
         for row in self.rows:
             for name, is_place in ((row.other, False), (row.place, True)):
                 if name and name not in self._memo_names:
@@ -310,13 +315,19 @@ class Records:
             minute = printed[5]
         return Row(tx.id, when.date(), minute, ledger.net_amount(tx.id), tx.currency, kind, inflow,
                    keys(tx.source_account_id), keys(tx.target_account_id), str(printed[1]) if printed else "", int(printed[0]) if printed else row_number,
-                   not self.home_accounts or out_of_home or into_home, tx.event_type in ("TRANSFER", "FX_CONVERSION"), name_words(str(printed[1])) if printed else ())
+                   not self.home_accounts or out_of_home or into_home, tx.event_type in ("TRANSFER", "FX_CONVERSION"), name_words(str(printed[1])) if printed else (),
+                   banks=(_bank(printed[6]), _bank(printed[7])) if printed and len(printed) > 7 else ("", ""))
 
     # ── names ──
 
     def find_number(self, digits: str) -> Name | None:
-        """Another account, named by its last digits."""
-        return self._numbered.get(re.sub(r"\D", "", digits)[-4:])
+        """Another account, named by its last digits: a party of a table, or "SAVINGS X4471" in a description."""
+        last = re.sub(r"\D", "", digits)[-4:]
+        if (known := self._numbered.get(last)) is not None or len(last) < 4:
+            return known
+        printed = {w for r in self.rows for w in r.words if re.fullmatch(rf"[x*.]*{last}", w)}
+        word = next(iter(printed)) if len(printed) == 1 else ""
+        return Name(f"memo:{word}", word) if word else None
 
     def find_id(self, word: str) -> Name | None:
         """An identifier as the ledger writes it: "ACCT-0042", "TX-3"."""
@@ -400,6 +411,10 @@ class Records:
 
     def countries_of(self, keys: frozenset[str]) -> set[str]:
         return {c for k in keys for c in self.party_countries.get(k, ())}
+
+
+def _bank(name: Any) -> str:
+    return " ".join(name_words(str(name))) if name else ""
 
 
 def singular(word: str) -> str:

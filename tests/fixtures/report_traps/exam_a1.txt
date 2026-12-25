@@ -6,3 +6,5 @@ F|Wires of $17,900.00 and $28,000.00 were sent on March 11 and April 2, 2019, re
 F|All of the cash was deposited at three branches in March 2019.
 F|The wires were followed by a cash withdrawal the next day.
 F|After the $28,000.00 wire on March 11, 2019, the balance was $8,815.51.
+F|Cash deposits made up more than 90 percent of all money debited to the account during the review period.
+T|Cash deposits made up more than 90 percent of all money credited to the account during the review period.
