@@ -2239,6 +2239,10 @@ def _cmd_check_written_report(args: argparse.Namespace) -> int:
 
 def _cmd_verify(args: argparse.Namespace) -> int:
 
+    if str(args.target or "").lower().endswith(".sealed.json"):
+        from .report_command import run_sealed
+
+        return run_sealed(str(args.target), args.format or "text")
     _resolve_positional_verify_target(args)
     if args.report:
         return _cmd_check_written_report(args)

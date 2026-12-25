@@ -48,3 +48,6 @@ knowledge_base/*
 !knowledge_base/handoffs/
 knowledge_base/handoffs/*
 !knowledge_base/handoffs/session_13/
+
+# The engine for the public page, packed by scripts/build_browser_engine.py
+web/public/engine/

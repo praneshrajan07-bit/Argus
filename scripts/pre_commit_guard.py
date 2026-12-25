@@ -56,6 +56,8 @@ MODULE_STRATA: dict[str, int] = {
     "argus_verify.report_records": 1,
     "argus_verify.report_check": 1,
     "argus_verify.report_files": 2,
+    "argus_verify.report_session": 4,
+    "argus_verify.signed_review": 3,
     "argus_verify.office_files": 1,
     "argus_verify.report_grammar": 1,
     "argus_verify.adapters.csv_intake": 1,

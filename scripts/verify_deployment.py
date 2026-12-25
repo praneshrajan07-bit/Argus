@@ -827,15 +827,17 @@ def _compute_sri_sha384(raw: bytes) -> str:
     return "sha384-" + base64.b64encode(hashlib.sha384(raw).digest()).decode("ascii")
 
 
-def _check_security_headers(resp: HttpProbeResponse, label: str, failures: list[str]) -> None:
+def _check_security_headers(resp: HttpProbeResponse, label: str, failures: list[str], *, public_page: bool = False) -> None:
+    """The public page runs the engine in the tab, so it may compile WebAssembly and name one script policy. Nothing else may."""
     csp = resp.header("content-security-policy")
     required_csp_tokens = (
         "default-src 'none'",
         "frame-ancestors 'none'",
         "require-trusted-types-for 'script'",
-        "trusted-types 'none'",
+        "trusted-types argus-engine" if public_page else "trusted-types 'none'",
     )
-    if any(tok not in csp for tok in required_csp_tokens) or "unsafe-inline" in csp:
+    allowed_script = "script-src 'self' 'wasm-unsafe-eval';" if public_page else "script-src 'self';"
+    if any(tok not in csp for tok in required_csp_tokens) or "unsafe-inline" in csp or "'unsafe-eval'" in csp or allowed_script not in csp:
         failures.append(f"CSP_VIOLATION({label}): observed={csp!r}")
 
     cache_ctrl = resp.header("cache-control").lower()
@@ -1096,7 +1098,7 @@ def verify_live_or_local_target(
         if swa_root.status != 200 or not swa_root.body.strip():
             failures.append(f"SWA_ROOT_STATUS: expected 200 non-empty HTML on /, got {swa_root.status}")
         else:
-            _check_security_headers(swa_root, "/(swa-root)", failures)
+            _check_security_headers(swa_root, "/(swa-root)", failures, public_page=True)
             _check_zero_secret_leaks(swa_root, "/(swa-root)", failures)
             if _verify_html_sri_assets(
                 f"{root}/",

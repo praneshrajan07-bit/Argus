@@ -158,7 +158,10 @@ jobs:
           npm audit --audit-level=high
           npm run typecheck
           npm run verify:webcrypto
+          python ../scripts/build_page_example.py --check
+          python ../scripts/build_browser_engine.py
           npm run build
+          (cd .. && PYTHON=python node web/scripts/try_the_page.mjs)
           python - <<'PY'
           from pathlib import Path
           import re, sys
@@ -252,6 +255,7 @@ jobs:
           ACTUAL_SHA="$(sha256sum /tmp/prebuilt_wheel_ctx/wheels/*.whl | awk '{print $1}')"
           test "${ACTUAL_SHA}" = "${EXPECTED_WHEEL_SHA256}"
           test -f /tmp/prebuilt_web_ctx/web_dist/index.html
+          rm -rf /tmp/prebuilt_web_ctx/web_dist/engine /tmp/prebuilt_web_ctx/web_dist/sw.js  # the server has Python and needs no copy for the browser
           echo "Promoted attested wheel SHA-256 verified: ${ACTUAL_SHA}"
       - name: Build single hardened OCI image from promoted attested wheel & Workbench bundle
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
@@ -442,6 +446,8 @@ jobs:
           cp web/dist/index.html dist/swa/index.html
           mkdir -p dist/swa/assets
           cp -r web/dist/assets/* dist/swa/assets/
+          cp -r web/dist/engine dist/swa/engine
+          cp web/dist/sw.js dist/swa/sw.js
           python -c "from pathlib import Path; sz = Path('dist/swa/staticwebapp.config.json').stat().st_size; assert sz <= 20480, sz; idx = Path('dist/swa/index.html').read_text(encoding='utf-8'); assert 'integrity=\"sha384-' in idx; print(f'SWA_CONFIG_BYTES={sz} SRI_VERIFIED=1')"
       - name: Deploy Enterprise Workbench & Archival Inspector to Azure Static Web Apps (Free SKU)
         uses: Azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9 # v1

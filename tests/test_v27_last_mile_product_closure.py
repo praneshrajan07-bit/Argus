@@ -582,6 +582,15 @@ def test_v27_stage2_fincen_readiness_fail_closed_extract_redacted_and_workpaper(
     marker_zip = write_bundle_zip(compile_signed_bundle(prop_m, ingested.ledger, comp), tmp_path / "marker.zip")
     with pytest.raises(ValueError, match="5318\\(g\\)\\(2\\) workpaper guard blocked|PRIVATE KEY material forbidden"):
         export_bundle_workpaper(marker_zip, tmp_path / "blocked_wp", compiler_public_key_pem=comp.public_key_pem())
+    # A key is stopped on the way already. A salt is stopped by this guard alone.
+    prop_salt, _ = compile_claim_ir_to_proposal(
+        ir_marker.model_copy(update={"methodology_note": "Red-team marker probe containing literal salts_b64 string."}), ingested.ledger, disposition="SAR_ESCALATION_DRAFT",
+        classification="BSA_PRIVILEGED_SAR_DRAFT", typologies=["STRUCTURING"], proposer_model="v27-guard-probe", contributors=["agent-v27"],
+    )
+    salt_zip = write_bundle_zip(compile_signed_bundle(prop_salt, ingested.ledger, comp), tmp_path / "salt.zip")
+    with pytest.raises(ValueError, match="5318\\(g\\)\\(2\\) workpaper guard blocked forbidden marker 'salts_b64'"):
+        export_bundle_workpaper(salt_zip, tmp_path / "blocked_salt", compiler_public_key_pem=comp.public_key_pem())
+    assert not (tmp_path / "blocked_salt").exists()
 
 
 def test_v27_stage3_demo_workspace_schema_topics_diagnostics_and_surface_parity(

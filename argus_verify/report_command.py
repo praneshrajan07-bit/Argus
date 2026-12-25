@@ -229,3 +229,30 @@ def _not_checked(message: str, fmt: str, more: Mapping[str, Any]) -> int:
     else:
         print(message, file=sys.stderr)
     return CANNOT_CHECK
+
+
+def run_sealed(path: str, form: str) -> int:
+    """Say whether a sealed review is as it was sealed, and by whom."""
+    from .signed_review import ReviewError, open_review, seal_code
+
+    file = Path(path)
+    try:
+        raw = file.read_bytes()
+        review = open_review(raw)
+    except OSError:
+        print(f"I cannot open {path}.", file=sys.stderr)
+        return CANNOT_CHECK
+    except ReviewError as problem:
+        print(json.dumps({"unchanged": False, "problem": str(problem)}) if form == "json" else f"{file.name}: {problem}")
+        return WRONG
+    signed, counts, code = review["signed_by"], review["check"]["counts"], seal_code(raw)
+    if form == "json":
+        print(json.dumps({"unchanged": True, "seal_code": code, "sealed_at": review["sealed_at"], "signed_by": signed, "counts": counts, "settled": review["settled"]}, indent=2, ensure_ascii=False))
+        return ALL_AGREE
+    against = sum(a["against_the_records"] for a in review["settled"])
+    page = _Page(min(shutil.get_terminal_size((88, 24)).columns, 88), False)
+    page.write(f"{file.name} is as it was sealed on {_day(review['sealed_at'][:10])} by {signed['name']}{', ' + signed['role'] if signed['role'] else ''}.")
+    page.write(f"Seal code {code}. Compare it with the one on the signed review sheet.")
+    page.write(f"{_count(counts['MATCHES'], 'statement')} agreed with the records. {_count(len(review['settled']), 'was', 'were')} settled by a person" + (f", {against} of them against the records." if against else "."))
+    print("\n".join(page.lines))
+    return ALL_AGREE

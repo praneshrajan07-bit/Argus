@@ -642,6 +642,7 @@ def test_btl_policy_diff_gate_signatures_and_swiss_ledger_workpaper(tmp_path: Pa
     assert f"script-src &#x27;{js_sri}&#x27;;" in html_text
     assert f"style-src &#x27;{css_sri}&#x27;;" in html_text
     assert "trusted-types &#x27;none&#x27;" in html_text
+    assert f'integrity="{js_sri}"' in render_replay_workpaper_html(safe_rep).split('id="argus-btl-data"')[1]  # as a server shows it, the script is a file of its own, and pinned
     assert "linear-gradient" not in html_text
     assert "argus-btl-data" in html_text
     assert "btl-webcrypto-status" in html_text
