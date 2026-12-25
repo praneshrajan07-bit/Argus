@@ -210,9 +210,10 @@ _SAME_AMOUNT = (
     "in the exact same amount", "for the exact same amount", "all for the same amount", "all in the same amount", "of identical value", "all of the same amount", "of the same value",
     "for the same dollar amount",
 )
-_RANGING = ("ranging from", "ranging between", "ranging in amount from", "ranging in size from", "ranging in value from", "in amounts ranging from", "in amounts ranging between", "that ranged from", "which ranged from")
+_BRACKET = ("for amounts from", "in amounts from", "of amounts from")  # the ends of a range, or two round figures around it: only the first can be confirmed
+_RANGING = ("for amounts ranging from", "ranging from", "ranging between", "ranging in amount from", "ranging in size from", "ranging in value from", "in amounts ranging from", "in amounts ranging between", "that ranged from", "which ranged from")
 _RANGED = ("ranged from", "ranged between", "ranged in amount from", "ranged in size from", "ranged in value from", "ranged in amount between", "range from", "varied from", "varied between", "ran from", "ran between", "were between", "fell between", "spanned from")
-_BETWEEN = ("between", "of between", "in amounts between", "for between", "for amounts between", "from", "for amounts from", "in amounts from", "of amounts from", "in amounts of between", "of from", "in the range of", "in the range from", "valued between", "for amounts ranging from")
+_BETWEEN = ("between", "of between", "in amounts between", "for between", "for amounts between", "from", "in amounts of between", "in the range of", "in the range from", "valued between")
 _CASH_MEDIUM = ("in cash", "in currency", "in u.s. currency", "in us currency", "as cash", "with cash")
 _BY = ("by", "via", "through", "using", "by way of", "by means of", "through a")
 _METHOD_NAMES: tuple[tuple[tuple[str, ...], frozenset[str]], ...] = (
@@ -1294,7 +1295,7 @@ class Parser:
             for value, k in self.value(j):
                 k = self.p(k, _PER_ONE) or k
                 yield Bits(measures=(Measure("average", value, start, self.to(k)),)), k
-        for words, role in _each(((_RANGING, "range"), (_BETWEEN, "within"))):
+        for words, role in _each(((_RANGING, "range"), (_BETWEEN, "within"), (_BRACKET, "bracket"))):
             if j := self.p(i, words):
                 for low, k in self.value(j):
                     if m := self.w(k, "to", "and", "through", "up to"):

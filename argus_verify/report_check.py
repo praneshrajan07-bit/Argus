@@ -890,7 +890,7 @@ class _Judge:
     def _counted(self, claim: Claim, group: Group, every: Sequence[Cond], rows: list[Row], maybe: int, measures: Sequence[Measure], lists: Sequence[Items], label: str) -> _Finding:
         number = group.number
         assert number is not None
-        each = [m for m in measures if m.role == "each" or (m.role in ("range", "within") and group.whole is not None)]
+        each = [m for m in measures if m.role == "each" or (m.role in ("range", "within", "bracket") and group.whole is not None)]
 
         def described(row: Row, measure: Measure) -> bool:
             if measure.role == "each":
@@ -1099,7 +1099,7 @@ class _Judge:
             verb = ("adds up to" if len(rows) == 1 else "add up to") if role == "total" else "average"
             return self._problem("TOTAL_DIFFERS" if role == "total" else "AVERAGE_DIFFERS", value.start, value.end,
                                  f"The {say_count(len(rows), label)} in your records{when} {verb} {say_money(actual.quantize(Decimal('0.01')), currency)}{tail}.", rows)
-        if role in ("range", "within"):
+        if role in ("range", "within", "bracket"):
             low, high = value
             if low.currency != currency:
                 return None
@@ -1107,6 +1107,8 @@ class _Judge:
             inside = all(low.amount <= r.amount <= high.amount for r in rows)
             if (smallest, largest) == (low.amount, high.amount) or (inside and (role == "within" or low.near or high.near)):
                 return True
+            if inside and role == "bracket":
+                return None
             return self._problem("RANGE_DIFFERS", low.start, high.end, f"In your records the {label}s{when} run from {say_money(smallest, currency)} to {say_money(largest, currency)}{tail}.", rows)
         if role == "each":
             wrong = [r for r in rows if not (_money_agrees(value.currency, r) and _fits(value, r.amount))]
