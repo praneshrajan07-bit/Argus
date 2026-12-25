@@ -4192,6 +4192,30 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
         replacement='"ready": True',
         fast_tests=("tests/test_signed_review.py::test_a_filing_is_ready_only_when_nothing_is_missing",),
     ),
+    ComplianceMutant(
+        mutant_id="M431",
+        module="scripts.verify_promises",
+        description="Let a promise go without a proof",
+        target='    found += [f"{name} is promised in README.md and has no proof in PROMISES.md." for name in sorted(made - proven)]\n',
+        replacement='',
+        fast_tests=("tests/test_promises.py::test_a_promise_whose_proof_is_gone_is_noticed",),
+    ),
+    ComplianceMutant(
+        mutant_id="M432",
+        module="scripts.verify_promises",
+        description="Take a proof that ran no test for a proof",
+        target='return done.returncode == 0 and not nothing_ran, said',
+        replacement='return True, said',
+        fast_tests=("tests/test_promises.py::test_a_proof_that_runs_nothing_proves_nothing",),
+    ),
+    ComplianceMutant(
+        mutant_id="M433",
+        module="scripts.verify_promises",
+        description="Let the README state a better blind result than the measured one",
+        target='return "" if said is not None and said.group(1) == wanted else',
+        replacement='return "" if said is not None else',
+        fast_tests=("tests/test_promises.py::test_a_better_figure_than_the_measured_one_is_noticed",),
+    ),
 )
 
 _WORKER_SCRIPT = r"""

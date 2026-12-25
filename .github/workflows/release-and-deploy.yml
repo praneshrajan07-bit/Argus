@@ -161,7 +161,8 @@ jobs:
           python ../scripts/build_page_example.py --check
           python ../scripts/build_browser_engine.py
           npm run build
-          (cd .. && PYTHON=python node web/scripts/try_the_page.mjs)
+          pip install --no-cache-dir "../[dev,sidecar]"
+          (cd .. && python scripts/verify_promises.py)
           python - <<'PY'
           from pathlib import Path
           import re, sys

@@ -161,7 +161,7 @@ jobs:
 
   verify-web-workbench:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -185,12 +185,12 @@ jobs:
           python-version: "3.12"
       - name: Pack the engine for the browser, and build the page with it
         run: |
-          pip install --no-cache-dir -e .
+          pip install --no-cache-dir -e ".[dev,sidecar]"
           python scripts/build_page_example.py --check
           python scripts/build_browser_engine.py
           cd web && npm run build
-      - name: Use the public page in a real Chrome, as a person does (slow line, no network, phone, signing, every control)
-        run: PYTHON=python node web/scripts/try_the_page.mjs
+      - name: Prove every promise in the README (this uses the public page in a real Chrome, too)
+        run: python scripts/verify_promises.py
       - name: Verify zero external CDN URLs and mandatory SHA-384 SRI in production web/dist bundle
         run: |
           python - <<'PY'
