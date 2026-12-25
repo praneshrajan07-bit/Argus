@@ -1,0 +1,26 @@
+Trade Date,Settlement Date,Activity,Symbol,Description,Quantity,Price ($),Net Amount
+03/11/2021,03/11/2021,ACH Out,,ACH Transfer To Redmarsh Credit Union *2208,,,"($15,000.00)"
+03/09/2021,03/09/2021,Interest,,Credit Interest,,,$1.87
+03/08/2021,03/08/2021,ATM Withdrawal,,Cash Withdrawal ATM Larkmoor Ave,,,($300.00)
+03/04/2021,03/04/2021,Check Paid,,Check 104,,,"($3,200.00)"
+03/02/2021,03/02/2021,ATM Withdrawal,,Cash Withdrawal ATM Larkmoor Ave,,,($500.00)
+02/25/2021,02/25/2021,Fee,,Outgoing Wire Fee,,,($25.00)
+02/25/2021,02/25/2021,Wire Out,,Wire Sent To Kestrel Row Advisors Ltd,,,"($57,500.00)"
+02/24/2021,02/26/2021,Sell,VLMC,Veltrona Mining Corp Common Stock,"100,000",0.64,"$64,000.00"
+02/18/2021,02/22/2021,Buy,HVUX,Harcourt Vale Utilities Common Stock,100,51.20,"($5,120.00)"
+02/17/2021,02/17/2021,ACH In,,ACH Transfer From Redmarsh Credit Union *2208,,,"$5,000.00"
+02/12/2021,02/12/2021,Fee,,Outgoing Wire Fee,,,($25.00)
+02/12/2021,02/12/2021,Wire Out,,Wire Sent To Tamsin Orrery,,,"($48,000.00)"
+02/11/2021,02/16/2021,Sell,VLMC,Veltrona Mining Corp Common Stock,"90,000",0.93,"$83,700.00"
+02/09/2021,02/09/2021,Dividend,HVUX,Harcourt Vale Utilities Common Stock,,,$118.40
+02/05/2021,02/05/2021,Fee,,Outgoing Wire Fee,,,($25.00)
+02/05/2021,02/05/2021,Wire Out,,Wire Sent To Tamsin Orrery,,,"($35,000.00)"
+02/03/2021,02/03/2021,ACH Out,,ACH Transfer To Redmarsh Credit Union *2208,,,"($22,500.00)"
+02/02/2021,02/04/2021,Sell,VLMC,Veltrona Mining Corp Common Stock,"70,000",0.88,"$61,600.00"
+01/28/2021,01/28/2021,Fee,,Outgoing Wire Fee,,,($25.00)
+01/28/2021,01/28/2021,Wire Out,,Wire Sent To Tamsin Orrery,,,"($30,000.00)"
+01/26/2021,01/28/2021,Sell,VLMC,Veltrona Mining Corp Common Stock,"80,000",0.71,"$56,800.00"
+01/20/2021,01/20/2021,Share Deposit,VLMC,Veltrona Mining Corp Common Stock,"250,000",,$0.00
+01/15/2021,01/20/2021,Buy,VLMC,Veltrona Mining Corp Common Stock,"30,000",0.45,"($13,500.00)"
+01/13/2021,01/15/2021,Buy,VLMC,Veltrona Mining Corp Common Stock,"60,000",0.42,"($25,200.00)"
+01/12/2021,01/12/2021,Wire In,,Wire Received From Osric Penhallow,,,"$45,000.00"

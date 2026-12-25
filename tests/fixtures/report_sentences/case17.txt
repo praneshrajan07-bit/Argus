@@ -1,0 +1,45 @@
+T|Over the period from 6 January 2025 to 28 February 2025, the business account received four incoming wires with a combined value of $236,500.00, three of them from Halvorsen Marine Trading and one from Ostrel Commodities FZE.
+T|Each of the four incoming wires was followed, on the very next day, by at least one outgoing wire.
+F|The wire of $48,000.00 from Halvorsen Marine Trading that arrived on 7 January was followed one day later by a wire of $45,600.00 to Quillon Freight Brokers.
+T|After receiving $62,500.00 from Halvorsen on 21 January, the account sent $30,000.00 to Quillon Freight Brokers on 22 January and $31,000.00 to Marisol Duarte-Keane on 23 January, leaving a balance of $18,147.41.
+U|The description of Quillon Freight Brokers as a freight intermediary does not, without invoices or shipping documents, allow the analyst to say whether any goods were in fact moved in exchange for the $165,050.00 that it received.
+T|Payroll was debited twice, on 17 January and 3 February, in identical amounts of $5,480.25.
+F|The account's balance stood at $12,940.55 before the first transaction shown and at $28,697.16 after the last, an increase of $16,756.61 over the period.
+U|It is not known whether the $10,000.00 transferred online to the savings account ending 6630 on 12 February has remained there or has since been moved elsewhere.
+T|Three branch cash deposits appear in the export, two at Dunmore and one at Westgate, and their sum is $25,600.00.
+F|Outgoing wires to Quillon Freight Brokers were sent on 8 January, 22 January, 6 February and 20 February, and every one of them was for more than $32,000.00.
+T|The two payments to Marisol Duarte-Keane, $31,000.00 on 23 January and $35,000.00 on 19 February, amount to $66,000.00 in total.
+U|The relationship manager is understood to have noted that the customer described itself as a small marine supply reseller at onboarding, which would not readily explain wires of this size.
+T|The balance reached its highest point, $98,382.16, on 18 February, when the third wire from Halvorsen, in the amount of $71,000.00, was credited.
+F|The single deposit made by mobile check, in the amount of $4,200.00 on 6 January, was the only credit to the account that did not arrive by wire, ACH or branch cash deposit, and it was posted after the first Halvorsen wire.
+T|ACH credits from Bellwether Property Group, each of $6,800.00, were received on 14 January and 14 February.
+T|The account sent six outgoing wires totaling $231,050.00 during the review period.
+F|Outgoing wires were distributed among three beneficiaries.
+T|Outgoing wire value was equivalent to approximately 97.7% of incoming wire value.
+U|The observed flow-through pattern is consistent with trade-based money laundering.
+F|Halvorsen Marine Trading wired a total of $181,500.00 to the account across four transactions.
+T|The largest outgoing wire was $53,750.00, sent to Quillon Freight Brokers on February 6, 2025.
+U|Ostrel Commodities FZE is located in a jurisdiction associated with elevated money laundering risk.
+T|Two checks, numbered 2201 and 2202, were paid for a combined $11,850.00.
+F|Total credits for the period were $272,900.00.
+T|Monthly service fees of $35.00 were assessed on January 31 and February 28.
+F|The average incoming wire amount was $59,125.00, and the average outgoing wire amount was $46,210.00.
+T|The account balance never fell below $16,000.00 after any posted transaction.
+U|The funds originated from the proceeds of sanctions evasion.
+T|A single debit card purchase was identified: $212.89 at Copperleaf Office Supply.
+F|The dollar value of incoming wires was higher in January than in February.
+T|Money in by wire, out by wire within two days. Every time.
+T|Feb 5: Ostrel sends $55,000.00. Feb 6: $53,750.00 goes to Quillon.
+F|Dunmore cash: $7,500.00 on 27 Jan and $8,900.00 on 24 Feb. Total $16,900.00.
+U|Duarte-Keane is the real controller of the business.
+T|$9,200.00 cash at Westgate on 10 February.
+F|$35,000.00 to Duarte-Keane went out before the $71,000.00 came in.
+U|Payroll at $5,480.25 a run means maybe two real employees.
+T|No cash withdrawals on this account.
+F|Check #2202: $8,750.00, cleared 12 Feb.
+T|Quillon: four wires, $165,050.00.
+U|Halvorsen's money is dirty.
+T|19-20 Feb: $69,800.00 out in two wires after $71,000.00 in on the 18th.
+F|Savings transfer of $10,000.00 on 12 February was an incoming credit from X6630.
+T|Account ran 6 Jan to 28 Feb. 24 lines.
+U|Customer stopped returning the bank's calls after the February wires.

@@ -1,0 +1,45 @@
+T|Nine cash deposits. $79,600.00 total.
+T|Three branches used for cash: Harbor St, Mill Road, Lakeview.
+F|Harbor St took five of the cash deposits.
+T|No cash deposit reached $10,000.
+U|Subject was structuring to dodge the CTR.
+F|Smallest cash deposit: $6,400.00 at Lakeview, 19 April.
+T|7 March: $17,500.00 wired to Kestrel Import Partners.
+F|Four wires to Kestrel, $53,750.00 in all.
+U|Kestrel is a shell.
+T|One wire went to Orla Vance Holdings: $19,200.00 on 28 March.
+U|Subject told the teller the $9,800.00 dropped off on 12 March came from a truck sale.
+T|Check 1042 cleared 15 April for $2,600.00.
+F|$4,000.00 pulled in cash over the counter at Mill Road on 24 April.
+T|Ending balance on the export: $6,657.05.
+U|Payroll credits look like cover for the cash.
+T|Between 4 March 2019 and 29 April 2019, the account ending 4471 received nine cash deposits ranging from $6,400.00 to $9,900.00, which were made at the Harbor St, Mill Road and Lakeview branches.
+T|The four deposits made at the Harbor St branch, on 4 March, 12 March, 27 March and 8 April, together amounted to $38,350.00, which is more than was deposited in cash at either of the other two branches.
+F|The first outgoing wire, sent to Kestrel Import Partners LLC on 7 March 2019 in the amount of $17,500.00, was preceded by two cash deposits totaling $18,510.00 that had posted on 4 March and 6 March.
+T|Each of the four outgoing wires was posted after at least two cash deposits had been made since the preceding wire (or, in the case of the first wire, since the start of the export).
+U|Although the account also received regular payroll credits from Vantoro Cabinetry in the amount of $1,862.40, it could not be determined from the information reviewed whether the customer's employment there could plausibly explain the volume of cash being deposited.
+T|Payroll credits from Vantoro Cabinetry, each for $1,862.40, posted on 15 March, 29 March, 12 April and 26 April, for a combined total of $7,449.60.
+F|During the month of March, the customer made six cash deposits with an aggregate value of $54,800.00, while in April the customer made a further four cash deposits.
+T|The account balance immediately before the first transaction in the export was $2,315.62, and the highest balance recorded at any point afterwards was $21,669.85, reached on 27 March following a cash deposit of $9,650.00.
+U|According to branch staff, the customer explained on more than one occasion that the cash represented proceeds from weekend work, but no documentation supporting that explanation appears to have been provided.
+F|The wire sent on 19 March 2019 for $18,000.00 was directed to Orla Vance Holdings and reduced the account balance to $2,419.85.
+T|Only one transaction is posted after the 26 April payroll credit, a $25.00 outgoing wire fee on 29 April, which is also the final entry in the export.
+U|The investigator has not been able to establish whether the customer holds accounts at other institutions into which further cash may have been placed during the same period.
+T|A rent payment of $1,325.00 to Pinehurst Apartments was debited on 1 April, two days before a cash deposit of $8,900.00 was made at the Lakeview branch.
+F|The two Lakeview deposits, of $7,300.00 on 18 March and $8,900.00 on 3 April, sum to $15,200.00.
+U|It is the analyst's assessment that the pattern of deposits is consistent with an effort to avoid currency transaction reporting requirements.
+T|The reviewed activity includes $72,950.00 in outbound wire transfers across four transactions.
+T|Total credits to the account during the review period amounted to $87,049.60.
+F|Total debits during the review period amounted to $82,708.17, of which outgoing wires accounted for $75,950.00.
+T|The average cash deposit was $8,844.44.
+F|All cash deposits fell between $7,000.00 and $10,000.00.
+T|The largest single transaction in the export was an outgoing wire of $19,200.00.
+U|Funds appear to have been layered through Kestrel Import Partners LLC to obscure their criminal origin.
+T|Cash deposits represented more than 90% of all money credited to the account.
+F|The account's lowest posted balance was $1,457.45, recorded on 22 March 2019.
+T|Only one ATM withdrawal appears, for $300.00 at the Mill Road branch on 22 March.
+F|The customer wrote three checks during the period, totaling $4,050.00.
+U|The counterparty Orla Vance Holdings has been the subject of prior suspicious activity reporting.
+T|No incoming wire transfers are recorded on the account.
+F|Following the final wire on 10 April, the customer made two further cash deposits.
+T|The interval between the first and last outgoing wire was 34 days.

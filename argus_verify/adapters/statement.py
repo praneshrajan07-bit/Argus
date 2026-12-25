@@ -1,0 +1,389 @@
+"""Read an ordinary bank statement, or any simple table of transactions, the way a bank exports it.
+
+A statement knows dates, descriptions and amounts. It rarely says whose account it is, and never the
+time of day. This reader keeps to that: it works out which column is which, takes the direction from
+the money columns or the sign, and takes the method only from words in the description. Whatever the
+file does not say stays unknown. When two readings are possible it asks one plain question instead
+of guessing.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import Any, Literal
+
+from ..canonical import decimal_string, sha256_hex
+from ..english import MONTHS
+from ..ledger import CanonicalLedger, LedgerError, SourceFileMeta
+
+MAX_STATEMENT_BYTES = 20 * 1024 * 1024
+MAX_STATEMENT_ROWS = 100_000
+
+ACCOUNT_ID = "STATEMENT-ACCOUNT"
+OTHER_SIDE = "OUTSIDE"
+
+Role = Literal["date", "description", "out", "in", "amount", "kind", "balance", "currency", "from", "to", "id", "country_from", "country_to", "account", "check", "status", "side", "branch"]
+
+
+class StatementError(LedgerError):
+    """The file cannot be read as a statement. The message says why, in plain words."""
+
+
+class StatementQuestion(StatementError):
+    """The file can be read in more than one way. `choices` maps an answer to the option that settles it."""
+
+    def __init__(self, question: str, option: str, choices: Mapping[str, str]) -> None:
+        super().__init__(question)
+        self.question = question
+        self.option = option
+        self.choices = dict(choices)
+
+
+@dataclass(frozen=True)
+class StatementRead:
+    """A statement turned into records, with what was understood along the way."""
+
+    ledger: CanonicalLedger
+    columns: Mapping[str, str]  # role -> the file's own column name
+    rows_read: int
+    rows_skipped: tuple[str, ...]  # one plain sentence each
+    day_first: bool
+
+
+_HEADER_WORDS: tuple[tuple[Role, str], ...] = (
+    ("id", r"id|(?:transaction|txn|trans|tx|reference|ref)(?: (?:id|no|number|#))?|event id"),
+    ("date", r"(?:transaction |posting |posted |post |value |effective |booking |event |created |transfer |payment |settlement |trade |process(?:ed|ing) )?date|date posted|posted(?: on)?|when|"
+             r"(?:transaction |event )?(?:time|timestamp|datetime)|date and time|day|(?:created|posted|completed|executed|occurred|sent|event|transferred) at(?: utc)?|(?:date|time|timestamp|datetime|sent|created|posted|completed)(?: at)?(?: (?:utc|gmt|e[sd]?t|c[sd]?t|m[sd]?t|p[sd]?t|local(?: time)?))?"),
+    ("check", r"(?:check|cheque|chk) (?:number|no|num|#)|(?:check|cheque|chk) ?#|serial(?: number)?"),
+    ("account", r"account(?: (?:number|no|num|#|id))?|acct(?: (?:number|no|#))?"),
+    ("description", r"(?:transaction |payment )?(?:description|details?|narrative|memo|particulars|payee|text)|description of transaction|merchant|remarks?|name|notes?|message|comments?"),
+    ("out", r"withdrawals?|debits?|(?:money|paid|amount|payments?) out|debit amount|withdrawal amount|(?:amount )?debited|outflow|payments?|charges?|dr"),
+    ("in", r"deposits?|credits?|(?:money|paid|amount|payments?) in|credit amount|deposit amount|(?:amount )?credited|inflow|receipts?|cr"),
+    ("amount", r"(?:transaction |net |signed |payment |total |gross )?amounts?(?: usd| \$| total| gross)?|value|sum|amount usd|gross|total"),
+    ("status", r"(?:transaction |payment )?(?:status|state)"),
+    ("branch", r"branch(?: (?:name|location))?|location|office"),
+    ("side", r"funding source(?: destination)?|(?:bank|destination|external) account"),
+    ("kind", r"(?:transaction |txn |payment |debit credit |dr cr )?(?:type|method|indicator|direction|channel|rail|mode|activity|category)|debit credit|dr cr|cr dr|credit debit|d c|c d"),
+    ("balance", r"(?:running |closing |ledger |available |account |ending )?balance(?: usd)?"),
+    ("currency", r"currency(?: code)?|ccy"),
+    ("from", r"from|sender|payer|originator|source|from account|sender name|debtor"),
+    ("to", r"to|receiver|recipient|beneficiary|destination|to account|receiver name|creditor|counterparty|other party"),
+    ("country_from", r"from country|(?:sender|originator|payer|source) country(?: code)?"),
+    ("country_to", r"to country|(?:receiver|recipient|beneficiary|payee|counterparty|destination) country(?: code)?"),
+)
+_HEADERS = tuple((role, re.compile(rf"^(?:{pattern})$")) for role, pattern in _HEADER_WORDS)
+_HEADER_SHORT = {
+    "dt": "date", "dte": "date", "amt": "amount", "bal": "balance", "desc": "description", "descr": "description", "dep": "deposit", "deps": "deposits", "wd": "withdrawal", "wdl": "withdrawal",
+    "wthdrl": "withdrawal", "curr": "currency", "acct": "account", "chk": "check", "ck": "check", "txn": "transaction", "trans": "transaction", "tran": "transaction", "tx": "transaction", "cd": "code",
+    "typ": "type", "ldgr": "ledger", "num": "number", "nbr": "number", "no": "number",
+}
+_NO_MOVEMENT_RE = re.compile(r"\b(?:opening|beginning|starting|previous|closing|ending|final|brought forward|carried forward)\b.*\bbalance\b|\bbalance\s+(?:brought|carried)\s+forward\b|^\s*(?:opening|closing|beginning|ending)\s+balance\s*$|^\s*totals?\s*$", re.IGNORECASE)
+_METHODS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("Fee", re.compile(r"\bfees?\b|\bservice\s+charge\b|\bmaintenance\s+charge\b", re.IGNORECASE)),
+    ("ATM", re.compile(r"\batm\b|\bcash machine\b", re.IGNORECASE)),
+    ("Money order", re.compile(r"\bmoney orders?\b|\bcashier'?s\s+ch(?:ec)?k\b", re.IGNORECASE)),
+    ("Wire", re.compile(r"\bwires?\b|\bfedwire\b|\bswift\b|\bchips\b", re.IGNORECASE)),
+    ("Check", re.compile(r"\bche(?:ck|que)s?\b|\bshare\s+drafts?\b|\bchk\b|\bck\s*#", re.IGNORECASE)),
+    ("ACH", re.compile(r"\bach\b|\bdirect\s+(?:dep(?:osit)?|debit)\b|\be-?check\b", re.IGNORECASE)),
+    ("Crypto", re.compile(r"\bbitcoin\b|\bbtc\b|\busdc\b|\bcrypto\w*", re.IGNORECASE)),
+    ("Merchant", re.compile(r"\bmerchant\s+(?:services?|settlement|setl|dep(?:osit)?)\b|\bbankcard\b|\bcard\s+sales\b|\bmerch\s+setl\b", re.IGNORECASE)),
+    ("Card", re.compile(r"\bcard\b|\bpos\b|\bpurchase\b|\bvisa\b|\bmastercard\b", re.IGNORECASE)),
+    ("Zelle", re.compile(r"\bzelle\b", re.IGNORECASE)),
+    ("Venmo", re.compile(r"\bvenmo\b", re.IGNORECASE)),
+    ("Cash App", re.compile(r"\bcash\s?app\b|\bsq(?:uare)?\s?\*?cash\b", re.IGNORECASE)),
+    ("PayPal", re.compile(r"\bpaypal\b", re.IGNORECASE)),
+    ("Cash", re.compile(r"\bcash\b(?!\s*(?:back|advance))|\bcurrency\b|\bcounter\s+(?:deposit|withdrawal)\b|\bteller\b", re.IGNORECASE)),
+    ("Interest", re.compile(r"\binterest\b", re.IGNORECASE)),
+    ("Loan", re.compile(r"\bloan\b|\bmortgage\b", re.IGNORECASE)),
+    ("Transfer", re.compile(r"\b(?:transfer|xfer|trf)\b", re.IGNORECASE)),
+)
+_NOT_DONE = re.compile(r"\b(?:fail\w*|cancel\w*|declin\w*|pending|reject\w*|void\w*|expired|denied|returned|reversed|refunded|on hold)\b", re.IGNORECASE)
+_OUT_WORDS = re.compile(r"^(?:d|dr|debit|withdrawal|out|outgoing|outbound|sent|payment|-)$", re.IGNORECASE)
+_IN_WORDS = re.compile(r"^(?:c|cr|credit|deposit|in|incoming|inbound|received|\+)$", re.IGNORECASE)
+
+
+def _clean_header(text: str) -> str:
+    spaced = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", text.strip().lstrip("\ufeff"))
+    words = re.sub(r"[^a-z0-9$#]+", " ", spaced.lower()).split()
+    return " ".join(_HEADER_SHORT.get(w, w) for w in words)
+
+
+def _find_columns(headers: Sequence[str]) -> dict[Role, int]:
+    found: dict[Role, int] = {}
+    for role, pattern in _HEADERS:
+        for index, header in enumerate(headers):
+            if index not in found.values() and pattern.fullmatch(_clean_header(header)):
+                found[role] = index
+                break
+    return found
+
+
+def looks_like_statement(headers: Sequence[str]) -> bool:
+    """True when the columns are enough to read the file as a statement or a simple table."""
+    found = _find_columns(headers)
+    return "date" in found and ("amount" in found or "out" in found or "in" in found)
+
+
+def looks_like_date_or_id(header: str) -> bool:
+    """Columns that repeat a date or a number and would only add noise to the words of a row."""
+    return re.search(r"\b(?:date|time|id|number|ref|reference|balance|amount|fee|price|quantity)\b", _clean_header(header)) is not None
+
+
+def _parse_amount(raw: str, where: str) -> Decimal | None:
+    """A signed figure as banks print it: 9,800.00  -9800  (9,800.00)  9,800.00 DR  $9,800"""
+    text = raw.strip()
+    if not text or text in ("-", "--"):
+        return None
+    negative = (text.startswith("(") and text.endswith(")")) or text.startswith("-") or text.endswith("-") or bool(re.search(r"\bDR$", text, re.IGNORECASE))
+    body = re.sub(r"(?:\b(?:DR|CR|USD|EUR|GBP|CAD|AUD)\b)|[$€£\s()+-]", "", text, flags=re.IGNORECASE)
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2}", body):
+        body = body.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"\d{1,3}(?:,\d{2,3})+(?:\.\d+)?", body):
+        body = body.replace(",", "")
+    if not re.fullmatch(r"\d+(?:\.\d{1,10})?", body):
+        raise StatementError(f'{where}: "{raw.strip()}" is not an amount I can read.')
+    try:
+        value = Decimal(body)
+    except InvalidOperation as exc:
+        raise StatementError(f'{where}: "{raw.strip()}" is not an amount I can read.') from exc
+    return -value if negative else value
+
+
+_NUMERIC_DATE = re.compile(r"(\d{1,4})[/.-](\d{1,2})[/.-](\d{2,4})")
+_NAMED_DATE = re.compile(r"(?:(\d{1,2})[\s-]+([A-Za-z]{3,9})\.?,?[\s-]+(\d{4}|\d{2})|([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4}))")
+
+
+def _year(text: str) -> int:
+    value = int(text)
+    return value if value > 99 else 2000 + value if value < 70 else 1900 + value
+
+
+def _dates_need_an_answer(values: Sequence[str]) -> bool | None:
+    """Whether the day comes first. None when every date can be read both ways."""
+    first_over, second_over = False, False
+    for value in values:
+        m = _NUMERIC_DATE.match(value.strip())
+        if m is None or len(m.group(1)) == 4:
+            continue
+        first_over |= int(m.group(1)) > 12
+        second_over |= int(m.group(2)) > 12
+    if first_over and second_over:
+        raise StatementError("Some dates put the day first and others put the month first. Export the file again with one date style.")
+    return True if first_over else False if second_over else None
+
+
+def _parse_date(raw: str, day_first: bool, where: str) -> tuple[date, str]:
+    text = raw.strip()
+    clock = re.search(r"[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)", text)
+    try:
+        m = _NUMERIC_DATE.match(text)
+        if m is not None:
+            if len(m.group(1)) == 4:
+                return date(int(m.group(1)), int(m.group(2)), int(m.group(3))), clock.group(1) if clock else ""
+            a, b = int(m.group(1)), int(m.group(2))
+            return (date(_year(m.group(3)), b, a) if day_first else date(_year(m.group(3)), a, b)), ""
+        m = _NAMED_DATE.match(text)
+        if m is not None:
+            day, name, year = (m.group(1), m.group(2), m.group(3)) if m.group(1) else (m.group(5), m.group(4), m.group(6))
+            return date(_year(year), MONTHS[name.lower()], int(day)), ""
+        if re.fullmatch(r"\d{8}", text):
+            return date(int(text[:4]), int(text[4:6]), int(text[6:])), ""
+    except (ValueError, KeyError) as exc:
+        raise StatementError(f'{where}: "{raw.strip()}" is not a date.') from exc
+    raise StatementError(f'{where}: "{raw.strip()}" is not a date I can read.')
+
+
+def _method(text: str) -> str | None:
+    return next((label for label, pattern in _METHODS if pattern.search(text)), None)
+
+
+def _table(raw: bytes) -> tuple[list[str], list[tuple[int, list[str]]]]:
+    if not raw.strip():
+        raise StatementError("The file is empty.")
+    if len(raw) > MAX_STATEMENT_BYTES:
+        raise StatementError(f"The file is larger than {MAX_STATEMENT_BYTES // (1024 * 1024)} MB.")
+    if raw[:4] == b"PK\x03\x04":
+        raise StatementError("This is an Excel file. Save it as CSV first, then try again.")
+    if raw[:5] == b"%PDF-":
+        raise StatementError("This is a PDF. Download the statement as CSV from the bank, then try again.")
+    if b"\x00" in raw and raw[:2] not in (b"\xff\xfe", b"\xfe\xff"):
+        raise StatementError("This is not a text file. Save it as CSV first, then try again.")
+    try:
+        text = raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", errors="replace")
+    sample = "\n".join(text.splitlines()[:40])
+    delimiter = max(",;\t|", key=sample.count)
+    lines = [(number, row) for number, row in enumerate(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter), 1) if any(cell.strip() for cell in row)]
+    for position, (_, row) in enumerate(lines[:25]):
+        if looks_like_statement(row):
+            return [c.strip() for c in row], lines[position + 1 :]
+    if not lines:
+        raise StatementError("The file is empty.")
+    seen = ", ".join(f'"{c.strip()}"' for c in lines[0][1][:8] if c.strip())
+    raise StatementError(f"I cannot tell which columns hold the date and the amount. The first line says: {seen}. The file needs a column called Date and one called Amount, or Withdrawals and Deposits.")
+
+
+def read_statement(
+    source: Path | bytes | str,
+    *,
+    filename: str | None = None,
+    day_first: bool | None = None,
+    positive_is: Literal["in", "out"] | None = None,
+    currency: str = "USD",
+    namespace: str = "statement",
+) -> StatementRead:
+    """Turn a statement into records. Raises `StatementQuestion` when the file can be read two ways."""
+    raw = source.read_bytes() if isinstance(source, Path) else source.encode("utf-8") if isinstance(source, str) else source
+    name = filename or (source.name if isinstance(source, Path) else "statement.csv")
+    headers, lines = _table(raw)
+    columns = _find_columns(headers)
+    if len(lines) > MAX_STATEMENT_ROWS:
+        raise StatementError(f"The file has more than {MAX_STATEMENT_ROWS:,} rows.")
+
+    def cell(row: Sequence[str], role: Role) -> str:
+        index = columns.get(role)
+        return row[index].strip() if index is not None and index < len(row) else ""
+
+    dated = [(n, row) for n, row in lines if cell(row, "date")]
+    order = _dates_need_an_answer([cell(row, "date") for _, row in dated])
+    if order is None:
+        order = day_first
+        numeric = [cell(row, "date") for _, row in dated if (m := _NUMERIC_DATE.match(cell(row, "date"))) and len(m.group(1)) != 4]
+        ambiguous = next((v for v in numeric if (m := _NUMERIC_DATE.match(v)) and m.group(1).lstrip("0") != m.group(2).lstrip("0")), None)
+        if order is None and ambiguous is not None:
+            m = _NUMERIC_DATE.match(ambiguous)
+            assert m is not None
+            as_month, as_day = date(2000, int(m.group(1)), 1), date(2000, int(m.group(2)), 1)
+            raise StatementQuestion(
+                f'Does "{ambiguous}" mean {as_month:%B} {int(m.group(2))} or {as_day:%B} {int(m.group(1))}?', "day_first",
+                {f"{as_month:%B} {int(m.group(2))} (month first)": "false", f"{as_day:%B} {int(m.group(1))} (day first)": "true"},
+            )
+    starts_with_day = bool(order)
+
+    two_columns = "out" in columns or "in" in columns
+    has_parties = "from" in columns and "to" in columns
+    signed = "amount" in columns and any((v := _parse_amount(cell(row, "amount"), "Amount")) is not None and v < 0 for _, row in dated if re.search(r"\d", cell(row, "amount")))
+    if not two_columns and not has_parties:
+        signs = [v for _, row in dated if (v := _parse_amount(cell(row, "amount"), "Amount")) is not None]
+        kinds_tell = "kind" in columns and any(_OUT_WORDS.match(cell(row, "kind")) or _IN_WORDS.match(cell(row, "kind")) for _, row in dated)
+        if signs and all(v > 0 for v in signs) and not kinds_tell and positive_is is None and "balance" not in columns:
+            words = [cell(row, "description").lower() for _, row in dated]
+            if not all(re.search(r"\b(?:deposit|credit|received|withdrawal|debit|check|payment|purchase|sent)\b", w) for w in words):
+                raise StatementQuestion(
+                    "Every amount in this file is positive. Are these amounts money coming into the account, or going out?", "positive_is",
+                    {"Coming in": "in", "Going out": "out"},
+                )
+
+    used_columns = set(columns.values()) | {i for i, h in enumerate(headers) if looks_like_date_or_id(h)}
+    entities: dict[str, dict[str, Any]] = {}
+    accounts: dict[str, dict[str, Any]] = {ACCOUNT_ID: {"id": ACCOUNT_ID, "account_type": "CHECKING", "currency": currency}}
+    relationships: dict[str, dict[str, Any]] = {}
+    transactions: list[dict[str, Any]] = []
+    notes: dict[str, list[Any]] = {}
+    skipped: list[str] = []
+    numbers: set[str] = set()
+    previous_balance: Decimal | None = None
+
+    def party(label: str, country: str) -> str:
+        account_id = f"ACCT-{label}"[:120]
+        if account_id not in accounts:
+            accounts[account_id] = {"id": account_id, "account_type": "UNKNOWN", "currency": currency}
+            entities[label] = {"id": f"P-{label}"[:120], "entity_type": "UNKNOWN", "name": label[:500], "country": country or None}
+            relationships[label] = {"id": f"R-{label}"[:120], "entity_id": f"P-{label}"[:120], "account_id": account_id, "valid_from": "1900-01-01T00:00:00Z"}
+        return account_id
+
+    for number, row in lines:
+        where = f"Row {number}"
+        description = cell(row, "description")
+        balance = _parse_amount(cell(row, "balance"), where) if cell(row, "balance") and re.search(r"\d", cell(row, "balance")) else None
+        if _NO_MOVEMENT_RE.search(description):
+            previous_balance = balance if balance is not None else previous_balance
+            skipped.append(f"Row {number} is a balance line, not a transaction.")
+            continue
+        if not cell(row, "date"):
+            skipped.append(f"Row {number} has no date.")
+            continue
+        if _NOT_DONE.search(cell(row, "status")):
+            skipped.append(f'Row {number} did not go through: its status is "{cell(row, "status")}".')
+            continue
+        when, clock = _parse_date(cell(row, "date"), starts_with_day, where)
+        inflow: bool | None = None
+        if two_columns:
+            out_value, in_value = _parse_amount(cell(row, "out"), where), _parse_amount(cell(row, "in"), where)
+            out_value, in_value = (v if v else None for v in (out_value, in_value))
+            if out_value is not None and in_value is not None:
+                raise StatementError(f"{where} has both a withdrawal and a deposit.")
+            value = in_value if in_value is not None else out_value
+            inflow = None if value is None else in_value is not None
+            if value is not None and value < 0 and in_value is not None:
+                inflow = False
+        else:
+            value = _parse_amount(cell(row, "amount"), where)
+            kind = cell(row, "kind")
+            if value is not None:
+                if value < 0:
+                    inflow = False
+                elif _OUT_WORDS.match(kind) or _IN_WORDS.match(kind):
+                    inflow = _IN_WORDS.match(kind) is not None
+                elif balance is not None and previous_balance is not None and abs(balance - previous_balance) == value:
+                    inflow = balance > previous_balance
+                elif positive_is is not None:
+                    inflow = positive_is == "in"
+                elif signed:
+                    inflow = True
+                elif re.search(r"\b(?:withdrawal|debit|check|payment|purchase|sent|fee)\b", description, re.IGNORECASE):
+                    inflow = False
+                else:
+                    inflow = True
+        previous_balance = balance if balance is not None else previous_balance
+        if value is None or value == 0:
+            skipped.append(f"Row {number} has no amount.")
+            continue
+        code = (cell(row, "currency") or currency).upper()
+        method = _method(description) or _method(cell(row, "kind"))
+        record_id = f"ROW-{number}"
+        record: dict[str, Any] = {
+            "id": record_id, "amount": decimal_string(abs(value)), "currency": code if re.fullmatch(r"[A-Z]{3,5}", code) else currency,
+            "event_at": f"{when.isoformat()}T{clock or '00:00:00Z'}", "posted_at": f"{when.isoformat()}T{clock or '00:00:00Z'}", "payment_format": method,
+        }
+        if clock and not re.search(r"(?:Z|[+-]\d{2}:?\d{2})$", clock):
+            record["event_at"] = record["posted_at"] = f"{when.isoformat()}T{clock}Z"
+        numbers.add(re.sub(r"[^0-9A-Za-z*]", "", cell(row, "account")))
+        if has_parties:
+            other = cell(row, "side") or "Unknown"
+            record |= {"event_type": "TRANSFER", "source_account_id": party(cell(row, "from") or other, cell(row, "country_from")),
+                       "target_account_id": party(cell(row, "to") or other, cell(row, "country_to"))}
+        elif method in ("Cash", "ATM"):
+            record |= {"event_type": "CASH_DEPOSIT", "target_account_id": ACCOUNT_ID} if inflow else {"event_type": "CASH_WITHDRAWAL", "source_account_id": ACCOUNT_ID}
+        else:
+            accounts.setdefault(OTHER_SIDE, {"id": OTHER_SIDE, "account_type": "UNKNOWN", "currency": currency})
+            record |= {"event_type": "TRANSFER", "source_account_id": OTHER_SIDE if inflow else ACCOUNT_ID, "target_account_id": ACCOUNT_ID if inflow else OTHER_SIDE}
+        transactions.append(record)
+        check_number = re.sub(r"\D", "", cell(row, "check")).lstrip("0")
+        kind = "" if _OUT_WORDS.match(cell(row, "kind")) or _IN_WORDS.match(cell(row, "kind")) else cell(row, "kind")
+        extra = [text for i, text in enumerate(row) if i not in used_columns and re.search(r"[A-Za-z]{3}", text)]  # columns with words of their own, such as "Speed: Instant"
+        notes[record_id] = [number, " | ".join(filter(None, [description, " ".join(filter(None, [kind, *extra]))]))[:300], decimal_string(balance) if balance is not None else None, check_number or None, cell(row, "branch")[:80] or None]
+    if not transactions:
+        raise StatementError("I found the columns, but no row with both a date and an amount.")
+    numbers.discard("")
+    if has_parties:
+        accounts.pop(ACCOUNT_ID, None)
+    elif len(numbers) > 1:
+        raise StatementError(f"This file holds {len(numbers)} accounts. Export the account the report is about on its own, then try again.")
+    ledger = CanonicalLedger.build(
+        namespace=namespace, entities=list(entities.values()), accounts=list(accounts.values()), relationships=list(relationships.values()), transactions=transactions,
+        source_files=[SourceFileMeta(f"sf-statement-{sha256_hex(raw)[:12]}", "transactions", Path(name).name, sha256_hex(raw), len(raw))],
+    )
+    ledger.reconciliation = {**ledger.reconciliation, ("table_rows" if has_parties else "statement_rows"): notes}
+    if any(re.search(r"\bfees?\b", _clean_header(h)) for h in headers):
+        ledger.reconciliation["fees_in_a_column"] = True
+    if len(numbers) == 1 and not has_parties:
+        ledger.reconciliation["statement_account"] = next(iter(numbers))
+    return StatementRead(ledger, {role: headers[i] for role, i in columns.items()}, len(transactions), tuple(skipped), starts_with_day)

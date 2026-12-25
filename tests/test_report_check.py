@@ -1,0 +1,192 @@
+"""The sentence check: what it confirms, what it contradicts, and what it leaves to a person."""
+from __future__ import annotations
+
+import re
+from collections import Counter
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from argus_verify.adapters.statement import read_statement
+from argus_verify.ledger import CanonicalLedger
+from argus_verify.report_check import check_report, check_text
+from argus_verify.report_records import Records
+from argus_verify.report_text import plain
+
+FIXTURES = Path(__file__).parent / "fixtures"
+SETS = sorted(p.stem for p in (FIXTURES / "report_sentences").glob("*.csv"))
+
+
+def _labelled(name: str) -> tuple[CanonicalLedger, list[tuple[str, str]]]:
+    ledger = read_statement(FIXTURES / "report_sentences" / f"{name}.csv").ledger
+    lines = (FIXTURES / "report_sentences" / f"{name}.txt").read_text(encoding="utf-8").splitlines()
+    return ledger, [(line[0], line[2:].strip()) for line in lines if line[1:2] == "|"]
+
+
+@pytest.fixture(scope="module")
+def verdicts() -> dict[str, list[tuple[str, str, str]]]:
+    """Every labelled sentence with its result: `set -> [(label, verdict, sentence)]`."""
+    out: dict[str, list[tuple[str, str, str]]] = {}
+    for name in SETS:
+        ledger, sentences = _labelled(name)
+        records = Records(ledger)
+        out[name] = [(label, check_text(sentence, records).verdict, sentence) for label, sentence in sentences]
+    return out
+
+
+@pytest.mark.parametrize("name", SETS)
+def test_no_labelled_sentence_is_marked_wrongly(verdicts: dict[str, list[tuple[str, str, str]]], name: str) -> None:
+    """Never green for a sentence the records do not show, never red for one they do."""
+    wrong = [f"{label} {verdict}: {sentence}" for label, verdict, sentence in verdicts[name] if (label != "T" and verdict == "MATCHES") or (label == "T" and verdict == "CONTRADICTS")]
+    assert wrong == []
+
+
+def test_most_labelled_sentences_are_settled(verdicts: dict[str, list[tuple[str, str, str]]]) -> None:
+    """A checker that hands everything to a person is safe and useless."""
+    seen = Counter((label, verdict) for found in verdicts.values() for label, verdict, _ in found)
+    totals = Counter(label for found in verdicts.values() for label, _, _ in found)
+    assert seen["T", "MATCHES"] >= 0.7 * totals["T"]
+    assert seen["F", "CONTRADICTS"] >= 0.6 * totals["F"]
+
+
+_LOOSE = re.compile(r"\b(?:less|under|below|exceed\w*|reached|larger|over|above|more|about|approximately|nearly|around|ranging|between|roughly|at least|at most|up to)\b", re.IGNORECASE)
+
+
+@pytest.mark.parametrize("name", SETS)
+def test_a_changed_amount_is_never_confirmed(verdicts: dict[str, list[tuple[str, str, str]]], name: str) -> None:
+    """Add a dollar to any amount in a confirmed sentence, and the sentence is not confirmed any more."""
+    ledger, _ = _labelled(name)
+    records = Records(ledger)
+    survivors: list[str] = []
+    for label, verdict, sentence in verdicts[name]:
+        if verdict != "MATCHES" or label != "T" or _LOOSE.search(sentence):
+            continue
+        for m in re.finditer(r"\$[\d,]+(?:\.\d\d)?", sentence):
+            changed = f"{sentence[: m.start()]}${Decimal(m.group(0)[1:].replace(',', '')) + 1:,}{sentence[m.end() :]}"
+            if check_text(changed, records).verdict == "MATCHES":
+                survivors.append(changed)
+    assert survivors == []
+
+
+# ── FinCEN's own samples, with no records at all ──
+
+FLAWED = {
+    "2003_bank_model_1": ["RANGE_OUTSIDE_RANGE"],
+    "2003_bank_model_2": ["AMOUNT_MISWRITTEN", "AMOUNT_MISWRITTEN"],
+    "2003_bank_model_3": ["ACCOUNT_NUMBER_DIFFERS"],
+    "2003_bank_model_4": ["ACCOUNT_NUMBER_DIFFERS"],
+    "2003_casino_model_1": ["ACCOUNT_NUMBER_DIFFERS", "LIST_MISCOUNTED"],
+    "current_elder_exploitation": ["TOTAL_IMPOSSIBLE"],
+    "current_running_example": ["TOTAL_IMPOSSIBLE", "COUNT_DIFFERS"],
+}
+
+
+@pytest.mark.parametrize("path", sorted((FIXTURES / "fincen_samples").glob("*.txt")), ids=lambda p: p.stem)
+def test_fincen_samples_need_no_records(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    result = check_report(text)
+    found = [p.code for s in result.statements for p in s.problems]
+    assert found == FLAWED.get(path.stem, [])
+    assert result.compared_with_records is False
+    assert "MATCHES" not in {s.status for s in result.statements}
+    for statement in result.statements:
+        assert text[statement.start : statement.end] == statement.text
+        assert all(plain(text)[p.start : p.end].split() == p.said.split() or p.said for p in statement.problems)
+
+
+# ── The first-time user's two files, exactly as they came ──
+
+
+def test_newcomer_finds_all_three_mistakes() -> None:
+    statement = read_statement(FIXTURES / "newcomer" / "statement.csv")
+    result = check_report((FIXTURES / "newcomer" / "report.txt").read_text(encoding="utf-8"), statement.ledger, holder="Doe's Auto Sales", account_number="1234567")
+    problems = {p.said: p for s in result.statements for p in s.problems}
+    assert result.verdict == "CONTRADICTS"
+    assert set(problems) == {"$9,300", "06/18", "seven cash deposits"}
+    assert "Doe's Auto Sales" not in result.unknown_names
+    assert "$9,800.00 (row 7)" in problems["$9,300"].found
+    assert "June 13, 2003 (row 14)" in problems["06/18"].found
+    assert "6 cash deposits in June 2003" in problems["seven cash deposits"].found
+
+
+# ── A ledger with named parties and clock times ──
+
+
+@pytest.fixture(scope="module")
+def wires() -> Records:
+    moments = [("400.00", "09:00:00"), ("600.00", "09:30:00"), ("9500.00", "10:15:00"), ("9500.00", "11:00:00"), ("9500.00", "12:00:00")]
+    ledger = CanonicalLedger.build(
+        namespace="wires",
+        entities=[
+            {"id": "ENT-APEX", "entity_type": "BUSINESS", "name": "Apex Trading LLC", "country": "US"},
+            {"id": "ENT-OFFSHORE", "entity_type": "BUSINESS", "name": "Offshore Clearing Ltd", "country": "KY"},
+        ],
+        accounts=[{"id": "ACCT-APEX-01", "account_type": "CHECKING", "currency": "USD"}, {"id": "ACCT-OFFSHORE-01", "account_type": "CHECKING", "currency": "USD"}],
+        relationships=[
+            {"id": "R1", "entity_id": "ENT-APEX", "account_id": "ACCT-APEX-01", "valid_from": "2020-01-01T00:00:00Z"},
+            {"id": "R2", "entity_id": "ENT-OFFSHORE", "account_id": "ACCT-OFFSHORE-01", "valid_from": "2020-01-01T00:00:00Z"},
+        ],
+        transactions=[
+            {"id": f"TX-{i}", "event_type": "TRANSFER", "source_account_id": "ACCT-APEX-01", "target_account_id": "ACCT-OFFSHORE-01", "amount": amount, "currency": "USD",
+             "event_at": f"2026-06-15T{clock}Z", "posted_at": f"2026-06-15T{clock}Z", "payment_format": "WIRE"}
+            for i, (amount, clock) in enumerate(moments, 1)
+        ],
+    )
+    return Records(ledger, subject_id="ENT-APEX")
+
+
+@pytest.mark.parametrize("sentence", [
+    "On June 15, 2026, Apex Trading LLC sent five wires totaling $29,500 to Offshore Clearing Ltd.",
+    "Three of the five wires were for $9,500 each.",
+    "The three largest wires add up to $28,500.",
+    "The first two wires, for $400 and $600, add up to $1,000.",
+    "Between 9:00 and 12:00 UTC on June 15, 2026, the account sent $29,500 in five wires.",
+    "The largest wire was $9,500 and the smallest was $400.",
+    "The receiving account belongs to a company in the Cayman Islands.",
+    "The five wires were sent within three hours on 15 June 2026.",
+    "The first wire was sent at 09:00 UTC and the last at 12:00 UTC on 06/15/2026.",
+    "All five payments were sent by wire.",
+    "Apex Trading LLC is a US business; the recipient is a Cayman Islands business.",
+    "About 97 percent of the money moved in three wires of $9,500.",
+    "TX-3 was for $9,500.",
+])
+def test_true_sentences_about_named_parties(wires: Records, sentence: str) -> None:
+    result = check_text(sentence, wires)
+    assert [(s.status, s.reason) for s in result.statements] == [("MATCHES", "Agrees with your records.")]
+
+
+@pytest.mark.parametrize(("sentence", "code"), [
+    ("ACCT-OFFSHORE-01 sent USD 9500 to ACCT-APEX-01.", "DIRECTION_REVERSED"),
+    ("Offshore Clearing Ltd sent $9,500 to Apex Trading LLC on June 15, 2026.", "DIRECTION_REVERSED"),
+    ("All of the wires were sent before 8 a.m. UTC on June 15, 2026.", "TIME_DIFFERS"),
+    ("The account sent twelve wires in one day.", "COUNT_DIFFERS"),
+    ("The largest single wire was $600.", "AMOUNT_DIFFERS"),
+    ("The wires averaged $9,500 each.", "AVERAGE_DIFFERS"),
+    ("No wire exceeded $400.", "NOT_NONE"),
+    ("The receiving account is held in Liechtenstein.", "PLACE_DIFFERS"),
+    ("Offshore Clearing Ltd is located in Panama.", "PLACE_DIFFERS"),
+    ("Five wires totaling $31,000 were sent to Offshore Clearing Ltd.", "TOTAL_DIFFERS"),
+    ("Apex Trading LLC received three wires of $9,500 from Offshore Clearing Ltd.", "DIRECTION_REVERSED"),
+])
+def test_untrue_sentences_about_named_parties(wires: Records, sentence: str, code: str) -> None:
+    result = check_text(sentence, wires)
+    assert result.verdict == "CONTRADICTS"
+    assert code in {p.code for s in result.statements for p in s.problems}
+
+
+@pytest.mark.parametrize("sentence", [
+    "The customer is a convicted drug trafficker who launders cartel money through the bank.",
+    "The wires were sent by Boreal Holdings, an unrelated company.",
+    "John Smith, the owner of Apex Trading LLC, personally ordered every wire.",
+    "Offshore Clearing Ltd is the subject and Apex Trading LLC is the victim.",
+    "The funds were converted to Bitcoin and withdrawn.",
+    "The customer refused to explain the wires when the branch manager called.",
+    "A prior SAR was filed on this customer in 2024.",
+    "Apex Trading LLC attempted to send five wires totaling $29,500 to Offshore Clearing Ltd.",
+    "Five suspicious wires totaling $29,500 were sent to Offshore Clearing Ltd.",
+    "Only five wires totaling $29,500 were legitimate.",
+    "\u201cFive wires totaling $29,500 were sent to Offshore Clearing Ltd.\u201d",
+])
+def test_what_records_cannot_show_goes_to_a_person(wires: Records, sentence: str) -> None:
+    assert check_text(sentence, wires).verdict == "NEEDS_A_PERSON"

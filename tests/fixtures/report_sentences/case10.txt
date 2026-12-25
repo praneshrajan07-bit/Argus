@@ -1,0 +1,40 @@
+T|Eight cash deposits totaling $76,050.00 were made to the account from March 5, 2019 through April 4, 2019.
+T|Every cash deposit was less than $10,000.
+T|The smallest cash deposit was $8,900.00 and the largest was $9,900.00.
+T|On average, a cash deposit came to $9,506.25.
+T|Cash was deposited at three different branches: Elm Street, Northgate and Riverside.
+T|The Elm Street branch took in three cash deposits worth $28,100.00 altogether.
+T|At Northgate, cash deposits of $9,700.00, $9,600.00, and $9,500.00 were recorded.
+T|Riverside received 2 cash deposits, one on 3/12/2019 and the other on 4/2/2019.
+T|In March 2019 there were six cash deposits, which added up to $56,650.00.
+T|April cash deposits amounted to $19,400.00.
+T|On March 21, 2019, cash went in twice on the same day, $9,600.00 at Northgate and $8,900.00 at Elm Street, for a combined $18,500.00.
+T|The first cash deposit, $9,400.00, was made at the Elm Street branch on March 5.
+T|The last cash deposit in the export is dated April 4, 2019, in the amount of $9,500.00 at Northgate.
+T|Four outgoing wires were sent through online banking.
+T|Outgoing wires totaled $74,800.00.
+T|Brightwell Holdings LLC was sent three wires, for a total of $55,500.00.
+T|The wires to Brightwell were dated 03/08/2019, 03/15/2019 and 03/22/2019.
+T|A single wire of $19,300.00 went to Orchid Bay Trading Co on April 5, 2019.
+T|The largest withdrawal of any kind on the account was the $19,300.00 wire to Orchid Bay Trading Co.
+T|After the March 5 and March 7 cash deposits, totaling $19,100.00, a wire of $18,500.00 left for Brightwell Holdings on March 8.
+T|$9,250.00 and $9,800.00 in cash were deposited on March 12 and March 14 respectively, and the next day $19,000.00 was wired to Brightwell Holdings LLC.
+T|One day after the two March 21 deposits, $18,000.00 was wired out.
+T|The April 5 wire followed one day after a $9,500.00 cash deposit.
+T|The balance stood at $27,045.24 following the April 4th deposit, the highest balance shown.
+T|Once the March 8 wire posted, the account balance was $4,775.77.
+T|The running balance fell from $23,739.34 to $4,739.34 on March 15.
+T|Before the first transaction on March 4, the balance was $2,315.77.
+T|The export ends with a balance of $7,145.24.
+T|Three payroll direct deposits from Kestrel Fabrication, each for $1,860.00, appear on the account.
+T|Kestrel Fabrication payroll posted on March 4, March 18 and April 1.
+T|Payroll deposits for the period came to $5,580.00.
+T|Money coming into the account, payroll and cash combined, was $81,630.00.
+T|Total debits over the period were $76,800.53.
+T|Check number 1042, for $1,250.00, cleared on March 19, 2019.
+T|A cash withdrawal of $600.00 was made at the Elm Street branch on April 9.
+T|Only one cash withdrawal appears.
+T|Debit card purchases were limited to two, $86.43 at Miller's Grocery and $52.10 at Valley Fuel Stop.
+T|A $12.00 monthly service fee was charged on 3/29/2019.
+T|The account shows 20 transactions in all, dated March 4 to April 9, 2019.
+T|Cash deposits made up $76,050.00 of the $81,630.00 credited.

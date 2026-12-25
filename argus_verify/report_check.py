@@ -1,0 +1,1760 @@
+"""Check any written report, sentence by sentence, against bank records.
+
+No AI and no network: the same report and the same records always give the same answer. Every
+statement gets one of four results:
+
+  MATCHES         everything it claims was compared with the records and agrees
+  CONTRADICTS     the records, or the report itself, say something else
+  NEEDS_A_PERSON  the records can neither show it nor rule it out
+  NO_CLAIM        a heading or a note about method; it says nothing about the customer or the money
+
+One rule keeps the green mark honest: a statement only MATCHES when every word in it has a place in
+the grammar (`report_grammar`) and every claim the grammar finds agrees with the records. Nothing is
+ever marked green because no fault was found in it.
+"""
+from __future__ import annotations
+
+import re
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
+from datetime import date, timedelta
+from decimal import Decimal
+from itertools import combinations
+from typing import Any, Literal
+
+from .canonical import canonical_digest
+from .ledger import CanonicalLedger
+from .report_consistency import Reading, find_contradictions
+from .report_grammar import (
+    VOCABULARY,
+    Bits,
+    Claim,
+    Cond,
+    Group,
+    Items,
+    Measure,
+    Parser,
+    Rel,
+    Token,
+    TooLong,
+    Value,
+    tokenize,
+)
+from .report_records import (
+    CASH_KINDS,
+    HOME,
+    KIND_LABELS,
+    Name,
+    Records,
+    Row,
+    core_name,
+    country_name,
+    say_count,
+    say_day,
+    say_money,
+    say_rows,
+)
+from .report_text import (
+    GLUE,
+    HEADING_WORDS,
+    JUDGEMENT_RE,
+    Piece,
+    Problem,
+    StatementReader,
+    hidden_characters,
+    join_date_ranges,
+    plain,
+    settle_years,
+    split_statements,
+)
+
+REPORT_CHECK_VERSION = "argus-report-check-v1"
+REPORT_CHECK_DOMAIN = b"argus.report.check.v1"
+MAX_REPORT_CHARACTERS = 200_000
+MAX_READINGS = 40
+
+Status = Literal["MATCHES", "CONTRADICTS", "NEEDS_A_PERSON", "NO_CLAIM"]
+
+
+# ── Results ──────────────────────────────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Figure:
+    """An amount in a sentence that a person has to settle, and where the records have it."""
+
+    start: int
+    end: int
+    said: str
+    found: str
+    record_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Statement:
+    """One statement of the report and what became of it. Offsets point into the report as given."""
+
+    number: int
+    text: str
+    start: int
+    end: int
+    status: Status
+    reason: str
+    problems: tuple[Problem, ...] = ()
+    confirmed: tuple[tuple[int, int], ...] = ()
+    unconfirmed: tuple[tuple[int, int], ...] = ()
+    record_ids: tuple[str, ...] = ()
+    figures: tuple[Figure, ...] = ()
+
+    def digest(self) -> str:
+        """Names this exact sentence, so that a person's confirmation cannot drift to another one."""
+        return canonical_digest({"text": re.sub(r"\s+", " ", self.text).strip()}, domain=b"argus.report.statement.v1")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "number": self.number, "text": self.text, "start": self.start, "end": self.end, "status": self.status, "reason": self.reason,
+            "problems": [
+                {"code": p.code, "start": p.start, "end": p.end, "said": p.said, "found": p.found, "record_ids": list(p.record_ids)} for p in self.problems
+            ],
+            "confirmed": [list(s) for s in self.confirmed], "unconfirmed": [list(s) for s in self.unconfirmed], "record_ids": list(self.record_ids),
+            "figures": [{"start": f.start, "end": f.end, "said": f.said, "found": f.found, "record_ids": list(f.record_ids)} for f in self.figures],
+            "digest": self.digest(),
+        }
+
+
+@dataclass(frozen=True)
+class ReportCheck:
+    """The whole report, checked."""
+
+    statements: tuple[Statement, ...]
+    record_count: int
+    records_from: str | None
+    records_to: str | None
+    unmentioned_record_ids: tuple[str, ...]
+    compared_with_records: bool
+    unknown_names: tuple[str, ...] = ()  # names the report uses and the records do not, most frequent first
+    version: str = REPORT_CHECK_VERSION
+
+    @property
+    def counts(self) -> dict[str, int]:
+        found: Counter[str] = Counter(s.status for s in self.statements)
+        return {status: found.get(status, 0) for status in ("MATCHES", "CONTRADICTS", "NEEDS_A_PERSON", "NO_CLAIM")}
+
+    @property
+    def verdict(self) -> Status:
+        counts = self.counts
+        if counts["CONTRADICTS"]:
+            return "CONTRADICTS"
+        return "NEEDS_A_PERSON" if counts["NEEDS_A_PERSON"] or not counts["MATCHES"] else "MATCHES"
+
+    def to_dict(self) -> dict[str, Any]:
+        body = {
+            "version": self.version, "verdict": self.verdict, "counts": self.counts, "compared_with_records": self.compared_with_records,
+            "record_count": self.record_count, "records_from": self.records_from, "records_to": self.records_to,
+            "unmentioned_record_ids": list(self.unmentioned_record_ids), "unknown_names": list(self.unknown_names), "statements": [s.to_dict() for s in self.statements],
+        }
+        return {**body, "digest": canonical_digest(body, domain=REPORT_CHECK_DOMAIN)}
+
+
+# ── Words about method ───────────────────────────────────────────────────────────────────────────
+
+_METHOD_WORDS = frozenset(
+    "deterministic deterministically claimir ir ledger ledgers pinned canonical verified verify verifying verification verifier check checks checked checking audit audited "
+    "auditing review reviewed reviewing analysis analyzed automated automatic automatically manual manually inspection inspected reconciliation reconciled status unverified "
+    "matched primary ingestion intake export exported csv json sql sqlite query warehouse slice snapshot window utc timeframe source sources recorded data file files system "
+    "monitoring triage test testing fixture benchmark layer drt sla parity span spans partition synthesis graph forensic based derived strictly grounded evidence binding bindings "
+    "summary scoped compiled compilation compiler proof using public api apis oracle parsed iso dual leg collapse certificate completeness rows columns methodology method "
+    "procedure policy bidirectional differential randomized bi temporal conserved accounting internal not provided unspecified partial preserved human takeover workspace".split()
+)
+
+
+def is_method_note(text: str) -> bool:
+    """True when every word is about how a check was made, so nothing about the customer can hide in it."""
+    words = [w.lower() for w in re.findall(r"[A-Za-z][A-Za-z'-]*", plain(text))]
+    return bool(words) and not re.search(r"[$€£₹%]|\d{3,}", text) and all(
+        part in _METHOD_WORDS or part in GLUE for word in words for part in word.split("-") if part
+    )
+
+
+# ── Comparing claims with the records ────────────────────────────────────────────────────────────
+
+
+def _near(claimed: Decimal, actual: Decimal, *, about: bool, whole: bool) -> bool:
+    gap = abs(claimed - actual)
+    return gap <= claimed * Decimal("0.05") if about else gap == 0 or (whole and gap < 1)
+
+
+def _fits(value: Value, actual: Decimal, *, rounded: bool = False) -> bool:
+    """Whether a real figure agrees with an amount as the report words it."""
+    claimed = value.amount
+    if value.bound == "under":
+        return actual < claimed and (not value.near or actual >= claimed * Decimal("0.85"))
+    if value.bound == "over":
+        return actual > claimed and (not value.near or actual <= claimed * Decimal("1.15"))
+    if value.bound == "at_least":
+        return actual >= claimed
+    if value.bound == "at_most":
+        return actual <= claimed
+    return _near(claimed, actual, about=value.near, whole=rounded and value.whole)
+
+
+def _money_agrees(currency: str, row: Row) -> bool:
+    return currency == row.currency or (currency == "USD" and row.currency in ("USDC", "PYUSD"))
+
+
+def _sum(rows: Iterable[Row]) -> Decimal:
+    return sum((r.amount for r in rows), Decimal(0))
+
+
+@dataclass(frozen=True)
+class _Finding:
+    """What became of one claim. `truth` is None when the records cannot settle it."""
+
+    truth: bool | None
+    rows: tuple[Row, ...] = ()
+    problems: tuple[Problem, ...] = ()
+    counted: bool = False  # a figure agreed, which tells which meaning of a word was intended
+
+
+_UNKNOWN = _Finding(None)
+_NumberBounds = {"at_least": lambda n, x: x >= n, "at_most": lambda n, x: x <= n, "over": lambda n, x: x > n, "under": lambda n, x: x < n}
+_WHAT_CODES = {
+    "amount": "AMOUNT_DIFFERS", "day": "DATE_DIFFERS", "rel": "DATE_DIFFERS", "at": "PLACE_DIFFERS", "to": "PARTY_DIFFERS", "from": "PARTY_DIFFERS", "party": "PARTY_DIFFERS",
+    "way": "DIRECTION_REVERSED", "method": "METHOD_DIFFERS", "words": "METHOD_DIFFERS", "country": "PLACE_DIFFERS", "cross": "PLACE_DIFFERS", "currency": "CURRENCY_DIFFERS",
+    "time": "TIME_DIFFERS", "check": "CHECK_NUMBER_DIFFERS", "one_of": "CHECK_NUMBER_DIFFERS", "at_branch": "METHOD_DIFFERS",
+}
+
+
+class _Judge:
+    """Compares the claims of one report with the records."""
+
+    def __init__(self, flat: str, records: Records) -> None:
+        self.flat = flat
+        self.records = records
+        self.rows = records.rows
+        self.everything = (1 << len(self.rows)) - 1
+        self._masks: dict[Cond, tuple[int, int]] = {}
+        self.before: tuple[Row, ...] = ()  # rows the clause before was about
+        self.used: set[str] = set()  # rows this sentence has already spoken of
+        self.narrowed = False  # the sentence has words that may narrow the set: it may speak of fewer rows than found
+
+    # ── choosing rows ──
+
+    def _rows_of(self, mask: int) -> list[Row]:
+        out: list[Row] = []
+        while mask:
+            low = mask & -mask
+            out.append(self.rows[low.bit_length() - 1])
+            mask ^= low
+        return out
+
+    def _test(self, cond: Cond, row: Row) -> bool | None:
+        kind, value = cond.kind, cond.value
+        if kind == "way":
+            return (None if row.touches_home else False) if row.inflow is None else row.inflow is value
+        if kind == "method":
+            if self.records.fees_apart and value == frozenset({"fee"}):
+                return None
+            return True if row.kind in value else None if row.says_little else False
+        if kind == "transfer":
+            return row.kind in ("wire", "ach", "p2p", "book", "crypto") or (None if row.says_little else row.kind == "unknown")
+        if kind == "labelled":
+            return row.kind == "cash_deposit" or value in row.words or not row.words
+        if kind == "words":
+            return self.records.mentions(row, " ".join(value)) if row.words else None
+        if kind == "day":
+            return bool(value[0] <= row.day <= value[1])
+        if kind == "amount":
+            return _money_agrees(value.currency, row) and _fits(value, row.amount)
+        if kind == "currency":
+            return _money_agrees(value, row)
+        if kind in ("to", "from", "at", "party"):
+            return self._involves(kind, value, row)
+        if kind == "by":  # the account holder pays out and pays in at the counter; an incoming wire is somebody else's doing
+            return None if row.inflow is None else not row.inflow or row.kind in ("cash_deposit", "check", "money_order")
+        if kind == "country":
+            return self._in_country(value, row)
+        if kind == "cross":
+            source, target = self.records.countries_of(row.source), self.records.countries_of(row.target)
+            return None if not source or not target else (source != target) is value
+        if kind == "time":
+            zoned = re.search(r"utc|gmt|z$", value[2]) is not None
+            return None if row.minute is None or not zoned else bool(value[0] <= row.minute <= value[1])
+        if kind == "check":
+            return bool(row.check_number == value)
+        if kind == "none_of":  # "excluding payroll"
+            answers = [self._test(c, row) for c in value]
+            return True if False in answers else None if None in answers else False
+        if kind == "one_of":
+            return any(all(self._test(c, row) for c in item) for item in value)
+        if kind == "at_branch":
+            if row.kind in ("cash_deposit", "cash_withdrawal") or (row.place and row.kind not in ("atm_withdrawal", "wire")):
+                return True
+            return False if row.kind in ("atm_withdrawal", "p2p", "ach", "card", "fee", "interest", "crypto") else None
+        if kind == "not":
+            inner = self._test(value, row)
+            return None if inner is None else not inner
+        return None
+
+    def _involves(self, role: str, name: Name, row: Row) -> bool | None:
+        if name.key.startswith("tx:"):
+            return row.record_id == name.key[3:]
+        if name.key == HOME:
+            if role in ("at", "party"):
+                return row.touches_home
+            return (None if row.touches_home else False) if row.inflow is None else row.inflow == (role == "to")
+        if name.key.startswith("memo:"):
+            if not self.records.mentions(row, name.key):
+                return False
+            if name.unclear:
+                return None
+            return role in ("at", "party") or (None if row.inflow is None else row.inflow == (role == "from"))
+        side = row.target if role == "to" else row.source if role == "from" else row.source | row.target
+        return None if name.unclear else name.key in side
+
+    def _in_country(self, value: tuple[tuple[str, ...], str, bool], row: Row) -> bool | None:
+        codes, side, outside = value
+        keys = row.target if side == "to" else row.source if side == "from" else frozenset(k for k in row.source | row.target if k != HOME)
+        if side in ("to", "from") and keys == {HOME}:
+            keys = frozenset(k for k in row.source | row.target if k != HOME)
+        found = self.records.countries_of(keys)
+        return None if not found else not (found & set(codes)) if outside else bool(found & set(codes))
+
+    def _mask(self, cond: Cond) -> tuple[int, int]:
+        """Rows that meet a condition, and rows that might, as bits."""
+        if cond.kind == "rel":
+            return self._relative(cond.value)
+        known = self._masks.get(cond)
+        if known is None:
+            yes = maybe = 0
+            for index, row in enumerate(self.rows):
+                answer = self._test(cond, row)
+                if answer:
+                    yes |= 1 << index
+                elif answer is None:
+                    maybe |= 1 << index
+            known = self._masks[cond] = (yes, maybe)
+        return known
+
+    def _relative(self, rel: Rel) -> tuple[int, int]:
+        anchors = self.before if rel.anchor is None else self._event_rows(rel.anchor)
+        if not anchors:
+            return 0, self.everything
+        yes = maybe = 0
+        for index, row in enumerate(self.rows):
+            for anchor in anchors:
+                if anchor is row:
+                    continue
+                if rel.unit == "order":  # before or after, by the order in the file
+                    gap = (row.day - anchor.day).days
+                    ahead = index - self.rows.index(anchor)
+                    if (rel.low <= gap <= rel.high) and (ahead > 0 if rel.high > 0 else ahead < 0):
+                        yes |= 1 << index
+                    continue
+                if rel.unit == "minute":
+                    if row.minute is None or anchor.minute is None:
+                        if 0 <= (row.day - anchor.day).days <= 1:
+                            maybe |= 1 << index
+                        continue
+                    gap = (row.day - anchor.day).days * 1_440 + row.minute - anchor.minute
+                else:
+                    gap = (row.day - anchor.day).days
+                if rel.low <= gap <= rel.high:
+                    yes |= 1 << index
+        return yes, maybe & ~yes
+
+    def _event_rows(self, anchor: Any) -> tuple[Row, ...]:
+        if isinstance(anchor, Claim):
+            keep = self.before, set(self.used)
+            finding = self.claim(anchor)
+            self.before, self.used = keep
+            return finding.rows if finding.truth else ()
+        for meaning in anchor.meanings:
+            rows = self._denoted(anchor, meaning)
+            if rows:
+                return tuple(rows)
+        return ()
+
+    def _select(self, conds: Iterable[Cond]) -> tuple[int, int]:
+        yes, possible = self.everything, self.everything
+        for cond in conds:
+            sure, maybe = self._mask(cond)
+            yes &= sure
+            possible &= sure | maybe
+        return yes, possible & ~yes
+
+    def _covered(self, conds: Iterable[Cond]) -> bool:
+        """Whether the file reaches the dates a claim speaks about."""
+        return all(self.records.covers(*c.value) for c in conds if c.kind == "day")
+
+    # ── problems ──
+
+    def _problem(self, code: str, start: int, end: int, found: str, rows: Iterable[Row] = ()) -> Problem:
+        said = re.sub(r"\s+", " ", self.flat[start:end]).strip(" ,;:")
+        return Problem(code, start, end, said, found, tuple(r.record_id for r in rows))
+
+    def _when(self, conds: Iterable[Cond]) -> str:
+        spans = [c.value for c in conds if c.kind == "day" and c.value[0] != date.min and c.value[1] != date.max]
+        if not spans:
+            return ""
+        first, last = max(s[0] for s in spans), min(s[1] for s in spans)
+        if first == last:
+            return f" on {say_day(first)}"
+        if first.day == 1 and (first.year, first.month) == (last.year, last.month) and last.day >= 28:
+            return f" in {first:%B %Y}"
+        return f" from {say_day(first)} to {say_day(last)}" if first < last else ""
+
+    def _missing(self, conds: Sequence[Cond], label: str, where: tuple[int, int], among: int | None = None) -> _Finding:
+        """No row meets all the conditions: find the one that is off, and say what the records show instead."""
+        fees = self.records.fees_apart and any(c.kind == "method" and c.value == frozenset({"fee"}) for c in conds)
+        if fees or self._select(conds)[1]:
+            return _UNKNOWN  # the file keeps fees apart, or some rows do not say enough to rule it out
+        stated = [c for c in conds if c.start >= 0]
+        turned = [replace(c, kind={"to": "from", "from": "to"}[c.kind]) if c.kind in ("to", "from") else replace(c, value=not c.value) if c.kind == "way" else c for c in conds]
+        sided = next((c for c in stated if c.kind in ("to", "from", "way")), None)
+        if sided is not None and self._covered(conds) and any(c.kind == "amount" or (c.kind in ("to", "from") and c.value.key != HOME) for c in conds):
+            opposite = self._select(turned)[0] & (among if among is not None else self.everything)
+            if opposite:
+                return _Finding(False, (), (self._explain(sided, self._rows_of(opposite), conds, label),))
+        best: tuple[int, int, Cond, list[Row]] | None = None
+        order = ("amount", "way", "at", "to", "from", "party", "method", "day", "rel", "words", "country", "currency", "time", "check", "one_of", "at_branch", "cross")
+        for cond in stated:
+            if cond.kind not in order:
+                continue
+            yes, _ = self._select(c for c in conds if c is not cond)
+            if among is not None:
+                yes &= among
+            rows = self._rows_of(yes)
+            if rows:
+                rank = (order.index(cond.kind) if cond.kind != "way" or not any(c.kind in ("to", "from") for c in stated) else 3, len(rows))
+                if best is None or rank < best[:2]:
+                    best = (*rank, cond, rows)
+        if best is not None and (best[2].kind != "day" or self._covered(conds) or len(best[3]) == 1):
+            return _Finding(False, (), (self._explain(best[2], best[3], conds, label),))
+        if not self._covered(conds):
+            return _UNKNOWN
+        if best is None:
+            known = [c for c in conds if c.kind in ("way", "method", "to", "from", "at", "party", "words", "country", "amount")]
+            shown = f"Your records have no {label}{self._amount_words(conds)}{self._when(conds)}."
+            return _Finding(False, (), (self._problem("NOT_IN_RECORDS", *where, shown),)) if known else _UNKNOWN
+        return _UNKNOWN
+
+    @staticmethod
+    def _amount_words(conds: Iterable[Cond]) -> str:
+        return next((f" of {say_money(c.value.amount, c.value.currency)}" for c in conds if c.kind == "amount" and not c.value.bound), "")
+
+    def _explain(self, cond: Cond, rows: list[Row], conds: Sequence[Cond], label: str) -> Problem:
+        others = [c for c in conds if c is not cond]
+        when, tail = self._when(others), say_rows(rows)
+        shown = "; ".join(f"{say_money(r.amount, r.currency)} on {say_day(r.day)}" for r in rows[:4]) + ("; ..." if len(rows) > 4 else "")
+        code = _WHAT_CODES[cond.kind]
+        if cond.kind == "amount":
+            amounts = ", ".join(say_money(r.amount, r.currency) for r in rows[:4]) + (", ..." if len(rows) > 4 else "")
+            found = f"Your records show {say_count(len(rows), label)}{when}, for {amounts}{tail}."
+        elif cond.kind in ("day", "rel"):
+            found = f"Your records have no {label}{self._amount_words(others)}{self._when([cond]) or ' then'}. They show {'one' if len(rows) == 1 else len(rows)}: {shown}{tail}."
+        elif cond.kind == "at":
+            places = sorted({" ".join(r.place or r.other).title() for r in rows if r.place or r.other})
+            found = f"Your records show {'it' if len(rows) == 1 else 'them'} at {', '.join(places[:4])}{tail}." if places else f"Your records do not name this place{tail}."
+        elif cond.kind == "way" or (cond.kind in ("to", "from") and all(self._test(replace(cond, kind="party"), r) for r in rows)):
+            code = "DIRECTION_REVERSED"
+            who = {self._other_side(r) for r in rows} - {""}
+            other = next(iter(who)) if len(who) == 1 else "the other side"
+            home = self.records.display[HOME]
+            direction = f"from {other} to {home}" if rows[0].inflow else f"from {home} to {other}"
+            found = f"In your records this money went the other way, {direction}{tail}."
+        elif cond.kind in ("to", "from", "party"):
+            names = sorted({self._other_side(r) for r in rows} - {""})
+            found = f"Your records show {'it' if len(rows) == 1 else 'them'} with {', '.join(names[:3]) or 'nobody named'}{tail}."
+        elif cond.kind in ("method", "words", "at_branch"):
+            seen = Counter(KIND_LABELS[r.kind] for r in rows)
+            found = f"Your records show {' and '.join(say_count(n, k) for k, n in seen.most_common(3))} instead{tail}."
+        elif cond.kind in ("country", "cross"):
+            places = sorted({country_name(c) for r in rows for c in self.records.countries_of(frozenset(k for k in r.source | r.target if k != HOME))})
+            found = f"Your records give {' and '.join(places)}{tail}."
+        elif cond.kind == "currency":
+            found = f"In your records the currency is {', '.join(sorted({r.currency for r in rows}))}{tail}."
+        elif cond.kind == "time":
+            clock = ", ".join(f"{(r.minute or 0) // 60:02d}:{(r.minute or 0) % 60:02d} UTC" for r in rows[:4])
+            found = f"In your records the time is {clock}{tail}."
+        else:
+            found = f"Your records show {shown}{tail}."
+        return self._problem(code, cond.start, cond.end, found, rows[:50])
+
+    def _other_side(self, row: Row) -> str:
+        if row.other:
+            return " ".join(row.other).title()
+        return next((self.records.display.get(k, k) for k in sorted(row.source | row.target) if k != HOME and k.startswith("party:")), "")
+
+    # ── sets of rows ──
+
+    def _picked(self, group: Group, rows: list[Row]) -> list[Row]:
+        size = group.number or 1
+        if group.pick in ("largest", "smallest"):
+            ordered = sorted(rows, key=lambda r: r.amount, reverse=group.pick == "largest")
+            edge = ordered[min(size, len(ordered)) - 1].amount
+            return [r for r in ordered if (r.amount >= edge if group.pick == "largest" else r.amount <= edge)] if size == 1 else ordered[:size]
+        if group.pick == "nth":
+            return rows[size - 1 : size]
+        ordered = rows if group.pick == "first" else rows[::-1]
+        if size > 1:
+            return sorted(ordered[:size], key=rows.index)
+        return [r for r in ordered if r.day == ordered[0].day and r.minute == ordered[0].minute] if ordered[0].minute is not None else ordered[:1]
+
+    def _denoted(self, group: Group, meaning: Sequence[Cond]) -> list[Row] | None:
+        """The rows a phrase such as "the $28,500 wire to Delmar" stands for. None when that is not certain."""
+        yes, maybe = self._select((*group.conds, *meaning))
+        if maybe:
+            return None
+        rows = self._rows_of(yes)
+        if group.pick and rows:
+            rows = self._picked(group, rows)
+        if group.number is not None and group.pick != "nth" and len(rows) != group.number:
+            return None
+        if rows and (group.bits.measures or group.bits.lists):  # "two rent debits, $4,800.00 combined": what is said in passing must hold too
+            told = self._describe(Claim("rows", group.start, group.end, group), group, rows, (*group.conds, *meaning), group.bits.measures, group.bits.lists, group.label, universal=True)
+            if told.truth is not True:
+                return None
+        return rows
+
+    def claim(self, claim: Claim) -> _Finding:
+        """Compare one claim. Rows it was about are remembered for "the following day" and "it"."""
+        finding = {
+            "rows": self._claim_rows, "money": self._claim_money, "same": self._claim_same, "share": self._claim_share, "more": self._claim_more, "balance": self._claim_balance,
+            "overdrawn": self._claim_overdrawn, "located": self._claim_located, "all": self._claim_all, "followed": self._claim_followed, "role_located": self._claim_role_located, "only_party": self._claim_only_party, "beyond": self._claim_beyond, "parts": self._claim_parts, "only_parties": self._claim_only_parties, "extreme_balance": self._claim_extreme_balance,
+            "balance_move": self._claim_balance_move,
+        }[claim.form](claim)
+        if finding.rows:
+            self.before = finding.rows
+            self.used.update(r.record_id for r in finding.rows)
+        extra = claim.other if claim.form == "rows" and isinstance(claim.other, Claim) else None
+        if extra is not None and finding.truth is not False:
+            keep = self.before
+            first = self.claim(extra)
+            self.before = keep
+            if first.truth is not True:
+                return replace(first, rows=())
+        return finding
+
+    def _claim_all(self, claim: Claim) -> _Finding:
+        """ "Credits of $54,977.08 and debits of $50,287.42 were posted": the same is said of both."""
+        parts = [self.claim(c) for c in claim.other]
+        wrong = [p for f in parts for p in f.problems]
+        rows = tuple(dict.fromkeys(r for f in parts for r in f.rows))
+        truth = False if any(f.truth is False for f in parts) else None if any(f.truth is None for f in parts) else True
+        return _Finding(truth, rows if truth else (), tuple(wrong), counted=True)
+
+    # ── "seven cash deposits totaling $62,200 were made to the account" ──
+
+    def _claim_rows(self, claim: Claim) -> _Finding:
+        group = claim.group
+        assert group is not None
+        findings = [self._rows_with(claim, group, meaning) for meaning in group.meanings]
+        counted = next((f for f in findings if f.truth and f.counted), None)
+        if counted is not None:
+            return counted
+        if all(f.truth for f in findings):
+            return findings[0]
+        if all(f.truth is False for f in findings):
+            return findings[0]
+        return _UNKNOWN
+
+    def _rows_with(self, claim: Claim, group: Group, meaning: Sequence[Cond]) -> _Finding:
+        named = (*group.conds, *meaning)
+        scope = claim.scope.conds
+        measures = (*group.bits.measures, *claim.scope.measures)
+        lists = (*group.bits.lists, *claim.scope.lists)
+        every = (*named, *scope)
+        label = group.label
+        chosen_yes, chosen_maybe = self._select(named)
+        if not self._covered(every):
+            # Dates the file does not reach: only a unique look-alike is worth a word.
+            return self._missing(every, label, group.head) if not lists and group.quant in ("a", "the") and any(c.kind == "amount" for c in every) else _UNKNOWN
+
+        quant, number = group.quant, group.number
+        if group.quant == "those":  # "those seven", "these two deposits": what the clause before was about
+            known, _ = self._select((*named, *scope))
+            again = [r for r in self.before if known >> self.rows.index(r) & 1]
+            if number != len(self.before) or len(again) != len(self.before) or self.narrowed:
+                return _UNKNOWN
+            return self._describe(claim, group, again, every, measures, lists, label, universal=True)
+        if group.pick:
+            if chosen_maybe or not chosen_yes or self.narrowed:
+                return _UNKNOWN if chosen_maybe or chosen_yes else self._missing(named, label, group.head)
+            chosen = self._picked(group, self._rows_of(chosen_yes))
+            if group.pick == "nth":
+                number = None
+            if (number is not None and len(chosen) < number) or not chosen:
+                return _UNKNOWN
+            inside = [r for r in chosen if all(self._mask(c)[0] >> self.rows.index(r) & 1 for c in scope)]
+            if not inside and scope:
+                return self._disagree(chosen, scope, label, group)
+            return self._describe(claim, group, inside if number is None else chosen, every, measures, lists, label, universal=number is not None)
+
+        both_yes, both_maybe = self._select(every)
+        if group.whole is not None and not chosen_maybe and chosen_yes.bit_count() != group.whole:
+            rows = self._rows_of(chosen_yes)
+            return _Finding(False, (), (self._problem("COUNT_DIFFERS", group.start, group.head[1], f"Your records show {say_count(len(rows), label)}{self._when(named)}{say_rows(rows)}.", rows),))
+
+        if quant == "no":
+            if both_yes and self.narrowed:
+                return _UNKNOWN
+            if both_yes:
+                rows = self._rows_of(both_yes)
+                limit = next((c for c in scope if c.kind == "amount"), None)
+                return _Finding(False, (), (self._problem("NOT_NONE", group.start, limit.end if limit else group.head[1], f"Your records show {self._some(rows, label)}{self._when(every)}{say_rows(rows)}.", rows),))
+            context = tuple(self._rows_of(chosen_yes)) or self.rows
+            return _UNKNOWN if both_maybe or measures or lists else _Finding(True, context, counted=True)
+
+        if quant in ("the", "every", "only") and not (quant == "the" and not group.plural and number is None):
+            return self._universal(claim, group, named, scope, chosen_yes, chosen_maybe, both_yes, measures, lists, label)
+        if quant == "the" or quant == "only":
+            rows = self._rows_of(chosen_yes)
+            if not rows:
+                return _UNKNOWN if chosen_maybe else self._missing(named, label, group.head)
+            fit = self._rows_of(both_yes)
+            if not fit:
+                return _UNKNOWN if both_maybe else self._disagree(rows, scope, label, group)
+            if len(fit) < len(rows) or chosen_maybe:
+                return _UNKNOWN  # "the $9,800 deposit" when there are several
+            told = self._describe(claim, group, fit, every, measures, lists, label, universal=True)
+            return replace(told, counted=told.counted or any(c.kind in ("amount", "day") for c in named))  # a figure picked it out
+
+        rows = self._rows_of(both_yes)
+        if quant in ("a", "another"):
+            fresh = [r for r in rows if r.record_id not in self.used] if quant == "another" else rows
+            if fresh:
+                return self._describe(claim, group, fresh if len(fresh) > 1 and (measures or lists) else fresh[:1] if len(fresh) > 1 else fresh, every, measures, lists, label, universal=False, options=fresh)
+            return _UNKNOWN if both_maybe or rows else self._missing(every, label, group.head)
+        if quant == "count":
+            return self._counted(claim, group, every, rows, both_maybe, measures, lists, label)
+        if quant == "any":
+            return _UNKNOWN
+        # A bare plural or a substance: "wires were sent on ...", "cash was deposited ..."
+        if not rows:
+            return _UNKNOWN if both_maybe else self._missing(every, label, group.head)
+        if both_maybe and (measures or lists):
+            return _UNKNOWN
+        if quant == "bare" and group.plural and len(rows) < 2 and not lists:
+            return _UNKNOWN
+        return self._describe(claim, group, rows, every, measures, lists, label, universal=False)
+
+    def _some(self, rows: Sequence[Row], label: str) -> str:
+        listed = ", ".join(say_money(r.amount, r.currency) for r in rows[:4]) + (", ..." if len(rows) > 4 else "")
+        return f"{say_count(len(rows), label)} that did: {listed}" if False else f"{say_count(len(rows), label)}, for {listed}"
+
+    def _disagree(self, rows: Sequence[Row], scope: Sequence[Cond], label: str, group: Group) -> _Finding:
+        """The rows meant are clear, but what is said about them is not true of them."""
+        for cond in scope:
+            sure, maybe = self._mask(cond)
+            wrong = [r for r in rows if not (sure | maybe) >> self.rows.index(r) & 1]
+            if wrong and cond.start >= 0 and cond.kind in _WHAT_CODES:
+                return _Finding(False, (), (self._explain(cond, wrong, [c for c in group.conds if c.kind != cond.kind], label),))
+        return _UNKNOWN
+
+    def _universal(self, claim: Claim, group: Group, named: Sequence[Cond], scope: Sequence[Cond], chosen_yes: int, chosen_maybe: int, both_yes: int,
+                   measures: Sequence[Measure], lists: Sequence[Items], label: str) -> _Finding:
+        rows = self._rows_of(chosen_yes)
+        if not rows:
+            return _UNKNOWN if chosen_maybe else self._missing(named, label, group.head)
+        if chosen_maybe or (self.narrowed and not (group.number is not None and len(rows) < group.number)):
+            return _UNKNOWN
+        number = group.number
+        if number is not None and len(rows) != number:
+            if group.quant != "every" and both_yes.bit_count() == number:
+                rows = self._rows_of(both_yes)
+            elif group.quant == "the" and number < len(rows):
+                return _UNKNOWN  # "the two wires" may mean two that were named before
+            else:
+                found = f"Your records show {say_count(len(rows), label)}{self._when(named)}{say_rows(rows)}."
+                return _Finding(False, (), (self._problem("COUNT_DIFFERS", group.start, group.head[1], found, rows),))
+        outside = [r for r in rows if not both_yes >> self.rows.index(r) & 1]
+        if outside:
+            return self._disagree(outside, scope, label, group)
+        return self._describe(claim, group, rows, (*named, *scope), measures, lists, label, universal=True)
+
+    def _counted(self, claim: Claim, group: Group, every: Sequence[Cond], rows: list[Row], maybe: int, measures: Sequence[Measure], lists: Sequence[Items], label: str) -> _Finding:
+        number = group.number
+        assert number is not None
+        each = [m for m in measures if m.role == "each"]
+        fitting = [r for r in rows if all(_money_agrees(m.value.currency, r) and _fits(m.value, r.amount) for m in each)]
+        if each and len(fitting) == number:
+            rows, measures = fitting, [m for m in measures if m.role != "each"]
+        agrees = _NumberBounds[group.bound](number, len(rows)) if group.bound in _NumberBounds else abs(len(rows) - number) <= number * 0.1 if group.bound == "about" else len(rows) == number
+        if maybe:
+            return _UNKNOWN if agrees or len(rows) < number <= len(rows) + maybe.bit_count() else _UNKNOWN
+        if not agrees and self.narrowed and len(rows) > number:
+            return _UNKNOWN
+        if not agrees:
+            if not rows:
+                return self._missing(every, label, group.head)
+            amounts = self._amount_words(every)
+            found = f"Your records show {say_count(len(rows), label)}{amounts}{self._when(every)}{say_rows(rows)}."
+            if any(c.kind == "amount" for c in every):
+                looser = self._rows_of(self._select(c for c in every if c.kind != "amount")[0])
+                if len(looser) == number:
+                    cond = next(c for c in every if c.kind == "amount")
+                    wrong = [r for r in looser if r not in rows]
+                    return _Finding(False, (), (self._some_differ(cond.start, cond.end, wrong, looser, label, self._when(every)),))
+            return _Finding(False, (), (self._problem("COUNT_DIFFERS", group.start, group.head[1], found, rows),))
+        return self._describe(claim, group, rows, every, measures, lists, label, universal=True)
+
+    def _some_differ(self, start: int, end: int, wrong: Sequence[Row], among: Sequence[Row], label: str, when: str) -> Problem:
+        listed = "; ".join(f"{say_money(r.amount, r.currency)} on {say_day(r.day)}" for r in wrong[:4]) + ("; ..." if len(wrong) > 4 else "")
+        if len(wrong) == len(among):
+            found = f"Your records show {say_count(len(among), label)}{when}: {listed}{say_rows(wrong)}."
+        else:
+            found = f"Of the {say_count(len(among), label)} in your records{when}, {len(wrong)} {'does' if len(wrong) == 1 else 'do'} not fit: {listed}{say_rows(wrong)}."
+        return self._problem("AMOUNT_DIFFERS", start, end, found, wrong)
+
+    # ── what is said about a set ──
+
+    def _describe(self, claim: Claim, group: Group, rows: list[Row], conds: Sequence[Cond], measures: Sequence[Measure], lists: Sequence[Items], label: str, *, universal: bool,
+                  options: Sequence[Row] = ()) -> _Finding:
+        when = self._when(conds)
+        counted = group.number is not None
+        merged = self._merged_lists(lists)
+        if merged is None:
+            return _UNKNOWN
+        for items in merged:
+            finding = self._listed(items, group, rows, conds, label, universal=universal)
+            if finding.truth is not True:
+                return finding
+            counted = counted or len(items.items) > 1
+            if not universal and not items.complete:
+                rows = list(finding.rows)
+        pool = list(options) if options and len(options) > 1 and measures else rows
+        problems: list[Problem] = []
+        for measure in measures:
+            answer = self._measured(measure, pool if group.quant == "a" else rows, conds, label, when)
+            if answer is None or (self.narrowed and isinstance(answer, Problem) and not self._still_wrong(measure, rows)):
+                return _UNKNOWN
+            if isinstance(answer, Problem):
+                problems.append(answer)
+            elif measure.role in ("total", "average", "range", "parties", "people", "places", "days", "count", "split", "ends"):
+                counted = True
+        if problems:
+            return _Finding(False, (), tuple(problems))
+        return _Finding(True, tuple(rows), counted=counted)
+
+    def _still_wrong(self, measure: Measure, rows: Sequence[Row]) -> bool:
+        """Whether a figure stays wrong when the report means only some of these rows."""
+        value, amounts = measure.value, [r.amount for r in rows]
+        if measure.role == "total":
+            return bool(not value.bound and value.amount > _sum(rows) * (Decimal("1.05") if value.near else 1) + 1)
+        if measure.role == "average":
+            return bool(not value.bound and not value.near and not min(amounts) <= value.amount <= max(amounts))
+        if measure.role in ("range", "within"):
+            return bool(not value[0].near and (value[0].amount < min(amounts) or value[1].amount > max(amounts)) and measure.role == "range")
+        if measure.role == "each":
+            return not any(_fits(value, a) for a in amounts)
+        if measure.role in ("count", "days"):
+            return bool(isinstance(measure.value, int) and measure.value > len(rows))
+        if measure.role == "extreme":
+            return not any(all(self._test(c, r) for c in value[1]) for r in rows)
+        return measure.role == "length"
+
+    def _merged_lists(self, lists: Sequence[Items]) -> list[Items] | None:
+        """Pair "on June 6 and June 13" with "for $25,000 and $28,500"."""
+        if len(lists) < 2:
+            return [self._same_again(x) for x in lists]
+        kinds = [{c.kind for item in x.items for c in item} for x in lists]
+        if len({len(x.items) for x in lists}) == 1 and all(not a & b for a, b in combinations(kinds, 2)):
+            paired = tuple(tuple(c for part in entry for c in part) for entry in zip(*(x.items for x in lists), strict=True))
+            return [self._same_again(Items(paired, min(x.start for x in lists), max(x.end for x in lists), any(x.complete for x in lists)))]
+        return None
+
+    @staticmethod
+    def _same_again(items: Items) -> Items:
+        out: list[tuple[Cond, ...]] = []
+        for item in items.items:
+            amount = next((c for c in out[-1] if c.kind == "amount"), None) if out else None
+            out.append(tuple(replace(amount, start=c.start, end=c.end) if c.kind == "same_as_before" and amount is not None else c for c in item))
+        return replace(items, items=tuple(out))
+
+    def _listed(self, items: Items, group: Group, rows: list[Row], conds: Sequence[Cond], label: str, *, universal: bool) -> _Finding:
+        """Each entry of a list needs a row of its own."""
+        numbers = {r.record_id: i for i, r in enumerate(self.rows)}
+        options = [[r for r in rows if all(self._mask(c)[0] >> numbers[r.record_id] & 1 for c in item)] for item in items.items]
+        owner: dict[str, int] = {}
+
+        def place(index: int, tried: set[str]) -> bool:
+            for row in options[index]:
+                if row.record_id not in tried:
+                    tried.add(row.record_id)
+                    if row.record_id not in owner or place(owner[row.record_id], tried):
+                        owner[row.record_id] = index
+                        return True
+            return False
+
+        unmet = [i for i in range(len(options)) if not place(i, set())]
+        left = [r for r in rows if r.record_id not in owner]
+        problems: list[Problem] = []
+        unsure = False
+        for index in unmet:
+            item = items.items[index]
+            if any(c.kind == "same_as_before" for c in item):
+                unsure = True
+                continue
+            free = sum(1 << numbers[r.record_id] for r in left)
+            finding = self._missing((*conds, *item), label, (min(c.start for c in item), max(c.end for c in item)), among=free if left else None)
+            if finding.truth is None and left and not self._covered(item):
+                alike = [r for r in left if all(self._test(c, r) for c in item if c.kind != "day")]
+                if len(alike) == 1:
+                    day = next(c for c in item if c.kind == "day")
+                    finding = _Finding(False, (), (self._explain(day, alike, [*conds, *item], label),))
+            if finding.truth is False:
+                problem = finding.problems[0]
+                problems.append(problem)
+                left = [r for r in left if r.record_id not in problem.record_ids]
+            else:
+                unsure = True
+        if group.number is not None and not group.bound and group.whole is None and len(items.items) != group.number:
+            problems.append(self._problem("LIST_MISCOUNTED", group.start, group.head[1], f"The list has {len(items.items)} entries."))
+        elif left and not unmet and (universal or items.complete) and not self.narrowed:
+            days = [c.value for item in items.items for c in item if c.kind == "day"]
+            if days and not any(c.kind == "day" for c in conds) and not universal:
+                left = [r for r in left if min(d[0] for d in days) <= r.day <= max(d[1] for d in days)]
+            if left:
+                named = "; ".join(f"{say_money(r.amount, r.currency)} on {say_day(r.day)}" for r in left[:5])
+                problems.append(self._problem("LEFT_OUT", *(group.head if group.head[0] >= 0 else (items.start, items.end)), f"The list leaves out {say_count(len(left), label)} in your records: {named}{say_rows(left)}.", left))
+        if problems:
+            return _Finding(False, tuple(r for r in rows if r.record_id in owner), tuple(problems))
+        return _UNKNOWN if unsure else _Finding(True, tuple(r for r in rows if r.record_id in owner), counted=True)
+
+    def _measured(self, measure: Measure, rows: Sequence[Row], conds: Sequence[Cond], label: str, when: str) -> Problem | bool | None:
+        """True when a figure agrees, a problem when it does not, None when the records cannot tell."""
+        role, value, start, end = measure.role, measure.value, measure.start, measure.end
+        if not rows:
+            return None
+        tail = say_rows(rows)
+        currency = rows[0].currency
+        if role in ("total", "average"):
+            if len({r.currency for r in rows}) > 1 or not _money_agrees(value.currency, rows[0]):
+                return None
+            total = _sum(rows)
+            actual = total if role == "total" else total / len(rows)
+            close = role == "average" and not value.bound and abs(actual - value.amount) < (1 if value.whole else Decimal("0.01"))
+            if _fits(value, actual, rounded=True) or close:
+                return True
+            verb = ("adds up to" if len(rows) == 1 else "add up to") if role == "total" else "average"
+            return self._problem("TOTAL_DIFFERS" if role == "total" else "AVERAGE_DIFFERS", value.start, value.end,
+                                 f"The {say_count(len(rows), label)} in your records{when} {verb} {say_money(actual.quantize(Decimal('0.01')), currency)}{tail}.", rows)
+        if role in ("range", "within"):
+            low, high = value
+            if low.currency != currency:
+                return None
+            smallest, largest = min(r.amount for r in rows), max(r.amount for r in rows)
+            inside = all(low.amount <= r.amount <= high.amount for r in rows)
+            if (smallest, largest) == (low.amount, high.amount) or (inside and (role == "within" or low.near or high.near)):
+                return True
+            return self._problem("RANGE_DIFFERS", low.start, high.end, f"In your records the {label}s{when} run from {say_money(smallest, currency)} to {say_money(largest, currency)}{tail}.", rows)
+        if role == "each":
+            wrong = [r for r in rows if not (_money_agrees(value.currency, r) and _fits(value, r.amount))]
+            return self._some_differ(value.start, value.end, wrong, rows, label, when) if wrong else True
+        if role == "every":
+            answers = [self._test(value, r) for r in rows]
+            if None in answers:
+                return None
+            wrong = [r for r, ok in zip(rows, answers, strict=True) if not ok]
+            return self._explain(value, wrong, conds, label) if wrong else True
+        if role == "same_amount":
+            if len(rows) < 2:
+                return None
+            if len({(r.amount, r.currency) for r in rows}) == 1:
+                return True
+            return self._problem("AMOUNT_DIFFERS", start, end, f"In your records the {label}s{when} run from {say_money(min(r.amount for r in rows), currency)} to {say_money(max(r.amount for r in rows), currency)}{tail}.", rows)
+        if role == "length":
+            span = next((c.value for c in conds if c.kind == "day"), None)
+            if span is None:
+                return None
+            days = (span[1] - span[0]).days + 1
+            return True if abs(days - value) <= 0 else self._problem("PERIOD_LENGTH_WRONG", start, end, f"{say_day(span[0])} to {say_day(span[1])} is {days} days.")
+        if role == "extreme":
+            pick, conds_of = value
+            edge = self._picked(Group(start, end, pick=pick), list(rows))
+            if any(all(self._test(c, r) for c in conds_of) for r in edge):
+                return True
+            return self._problem("EXTREME_DIFFERS", start, end, f"In your records the {pick} of them is {say_money(edge[0].amount, edge[0].currency)} on {say_day(edge[0].day)}{say_rows(edge[:1])}.", edge[:1])
+        if role == "count":
+            return True if len(rows) == value else self._problem("COUNT_DIFFERS", start, end, f"Your records show {say_count(len(rows), label)}{when}{tail}.", rows)
+        if role == "ends":
+            opening, closing = value
+            if all(self._test(c, rows[0]) for c in opening) and all(self._test(c, rows[-1]) for c in closing):
+                return True
+            shown = f"{say_money(rows[0].amount, currency)} on {say_day(rows[0].day)} and {say_money(rows[-1].amount, currency)} on {say_day(rows[-1].day)}"
+            return self._problem("EXTREME_DIFFERS", start, end, f"In your records the first and the last are {shown}{tail}.", [rows[0], rows[-1]])
+        if role == "split":
+            for count, wanted in value:
+                some = [r for r in rows if all(self._test(c, r) for c in wanted)]
+                if len(some) != count:
+                    first = wanted[0]
+                    return self._problem("COUNT_DIFFERS", first.start, first.end, f"Your records show {len(some)} there{say_rows(some)}.", some or rows)
+            return True
+        if role == "days_differ":
+            return True if len({r.day for r in rows}) == len(rows) else self._problem("PERIOD_DIFFERS", start, end, f"In your records some fall on the same day{tail}.", rows)
+        if role == "includes":
+            parts = [self._rows_of(self._select((*g.conds, *g.meanings[0]))[0]) for g in value]
+            return True if all(set(p) & set(rows) for p in parts) else None
+        if role == "is":
+            meant = next((r for r in (self._denoted(value, m) for m in value.meanings) if r), None)
+            if meant is None:
+                return None
+            return True if all(r in meant for r in rows) else self._problem("EXTREME_DIFFERS", start, end, f"In your records it is {say_money(rows[0].amount, currency)} on {say_day(rows[0].day)}{tail}.", rows)
+        if role == "days":
+            return self._days(value, rows, start, end, tail)
+        if role == "trend":
+            amounts = [r.amount for r in rows]
+            if len(rows) < 2:
+                return None
+            steps = [b > a if value else b < a for a, b in zip(amounts, amounts[1:], strict=False)]
+            return True if all(steps) else self._problem("AMOUNT_DIFFERS", start, end, f"In your records they are {', '.join(say_money(a, currency) for a in amounts[:6])}{tail}.", rows)
+        if role == "apart":
+            size, unit = value
+            if len(rows) > 2 and unit == "day":
+                gaps = {(b.day - a.day).days for a, b in zip(rows, rows[1:], strict=False)}
+                return True if gaps == {size} else self._problem("PERIOD_DIFFERS", start, end, f"In your records they are {', '.join(str(g) for g in sorted(gaps))} days apart{tail}.", rows)
+            if len(rows) != 2 or (unit != "day" and (rows[0].minute is None or rows[1].minute is None)):
+                return None
+            gap = (rows[1].day - rows[0].day).days
+            minutes = gap * 1_440 + (rows[1].minute or 0) - (rows[0].minute or 0)
+            if (gap if unit == "day" else minutes / 60 if unit == "hour" else minutes) == size:
+                return True
+            shown = f"{gap} day{'' if gap == 1 else 's'}" if gap or unit == "day" else f"{minutes} minutes"
+            return self._problem("TIME_DIFFERS", start, end, f"In your records they are {shown} apart{tail}.", rows)
+        if role == "spread":
+            return self._spread(value, rows, start, end, tail)
+        return self._distinct(measure, rows, label, tail)
+
+    def _days(self, value: tuple[int | None, str, bool], rows: Sequence[Row], start: int, end: int, tail: str) -> Problem | bool | None:
+        number, kind, business = value
+        days = sorted({r.day for r in rows})
+        if number is not None and len(days) != number:
+            return self._problem("PERIOD_DIFFERS", start, end, f"In your records they fall on {len(days)} different day{'s' if len(days) > 1 else ''}{tail}.", rows)
+        steps = [((b - a).days, a) for a, b in zip(days, days[1:], strict=False)]
+        if kind and not (steps and all(gap == 1 or (business and gap <= 3 and a.weekday() == 4) for gap, a in steps)):
+            return self._problem("PERIOD_DIFFERS", start, end, f"In your records the days are {', '.join(say_day(d) for d in days[:6])}{tail}.", rows) if steps else None
+        return True
+
+    def _spread(self, value: tuple[int, str, bool], rows: Sequence[Row], start: int, end: int, tail: str) -> Problem | bool | None:
+        size, unit, limit = value
+        first, last = rows[0], rows[-1]
+        exact = first.minute is not None and last.minute is not None
+        if len(rows) < 2 or (unit in ("minute", "hour") and not exact):
+            return None
+        minutes = {"minute": 1, "hour": 60, "day": 1_440, "week": 10_080, "month": 44_640}[unit] * size
+        length = (last.day - first.day).days * 1_440 + ((last.minute or 0) - (first.minute or 0) if exact else 0)
+        ran = f"are all on {say_day(first.day)}" if first.day == last.day else f"run from {say_day(first.day)} to {say_day(last.day)}"
+        if limit:
+            return True if length <= minutes else self._problem("PERIOD_DIFFERS", start, end, f"In your records they {ran}{tail}.", rows)
+        claimed, actual = minutes / 1_440, length / 1_440 + (0 if exact else 1)
+        if claimed >= 1 and 0.8 * claimed - 1 <= actual <= 1.2 * claimed + 1:
+            return True
+        return self._problem("PERIOD_DIFFERS", start, end, f"In your records they {ran}{tail}.", rows) if actual < 0.5 * claimed or actual > 2 * claimed else None
+
+    def _distinct(self, measure: Measure, rows: Sequence[Row], label: str, tail: str) -> Problem | bool | None:
+        """ "from four individuals", "across three branches: Elmwood, Riverside and Downtown"."""
+        number, side, names = measure.value
+        if side in ("from", "to") and any(r.inflow is not None and r.inflow != (side == "from") for r in rows if r.other):
+            return None
+        found = [" ".join(r.place) if measure.role == "places" else self.records.party_of(r, measure.value[1] if isinstance(measure.value[1], str) else "") for r in rows]
+        if not all(found):
+            return None
+        seen = sorted({f for f in found if f})
+        shown = [self.records.display.get(s, s.title()) for s in seen]
+        if measure.role == "people" and any(self.records.is_company(self.records.display.get(s, s).lower()) or self.records.party_types.get(s) == "BUSINESS" for s in seen):
+            return None
+        if measure.value[1] == "at least":
+            return True if len(seen) >= number else None
+        if len(seen) != number:
+            what = "place" if measure.role == "places" else "party"
+            return self._problem("NUMBER_DIFFERS", measure.start, measure.end, f"Your records name {len(seen)} {what if len(seen) == 1 else {'place': 'places', 'party': 'parties'}[what]}: {', '.join(shown[:6])}{tail}.", rows)
+        if names:
+            wanted = [" ".join(core_name(tuple(n.key.removeprefix("memo:").split()))) for n in names]
+            if not all(any(w == s or (" " + s + " ").find(" " + w + " ") >= 0 for s in seen) for w in wanted) or len(set(wanted)) != number:
+                return self._problem("PLACE_DIFFERS" if measure.role == "places" else "PARTY_DIFFERS", measure.start, measure.end, f"Your records name {', '.join(shown[:6])}{tail}.", rows)
+        return True
+
+    # ── "$28,500 was wired to Delmar Imports SA" ──
+
+    def _claim_money(self, claim: Claim) -> _Finding:
+        value, is_total = claim.value
+        conds = claim.scope.conds
+        if claim.scope.lists:
+            return _UNKNOWN
+        amount = Cond("amount", value, value.start, value.end)
+        yes, maybe = self._select(conds)
+        label = self._label_for(conds)
+        if not self._covered(conds):
+            return self._missing((*conds, amount), label, (value.start, value.end)) if not value.bound else _UNKNOWN
+        rows = self._rows_of(yes)
+        hits = [r for r in rows if _money_agrees(value.currency, r) and _fits(value, r.amount)] if not is_total else []
+        when = self._when(conds)
+        repeated = [m for m in claim.scope.measures if m.role in ("count", "days") and (m.role == "count" or not m.value[1])]
+        sets = [hits] if repeated and hits else [[h] for h in hits] + ([rows] if len(rows) > 1 and not maybe and all(_money_agrees(value.currency, r) for r in rows) and _fits(value, _sum(rows), rounded=True) else [])
+        for chosen in sets:
+            answers = [self._measured(m, chosen, conds, label, when) for m in claim.scope.measures]
+            if all(a is True for a in answers):
+                return _Finding(True, tuple(chosen), counted=True)
+        if sets:
+            wrong = [a for m in claim.scope.measures for a in [self._measured(m, sets[-1], conds, label, when)] if isinstance(a, Problem)]
+            return _Finding(False, (), tuple(wrong)) if wrong and len(sets) == 1 else _UNKNOWN
+        if maybe:
+            return _UNKNOWN
+        if not rows:
+            return self._missing((*conds, amount), label, (value.start, value.end))
+        same_money = [r for r in rows if _money_agrees(value.currency, r)]
+        if value.bound in ("over", "at_least") and _sum(same_money) < value.amount or not value.bound:
+            some = same_money[:14]
+            if len(same_money) > 14 and _sum(same_money) >= value.amount and not value.bound:
+                return _UNKNOWN
+            if not value.bound and any(_fits(value, _sum(c), rounded=True) for size in range(2, len(some)) for c in combinations(some, size)):
+                return _UNKNOWN
+            if len(rows) > 4 or (_sum(same_money) > value.amount and len(rows) > 3 and not any(c.kind == "day" for c in conds)):
+                exact = self._missing((*conds, amount), label, (value.start, value.end))
+                if exact.truth is False and exact.problems[0].code != "AMOUNT_DIFFERS":
+                    return exact
+            found = f"Your records show {self._some(rows, label)}{when}{say_rows(rows)}."
+            if len(rows) > 1:
+                found = found[:-1] + f", {say_money(_sum(same_money), rows[0].currency)} together."
+            return _Finding(False, (), (self._problem("AMOUNT_DIFFERS", value.start, value.end, found, rows),))
+        return _UNKNOWN
+
+    @staticmethod
+    def _label_for(conds: Iterable[Cond]) -> str:
+        kinds = next((c.value for c in conds if c.kind == "method"), None)
+        way = next((c.value for c in conds if c.kind == "way"), None)
+        if kinds == CASH_KINDS and way is not None:
+            return "cash deposit" if way else "cash withdrawal"
+        if kinds is not None and len(kinds) == 1:
+            return KIND_LABELS[next(iter(kinds))]
+        return "transaction"
+
+    # ── other kinds of claim ──
+
+    def _claim_followed(self, claim: Claim) -> _Finding:
+        """ "Each deposit was followed by an outgoing wire the next day"."""
+        subject, rel = claim.group, claim.value
+        assert subject is not None
+        rows = next((r for r in (self._denoted(subject, m) for m in subject.meanings) if r), None)
+        if not rows or rel.unit != "day" or self.narrowed:
+            return _UNKNOWN
+        yes, maybe = self._select((*claim.other.conds, *claim.other.meanings[0]))
+        after = self._rows_of(yes)
+        alone = [r for r in rows if not any(rel.low <= (a.day - r.day).days <= rel.high for a in after)]
+        if not alone:
+            return _Finding(True, (*rows, *(a for a in after if any(rel.low <= (a.day - r.day).days <= rel.high for r in rows))), counted=True)
+        if maybe or not all(self.records.covers(r.day + timedelta(days=rel.low), r.day + timedelta(days=max(rel.low, 0))) for r in alone):
+            return _UNKNOWN
+        first = alone[0]
+        found = f"Your records show no {claim.other.label} like that after the one for {say_money(first.amount, first.currency)} on {say_day(first.day)}{say_rows([first])}."
+        return _Finding(False, (), (self._problem("NOT_FOLLOWED", claim.other.start, claim.other.end, found, alone),))
+
+    def _claim_only_party(self, claim: Claim) -> _Finding:
+        """ "Samuel Okonjo was the only payee located in the United States"."""
+        if self.narrowed:
+            return _UNKNOWN
+        way = Cond("way", claim.value == "from")
+        yes, maybe = self._select((way, *claim.scope.conds))
+        rows = self._rows_of(yes)
+        parties = {self.records.party_of(r) for r in rows}
+        name: Name = claim.other
+        if maybe or not rows or None in parties or name.unclear:
+            return _UNKNOWN
+        own = [r for r in rows if self._involves("party", name, r)]
+        if own and len(parties) == 1:
+            return _Finding(True, tuple(own), counted=True)
+        if not own:
+            return _UNKNOWN
+        others = sorted({self.records.display.get(p or "", (p or "").title()) for p in parties} - {name.label})
+        return _Finding(False, (), (self._problem("NUMBER_DIFFERS", claim.start, claim.end, f"Your records also name {', '.join(others[:4])}.", rows),))
+
+    def _claim_same(self, claim: Claim) -> _Finding:
+        """ "The largest single debit was the $28,500 wire to Delmar Imports SA"."""
+        others: Sequence[Group] = claim.other
+        listed: list[Row] = []
+        for group in others:
+            rows = next((r for r in (self._denoted(group, m) for m in group.meanings) if r), None)
+            if rows is None:
+                if any(self._select((*group.conds, *m))[1] for m in group.meanings) or group.number is not None:
+                    return _UNKNOWN
+                return self._missing((*group.conds, *group.meanings[0]), group.label, group.head)
+            if group.pick == "" and len(rows) > 1 and group.number is None:
+                rows = [r for r in rows if not claim.group or r in (self._denoted(claim.group, claim.group.meanings[0]) or [])] or rows
+                if len(rows) > 1:
+                    return _UNKNOWN
+            listed += rows
+        if claim.group is None:
+            if not self.before:
+                return _UNKNOWN
+            if set(self.before) & set(listed):
+                return _Finding(True, self.before, counted=True)
+            first = listed[0]
+            return _Finding(False, (), (self._problem("EXTREME_DIFFERS", others[0].start, others[0].end, f"In your records that is {say_money(first.amount, first.currency)} on {say_day(first.day)}{say_rows([first])}.", [first]),))
+        subject = claim.group
+        if self.narrowed and (subject.pick or subject.quant == "only"):
+            return _UNKNOWN
+        found = [self._denoted(subject, m) for m in subject.meanings]
+        for rows in found:
+            if rows and (set(r.record_id for r in rows) == {r.record_id for r in listed} or (subject.pick and len(listed) == 1 and listed[0] in rows)):
+                return _Finding(True, tuple(listed), counted=True)
+        if any(rows is None for rows in found):
+            return _UNKNOWN
+        actual = found[0]
+        if not actual:
+            return self._missing((*subject.conds, *subject.meanings[0]), subject.label, subject.head)
+        if subject.quant == "only":
+            extra = [r for r in actual if r not in listed]
+            if extra and all(r in actual for r in listed):
+                return _Finding(False, (), (self._problem("LEFT_OUT", subject.start, subject.head[1], f"Your records also show {self._some(extra, subject.label)}{say_rows(extra)}.", extra),))
+        if len(actual) == 1 and (subject.pick or subject.quant == "the"):
+            first = actual[0]
+            what = f"the {subject.pick} {subject.label}" if subject.pick else "it"
+            wanted = others[0]
+            return _Finding(False, (), (self._problem("EXTREME_DIFFERS", wanted.start, wanted.end, f"In your records {what} is {say_money(first.amount, first.currency)} on {say_day(first.day)}{say_rows([first])}.", [first]),))
+        picked = next((g for g in others if g.pick), None)
+        if picked is not None and listed:
+            first = listed[0]
+            return _Finding(False, (), (self._problem("EXTREME_DIFFERS", picked.start, picked.end, f"In your records the {picked.pick} {picked.label} is {say_money(first.amount, first.currency)} on {say_day(first.day)}{say_rows([first])}.", [first]),))
+        return _UNKNOWN
+
+    def _claim_share(self, claim: Claim) -> _Finding:
+        """ "Cash made up about 94% of everything credited to the account"."""
+        whole = claim.group
+        assert whole is not None
+        percent, near = claim.value
+        named = [g for g in (whole, claim.other) if g is not None]
+        if self.narrowed or any((g.bits.measures or g.bits.lists) and not any(self._denoted(replace(g, quant="bare"), m) for m in g.meanings) for g in named):
+            return _UNKNOWN
+        for meaning in whole.meanings:
+            base = (*whole.conds, *meaning)
+            yes, maybe = self._select(base)
+            if maybe or not self._covered(base):
+                continue
+            rows = self._rows_of(yes)
+            if claim.other is not None:
+                part: Group = claim.other
+                conds = [(*base, *part.conds, *m) for m in part.meanings]
+            else:
+                conds = [(*base, *claim.scope.conds)]
+            for wanted in conds:
+                some, unsure = self._select(wanted)
+                if unsure or not rows or len({r.currency for r in rows}) > 1:
+                    continue
+                chosen = self._rows_of(some)
+                if claim.other is not None and claim.other.number is not None and len(chosen) != claim.other.number:
+                    continue
+                share = _sum(chosen) * 100 / _sum(rows)
+                if isinstance(near, str):
+                    if _NumberBounds[near](percent, share):
+                        return _Finding(True, tuple(chosen or rows), counted=True)
+                    if len(whole.meanings) == 1:
+                        found = f"In your records it is {share.quantize(Decimal('0.1'))} percent: {say_money(_sum(chosen), rows[0].currency)} of {say_money(_sum(rows), rows[0].currency)}."
+                        return _Finding(False, (), (self._problem("SHARE_DIFFERS", claim.start, claim.end, found, chosen),))
+                    continue
+                slack = Decimal("2.5") if near and percent % 1 != 0 or (near and percent in (25, 50, 75)) else Decimal(1) if near else Decimal("0.5")
+                if abs(share - percent) <= slack:
+                    return _Finding(True, tuple(chosen or rows), counted=True)
+                if meaning == whole.meanings[0] and abs(share - percent) > 5:
+                    found = f"In your records it is {share.quantize(Decimal('0.1'))} percent: {say_money(_sum(chosen), rows[0].currency)} of {say_money(_sum(rows), rows[0].currency)}."
+                    last = _Finding(False, (), (self._problem("SHARE_DIFFERS", claim.start, claim.end, found, chosen),))
+                    return last if len(whole.meanings) == 1 else _UNKNOWN
+        return _UNKNOWN
+
+    def _claim_parts(self, claim: Claim) -> _Finding:
+        """ ", of which $13,200 went to Quillfeather and $7,150 to Brightwick"."""
+        if self.narrowed or not self.before:
+            return _UNKNOWN
+        for conds in claim.other:
+            value: Value = next(c.value for c in conds if c.kind == "amount")
+            rest = [c for c in conds if c.kind != "amount"]
+            rows = [r for r in self.before if all(self._mask(c)[0] >> self.rows.index(r) & 1 for c in rest)]
+            if any(self._mask(c)[1] for c in rest) or not rest:
+                return _UNKNOWN
+            if not _fits(value, _sum(rows), rounded=True):
+                found = f"Your records show {say_money(_sum(rows), self.before[0].currency)}{say_rows(rows)}."
+                return _Finding(False, (), (self._problem("TOTAL_DIFFERS", value.start, value.end, found, rows),))
+        return _Finding(True, self.before, counted=True)
+
+    def _claim_beyond(self, claim: Claim) -> _Finding:
+        """ "which was larger than any of the wires sent to Brightwater"."""
+        others = next((r for r in (self._denoted(claim.other, m) for m in claim.other.meanings) if r), None)
+        if self.narrowed or not others or len(self.before) != 1:
+            return _UNKNOWN
+        one = self.before[0]
+        rest = [r for r in others if r is not one]
+        if not rest or len({r.currency for r in (*rest, one)}) > 1:
+            return _UNKNOWN
+        if all((one.amount > r.amount) if claim.value else (one.amount < r.amount) for r in rest):
+            return _Finding(True, (one,), counted=True)
+        worst = max(rest, key=lambda r: r.amount) if claim.value else min(rest, key=lambda r: r.amount)
+        found = f"Your records show {say_money(one.amount, one.currency)} against {say_money(worst.amount, worst.currency)} on {say_day(worst.day)}{say_rows([worst])}."
+        return _Finding(False, (), (self._problem("COMPARISON_WRONG", claim.start, claim.end, found, [one, worst]),))
+
+    def _claim_more(self, claim: Claim) -> _Finding:
+        if self.narrowed:
+            return _UNKNOWN
+        sides: list[tuple[Decimal, list[Row]]] = []
+        for conds in claim.other[:2]:
+            yes, maybe = self._select((*claim.scope.conds, *conds))
+            rows = self._rows_of(yes)
+            if maybe or len({r.currency for r in rows}) > 1:
+                return _UNKNOWN
+            sides.append((_sum(rows), rows))
+        (left, left_rows), (right, right_rows) = sides
+        if left == right:
+            return _UNKNOWN
+        currency = (left_rows or right_rows)[0].currency
+        for stated, actual, rows in zip(claim.other[2:4], (left, right), (left_rows, right_rows), strict=False):
+            if stated is not None and not _fits(stated, actual, rounded=True):
+                return _Finding(False, (), (self._problem("TOTAL_DIFFERS", stated.start, stated.end, f"Your records show {say_money(actual, currency)}{say_rows(rows)}.", rows),))
+        if (left > right) == claim.value:
+            gap: Value | None = claim.other[4] if len(claim.other) > 4 else None
+            if gap is not None and not _fits(gap, abs(left - right), rounded=True):
+                found = f"Your records show {say_money(left, currency)} against {say_money(right, currency)}, a difference of {say_money(abs(left - right), currency)}."
+                return _Finding(False, (), (self._problem("COMPARISON_WRONG", gap.start, gap.end, found),))
+            return _Finding(True, (*left_rows, *right_rows), counted=True)
+        return _Finding(False, (), (self._problem("COMPARISON_WRONG", claim.start, claim.end, f"Your records show {say_money(left, currency)} against {say_money(right, currency)}."),))
+
+    def _claim_balance(self, claim: Claim) -> _Finding:
+        value: Value = claim.value
+        if self.narrowed and not claim.scope.conds:
+            return _UNKNOWN  # "the balance stood at ...", with the words that say when not understood
+        after = next((c.value for c in claim.scope.conds if c.kind == "rel"), None)
+        if any(c.kind not in ("rel", "day") for c in claim.scope.conds) or claim.scope.measures or claim.scope.lists:
+            return _UNKNOWN
+        if after is not None:
+            anchors = self.before if after.anchor is None else self._event_rows(after.anchor)
+            spans = [c.value for c in claim.scope.conds if c.kind == "day"]
+            if any(not all(a <= r.day <= b for a, b in spans) for r in anchors):
+                return _UNKNOWN
+            row = max(anchors, key=lambda r: self.rows.index(r)) if anchors else None
+            if row is not None and after.unit == "order" and after.high <= 0:  # the balance before something happened
+                row = min(anchors, key=lambda r: self.rows.index(r))
+                if row.balance is None or row.inflow is None:
+                    return _UNKNOWN
+                earlier_balance = row.balance - row.amount if row.inflow else row.balance + row.amount
+                if _fits(value, earlier_balance, rounded=True):
+                    return _Finding(True, (row,), counted=True)
+                return _Finding(False, (), (self._problem("BALANCE_DIFFERS", value.start, value.end, f"Your records show a balance of {say_money(earlier_balance, row.currency)} before that{say_rows([row])}.", [row]),))
+        else:
+            days = [c.value[1] for c in claim.scope.conds if c.kind == "day"]
+            earlier = [r for r in self.rows if not days or r.day <= min(days)]
+            row = earlier[-1] if earlier and (not days or self.records.covers(min(days), min(days))) else None
+        if row is None or row.balance is None:
+            return _UNKNOWN
+        if _fits(value, row.balance, rounded=True):
+            return _Finding(True, (row,), counted=True)
+        same_day = [r for r in self.rows if r.day == row.day and r.balance is not None and _fits(value, r.balance, rounded=True)]
+        if same_day:
+            return _Finding(True, (same_day[-1],), counted=True)
+        return _Finding(False, (), (self._problem("BALANCE_DIFFERS", value.start, value.end, f"Your records show a balance of {say_money(row.balance, row.currency)} after {say_day(row.day)}{say_rows([row])}.", [row]),))
+
+    def _claim_extreme_balance(self, claim: Claim) -> _Finding:
+        """ "The highest balance was $6,835.23, reached on September 2"."""
+        value, highest = claim.value
+        known = [r for r in self.rows if r.balance is not None]
+        if len(known) < len(self.rows) or not known or self.narrowed or any(c.kind != "day" for c in claim.scope.conds) or claim.scope.measures or claim.scope.lists:
+            return _UNKNOWN
+        edge = (max if highest else min)(r.balance or Decimal(0) for r in known)
+        at = [r for r in known if r.balance == edge]
+        days = [c.value for c in claim.scope.conds]
+        if value.bound:
+            if days or _fits(value, edge):
+                return _UNKNOWN if days else _Finding(True, tuple(at[:1]), counted=True)
+        elif _fits(value, edge, rounded=True) and any(all(a <= r.day <= b for a, b in days) for r in at):
+            return _Finding(True, tuple(at[:1]), counted=True)
+        found = f"In your records the {'highest' if highest else 'lowest'} balance is {say_money(edge, at[0].currency)} on {say_day(at[0].day)}{say_rows(at[:1])}."
+        return _Finding(False, (), (self._problem("BALANCE_DIFFERS", value.start, value.end, found, at[:1]),))
+
+    def _claim_balance_move(self, claim: Claim) -> _Finding:
+        """ "The balance fell from $23,739.34 to $4,739.34 on March 15"."""
+        spans = [c.value for c in claim.scope.conds if c.kind == "day"]
+        if len(spans) != 1 or len(spans) != len(claim.scope.conds) or claim.scope.measures or claim.scope.lists:
+            return _UNKNOWN
+        rows = [r for r in self.rows if spans[0][0] <= r.day <= spans[0][1]]
+        if not rows or any(r.balance is None or r.inflow is None for r in rows):
+            return _UNKNOWN
+        before, after = claim.value
+        opened = (rows[0].balance or Decimal(0)) + (-rows[0].amount if rows[0].inflow else rows[0].amount)
+        closed = rows[-1].balance or Decimal(0)
+        steps = [opened, *(r.balance or Decimal(0) for r in rows)]
+        if (_fits(before, opened, rounded=True) and _fits(after, closed, rounded=True)) or any(_fits(before, a, rounded=True) and _fits(after, b, rounded=True) for a, b in zip(steps, steps[1:], strict=False)):
+            return _Finding(True, tuple(rows), counted=True)
+        found = f"In your records it went from {say_money(opened, rows[0].currency)} to {say_money(closed, rows[0].currency)}{say_rows(rows)}."
+        return _Finding(False, (), (self._problem("BALANCE_DIFFERS", before.start, after.end, found, rows),))
+
+    def _claim_only_parties(self, claim: Claim) -> _Finding:
+        """ "The Zelle senders were Darnell Okafor-Reyes, Priya Lindqvist and Walter Abernathy"."""
+        group = claim.group
+        assert group is not None
+        names, complete = claim.other
+        yes, maybe = self._select((*group.conds, Cond("way", claim.value == "from")))
+        rows = self._rows_of(yes)
+        if maybe or not rows or self.narrowed or any(n.unclear for n in names):
+            return _UNKNOWN
+        without = [n for n in names if not any(self._involves(claim.value, n, r) for r in rows)]
+        extra = [r for r in rows if not any(self._involves(claim.value, n, r) for n in names)]
+        if not without and (not extra or not complete):
+            return _Finding(True, tuple(rows), counted=True)
+        if without:
+            return _Finding(False, (), (self._problem("PARTY_DIFFERS", claim.start, claim.end, f"Your records show no such payment with {without[0].label}."),))
+        shown = ", ".join(sorted({self._other_side(r) for r in extra} - {""})[:4])
+        return _Finding(False, (), (self._problem("LEFT_OUT", claim.start, claim.end, f"Your records also name {shown or 'others'}{say_rows(extra)}.", extra),))
+
+    def _claim_overdrawn(self, claim: Claim) -> _Finding:
+        days = [c.value for c in claim.scope.conds if c.kind == "day"]
+        rows = [r for r in self.rows if not days or r.day <= min(d[1] for d in days)]
+        if not rows or any(r.balance is None for r in rows):
+            return _UNKNOWN
+        below = [r for r in rows if r.balance is not None and r.balance < 0]
+        if bool(below) == claim.value:
+            return _Finding(True, tuple(below or rows[-1:]), counted=True)
+        lowest = min(rows, key=lambda r: r.balance or Decimal(0))
+        return _Finding(False, (), (self._problem("BALANCE_DIFFERS", claim.start, claim.end, f"The lowest balance in your records until then is {say_money(lowest.balance or Decimal(0), lowest.currency)} on {say_day(lowest.day)}{say_rows([lowest])}.", [lowest]),))
+
+    def _claim_located(self, claim: Claim) -> _Finding:
+        name, cond, *rest = claim.other
+        codes, _, outside = cond.value
+        recorded = self.records.countries_of(frozenset({name.key}))
+        if not recorded or name.unclear:
+            return _UNKNOWN
+        kind = self.records.party_types.get(name.key)
+        if rest and ((rest[0] in ("individual", "person")) != (kind == "PERSON") or kind not in ("PERSON", "BUSINESS")):
+            return _UNKNOWN
+        rows = tuple(r for r in self.rows if name.key in r.source | r.target)[:50]
+        if bool(recorded & set(codes)) != outside:
+            return _Finding(True, rows)
+        return _Finding(False, (), (self._problem("PLACE_DIFFERS", cond.start, cond.end, f"Your records give {' and '.join(sorted(country_name(c) for c in recorded))}.", rows),))
+
+
+    def _claim_role_located(self, claim: Claim) -> _Finding:
+        """ "The receiving account belongs to a company in the Cayman Islands"."""
+        cond, kind = claim.other
+        codes, _, outside = cond.value
+        keys = {k for r in self.rows for k in (r.target if claim.value == "to" else r.source) if k != HOME and not k.startswith("account:")}
+        places = {k: self.records.countries_of(frozenset({k})) for k in keys}
+        if not keys or not all(places.values()):
+            return _UNKNOWN
+        if kind and any(self.records.party_types.get(k) != ("PERSON" if kind in ("individual", "person") else "BUSINESS") for k in keys):
+            return _UNKNOWN
+        inside = [bool(found & set(codes)) != outside for found in places.values()]
+        if all(inside):
+            return _Finding(True, tuple(r for r in self.rows if keys & (r.source | r.target))[:50])
+        if any(inside):
+            return _UNKNOWN
+        shown = " and ".join(sorted({country_name(c) for found in places.values() for c in found}))
+        return _Finding(False, (), (self._problem("PLACE_DIFFERS", cond.start, cond.end, f"Your records give {shown}."),))
+
+
+# ── One sentence ─────────────────────────────────────────────────────────────────────────────────
+
+_HEDGE_RE = re.compile(
+    r"\b(?:attempt\w*|tried|trying|plan\w*|intend\w*|request\w*|would|could|might|should|expect\w*|anticipat\w+|alleged\w*|reported\w*|appear\w*|seem\w*|suspect\w*|believ\w+|declin\w+|refus\w+|"
+    r"cancel\w*|revers\w+|returned|reject\w*|fail\w*|propos\w+|if|whether|unless|typical\w*|usual\w*|normal\w*|claim\w*|stated|said|told|according|instructed|advised|asked|supposed\w*|presum\w+|"
+    r"possib\w+|potential\w*|previous\w*|prior|another|other|others|additional|not|no|never|none|neither|nor|without|cannot|except|excluding|only|nothing|rather|instead|recall\w*|void\w*|stopped|"
+    r"bounced|declared|promised|scheduled|estimated|projected|denied|disputed)\b|n't\b|\"",
+    re.IGNORECASE,
+)
+
+
+def _judge_reading(judge: _Judge, claims: Sequence[Claim]) -> tuple[bool | None, list[Row], list[Problem], list[bool | None]]:
+    judge.before, judge.used = (), set()
+    rows: list[Row] = []
+    problems: list[Problem] = []
+    truths: list[bool | None] = []
+    for claim in claims:
+        finding = judge.claim(claim)
+        truths.append(finding.truth)
+        rows += finding.rows
+        problems += finding.problems
+    truth = False if False in truths else None if None in truths else True
+    return truth, rows, problems, truths
+
+
+@dataclass(frozen=True)
+class _Verdict:
+    status: Status
+    reason: str
+    rows: tuple[Row, ...] = ()
+    problems: tuple[Problem, ...] = ()
+    confirmed: tuple[tuple[int, int], ...] = ()
+    unconfirmed: tuple[tuple[int, int], ...] = ()
+    claims: tuple[Claim, ...] = ()
+
+
+def _judge_sentence(judge: _Judge, tokens: Sequence[Token], parser: Parser, start: int, end: int) -> _Verdict:
+    """Try every reading of a sentence. One reading that agrees is enough; a contradiction needs all of them to fail."""
+    readings: list[tuple[bool | None, list[Row], list[Problem], list[bool | None], tuple[Claim, ...]]] = []
+    seen: set[tuple[Claim, ...]] = set()
+    try:
+        for claims in parser.sentences():
+            if claims in seen:
+                continue
+            seen.add(claims)
+            truth, rows, problems, truths = _judge_reading(judge, claims)
+            if truth:
+                return _Verdict("MATCHES", "Agrees with your records.", tuple(dict.fromkeys(rows)), (), ((start, end),), (), claims)
+            readings.append((truth, rows, problems, truths, claims))
+            if len(readings) >= MAX_READINGS:
+                break
+    except TooLong:
+        pass
+    failed = [r for r in readings if r[0] is False]
+    if readings and failed and len(failed) == len(readings):
+        best = min(failed, key=lambda r: (len(r[2]), len(r[4])))
+        return _Verdict("CONTRADICTS", best[2][0].found if best[2] else "", tuple(dict.fromkeys(best[1])), tuple(best[2]), (), (), best[4])
+    if readings:
+        best = max(readings, key=lambda r: sum(t is True for t in r[3]))
+        done = [(c.start, c.end) for c, t in zip(best[4], best[3], strict=True) if t]
+        left = [(c.start, c.end) for c, t in zip(best[4], best[3], strict=True) if not t]
+        reason = "Part of it agrees with your records. The rest they do not show." if done else "Your records do not show this either way."
+        return _Verdict("NEEDS_A_PERSON", reason, tuple(dict.fromkeys(best[1])) if done else (), (), tuple(done), tuple(left), best[4])
+    return _judge_parts(judge, tokens, parser, start, end)
+
+
+def _judge_parts(judge: _Judge, tokens: Sequence[Token], parser: Parser, start: int, end: int) -> _Verdict:
+    """The sentence has words the grammar does not know. Parts of it may still be plainly wrong."""
+    known = VOCABULARY | GLUE | judge.records.memo_words
+    strange = [(t.start, t.end) for t in tokens if t.kind == "w" and t.text not in known and t.text != "'s"]
+    if not strange:
+        strange_words: tuple[tuple[int, int], ...] = ()
+    else:
+        strange_words = _merge(strange, judge.flat)
+    problems: list[Problem] = []
+    confirmed: list[tuple[int, int]] = []
+    rows: list[Row] = []
+    judge.narrowed = True
+    try:
+        if _HEDGE_RE.search(judge.flat[start:end]) is None:
+            opinions = [t for t in tokens if JUDGEMENT_RE.fullmatch(t.text)]
+            if opinions and all(any(t.start == a for t in opinions) for a, _ in strange):
+                truth, rows, problems = _judge_calmly(judge, [t for t in tokens if t not in opinions], parser)
+                if truth:
+                    words = ", ".join(f'"{judge.flat[t.start : t.end]}"' for t in opinions[:3])
+                    return _Verdict("NEEDS_A_PERSON", f"The figures agree with your records. Whether {words} is the right word is for a person to say.", tuple(dict.fromkeys(rows)), (), ((start, end),),
+                                    tuple((t.start, t.end) for t in opinions))
+            if not problems:
+                rows, problems = _judge_a_list(judge, tokens, parser)
+            if not problems and not rows:
+                rows, problems, confirmed = _judge_islands(judge, tokens, parser, strange)
+    finally:
+        judge.narrowed = False
+    evidence = tuple(dict.fromkeys(rows))
+    if problems:
+        return _Verdict("CONTRADICTS", problems[0].found, evidence, tuple(problems), tuple(confirmed), strange_words)
+    if strange_words:
+        words = ", ".join(f'"{judge.flat[a:b]}"' for a, b in strange_words[:4]) + ("." if len(strange_words) <= 4 else ", and more.")
+        lead = "Part of it agrees with your records. They" if confirmed or evidence else "Your records"
+        return _Verdict("NEEDS_A_PERSON", f"{lead} do not show: {words}", evidence, (), tuple(confirmed), strange_words)
+    return _Verdict("NEEDS_A_PERSON", "I could not work out what this sentence claims. Please compare it by hand.", evidence, (), tuple(confirmed), ((start, end),))
+
+
+def _again(parser: Parser, tokens: Sequence[Token]) -> Parser:
+    return Parser(tokens, printed=parser.printed, home_known=parser.home_known, pronoun_safe=parser.pronoun_safe, memo_words=parser.memo_words, inherited=parser.inherited, period=parser.inherited_period, account_words=parser.account_words)
+
+
+def _judge_calmly(judge: _Judge, tokens: Sequence[Token], parser: Parser) -> tuple[bool | None, list[Row], list[Problem]]:
+    """The same sentence without its words of judgement: "structured", "suspicious"."""
+    if not tokens:
+        return None, [], []
+    wrong: list[Problem] = []
+    readings = 0
+    try:
+        for claims in _again(parser, tokens).sentences():
+            truth, rows, problems, _ = _judge_reading(judge, claims)
+            if truth:
+                return True, rows, []
+            readings += 1
+            if truth is None:
+                wrong = []
+                break
+            wrong = wrong or problems
+            if readings >= MAX_READINGS:
+                break
+    except TooLong:
+        return None, [], []
+    return (False, [], wrong) if wrong else (None, [], [])
+
+
+def _judge_a_list(judge: _Judge, tokens: Sequence[Token], parser: Parser) -> tuple[list[Row], list[Problem]]:
+    """ "Checks payable to Doe's Auto Sales were as follows: 06/04 $9,800; 06/05 $9,800": every entry must exist."""
+    colon = next((i for i, t in enumerate(tokens) if t.text == ":"), None)
+    if colon is None:
+        return [], []
+    fresh = _again(parser, tokens)
+    try:
+        entries = next((found for found, j in fresh.items(colon + 1) if fresh.is_end(j)), None)
+        if entries is None or not all({"amount", "day"} <= {c.kind for c in entry} for entry in entries):
+            return [], []
+        named = [g for i in range(colon) for g, _ in fresh.group(i, ()) if g.label != "transaction" and g.end <= tokens[colon].start]
+    except TooLong:
+        return [], []
+    if not named:
+        return [], []
+    head = named[0]
+    found = Items(entries, tokens[colon + 1].start, tokens[-1].end)
+    group = replace(head, quant="bare", number=None, whole=None, pick="", bits=Bits(), conds=tuple(c for c in head.conds if c.kind in ("way", "method", "day")))
+    finding = judge.claim(Claim("rows", head.start, tokens[-1].end, group, Bits(lists=(found,))))
+    return list(finding.rows), list(finding.problems) if finding.truth is False else []
+
+
+def _judge_islands(judge: _Judge, tokens: Sequence[Token], parser: Parser, strange: Sequence[tuple[int, int]]) -> tuple[list[Row], list[Problem], list[tuple[int, int]]]:
+    """Clauses that can be read on their own, between words that cannot."""
+    rows: list[Row] = []
+    problems: list[Problem] = []
+    confirmed: list[tuple[int, int]] = []
+    position = 0
+    for begin in [0, *(i + 1 for i, t in enumerate(tokens) if t.text in (",", ";", ":", "and", "while", "but"))]:
+        if begin < position or begin >= len(tokens):
+            continue
+        longest, claims = 0, list[Claim]()
+        parser.steps = 0
+        try:
+            for claim, j in parser.clause(begin, ()):
+                stops = j >= len(tokens) or tokens[j].kind != "w" or tokens[j].text in _AFTER_A_CLAUSE
+                if stops and j - begin >= 3 and j >= longest:
+                    claims = [*claims, claim] if j == longest else [claim]
+                    longest = j
+        except TooLong:
+            continue
+        if not claims:
+            continue
+        clean_start = begin == 0 or begin == position + 1 or (begin == position + 2 and tokens[begin - 1].text in ("and", "while", "but"))
+        clean_end = longest >= len(tokens) or tokens[longest].kind in ".;" or (longest + 1 < len(tokens) and tokens[longest].text == "," and tokens[longest + 1].text in ("and", "while", "but"))
+        judge.narrowed = not (clean_start and clean_end)
+        position = longest
+        answers = [_judge_reading(judge, (c,)) for c in dict.fromkeys(claims)]
+        # "a dividend and [an interest payment, which together came to ...]": a part that starts in the middle may lack half
+        # of its subject, and one that counts time from another event may count from the wrong one.
+        apart = begin >= 1 and (tokens[begin - 1].text == ";" or (begin >= 2 and tokens[begin - 1].text in ("and", "while", "but") and tokens[begin - 2].text == ","))
+        plain_event = all((c.form == "money" and not c.scope.measures) or (c.group is not None and c.group.quant == "a" and not c.group.bits.measures and not c.scope.measures) for c in claims)
+        timed = any(x.kind == "rel" for c in claims for x in _every_cond(c))
+        firm = not timed and (clean_start or (apart and plain_event))
+        agreed = next((a for a in answers if a[0]), None)
+        if agreed is not None:
+            confirmed.append((claims[0].start, claims[0].end))
+            rows += agreed[1]
+        elif firm and all(a[0] is False for a in answers):
+            problems += answers[0][2]
+    return rows, problems, confirmed
+
+
+def _every_cond(claim: Claim) -> list[Cond]:
+    parts = claim.other if isinstance(claim.other, tuple) else ()
+    return [*claim.scope.conds, *(claim.group.conds if claim.group is not None else ()), *(x for p in parts if isinstance(p, Claim) for x in _every_cond(p))]
+
+
+_AFTER_A_CLAUSE = frozenset("and while but as for by which who to from after before with in at because since although though when where during through despite resulting".split())
+
+
+# ── The whole report ─────────────────────────────────────────────────────────────────────────────
+
+
+def _merge(spans: Iterable[tuple[int, int]], flat: str) -> tuple[tuple[int, int], ...]:
+    out: list[tuple[int, int]] = []
+    for start, end in sorted(set(spans)):
+        if out and (start <= out[-1][1] or not flat[out[-1][1] : start].strip(" ,")):
+            out[-1] = (out[-1][0], max(out[-1][1], end))
+        else:
+            out.append((start, end))
+    return tuple(out)
+
+
+def _is_heading(flat: str, piece: Piece, reading: Reading) -> bool:
+    body = flat[piece.start : piece.end]
+    if any(f.kind in ("MONEY", "DAY", "SPAN", "PARTY", "ACCOUNT", "COUNTRY", "NUMBER") for f in reading.facts):
+        return False
+    words = [w.lower() for w in re.findall(r"[A-Za-z]+", body)]
+    return not words or (len(words) <= 9 and set(words) <= HEADING_WORDS and not body.rstrip().endswith("."))
+
+
+def check_report(
+    text: str,
+    ledger: CanonicalLedger | None = None,
+    *,
+    subject_id: str | None = None,
+    holder: str | None = None,
+    account_number: str | None = None,
+) -> ReportCheck:
+    """Check every statement of a written report. Without records, only contradictions inside the report are found."""
+    records = Records(ledger, subject_id=subject_id, holder=holder, account_number=account_number) if ledger is not None else None
+    return check_text(text, records)
+
+
+def check_text(text: str, records: Records | None) -> ReportCheck:
+    """The same check with records that are already arranged, for callers with many texts and one ledger."""
+    if not text.strip():
+        raise ValueError("The report is empty")
+    if len(text) > MAX_REPORT_CHARACTERS:
+        raise ValueError(f"The report is longer than {MAX_REPORT_CHARACTERS:,} characters")
+    flat = plain(text)
+    pieces = split_statements(text)
+    reader = StatementReader()
+    covered = (records.first, records.last) if records is not None and records.first is not None and records.last is not None else None
+
+    readings: list[Reading] = []
+    values: list[list[Any]] = []
+    year: int | None = None
+    for index, piece in enumerate(pieces):
+        facts = reader.read(flat, piece.start, piece.end)
+        after = settle_years(facts, covered=covered, fallback_year=year)
+        readings.append(Reading.of(flat, index, piece, join_date_ranges(flat, facts)))
+        plainly = reader.read(flat, piece.start, piece.end, only_values=True)
+        settle_years(plainly, covered=covered, fallback_year=year)
+        values.append([f for f in join_date_ranges(flat, plainly) if f.kind != "RANGE"])
+        year = after
+    inside: dict[int, list[Problem]] = {}
+    for index, problem in find_contradictions(flat, readings):
+        inside.setdefault(index, []).append(problem)
+
+    hidden = hidden_characters(text)
+    accounts = {re.sub(r"\D", "", f.word)[-6:] for r in readings for f in r.facts if f.kind == "ACCOUNT"}
+    one_account = len(accounts) <= 1 or (records is not None and records.account_known)
+    judge = _Judge(flat, records) if records is not None else None
+
+    results: list[Statement] = []
+    mentioned: set[str] = set()
+    strangers: Counter[str] = Counter()
+    lead: tuple[int, Group | None, Cond | None] | None = None
+    listed: dict[int, list[Row]] = {}
+    pronoun_safe = True
+    for reading, facts in zip(readings, values, strict=True):
+        piece = reading.piece
+        body = text[piece.start : piece.end]
+        problems = list(inside.get(reading.index, []))
+        if _is_heading(flat, piece, reading) or (not problems and is_method_note(body)):
+            results.append(Statement(reading.index + 1, body, piece.start, piece.end, "NO_CLAIM", "Says nothing about the customer or the money."))
+            continue
+        if records is None or judge is None:
+            results.append(_without_records(reading, body, problems))
+            continue
+        tokens = tokenize(flat, piece.start, piece.end, facts, records)
+        under = lead if piece.item and lead is not None and piece.lead == lead[0] else None
+        parser = Parser(tokens, printed=records.printed, home_known=records.home_known, pronoun_safe=pronoun_safe, memo_words=records.memo_words, inherited=under[1] if under else None, period=under[2] if under else None,
+                        account_words=records.account_words)
+        verdict = _judge_sentence(judge, tokens, parser, piece.start, piece.end) if tokens else _Verdict("NEEDS_A_PERSON", "Your records do not show this either way.")
+        if piece.item and piece.lead is not None:
+            listed.setdefault(piece.lead, []).extend(verdict.rows)
+        names = [t.name for t in tokens if t.name is not None and not t.name.place]
+        if names:
+            pronoun_safe = names[-1].key == HOME
+        elif re.search(r"\b[A-Z][a-z]+\s+(?:[A-Z]\.\s+)?[A-Z][a-z]+\b", flat[piece.start : piece.end]):
+            pronoun_safe = False
+        if flat[piece.start : piece.end].rstrip().endswith(":"):
+            lead = (reading.index, *_lead_of(parser, reading))
+        concluded = _conclude(reading, body, verdict, problems, hidden, one_account)
+        results.append(replace(concluded, figures=_look_up(flat, tokens, records)) if concluded.status == "NEEDS_A_PERSON" else concluded)
+        strangers.update(_names_not_on_file(flat, piece, tokens))
+        mentioned.update(r.record_id for r in verdict.rows)
+
+    if records is not None:
+        results = _lists_left_out(results, readings, listed, records)
+    unmentioned = tuple(r.record_id for r in records.rows if r.record_id not in mentioned) if records is not None else ()
+    return ReportCheck(
+        tuple(results), len(records.rows) if records is not None else 0,
+        records.first.isoformat() if records is not None and records.first else None,
+        records.last.isoformat() if records is not None and records.last else None, unmentioned, records is not None,
+        tuple(name for name, _ in strangers.most_common(5)),
+    )
+
+
+def _look_up(flat: str, tokens: Sequence[Token], records: Records) -> tuple[Figure, ...]:
+    """Where each amount of an open sentence stands in the records, so that a person can settle it quickly."""
+    out: list[Figure] = []
+    for token in tokens:
+        fact = token.fact
+        if token.kind != "M" or fact is None or fact.problem:
+            continue
+        rows = [r for r in records.rows if r.amount == fact.amount and _money_agrees(fact.currency, r)]
+        if rows:
+            shown = "; ".join(f"{KIND_LABELS[r.kind]} on {say_day(r.day)}" for r in rows[:3]) + (f"; and {len(rows) - 3} more" if len(rows) > 3 else "")
+            found = f"{shown}{say_rows(rows)}"
+        else:
+            held = [r for r in records.rows if r.balance == fact.amount]
+            found = f"the balance after {say_day(held[0].day)}{say_rows(held[:1])}" if held else "no single transaction has this amount"
+            rows = held[:1]
+        out.append(Figure(token.start, token.end, flat[token.start : token.end], found, tuple(r.record_id for r in rows[:20])))
+    return tuple(out)
+
+
+_PROPER_RE = re.compile(r"[A-Z][\w'&.-]*(?:\s+(?:of|and|the|&)\s+[A-Z][\w'&.-]*|\s+[A-Z][\w'&.-]*)+")
+
+
+def _names_not_on_file(flat: str, piece: Piece, tokens: Sequence[Token]) -> set[str]:
+    """Names of two words or more that the records do not know, such as the holder of a statement that prints none."""
+    known = [(t.start, t.end) for t in tokens if t.kind != "w"]
+    out: set[str] = set()
+    for m in _PROPER_RE.finditer(flat, piece.start, piece.end):
+        name = re.sub(r"^(?:The|A|An|On|In|At|During|Between|From|When|After|Before|Mr|Mrs|Ms|Dr)\.?\s+", "", m.group(0)).rstrip(".")
+        if " " in name and not any(a < m.end() and m.start() < b for a, b in known) and not {w.lower() for w in name.split()} <= HEADING_WORDS | VOCABULARY:
+            out.add(name.removesuffix("'s"))
+    return out
+
+
+def _lead_of(parser: Parser, reading: Reading) -> tuple[Group | None, Cond | None]:
+    """What a line such as "The following wires were sent in June 2024:" hands down to the lines below it."""
+    parser.steps = 0
+    found: Group | None = None
+    try:
+        for begin in range(parser.n):
+            found = next((g for g, _ in parser.group(begin, ()) if g.label != "transaction" or g.quant != "bare"), None)
+            if found is not None:
+                break
+    except TooLong:
+        found = None
+    period = Cond("day", reading.period) if reading.period is not None else None
+    if found is not None:
+        found = replace(found, conds=tuple(c for c in found.conds if c.kind not in ("amount", "day", "rel")), number=None, whole=None, pick="", bits=Bits())
+    return found, period
+
+
+def _without_records(reading: Reading, body: str, problems: list[Problem]) -> Statement:
+    piece = reading.piece
+    if problems:
+        return Statement(reading.index + 1, body, piece.start, piece.end, "CONTRADICTS", problems[0].found, tuple(problems))
+    return Statement(reading.index + 1, body, piece.start, piece.end, "NEEDS_A_PERSON", "Not compared with any records yet.")
+
+
+def _conclude(reading: Reading, body: str, verdict: _Verdict, problems: list[Problem], hidden: Sequence[int], one_account: bool) -> Statement:
+    piece = reading.piece
+    unseen = [(i, i + 1) for i in hidden if piece.start <= i < piece.end]
+    evidence = tuple(r.record_id for r in verdict.rows)
+    if one_account:
+        problems = [*problems, *(p for p in verdict.problems if not any(p.start == q.start for q in problems))]
+    if problems:
+        ordered = tuple(sorted(problems, key=lambda p: (p.start, p.code)))
+        return Statement(reading.index + 1, body, piece.start, piece.end, "CONTRADICTS", ordered[0].found, ordered, verdict.confirmed, verdict.unconfirmed, evidence)
+    if verdict.status == "MATCHES" and not unseen and one_account and evidence:
+        return Statement(reading.index + 1, body, piece.start, piece.end, "MATCHES", verdict.reason, (), verdict.confirmed, (), evidence)
+    reason = "Contains characters a reader cannot see." if unseen else verdict.reason if verdict.status == "NEEDS_A_PERSON" else "The report speaks of more than one account, and these records are of one."
+    return Statement(reading.index + 1, body, piece.start, piece.end, "NEEDS_A_PERSON", reason, (), verdict.confirmed, (*verdict.unconfirmed, *unseen), evidence)
+
+
+def _lists_left_out(results: list[Statement], readings: Sequence[Reading], listed: Mapping[int, list[Row]], records: Records) -> list[Statement]:
+    """A list spread over several lines that claims to be complete, but leaves out a record."""
+    out = list(results)
+    for lead, rows in listed.items():
+        if len(rows) < 2:
+            continue
+        reading = readings[lead]
+        noun = next((c.noun.noun for c in reading.counted), None)
+        body = reading.piece
+        text = out[lead].text.lower()
+        if noun is None or not ("following" in text or "as follows" in text) or any(f.kind in ("NOT", "UNREAL") for f in reading.facts):
+            continue
+        first, last = reading.period or (min(r.day for r in rows), max(r.day for r in rows))
+        ids = {r.record_id for r in rows}
+        missing = [
+            r for r in records.rows
+            if r.record_id not in ids and first <= r.day <= last and (noun.kinds is None or r.kind in noun.kinds) and (noun.inflow is None or r.inflow == noun.inflow)
+        ]
+        if not missing or any(p.code == "LEFT_OUT" for p in out[lead].problems):
+            continue
+        named = "; ".join(f"{say_money(r.amount, r.currency)} on {say_day(r.day)}" for r in missing[:5])
+        found = f"The list below leaves out {say_count(len(missing), noun.label)} in your records: {named}."
+        problem = Problem("LEFT_OUT", body.start, body.end, re.sub(r"\s+", " ", out[lead].text), found, tuple(r.record_id for r in missing))
+        old = out[lead]
+        out[lead] = Statement(old.number, old.text, old.start, old.end, "CONTRADICTS", found, (*old.problems, problem), old.confirmed, old.unconfirmed, old.record_ids)
+    return out

@@ -1,0 +1,45 @@
+T|On January 12, 2021, the brokerage account received a wire of $45,000.00 from Osric Penhallow.
+T|Two trades, on January 13 and January 15, 2021, added 90,000 shares of Veltrona Mining Corp to the account at a combined cost of $38,700.00.
+F|On 01/15/2021, 60,000 shares of Veltrona Mining Corp were bought at $0.45 per share.
+U|Promotional messages on social media had driven up the price of Veltrona Mining Corp before the shares were sold.
+T|A block of 250,000 Veltrona shares was deposited into the account on January 20, 2021.
+T|The records show that four sales of Veltrona stock, executed between January 26 and February 24, 2021, generated proceeds of $266,100.00.
+F|The three wires to Tamsin Orrery were sent on January 28, February 5 and February 19, 2021.
+T|In total the account sold 340,000 Veltrona shares, the same number it had bought and received on deposit.
+U|Osric Penhallow is a close relative of the account holder.
+T|A review of the trade dates indicates that each of the four Veltrona sales was followed by an outgoing wire within three calendar days.
+F|The export lists five outgoing wires.
+T|Tamsin Orrery was the most frequent recipient of outgoing wires, collecting $113,000.00 through three payments of $30,000.00, $35,000.00 and $48,000.00.
+F|A wire of $57,500.00 was sent to Tamsin Orrery on February 25, 2021.
+T|Among all payments out of the account, the largest by value was a $57,500.00 wire to Kestrel Row Advisors Ltd.
+U|The 250,000 shares deposited on January 20, 2021 had been obtained from a company insider at no cost.
+F|Across four trades, sales of Veltrona stock brought in a combined $256,100.00.
+T|The sale price of Veltrona shares rose from $0.71 on January 26 to $0.93 on February 11, then fell to $0.64 on February 24.
+F|On February 17, 2021, $5,000.00 was sent by ACH from the account to Redmarsh Credit Union.
+T|ACH transfers to Redmarsh Credit Union were made on February 3 ($22,500.00) and March 11, 2021 ($15,000.00).
+U|Kestrel Row Advisors Ltd provided no advisory services in exchange for the $57,500.00 it was paid.
+F|The deposit of 250,000 Veltrona shares was recorded after the first sale of that stock.
+T|Wire fees of $25.00 were charged on four occasions, for a total of $100.00.
+T|Aside from Veltrona, the only stock purchased was Harcourt Vale Utilities, with 100 shares bought at $51.20 each on February 18, 2021.
+F|Veltrona shares were sold at prices ranging from $0.64 to $0.98 per share.
+U|When the firm's compliance desk called, the customer declined to explain the payments to Orrery.
+T|Funds leaving the account by wire reached $170,500.00, more than three times the amount that arrived by wire.
+F|The $15,000.00 transfer to Redmarsh Credit Union on March 11, 2021 was sent by wire.
+T|Physical cash appears in the activity only through two ATM withdrawals in March 2021, one of $500.00 and one of $300.00.
+F|ATM withdrawals in March 2021 came to $900.00.
+U|At the close of March 11, 2021, the account held a cash balance of $60,300.27.
+T|The highest-value trade in the export was the February 11, 2021 sale of 90,000 Veltrona shares for $83,700.00.
+F|The sale history shows an unbroken climb in price, with each successive sale of Veltrona shares made at a higher price than the one before it.
+T|Check 104 was paid on March 4, 2021 in the amount of $3,200.00.
+U|The $45,000.00 from Penhallow had been borrowed from a private lender.
+T|Beyond trades and transfers, the account was credited with a single dividend and a single interest payment, which together came to $120.27.
+F|The account acquired more Veltrona shares through purchases than through the January 20 share deposit.
+T|On February 12, one day after a stock sale worth $83,700.00, $48,000.00 was wired to Tamsin Orrery.
+F|One hundred shares of Harcourt Vale Utilities were bought on February 8, 2021 for $5,120.00.
+U|Three other accounts opened from the same IP address also traded Veltrona shares in early 2021.
+T|Between February 1 and February 15, 2021, two wires carried $83,000.00 out of the account.
+F|On average, each of the four Veltrona sales yielded $76,525.00, well above the cost of either Veltrona purchase.
+U|The trading amounts to a pump-and-dump scheme and violates Section 10(b) of the Securities Exchange Act of 1934.
+F|On February 3, 2021, the day after a $61,600.00 stock sale, $25,200.00 was transferred by ACH to Redmarsh Credit Union.
+T|The first outgoing wire left the account sixteen days after the Penhallow wire arrived.
+U|An earlier report, filed in November 2020, described wires of $64,000.00 to Tamsin Orrery.

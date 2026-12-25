@@ -1,0 +1,135 @@
+SUSPICIOUS ACTIVITY REPORT NARRATIVE
+
+This SAR is filed to report suspected structuring activity conducted by customer Robert M. Johnson (DOB: 08/22/1975, SSN: XXX-XX-5678). Between January 15, 2024, and March 30, 2024, Mr. Johnson made 31 cash deposits totaling $294,750 into Account #XXXX9876, each deliberately structured below the $10,000 CTR threshold, in apparent violation of 31 U.S.C. § 5324.
+
+SUBJECT BACKGROUND
+
+Mr. Johnson opened Account #XXXX9876 on December 1, 2023, as a personal checking account. His account opening documentation indicates he is employed as a landscaper with an annual income of $45,000. Mr. Johnson stated the account would be used for receiving his paycheck via direct deposit and for personal expenses. The expected monthly deposits were $3,500-$4,000. He provided a residential address of 456 Oak Street, Springfield, ST 54321, and listed his employer as "Green Lawn Landscaping Services."
+
+INITIAL ACCOUNT ACTIVITY
+
+During December 2023, account activity appeared consistent with Mr. Johnson's stated profile. He received one direct deposit of $3,200 from Green Lawn Landscaping and made typical debit card purchases for gas, groceries, and other retail expenses totaling approximately $2,800. This initial pattern raised no concerns.
+
+SUSPICIOUS CASH DEPOSITS
+
+On January 15, 2024, Mr. Johnson began making frequent cash deposits that deviated significantly from his established pattern:
+
+January 15 - March 30, 2024 Deposit Summary:
+
+- Total deposits: 31 cash deposits
+
+- Total amount: $294,750
+
+- Average deposit: $9,508
+
+- Range: $8,700 - $9,900
+
+- Frequency: 2-3 times per week
+
+Representative examples:
+
+- January 15: $9,850 cash at Downtown Branch
+
+- January 18: $9,200 cash at Westside Branch
+
+- January 22: $9,900 cash at Northgate Branch
+
+- January 25: $9,650 cash at Main Branch
+
+- January 29: $9,400 cash at Eastside Branch
+
+This pattern continued throughout the period, with Mr. Johnson systematically making cash deposits just below the $10,000 threshold at various branch locations across the city.
+
+MULTI-BRANCH PATTERN
+
+Mr. Johnson used seven different branch locations for these deposits:
+
+- Downtown Branch: 9 deposits
+
+- Westside Branch: 7 deposits
+
+- Northgate Branch: 5 deposits
+
+- Main Branch: 4 deposits
+
+- Eastside Branch: 3 deposits
+
+- Southpoint Branch: 2 deposits
+
+- Airport Branch: 1 deposit
+
+The use of multiple branches across a wide geographic area, combined with the consistent sub-$10,000 amounts, indicates deliberate attempts to avoid detection.
+
+RED FLAGS AND INDICATORS
+
+This activity is suspicious for the following reasons:
+
+Deliberate Structuring: Each of the 31 deposits was carefully structured to fall just below the $10,000 CTR threshold. The consistency of amounts between $8,700 and $9,900, the frequency of deposits, and the multi-branch pattern are classic indicators of structuring designed to evade BSA reporting requirements.
+
+Grossly Inconsistent with Income: Mr. Johnson's stated annual income is $45,000 ($3,750 per month). The cash deposits of $294,750 over 11 weeks represent more than 6.5 times his annual stated income, deposited in less than three months. This dramatic inconsistency cannot be explained by his employment as a landscaper.
+
+Cash Intensity Unusual for Occupation: While landscapers may occasionally receive cash payments, the volume of cash ($9,500 average per deposit, 2-3 times per week) is highly unusual and inconsistent with typical landscaping business practices, especially during winter months (January-March) when landscaping activity in this region is minimal.
+
+Source of Funds Unexplained: When asked by a teller on February 10, 2024, about the source of a $9,600 cash deposit, Mr. Johnson stated it was "side job income" but provided no details. When the teller inquired about the nature of the side jobs, Mr. Johnson became evasive, stating only that he does "various projects for cash" and quickly concluded the transaction.
+
+Knowledge of Reporting Thresholds: On March 5, 2024, Mr. Johnson presented $10,400 in cash for deposit. When the teller began preparing the Currency Transaction Report as required, Mr. Johnson asked why paperwork was necessary. After the teller explained the CTR requirement for deposits over $10,000, Mr. Johnson immediately withdrew $500 from the deposit amount and deposited only $9,900. This demonstrates knowledge of the reporting threshold and deliberate action to avoid it.
+
+Timing Pattern: The deposits occurred on a highly regular schedule, typically Monday and Thursday mornings between 9:00 AM and 11:00 AM, suggesting a systematic, ongoing scheme rather than occasional legitimate cash receipts.
+
+INSTITUTION INVESTIGATION
+
+Upon detection of the structuring pattern by the automated monitoring system on February 20, 2024, the BSA Compliance Department conducted the following investigation:
+
+- Reviewed complete account transaction history since opening
+
+- Analyzed deposit patterns, amounts, frequencies, and locations
+
+- Conducted database search (LexisNexis) revealing no criminal history but no business registrations or licenses for any landscaping or contracting business in Mr. Johnson's name
+
+- Performed internet and social media research; found no website, business listings, or advertising for any business operated by Mr. Johnson
+
+- Contacted Green Lawn Landscaping Services (listed employer); confirmed Mr. Johnson worked there part-time during the 2023 season but was laid off in November 2023 for the winter; no current employment
+
+- Reviewed original account opening documentation; found no discrepancies in identification
+
+- Consulted with branch managers at the multiple locations where deposits occurred; all confirmed customer made deposits personally, showed no unusual behavior beyond pattern described above
+
+- Sent letter to Mr. Johnson on March 1, 2024, requesting updated employment and income information; no response received
+
+- Attempted phone contact March 8, 2024; call not answered, voicemail left, no return call
+
+ADDITIONAL CONCERNING FACTORS
+
+During the investigation, the following additional factors were discovered:
+
+- Mr. Johnson's direct deposit from Green Lawn Landscaping stopped in November 2023 (layoff)
+
+- No other identifiable income sources since the November layoff
+
+- No large withdrawals or transfers from the account that would indicate the cash came from another account
+
+- Customer has provided no documentation or credible explanation for the source of the cash
+
+- The total deposited amount ($294,750) significantly exceeds any reasonably expected income for Mr. Johnson's occupation and financial profile
+
+ACCOUNT ACTIONS
+
+Based on the suspicious activity and Mr. Johnson's failure to provide adequate explanations or documentation:
+
+- Enhanced monitoring was implemented on February 25, 2024
+
+- Account was restricted for cash deposits over $5,000 on March 15, 2024
+
+- Decision made to close account on March 28, 2024
+
+- Account closure letter sent to Mr. Johnson on March 28, 2024
+
+- Account will be closed 30 days after notice per account agreement
+
+- All deposits since March 15 have been declined
+
+CONCLUSION
+
+Based on the totality of circumstances—the systematic structuring of 31 cash deposits just below the CTR threshold across multiple branches, the gross inconsistency with the customer's stated income and employment, the lack of credible explanation for the source of funds, the demonstrated knowledge of reporting thresholds, and the timing patterns—the institution has concluded this activity represents deliberate structuring in violation of 31 U.S.C. § 5324 and potential money laundering. The institution has no reasonable legitimate explanation for this activity.
+
+The large volume of unexplained cash, combined with the customer's unemployment status and systematic evasion of reporting requirements, suggests the funds may be proceeds from illegal activity. This SAR is filed to report the suspected structuring and to alert law enforcement to the potential underlying criminal activity generating these funds.

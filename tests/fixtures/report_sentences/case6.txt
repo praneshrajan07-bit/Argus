@@ -1,0 +1,45 @@
+T|From June 3, 2019 through July 29, 2019 the account received ten cash deposits totaling $92,400.00.
+U|The customer operates a small retail shop whose normal cash receipts would not be expected to exceed a few thousand dollars a week.
+T|Currency was brought into three branches, Westfield, Linden Ave and Harbor Pt.
+F|Four of the cash deposits were made at the Westfield branch (BR#014), totaling $37,400.00, and five were made at Linden Ave.
+T|Wires out to Orvanta Import Export Ltd, three in number, totaled $64,500.00.
+F|Pellington Global FZE received two wires totaling $37,500.00.
+U|Invoice numbers 2231, 2240 and 2266 referenced in the Orvanta wires are believed to be fabricated.
+T|In all, five outgoing wires moved $100,000.00 out of the account between June 7 and August 2.
+T|The only incoming wire was $12,500.00 from Castellan Freight Inc on July 11, and the next day $28,000.00 was wired to Orvanta.
+F|The largest wire, $28,000.00 on July 12, was sent to Pellington Global.
+U|Castellan Freight is likely a related party used to layer funds before they are sent abroad.
+T|Before the first wire of $17,000.00 went out on June 7, cash of $8,200.00 and $9,650.00 had been deposited at Westfield and Linden Ave respectively.
+F|Merchant settlement credits from Paylane posted four times during the period reviewed.
+T|Each and every cash deposit fell below the $10,000.00 threshold.
+F|Cash deposit amounts varied between $8,200.00 and $9,900.00.
+T|On June 28 a wire for $21,000.00 marked CONSULTING was sent to Pellington Global FZE, one day after $9,850.00 in cash was deposited.
+F|Meridian Prop Mgmt was paid $3,200.00 by check on four occasions.
+U|The payments to Meridian Prop Mgmt are presumably rent for the storefront.
+T|Checks numbered 2207 through 2210 cleared the account, the biggest of them being number 2209 for $6,000.00 payable to R. Okonjo-Fairbanks.
+T|Merchant settlement credits from Paylane were small by comparison, three deposits amounting to $3,454.13.
+F|A mobile check deposit of $2,480.00 from Dunmore Catering was credited on June 24.
+U|R. Okonjo-Fairbanks, who received $6,000.00 on July 24, is an owner or relative of an owner of the business.
+T|The account was overwhelmingly funded with cash, $92,400.00 out of total credits of $110,834.13.
+F|During June there were seven cash deposits, and the total came to $56,650.00.
+T|Harbor Point, branch 031, took in two of the currency deposits, $9,750.00 on 6/24 and $9,600.00 on 7/10.
+U|Staff at Linden Ave recall that the deposits were usually made by a young man who was not a signer on the account.
+T|The wire on June 17 for $19,500.00 left the account with a balance of $5,124.51.
+F|The June 14 deposit of $9,300.00 was made at the Westfield location.
+T|A monthly analysis service charge of $35.00 posted on June 21.
+F|No checks were written from the account after July 1, 2019.
+U|The funds wired to Orvanta were for goods that were never shipped into the United States.
+T|The last transaction reviewed was a $14,500.00 wire to Pellington on August 2, after which only $254.07 remained.
+F|Wire activity to Orvanta occurred on June 7, June 17 and July 19.
+T|During the week of June 10, deposits of $9,900.00 on June 12 at Westfield and $9,300.00 on June 14 at Linden Ave added $19,200.00 in currency.
+U|This appears to be a continuation of activity described in a previous report filed on the same customer.
+T|The state sales tax debit of $1,140.62 was paid by ACH on July 19.
+F|The average amount of the five outbound wires was $25,000.00.
+T|Teller 07 at the Westfield branch handled the deposits of $8,200.00 and $9,850.00.
+F|The account opened the period under review with a balance of $14,610.33 before any transactions posted.
+T|Office supplies were purchased at Square One Office Supply on July 15 in the amount of $214.77.
+U|We were unable to identify any legitimate supplier relationship that would explain sending $100,000.00 overseas.
+F|Cash deposits exceeded outgoing wires by $7,600.00 over the period.
+F|Check 2207 to Meridian Prop Mgmt, which posted on June 10, was written in the amount of $3,700.00.
+U|Tellers at the Westfield branch noted that the $9,900.00 in bills arrived in straps from another institution.
+T|After the July 22 cash deposit of $9,450.00 there was one more cash deposit, $8,900.00 on July 29 at Linden Ave.

@@ -1,0 +1,219 @@
+SUSPICIOUS ACTIVITY REPORT NARRATIVE
+
+This SAR is filed to report a Business Email Compromise (BEC) fraud affecting commercial customer TechSolutions Inc. On April 10, 2024, TechSolutions' email system was compromised, resulting in a fraudulent wire transfer of $485,000 to a bank account in Hong Kong based on falsified payment instructions, consistent with BEC fraud typologies described in FinCEN Advisory FIN-2016-A005.
+
+CUSTOMER BACKGROUND
+
+TechSolutions Inc. (EIN: XX-XXXXXXX) is a software development company that has maintained commercial accounts with our institution since 2018. The company operates from 555 Innovation Drive, Tech City, ST 67890. TechSolutions maintains a business checking account (Account #XXXX5678) used for payroll, vendor payments, and operating expenses, with an average balance of $750,000.
+
+The company's principal and CEO is Michael Chen. Other authorized signers include Sarah Johnson (CFO) and David Martinez (Controller). TechSolutions typically makes wire transfers 3-5 times per month for vendor payments, ranging from $10,000 to $150,000. All legitimate wire transfers have historically been to domestic recipients for software licensing, contractor payments, and business services.
+
+TYPICAL WIRE TRANSFER PROCEDURES
+
+Based on historical patterns and statements from TechSolutions management, the company's normal wire transfer procedures include:
+
+- CFO (Sarah Johnson) receives invoice from vendor
+
+- Invoice is reviewed and approved
+
+- Controller (David Martinez) prepares wire transfer instructions
+
+- CFO reviews and approves
+
+- Wire instructions submitted to bank via secure online banking
+
+- Wire requests include detailed vendor information and invoice references
+
+FRAUDULENT WIRE TRANSFER
+
+On April 10, 2024, at 2:47 PM, the institution received a wire transfer request through TechSolutions' online banking portal for $485,000. The wire transfer details were:
+
+Amount: $485,000
+
+Beneficiary: Global Tech Partners Limited
+
+Beneficiary Bank: Hong Kong International Bank
+
+Beneficiary Bank Account: XXXXXXXXXX
+
+Bank Address: Central District, Hong Kong
+
+Purpose: "Software licensing payment - Invoice #HTK-2024-089"
+
+The wire transfer request was submitted using David Martinez's (Controller) online banking credentials. The request appeared to have proper dual authorization from Sarah Johnson's (CFO) credentials in accordance with the company's established procedures.
+
+Based on the apparently proper authorization through the company's established online banking credentials and dual approval process, the wire transfer was processed and sent at 3:15 PM on April 10, 2024.
+
+FRAUD DISCOVERY
+
+On April 11, 2024, at 9:30 AM, Sarah Johnson (CFO) contacted the bank's wire transfer department to inquire about the status of a pending wire transfer for $75,000 to a software vendor. During the conversation, she was informed that the most recent wire from the account was the $485,000 wire processed the previous day to Global Tech Partners Limited in Hong Kong.
+
+Ms. Johnson immediately stated that she did not authorize any wire to Hong Kong and that TechSolutions has no vendors or business relationships in Hong Kong. She stated she had not approved any wire transfers the previous day. Ms. Johnson requested immediate details about the wire and asked the bank to attempt to recall it.
+
+INVESTIGATION OF COMPROMISE
+
+The bank's fraud investigation team immediately contacted TechSolutions management and conducted a preliminary investigation. TechSolutions conducted an internal IT investigation and discovered the following:
+
+EMAIL COMPROMISE
+
+On April 9, 2024, the company's email system was compromised through a phishing attack. David Martinez (Controller) had clicked on a phishing email that appeared to be from Microsoft 365 asking him to verify his account credentials. By entering his username and password on the fraudulent website, Mr. Martinez unknowingly provided the attackers with access to his email account.
+
+FRAUDULENT EMAIL COMMUNICATIONS
+
+Between April 9, 2024 (evening) and April 10, 2024 (afternoon), the attackers used the compromised email account to:
+
+1. Create a fraudulent email address that closely resembled the CEO's email: michael.chen@techsolutionsinc.com (legitimate) vs. michael.chen@tech-solutionsinc.com (fraudulent—note the added hyphen)
+
+2. Sent email from fraudulent CEO address to David Martinez at 10:15 AM on April 10, 2024:
+
+"David, We need to process an urgent wire transfer today for a new software licensing agreement with Global Tech Partners in Hong Kong. This is time-sensitive to finalize the deal. Sarah [CFO] is aware and has approved. Please process wire for $485,000 to the account details I'm sending in the next email. Thanks, Michael"
+
+3. Sent follow-up email at 10:18 AM with wire transfer details for Global Tech Partners Limited at Hong Kong International Bank.
+
+4. Sent email from another fraudulent address appearing to be Sarah Johnson (CFO): sarah.johnson@tech-solutionsinc.com (note the hyphen), confirming approval of the wire transfer.
+
+COMPROMISED CREDENTIALS
+
+The attackers, having gained access to David Martinez's email account, also obtained or reset his online banking credentials. The investigation revealed:
+
+- Password reset request for online banking was initiated from David Martinez's email on April 10 at 12:30 PM
+
+- New password was set using the email-based reset process
+
+- Login to online banking occurred at 2:35 PM from IP address 185.220.XXX.XXX (traced to Eastern Europe)
+
+- Wire transfer was initiated at 2:47 PM using Martinez's credentials
+
+The dual authorization requirement was bypassed because the attackers also had access to email communications and were able to impersonate the CFO's approval through the fraudulent email, satisfying the internal approval procedures before the banking credentials were used.
+
+RED FLAGS MISSED (IN RETROSPECT)
+
+Upon review, several red flags were present that, in hindsight, may have indicated fraud:
+
+New Beneficiary: Global Tech Partners Limited was a new beneficiary, with no history of wire transfers to this company or any Hong Kong recipients in the account's history.
+
+High-Risk Jurisdiction: Hong Kong has been identified in FinCEN advisories as a jurisdiction frequently involved in BEC fraud schemes.
+
+Urgency Language: The fraudulent email emphasized urgency ("urgent wire transfer today," "time-sensitive"), a common tactic in BEC fraud to pressure victims to act quickly without thorough verification.
+
+Suspicious Email Address: The fraudulent email addresses contained a subtle variation (added hyphen) that could be easily missed.
+
+IP Address Anomaly: The online banking login occurred from an IP address in Eastern Europe, a significant geographic departure from TechSolutions' normal access from their office location in Tech City, ST. However, this information was not flagged in real-time due to the company's lack of IP address restrictions on their online banking profile.
+
+Large Amount: The $485,000 transfer was significantly larger than typical wire transfers for this customer (normal range: $10,000-$150,000).
+
+ATTEMPTED RECALL
+
+Upon learning of the fraud on April 11, 2024, the institution immediately:
+
+- Contacted Hong Kong International Bank to request a recall of the wire (9:45 AM)
+
+- Sent formal recall request via SWIFT
+
+- Followed up with multiple phone calls to Hong Kong International Bank
+
+Hong Kong International Bank responded on April 12, 2024, indicating:
+
+- The beneficiary account received the funds on April 11, 2024
+
+- Immediately upon receipt, the funds were transferred to multiple other accounts
+
+- The beneficiary account was closed on April 11, 2024
+
+- No funds remain available for return
+
+- They have reported the account activity to Hong Kong authorities
+
+As of the date of this SAR filing (April 18, 2024), no funds have been recovered. The $485,000 loss appears to be total.
+
+LAW ENFORCEMENT REPORTS
+
+TechSolutions Inc. has filed reports with:
+
+- Local Police Department (Case #24-4567, filed April 11, 2024)
+
+- FBI Internet Crime Complaint Center (IC3) (Complaint #24-XXXXX, filed April 11, 2024)
+
+- FBI field office (investigator assigned)
+
+TECHSOLUTIONS' REMEDIAL ACTIONS
+
+Following the incident, TechSolutions has implemented the following enhanced security measures:
+
+- Mandatory cybersecurity training for all employees
+
+- Multi-factor authentication (MFA) required for all email accounts
+
+- Enhanced email filtering and phishing detection
+
+- Mandatory verbal verification (callback to known phone number) required for all wire transfers over $100,000 or to new beneficiaries
+
+- IP address restrictions implemented on online banking profile
+
+- Increased monitoring of email traffic
+
+- Incident response plan developed
+
+INSTITUTION'S ACTIONS
+
+The institution has taken the following actions:
+
+- Reported fraud immediately to internal fraud investigations unit
+
+- Attempted wire recall through all available channels
+
+- Provided TechSolutions with detailed transaction information for law enforcement
+
+- Reviewed online banking access logs and provided to customer and law enforcement
+
+- Temporarily suspended online wire transfer capability pending implementation of enhanced security measures
+
+- Required TechSolutions to reset all online banking credentials
+
+- Implemented additional verification procedures for TechSolutions wires: all wires must now be verified by phone callback to CFO at known number
+
+- Reviewed other commercial customers' wire transfer procedures to identify similar vulnerabilities
+
+CUSTOMER RELATIONSHIP IMPACT
+
+TechSolutions has expressed concerns about the bank's processing of the fraudulent wire transfer without additional verification given the red flags present (new beneficiary, high-risk jurisdiction, large amount). However, TechSolutions acknowledges the wire was authorized using legitimate credentials and their internal approval appeared to be in order at the time of processing.
+
+The institution and TechSolutions are working together to implement enhanced security measures to prevent future incidents. The account remains open with enhanced verification procedures in place.
+
+TYPOLOGY ANALYSIS
+
+This incident is consistent with the Business Email Compromise (BEC) fraud typology described in FinCEN Advisory FIN-2016-A005. Key characteristics present include:
+
+- Compromise of business email account through phishing
+
+- Impersonation of company executives (CEO, CFO)
+
+- Spoofed email addresses with subtle variations
+
+- Urgent language to pressure quick action
+
+- Fraudulent wire transfer instructions to foreign account
+
+- New beneficiary with no established business relationship
+
+- Rapid movement of funds upon receipt (layering)
+
+- Account closure after funds moved
+
+- Use of high-risk jurisdiction (Hong Kong)
+
+- Exploitation of legitimate wire transfer procedures and credentials
+
+BEC fraud has resulted in billions of dollars in losses to businesses worldwide and represents one of the most significant cyber-enabled financial crimes affecting commercial accounts.
+
+FINANCIAL IMPACT
+
+TechSolutions Inc. has suffered a direct loss of $485,000. The company carries cyber insurance with a $100,000 deductible, so the net uninsured loss is $385,000. The company has indicated this loss will have significant impact on their operations and may affect their ability to meet payroll and vendor obligations in the coming months.
+
+CONCLUSION
+
+This SAR is filed to report a Business Email Compromise fraud resulting in a $485,000 fraudulent wire transfer from TechSolutions Inc. to a Hong Kong account controlled by cybercriminals. The fraud was accomplished through a phishing attack that compromised employee email credentials, impersonation of company executives, and use of compromised online banking credentials to initiate the fraudulent wire.
+
+Despite the appearance of proper authorization at the time of processing, the wire was fraudulent and resulted in significant financial harm to the commercial customer. The funds were rapidly moved upon receipt and have not been recovered. This incident highlights the growing threat of BEC fraud targeting commercial accounts and the sophisticated tactics used by cybercriminals to exploit email systems and payment processes.
+
+This SAR is filed to document the fraud, support law enforcement investigation, and contribute to FinCEN's efforts to track and analyze BEC fraud trends. The institution has cooperated fully with TechSolutions and law enforcement and has implemented additional safeguards to reduce the risk of similar incidents in the future.

@@ -1,0 +1,27 @@
+Transaction ID,Date,Time (UTC),Type,Status,Note,From,To,Amount (USD),Fee (USD),Funding/Speed
+PX7304418800,2023-08-02,09:14:22,Payment,Completed,deposit,Tamsin Orre,Dorian Pell,+450.00,0.00,App balance
+PX7304418937,2023-08-02,18:41:05,Payment,Completed,tickets,Jonah Fairbank,Dorian Pell,+600.00,0.00,App balance
+PX7304419074,2023-08-04,11:02:47,Payment,Completed,,Priya Castellan,Dorian Pell,+1200.00,0.00,App balance
+PX7304419211,2023-08-05,08:30:10,Cash Out,Completed,,Dorian Pell,Bank account ending 8092,-2200.00,25.00,Instant
+PX7304419348,2023-08-08,13:55:31,Payment,Completed,unit 4,Wes Holloway,Dorian Pell,+950.00,0.00,App balance
+PX7304419485,2023-08-09,20:12:09,Payment,Completed,balance,Tamsin Orre,Dorian Pell,+1350.00,0.00,App balance
+PX7304419622,2023-08-11,07:48:53,Payment,Completed,,Dorian Pell,Mireille Danso,-300.00,0.00,App balance
+PX7304419759,2023-08-12,16:20:00,Cash Out,Completed,,Dorian Pell,Bank account ending 8092,-2000.00,0.00,Standard
+PX7304419896,2023-08-15,22:05:44,Payment,Completed,rsvp,Callum Reyes-Ward,Dorian Pell,+800.00,0.00,App balance
+PX7304420033,2023-08-16,10:17:12,Payment,Completed,2 more,Jonah Fairbank,Dorian Pell,+1100.00,0.00,App balance
+PX7304420170,2023-08-18,12:00:36,Payment,Failed,order 77,Dorian Pell,Lark & Ledger Supply,-1500.00,0.00,Debit card ending 3310
+PX7304420307,2023-08-18,12:06:02,Payment,Completed,order 77,Dorian Pell,Lark & Ledger Supply,-1500.00,0.00,App balance
+PX7304420444,2023-08-21,19:33:18,Payment,Completed,thanks,Priya Castellan,Dorian Pell,+1750.00,0.00,App balance
+PX7304420581,2023-08-22,02:47:51,Payment,Completed,,Sunniva Brack,Dorian Pell,+2000.00,0.00,App balance
+PX7304420718,2023-08-22,03:05:19,Cash Out,Completed,,Dorian Pell,Bank account ending 8092,-3500.00,25.00,Instant
+PX7304420855,2023-08-25,15:11:40,Payment,Completed,unit 4 again,Wes Holloway,Dorian Pell,+950.00,0.00,App balance
+PX7304420992,2023-08-27,17:29:03,Payment,Completed,,Dorian Pell,Mireille Danso,-450.00,0.00,App balance
+PX7304421129,2023-08-29,09:58:27,Payment,Completed,hold,Ansel Kovac,Dorian Pell,+500.00,0.00,App balance
+PX7304421266,2023-08-30,23:40:15,Payment,Completed,,Sunniva Brack,Dorian Pell,+2400.00,0.00,App balance
+PX7304421403,2023-09-01,06:15:58,Cash Out,Completed,,Dorian Pell,Bank account ending 5517,-4000.00,25.00,Instant
+PX7304421540,2023-09-03,14:44:21,Payment,Completed,,Callum Reyes-Ward,Dorian Pell,+700.00,0.00,App balance
+PX7304421677,2023-09-05,11:26:09,Refund,Completed,returning hold,Dorian Pell,Ansel Kovac,-500.00,0.00,App balance
+PX7304421814,2023-09-07,21:03:33,Payment,Completed,,Jonah Fairbank,Dorian Pell,+1300.00,0.00,App balance
+PX7304421951,2023-09-09,10:40:00,Payment,Completed,order 91,Dorian Pell,Lark & Ledger Supply,-1450.00,0.00,App balance
+PX7304422088,2023-09-12,13:13:13,Payment,Completed,sept,Tamsin Orre,Dorian Pell,+1600.00,0.00,App balance
+PX7304422225,2023-09-14,18:52:46,Cash Out,Completed,,Dorian Pell,Bank account ending 8092,-1600.00,0.00,Standard
