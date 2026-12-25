@@ -1466,7 +1466,7 @@ def test_exploit_l4_3_agent_cli_schema_version_zero_leak_structured_errors_posit
     assert cli_main(["verify", str(unk_json)]) == 2
     capsys.readouterr()
 
-    bad_ext = tmp_path / "notes.txt"
+    bad_ext = tmp_path / "notes.bin"
     bad_ext.write_text("hello\n", encoding="utf-8")
     assert cli_main(["verify", str(bad_ext)]) == 2
     capsys.readouterr()

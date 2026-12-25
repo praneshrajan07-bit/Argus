@@ -177,6 +177,7 @@ from .replay import (
     normalize_legacy_disposition,
     replay_historical_cohort,
 )
+from .report_files import ReportFileError, check_request
 from .safeguard_monitor import (
     SafeguardSurveillanceReport,
     run_safeguard_surveillance_self_test,
@@ -285,6 +286,7 @@ _HALT_ALLOWED_POST_PATHS: frozenset[str] = frozenset({
     "/v1/admin/emergency-halt",
     "/v1/admin/emergency-resume",
     "/v1/verify",
+    "/v1/report/check",
     "/v1/verify-disposition",
     "/v1/verify-bundle",
     "/v1/verify-xml",
@@ -306,6 +308,7 @@ _INTERACTIVE_COMPUTE_PATHS: frozenset[str] = frozenset({
     "/v1/claim-ir/compile",
     "/v1/disclose",
     "/v1/inspector/verify-zip",
+    "/v1/report/check",
 })
 AdmissionLane = Literal["CONTROL", "INTERACTIVE", "BATCH", "READ"]
 
@@ -617,6 +620,7 @@ _VERIFY_READONLY_POST_PATHS: frozenset[str] = frozenset({
     "/v1/telemetry/drift",
     "/v1/sql/audit",
     "/v1/intake/tms",
+    "/v1/report/check",
     "/v1/replay",
     "/v1/longitudinal/verify",
     "/v1/dossier/verify",
@@ -1879,6 +1883,25 @@ class SQLAuditRequest(BaseModel):
     expected_window_end_utc: str | None = None
     forbid_any_limit: bool = False
     sign: bool = True
+
+
+class CheckReportRequest(BaseModel):
+    """The fields of `report_files.REQUEST_SCHEMA`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    report: str | None = Field(default=None, max_length=1_000_000)
+    report_base64: str | None = Field(default=None, max_length=20_000_000)
+    records: str | None = Field(default=None, max_length=20_000_000)
+    records_base64: str | None = Field(default=None, max_length=20_000_000)
+    ledger: dict[str, Any] | None = None
+    holder: str | None = Field(default=None, max_length=300)
+    account_number: str | None = Field(default=None, max_length=64)
+    subject_id: str | None = Field(default=None, max_length=300)
+    dates: Literal["month-first", "day-first"] | None = None
+    amounts: Literal["in", "out"] | None = None
+    columns: dict[str, str] | None = None
+    currency: str | None = Field(default=None, max_length=10)
 
 
 class TMSIntakeRequest(BaseModel):
@@ -6650,6 +6673,14 @@ def _register_cohort_and_governance_routes(rt: _SidecarRuntime) -> None:
     app = rt.app
     signer = rt.signer
     tlog = rt.tlog
+
+    @app.post("/v1/report/check")
+    def check_report_endpoint(req: CheckReportRequest) -> dict[str, Any]:
+        """Check a written report against the bank's records, statement by statement."""
+        try:
+            return check_request(req.model_dump(exclude_none=True))
+        except ReportFileError as problem:
+            raise HTTPException(status_code=400, detail=str(problem)) from None
 
     @app.post("/v1/intake/tms")
     def intake_tms_endpoint(req: TMSIntakeRequest) -> dict[str, Any]:

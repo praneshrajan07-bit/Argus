@@ -15,7 +15,7 @@ import threading
 from collections import OrderedDict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 from .ir_types import NarrativeSectionName, TypedHole
 from .ledger import CanonicalLedger
@@ -95,15 +95,22 @@ def _free_text(proposal: ProposedInvestigation) -> Iterator[tuple[str, Narrative
         yield f"excluded_event_explanations[{event_id}]", "WHY", f"Reason given for leaving out {event_id}: {reason}"
 
 
-_Review = tuple[tuple[OpenStatement, ...], tuple[RefutedStatement, ...]]
+class Review(NamedTuple):
+    """What became of the free text of a draft."""
+
+    opened: tuple[OpenStatement, ...]
+    refuted: tuple[RefutedStatement, ...]
+    confirmed: tuple[tuple[str, int, int], ...]  # (field, start, end) of each sentence that the cited transactions prove
+
+
 _REMEMBERED = 128
-_memory: OrderedDict[tuple[object, ...], _Review] = OrderedDict()
+_memory: OrderedDict[tuple[object, ...], Review] = OrderedDict()
 _memory_lock = threading.Lock()
 
 
 def review_free_text(
     proposal: ProposedInvestigation, ledger: CanonicalLedger, *, read_it: bool = True, ledger_digest: str | None = None
-) -> tuple[list[OpenStatement], list[RefutedStatement]]:
+) -> Review:
     """Check all free text of a draft. `read_it=False` leaves it unread, and then all of it is open.
 
     The same text against the same records always gives the same result, so recent results are kept:
@@ -113,8 +120,7 @@ def review_free_text(
     cited = frozenset(proposal.cited_event_ids)
     key = (ledger_digest or ledger.ledger_digest(), proposal.subject_id, read_it, cited, texts)
     if {"statement_rows", "table_rows"} & set(ledger.reconciliation):  # descriptions that the ledger digest does not cover
-        opened, refuted = _review(texts, proposal.subject_id, ledger, cited, read_it)
-        return list(opened), list(refuted)
+        return _review(texts, proposal.subject_id, ledger, cited, read_it)
     with _memory_lock:
         known = _memory.get(key)
         if known is not None:
@@ -125,12 +131,13 @@ def review_free_text(
             _memory[key] = known
             while len(_memory) > _REMEMBERED:
                 _memory.popitem(last=False)
-    return list(known[0]), list(known[1])
+    return known
 
 
-def _review(texts: Iterable[tuple[str, NarrativeSectionName, str]], subject_id: str, ledger: CanonicalLedger, cited: frozenset[str], read_it: bool) -> _Review:
+def _review(texts: Iterable[tuple[str, NarrativeSectionName, str]], subject_id: str, ledger: CanonicalLedger, cited: frozenset[str], read_it: bool) -> Review:
     opened: dict[str, OpenStatement] = {}
     refuted: list[RefutedStatement] = []
+    confirmed: list[tuple[str, int, int]] = []
     records: Records | None = None
     of_the_draft: Records | None = None  # the cited transactions alone: "6 transfers totaling ..." speaks of those
     for field, section, text in texts:
@@ -139,15 +146,20 @@ def _review(texts: Iterable[tuple[str, NarrativeSectionName, str]], subject_id: 
         if read_it and records is None:
             records = Records(ledger, subject_id=subject_id)
             of_the_draft = Records(ledger, subject_id=subject_id, only=cited) if cited and (len(cited) < len(records.rows) or records.own is not None) else None
+        nothing_hidden = not hidden_characters(text)  # they would shift the places that other checks report
         for statement in check_text(text, records if read_it else None).statements:
             if statement.status in ("MATCHES", "NO_CLAIM"):
+                if statement.status == "MATCHES" and nothing_hidden and cited.issuperset(statement.record_ids):
+                    confirmed.append((field, statement.start, statement.end))
                 continue
             # Leaving transactions out is judged elsewhere; here a figure that fits the cited ones exactly is enough.
             if of_the_draft is not None and of_the_draft.rows and check_text(statement.text, of_the_draft, by_figures_only=True).verdict == "MATCHES":
+                if nothing_hidden:
+                    confirmed.append((field, statement.start, statement.end))
                 continue
             refuted += [RefutedStatement(field, statement.text, p) for p in statement.problems]
             if statement.status == "NEEDS_A_PERSON":
                 hole_id = f"STMT-{statement.digest()[:12]}"
                 reason = statement.reason if read_it else "The text of this draft was not checked."
                 opened.setdefault(hole_id, OpenStatement(hole_id, field, section, statement.text, reason))
-    return tuple(opened.values()), tuple(refuted)
+    return Review(tuple(opened.values()), tuple(refuted), tuple(confirmed))

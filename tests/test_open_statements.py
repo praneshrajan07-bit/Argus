@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -82,7 +83,7 @@ def test_an_accusation_is_open_wherever_it_stands(ledger: CanonicalLedger, draft
         "exclusion": lambda: _written("Checked against the pinned ledger.").model_copy(update={"structured_exclusions": [
             StructuredExclusion(event_id="TX-3", reason_code="VERIFIED_PAYROLL_BATCH", rationale="Payroll for the drug trafficking crew")]}),
     }[draft]()
-    opened, _ = review_free_text(proposal, ledger)
+    opened = review_free_text(proposal, ledger).opened
     assert any("drug traffick" in s.text for s in opened)
     if draft != "exclusion":
         result = verify_investigation(proposal, ledger)
@@ -103,7 +104,7 @@ def test_text_that_nobody_read_is_not_verified(ledger: CanonicalLedger) -> None:
 
 
 def test_a_draft_cannot_answer_for_itself(ledger: CanonicalLedger) -> None:
-    opened, _ = review_free_text(_written(ACCUSATION), ledger)
+    opened = review_free_text(_written(ACCUSATION), ledger).opened
     answered = [s.as_hole().resolve("chief@bank.example", EVIDENCE) for s in opened]
     draft = _written(ACCUSATION, typed_holes=answered)
     assert verify_investigation(draft, ledger).outcome == "NEEDS_A_PERSON"
@@ -160,3 +161,69 @@ def test_the_command_line_says_so_too(ledger: CanonicalLedger, tmp_path: Path, c
     said = capsys.readouterr().out
     assert says in said
     assert ("VERIFIED (" in said) is (code == 0)
+
+
+# ── Two checks read a draft. The one that reads whole sentences has the last word on what is proven. ──
+
+
+def _mixed(cited: int = 5) -> tuple[CanonicalLedger, Callable[[str], ProposedInvestigation]]:
+    """Three cash deposits, two wires out and, uncited when `cited` is 4, a fee."""
+    rows = [("TX-1", "CASH_DEPOSIT", None, "9500.00"), ("TX-2", "CASH_DEPOSIT", None, "9400.00"), ("TX-3", "CASH_DEPOSIT", None, "9300.00"), ("TX-4", "TRANSFER", "ACCT-2", "20000.00"), ("TX-5", "TRANSFER", "ACCT-2", "8000.00")]
+    ledger = CanonicalLedger.build(
+        namespace="mixed",
+        entities=[{"id": "ENT-1", "entity_type": "BUSINESS", "name": "Apex Trading LLC", "country": "US"}, {"id": "ENT-2", "entity_type": "BUSINESS", "name": "Offshore Clearing Ltd", "country": "KY"}],
+        accounts=[{"id": "ACCT-1", "account_type": "CHECKING", "currency": "USD"}, {"id": "ACCT-2", "account_type": "CHECKING", "currency": "USD"}],
+        relationships=[{"id": f"REL-{n}", "entity_id": f"ENT-{n}", "account_id": f"ACCT-{n}", "valid_from": "2020-01-01T00:00:00Z"} for n in (1, 2)],
+        transactions=[
+            {"id": tx, "event_type": kind, **({"source_account_id": "ACCT-1", "target_account_id": other, "payment_format": "Wire"} if other else {"target_account_id": "ACCT-1"}),
+             "amount": amount, "currency": "USD", "event_at": f"2026-06-15T{8 + n:02d}:00:00Z", "posted_at": f"2026-06-15T{8 + n:02d}:00:00Z"}
+            for n, (tx, kind, other, amount) in enumerate(rows, 1)
+        ],
+    )
+    ids = [r[0] for r in rows][:cited]
+
+    def draft(why: str) -> ProposedInvestigation:
+        total = str(sum(int(float(r[3])) for r in rows[:cited]))
+        return ProposedInvestigation(
+            case_id="CASE-MIXED", subject_id="ENT-1", disposition="SAR_ESCALATION_DRAFT", classification="BSA_PRIVILEGED_SAR_DRAFT", typologies=["STRUCTURING"], proposer_model="analyst",
+            cited_event_ids=ids, cited_entity_ids=["ENT-1", "ENT-2"], cited_account_ids=["ACCT-1", "ACCT-2"],
+            factual_claims=[SumByCurrencyClaim(claim_id="C-1", statement=f"{cited} transactions totaling ${total}.", cited_event_ids=ids, currency="USD", claimed_total=total, claimed_count=cited)],
+            sections=NarrativeSections(who="Apex Trading LLC (ENT-1) controlled ACCT-1.", what=f"{cited} transactions totaling ${total}.", where="Source-recorded jurisdictions: KY, US.", when="2026-06-15.",
+                                       why=why, how="Checked against the pinned ledger."),
+        )
+    return ledger, draft
+
+
+@pytest.mark.parametrize("why", [
+    "Three cash deposits totaled $28,200 and two wires totaled $28,000.",
+    "The account received $28,200 in three cash deposits.",
+    "Two wires totaling $28,000 went to Offshore Clearing Ltd in the Cayman Islands.",
+])
+def test_a_true_sentence_is_not_called_wrong_for_its_part_figures(why: str) -> None:
+    """The older check knew only the grand total and the count of all: it called "three cash deposits" a miscount."""
+    ledger, draft = _mixed()
+    result = verify_investigation(draft(why), ledger)
+    assert [v.code for v in result.violations] == [] and result.open_statements == []
+
+
+@pytest.mark.parametrize("why", [
+    "Four cash deposits totaled $28,200 and two wires totaled $28,000.",
+    "The account received $29,200 in three cash deposits.",
+    "Two wires totaling $28,000 went to Offshore Clearing Ltd in Panama.",
+    "Offshore Clearing Ltd sent two wires totaling $28,000 to Apex Trading LLC.",
+])
+def test_the_same_sentence_with_one_fact_changed_still_fails(why: str) -> None:
+    ledger, draft = _mixed()
+    assert verify_investigation(draft(why), ledger).violations
+
+
+def test_a_true_sentence_about_a_transaction_the_draft_does_not_cite_still_fails() -> None:
+    """The reader of a draft has only its citations. What stands in the text has to stand there too."""
+    ledger, draft = _mixed(cited=4)
+    assert "NARRATIVE_UNVERIFIED_AMOUNT" in {v.code for v in verify_investigation(draft("One wire was for $8,000."), ledger).violations}
+
+
+def test_what_is_hidden_in_a_sentence_is_never_waved_through() -> None:
+    ledger, draft = _mixed()
+    codes = {v.code for v in verify_investigation(draft("The account received $28,200 in three cash\u200b deposits. It went to Panama."), ledger).violations}
+    assert "NARRATIVE_FABRICATED_GEOGRAPHY" in codes

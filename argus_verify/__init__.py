@@ -1,8 +1,13 @@
 """argus-verify: Proof-Carrying Financial Compliance Verification Protocol.
 
-Primary 5-line Python SDK (PEP 562 lazy-loaded, <60 ms cold import):
+Check a written report against the bank's records, sentence by sentence:
     import argus_verify
 
+    found = argus_verify.check_report("report.docx", "statement.csv")
+    for statement in found.statements:
+        print(statement.status, statement.text, statement.reason)
+
+Primary 5-line Python SDK (PEP 562 lazy-loaded, <60 ms cold import):
     cert   = argus_verify.audit_sql("SELECT * FROM transactions", warehouse_path)
     policy = argus_verify.compile_policy("bank_sop.yaml")
     report = argus_verify.verify(ledger, proposal, policy=policy.pack)
@@ -110,6 +115,9 @@ if TYPE_CHECKING:
     )
     from .adapters.iso20022 import (
         parse_iso20022_pacs008 as parse_iso20022_pacs008,
+    )
+    from .adapters.statement import (
+        StatementQuestion as StatementQuestion,
     )
     from .adapters.tms_intake import (
         INTAKE_MAPPING_DIGEST_DOMAIN as INTAKE_MAPPING_DIGEST_DOMAIN,
@@ -1920,6 +1928,21 @@ if TYPE_CHECKING:
     from .replay import (
         verify_mlro_override_fixture as verify_mlro_override_fixture,
     )
+    from .report_check import (
+        ReportCheck as ReportCheck,
+    )
+    from .report_files import (
+        ReportFileError as ReportFileError,
+    )
+    from .report_files import (
+        check_report as check_report,
+    )
+    from .report_files import (
+        read_records as read_records,
+    )
+    from .report_files import (
+        read_report as read_report,
+    )
     from .selective_disclosure import (
         AUDIENCE_ALLOWED_FIELDS as AUDIENCE_ALLOWED_FIELDS,
     )
@@ -3161,6 +3184,18 @@ _LAZY_MODULE_EXPORTS: dict[str, tuple[str, ...]] = {
         "apply_deterministic_repair_directives",
         "build_repair_feedback",
         "verify_and_repair",
+    ),
+    ".report_files": (
+        "ReportFileError",
+        "check_report",
+        "read_records",
+        "read_report",
+    ),
+    ".report_check": (
+        "ReportCheck",
+    ),
+    ".adapters.statement": (
+        "StatementQuestion",
     ),
     ".replay": (
         "ALL_EFFECTIVE_ACTIONS",

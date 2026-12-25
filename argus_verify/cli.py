@@ -264,6 +264,10 @@ def _cmd_demo(args: argparse.Namespace) -> int:
     return 0 if report.all_morphisms_passed else 1
 
 
+# A written report, or a file somebody may take for one: the report reader says what to do with a PDF.
+_REPORT_SUFFIXES = frozenset({".txt", ".text", ".md", ".docx", ".doc", ".rtf", ".odt", ".pdf"})
+
+
 def _resolve_positional_verify_target(args: argparse.Namespace) -> None:
     """Auto-route positional `argus verify <target>` to bundle, FinCEN XML, certificates, disclosure, or policy."""
     import json
@@ -271,6 +275,11 @@ def _resolve_positional_verify_target(args: argparse.Namespace) -> None:
 
     target = getattr(args, "target", None)
     if not target:
+        return
+    if Path(target).suffix.lower() in _REPORT_SUFFIXES:
+        if args.report:
+            raise ValueError("Give the report once: either as the file to verify or with --report")
+        args.report = target
         return
 
     explicit_conflict = any(
@@ -457,7 +466,7 @@ def _resolve_positional_verify_target(args: argparse.Namespace) -> None:
             "--disclosure-proof, --sql-cert, --settlement-anchor, --fbo-attestation, --override-fixture, "
             "--travel-rule, --314b-exchange, --federated-proof, or --agent-mandate"
         )
-    raise ValueError(f"Unsupported positional target extension {sfx!r}; specify an explicit verification flag")
+    raise ValueError(f"I do not know what to do with a {sfx!r} file. A report has to be .txt, .md or .docx; its records follow --ledger")
 
 
 class _VerifyModeHandlers:
@@ -2219,10 +2228,22 @@ _VERIFY_MODE_DISPATCH: tuple[tuple[str, Callable[[argparse.Namespace, str], int]
 )
 
 
+def _cmd_check_written_report(args: argparse.Namespace) -> int:
+    from .report_command import run
+
+    others = [flag for flag, value in (("--proposal", args.proposal), ("--claim-ir", args.claim_ir), ("--bundle", args.bundle), ("--seal", args.seal), ("--policy-pack", args.policy_pack)) if value]
+    if others:
+        raise ValueError(f"{others[0]} cannot go with a written report. Leave it out to check the report")
+    return run(args, args.format or "text")
+
+
 def _cmd_verify(args: argparse.Namespace) -> int:
 
-    fmt: str = args.format
     _resolve_positional_verify_target(args)
+    if args.report:
+        return _cmd_check_written_report(args)
+    args.format = args.format or "json"
+    fmt: str = args.format
     prove_settlement_mode = bool(getattr(args, "prove_settlement", None))
     approve_bundle_mode = bool(getattr(args, "approve_out", None))
     agent_mandate_mode = bool(getattr(args, "agent_mandate", None))
@@ -3725,6 +3746,8 @@ def _register_verify_subparser(sub: Any, argparse_mod: Any) -> None:
         help=_VERB_HELP["verify"],
         formatter_class=argparse_mod.RawDescriptionHelpFormatter,
         epilog=(
+            "check a report before you sign it:\n"
+            "  argus verify report.docx --ledger statement.csv\n\n"
             "common workflows:\n"
             "  1. Audit raw TMS CSV intake:    argus verify --ledger raw.csv --intake-map auto\n"
             "  2. Verify & seal SAR bundle:    argus verify --ledger raw.csv --intake-map unit21 --claim-ir ir.json --filing-config inst.json --seal case.zip --key c.pem\n"
@@ -3739,9 +3762,18 @@ def _register_verify_subparser(sub: Any, argparse_mod: Any) -> None:
         "target",
         nargs="?",
         default=None,
-        help="Optional file to auto-detect (.zip bundle, .xml FinCEN SAR, .yaml/.yml/.csv policy SOP, or .json cert/disclosure/policy)",
+        help="File to verify: a written report (.txt, .md, .docx, with --ledger for the records), a .zip bundle, .xml FinCEN SAR, .yaml/.yml/.csv policy SOP, or .json cert/disclosure/policy",
     )
-    p_ver.add_argument("--format", choices=("json", "text"), default="json", help="Output format")
+    p_ver.add_argument("--format", choices=("json", "text"), default=None, help="Output format (text for a written report, json for everything else)")
+
+    g_report = p_ver.add_argument_group("0. Check a written report against the bank's records")
+    g_report.add_argument("--report", default=None, help="The report: text or Word, or '-' for stdin. The records follow --ledger: a statement as CSV or Excel, or a ledger")
+    g_report.add_argument("--holder", default=None, help="The customer's name as the report writes it, when the statement does not print it")
+    g_report.add_argument("--account-number", default=None, help="The number of the account the records belong to")
+    g_report.add_argument("--dates", choices=("month-first", "day-first"), default=None, help="How to read 04/05/2026 in the statement")
+    g_report.add_argument("--amounts", choices=("in", "out"), default=None, help="Which way the money went when every amount is positive")
+    g_report.add_argument("--column", action="append", metavar="HEADING=MEANING", default=None, help='What a column holds, such as "Received=in" (repeatable)')
+    g_report.add_argument("--currency", default="USD", help="The statement's currency when it does not say (default USD)")
 
     g_core = p_ver.add_argument_group("1. Core Investigation, ClaimIR & Bundle Sealing")
     g_core.add_argument("--ledger", default=None, help="Canonical ledger JSON, CSV directory, or external TMS export (with --intake-map)")

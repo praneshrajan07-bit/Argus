@@ -2,7 +2,7 @@
 
 Tests every v2.6 frontier capability end-to-end with zero `unittest.mock` (real Ed25519 / Hybrid PQC,
 real ISO 20022 XML, real `zoneinfo` + `tzdata` DST boundaries, real SQLite, real ASGI Sidecar,
-real 10-tool MCP server, and real disk `.zip` / MRM Examination Dossiers) — killing `M253`–`M264`:
+real MCP server, and real disk `.zip` / MRM Examination Dossiers) — killing `M253`–`M264`:
   1. FinCEN Continuing/Amended SAR XML 2.0 XSD rules (`EFilingPriorDocumentNumber`, alphabetical
      `ActivityAssociation`, mandatory `CumulativeTotalViolationAmountText` >= `TotalSuspiciousAmountText`,
      killing `M253`–`M254`).
@@ -656,7 +656,7 @@ def test_v26_mrm_examination_dossier_audience_redaction_cli_sidecar_mcp_and_cana
 
     # 3. MCP 10-tool parity & longitudinal/CTR enrichment
     mcp = ArgusMCPServer(signer=signer)
-    assert len(mcp.list_tools()) == 10
+    assert len(mcp.list_tools()) == 11
     m_res, m_err = mcp.call_tool(
         "argus_verify_investigation",
         {

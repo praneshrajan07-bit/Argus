@@ -1,4 +1,4 @@
-"""Repeatable 34-Journey End-to-End Verification Runner (`scripts/verify_e2e_journeys.py`).
+"""Repeatable 35-Journey End-to-End Verification Runner (`scripts/verify_e2e_journeys.py`).
 
 Exercises every promised actor journey across `argus-verify` from realistic entry point
 to far-end observed effect (disk artifacts, signatures, zero-salt isolation, HTTP/TCP sockets,
@@ -20,6 +20,7 @@ import contextlib
 import http.server
 import io
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -1566,7 +1567,7 @@ def _journey_j14_mcp_zero_dep_agent_firewall(
         assert init_r["result"]["serverInfo"]["name"] == "argus-verify"
 
         tools_r = _rpc_line(json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}).encode("utf-8"))
-        assert len(tools_r["result"]["tools"]) == 10
+        assert len(tools_r["result"]["tools"]) == 11
 
         if inject_fault:
             # Smuggle IEEE-754 float literal -> firewall rejects with -32602 (breaks expected "result")
@@ -1654,7 +1655,7 @@ def _journey_j14_mcp_zero_dep_agent_firewall(
         headers={"Authorization": "Bearer j14-secret"},
         json={"jsonrpc": "2.0", "id": 5, "method": "tools/list"},
     )
-    assert r_ok.status_code == 200 and len(r_ok.json()["result"]["tools"]) == 10
+    assert r_ok.status_code == 200 and len(r_ok.json()["result"]["tools"]) == 11
 
     return (
         ("Real OS subprocess argus serve --mcp-stdio", "JSON-RPC 2.0 NDJSON pipes", "FastAPI Sidecar ASGI POST /mcp"),
@@ -4663,6 +4664,50 @@ def _journey_j34_crash_convergent_wal_supersession_and_crypto_shredding(
     )
 
 
+def _journey_j35_reviewer_checks_a_report_before_signing(
+    tmp: Path, *, inject_fault: bool = False
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+    """J35: two files as a newcomer had them. Three mistakes are found, whichever way the report comes in."""
+    from fastapi.testclient import TestClient
+
+    from argus_verify.crypto import Ed25519Signer
+    from argus_verify.mcp_server import ArgusMCPServer
+    from argus_verify.server import create_sidecar_app
+
+    given = REPO_ROOT / "tests" / "fixtures" / "newcomer"
+    text = (given / "report.txt").read_text(encoding="utf-8")
+    if inject_fault:  # a report without the mistakes must not pass for one with them
+        text = text.replace("06/09 $9,300", "06/09 $9,800").replace("06/18 $9,800", "06/13 $9,800").replace("seven cash deposits", "six cash deposits")
+    (tmp / "report.txt").write_text(text, encoding="utf-8")
+    (tmp / "statement.csv").write_bytes((given / "statement.csv").read_bytes())
+    wrong = ["$9,300", "06/18", "seven cash deposits"]
+
+    shown = subprocess.run(
+        [sys.executable, "-m", "argus_verify.cli", "verify", "report.txt", "--ledger", "statement.csv"],
+        cwd=tmp, capture_output=True, text=True, encoding="utf-8", timeout=60, check=False, env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONPATH": str(REPO_ROOT)},
+    )
+    assert shown.returncode == 1, f"The report was not found wrong: rc={shown.returncode} {shown.stdout[-300:]} {shown.stderr[-300:]}"
+    said = " ".join(shown.stdout.split())
+    for mistake, found in zip(wrong, ("for $9,800.00 (row 7)", "June 13, 2003 (row 14)", "6 cash deposits in June 2003"), strict=True):
+        assert f'"{mistake}": Your records' in said and found in said, f"{mistake} was not shown with what the records have"
+    assert "Do not sign yet." in said
+
+    request = {"report": text, "records": (tmp / "statement.csv").read_text(encoding="utf-8")}
+    by_agent, failed = ArgusMCPServer(signer=Ed25519Signer.generate()).call_tool("argus_check_report", request)
+    by_http = TestClient(create_sidecar_app()).post("/v1/report/check", json=request).json()
+    assert not failed and by_agent == by_http
+    assert [p["said"] for s in by_agent["statements"] for p in s["problems"]] == wrong
+
+    unclear = {**request, "records": "Date,Description,Amount,Balance\n04/05/2026,CASH DEPOSIT,9500.00,9500.00\n"}
+    asked, _ = ArgusMCPServer(signer=Ed25519Signer.generate()).call_tool("argus_check_report", unclear)
+    assert asked["checked"] is False and asked["question"] == 'Does "04/05/2026" mean April 5 or May 4?'
+    return (
+        ("Disk report.txt + statement.csv", "OS subprocess `argus verify`", "MCP argus_check_report", "ASGI POST /v1/report/check"),
+        (),
+        ("Three mistakes found and shown with their rows, the same by command, agent and server; an unclear date is asked about",),
+    )
+
+
 def run_all_journeys(
     *,
     prove_checks_can_fail: bool = False,
@@ -4670,7 +4715,7 @@ def run_all_journeys(
     live_sidecar_url: str | None = None,
     only_ids: set[str] | None = None,
 ) -> list[JourneyResult]:
-    """Execute all 34 ranked actor journeys (or an `--only` subset), optionally proving checks fail on injected fault."""
+    """Execute all 35 ranked actor journeys (or an `--only` subset), optionally proving checks fail on injected fault."""
     specs: list[
         tuple[
             str,
@@ -4723,6 +4768,7 @@ def run_all_journeys(
         ("J32", "Adversarial Prober: TypedHole Cryptographic Binding & Empty-Window Truncation Fail-Closed Gate", "Rung 2 (E2E real ZIP reseal + completeness prover)", lambda p, f: _journey_j32_adversarial_typed_hole_forgery_and_window_truncation(p, inject_fault=f)),
         ("J33", "3 a.m. Sidecar Operator: Hybrid PQC SCITT Continuity, Host Guard, Zero-PII Flight Recorder & pi_QUEUE SLA", "Rung 3 (E2E real ASGI Sidecar + PQC COSE + pi_QUEUE)", lambda p, f: _journey_j33_hybrid_pqc_sidecar_flight_recorder_and_queue_sla(p, inject_fault=f)),
         ("J34", "Decadal Custodian & 3 a.m. Operator: Crash-Convergent WAL, C2SP VerifiableSupersessionIndex & EU AMLR Crypto-Shredding", "Rung 2 (E2E real ASGI + Disk WAL/Vault/SCITT + C2SP Tiles)", lambda p, f: _journey_j34_crash_convergent_wal_supersession_and_crypto_shredding(p, inject_fault=f)),
+        ("J35", "Quality Reviewer: a written report against an ordinary bank statement, before anybody signs it", "Rung 3 (E2E real OS subprocess + disk files + MCP + ASGI)", lambda p, f: _journey_j35_reviewer_checks_a_report_before_signing(p, inject_fault=f)),
     ]
     if only_ids:
         specs = [s for s in specs if s[0] in only_ids]
@@ -4774,7 +4820,7 @@ def run_all_journeys(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run all 34 ranked argus-verify End-to-End actor journeys.")
+    parser = argparse.ArgumentParser(description="Run all 35 ranked argus-verify End-to-End actor journeys.")
     parser.add_argument("--prove-checks-can-fail", action="store_true", help="Inject a concrete fault per journey and confirm every check goes red.")
     parser.add_argument("--only", default=None, help="Comma-separated journey IDs to run (e.g. J34 or J33,J34).")
     parser.add_argument("--runs", type=int, default=1, help="Number of full consecutive runs to measure repeatability / flakiness (default: 1).")

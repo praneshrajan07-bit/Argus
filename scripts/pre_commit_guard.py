@@ -55,6 +55,8 @@ MODULE_STRATA: dict[str, int] = {
     "argus_verify.report_consistency": 1,
     "argus_verify.report_records": 1,
     "argus_verify.report_check": 1,
+    "argus_verify.report_files": 2,
+    "argus_verify.office_files": 1,
     "argus_verify.report_grammar": 1,
     "argus_verify.adapters.csv_intake": 1,
     "argus_verify.adapters.iso20022": 1,
@@ -117,6 +119,7 @@ MODULE_STRATA: dict[str, int] = {
     "argus_verify.orchestrator": 5,
     "argus_verify.safeguard_monitor": 5,
     "argus_verify.server": 5,
+    "argus_verify.report_command": 5,
     # Stratum 6: Root PEP 562 Gateway & CLI Dispatcher
     "argus_verify.cli": 6,
     "argus_verify": 6,

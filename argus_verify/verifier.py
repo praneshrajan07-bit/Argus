@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
@@ -1962,6 +1962,21 @@ def _verify_narrative_and_auxiliary_prose(
     return narrative_amounts_checked
 
 
+# What this module's own reading of a sentence can be wrong about: it looks for figures, dates and places one by one.
+_ABOUT_FACTS = frozenset({
+    "NARRATIVE_UNVERIFIED_AMOUNT", "NARRATIVE_UNVERIFIED_SPELLED_AMOUNT", "NARRATIVE_COUNT_MISMATCH", "NARRATIVE_DATE_OUT_OF_SCOPE",
+    "NARRATIVE_DIRECTION_SWAP", "NARRATIVE_FABRICATED_GEOGRAPHY",
+})
+
+
+def _is_proven_after_all(violation: Violation, confirmed: Sequence[tuple[str, int, int]]) -> bool:
+    """The report check reads whole sentences. What it has confirmed from the cited transactions is not wrong."""
+    if violation.code not in _ABOUT_FACTS or violation.span is None:
+        return False
+    start, end = violation.span
+    return any(field == violation.field and first <= start and end <= last for field, first, last in confirmed)
+
+
 def verify_investigation(
     proposal: ProposedInvestigation,
     ledger: CanonicalLedger,
@@ -2011,9 +2026,11 @@ def verify_investigation(
         ledger_currencies,
         violations,
     )
-    narrative_amounts_checked = _verify_narrative_and_auxiliary_prose(proposal, prose_ctx, violations)
-    found_open, refuted = review_free_text(proposal, ledger, read_it=pol.strict_narrative_audit, ledger_digest=ledger_digest)
-    open_statements = still_open(found_open, proposal.typed_holes, answered_by=pol.authenticated_mlro_reviewer_id)
+    found: list[Violation] = []
+    narrative_amounts_checked = _verify_narrative_and_auxiliary_prose(proposal, prose_ctx, found)
+    review = review_free_text(proposal, ledger, read_it=pol.strict_narrative_audit, ledger_digest=ledger_digest)
+    violations.extend(v for v in found if not _is_proven_after_all(v, review.confirmed))
+    open_statements = still_open(review.opened, proposal.typed_holes, answered_by=pol.authenticated_mlro_reviewer_id)
     violations.extend(
         Violation(
             code="STATEMENT_CONTRADICTS_RECORDS",
@@ -2022,7 +2039,7 @@ def verify_investigation(
             expected=item.problem.found,
             observed=item.problem.said,
         )
-        for item in refuted
+        for item in review.refuted
     )
 
     duration_ms = (time.perf_counter() - t0) * 1000.0

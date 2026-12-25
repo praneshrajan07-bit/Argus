@@ -14,7 +14,7 @@ NO_CLAIM = "Checked against the pinned canonical ledger."
 
 
 def with_proven_text(proposal: ProposedInvestigation, ledger: CanonicalLedger) -> ProposedInvestigation:
-    opened, refuted = review_free_text(proposal, ledger)
+    opened, refuted, _ = review_free_text(proposal, ledger)
     fields = {s.field for s in opened} | {r.field for r in refuted}
     if not any(f.startswith(("sections.", "factual_claims[", "interpretations[")) for f in fields):
         return proposal

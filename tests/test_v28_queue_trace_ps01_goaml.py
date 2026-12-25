@@ -434,7 +434,7 @@ def test_v28_stage1_pi_queue_completeness_tipping_off_sla_and_dossier(
     _ = capsys.readouterr()
 
     srv_mcp = ArgusMCPServer()
-    assert len(list_mcp_tool_names()) == 10
+    assert len(list_mcp_tool_names()) == 11
     mcp_res, is_err = srv_mcp.call_tool(
         "argus_replay_cohort",
         {

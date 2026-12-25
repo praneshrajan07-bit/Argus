@@ -90,6 +90,7 @@ from .replay import (
     normalize_legacy_disposition,
     replay_historical_cohort,
 )
+from .report_files import REQUEST_SCHEMA, check_request
 from .selective_disclosure import (
     AUDIENCE_ALLOWED_FIELDS,
     SelectiveDisclosureProof,
@@ -207,6 +208,17 @@ def _mcp_tool_definitions() -> list[dict[str, Any]]:
         "openWorldHint": False,
     }
     return [
+        {
+            "name": "argus_check_report",
+            "annotations": read_only_ann,
+            "description": (
+                "Check a written suspicious activity report against the bank's records, statement by statement. Each one comes back as "
+                "MATCHES, CONTRADICTS (with what the records show instead), NEEDS_A_PERSON or NO_CLAIM. NEEDS_A_PERSON means the records "
+                "neither show nor rule it out: never tell anyone that such a statement was verified. When the records can be read two ways "
+                "the result is a question: ask the user, and call again with the answer."
+            ),
+            "inputSchema": REQUEST_SCHEMA,
+        },
         {
             "name": "argus_ingest_tms",
             "annotations": read_only_ann,
@@ -1062,7 +1074,9 @@ class ArgusMCPServer:
             return {"error": "BUNDLE_QUARANTINED_BY_INCIDENT", "message": str(exc)}, True
         args = dict(arguments)
         try:
-            if name == "argus_ingest_tms":
+            if name == "argus_check_report":
+                result = check_request(args)
+            elif name == "argus_ingest_tms":
                 result = self._tool_ingest_tms(args)
             elif name == "argus_audit_sql":
                 result = self._tool_audit_sql(args)

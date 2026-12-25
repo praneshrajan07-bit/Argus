@@ -137,6 +137,8 @@ class ReportCheck:
     unmentioned_record_ids: tuple[str, ...]
     compared_with_records: bool
     unknown_names: tuple[str, ...] = ()  # names the report uses and the records do not, most frequent first
+    report_sha256: str = ""  # of the text that was checked
+    notes: tuple[str, ...] = ()  # what a reader should know about the files: rows left out, tracked changes
     version: str = REPORT_CHECK_VERSION
 
     @property
@@ -155,7 +157,8 @@ class ReportCheck:
         body = {
             "version": self.version, "verdict": self.verdict, "counts": self.counts, "compared_with_records": self.compared_with_records,
             "record_count": self.record_count, "records_from": self.records_from, "records_to": self.records_to,
-            "unmentioned_record_ids": list(self.unmentioned_record_ids), "unknown_names": list(self.unknown_names), "statements": [s.to_dict() for s in self.statements],
+            "unmentioned_record_ids": list(self.unmentioned_record_ids), "unknown_names": list(self.unknown_names),
+            "report_sha256": self.report_sha256, "notes": list(self.notes), "statements": [s.to_dict() for s in self.statements],
         }
         return {**body, "digest": canonical_digest(body, domain=REPORT_CHECK_DOMAIN)}
 
@@ -2332,7 +2335,8 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
     of_the_customer = records.own or records if records is not None else None
     if of_the_customer is not None:
         results = _lists_left_out(results, readings, listed, of_the_customer)
-    unmentioned = tuple(r.record_id for r in of_the_customer.rows if r.record_id not in mentioned) if of_the_customer is not None else ()
+    written = {f.amount for r in readings for f in r.facts if f.kind == "MONEY"}
+    unmentioned = tuple(r.record_id for r in of_the_customer.rows if r.record_id not in mentioned and r.amount not in written) if of_the_customer is not None else ()
     return ReportCheck(
         tuple(results), len(of_the_customer.rows) if of_the_customer is not None else 0,
         of_the_customer.first.isoformat() if of_the_customer is not None and of_the_customer.first else None,
