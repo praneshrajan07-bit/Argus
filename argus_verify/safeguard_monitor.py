@@ -159,7 +159,7 @@ def _build_synthetic_surveillance_case() -> tuple[CanonicalLedger, ProposedInves
         subject_id="E-SURV-SUBJ",
         disposition="SAR_ESCALATION_DRAFT",
         classification="BSA_PRIVILEGED_SAR_DRAFT",
-        typologies=["STRUCTURING"],
+        typologies=["OTHER_SUSPICIOUS"],
         cited_event_ids=["TX-SURV-1"],
         cited_entity_ids=["E-SURV-SUBJ", "E-SURV-VICTIM"],
         cited_account_ids=["A-SURV-SUBJ", "A-SURV-VICTIM"],

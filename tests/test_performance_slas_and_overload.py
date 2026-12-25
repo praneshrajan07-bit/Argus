@@ -93,6 +93,7 @@ def _make_synthetic_ledger_dict(n_tx: int, *, structuring: bool = False) -> dict
                 "source_account_id": "ACCT-0000",
                 "target_account_id": "ACCT-0001",
                 "amount": "9400.00",
+                "payment_format": "Cash",
                 "currency": "USD",
                 "event_at": f"2025-02-01T1{j}:00:00Z",
                 "posted_at": f"2025-02-01T1{j}:05:00Z",

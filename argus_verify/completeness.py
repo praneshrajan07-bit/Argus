@@ -15,7 +15,7 @@ Addresses both false dismissals (31 U.S.C. § 5318(h)) and ungrounded defensive 
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
@@ -23,7 +23,7 @@ from typing import Any
 
 from .canonical import decimal_string, exact_sum, parse_non_negative_money, parse_utc_timestamp
 from .ir_types import validate_exclusion_explanation
-from .ledger import CanonicalLedger, TransactionRecord
+from .ledger import CanonicalLedger, TransactionRecord, is_cash
 from .proposer import NoThresholdBreachClaim, ProposedInvestigation, ReversalClearanceClaim
 
 # Deterministic institutional USD reference rates across all 17 supported fiat/crypto/stablecoin tickers.
@@ -498,8 +498,16 @@ def _find_structuring_counterexample(
     txs: list[TransactionRecord],
     pol: CounterfactualPolicy,
     ledger: CanonicalLedger | None = None,
+    *,
+    cash: bool = True,
 ) -> list[TransactionRecord] | None:
-    """Two-pointer exact chronological scan finding sub-threshold structuring in native or USD-equiv space."""
+    """Several amounts just under the reporting threshold within the window, in native or USD-equiv space.
+
+    With `cash` they are cash, and that is the pattern of structuring. Without it they are anything but cash. No report is
+    due for those, so the pattern is no structuring; it is still a question for a person.
+    """
+    txs = [tx for tx in txs if is_cash(tx) == cash]
+
     def _amt(t: TransactionRecord) -> Decimal:
         return ledger.net_amount(t.id) if ledger is not None else Decimal(t.amount)
 
@@ -540,6 +548,12 @@ def _find_structuring_counterexample(
             if right - left >= pol.structuring_min_count:
                 return qual[left:right]
     return None
+
+
+def typology_in_the_records(txs: Sequence[TransactionRecord], ledger: CanonicalLedger) -> str:
+    """The name ARGUS may give a pattern by itself: STRUCTURING where cash was split under the threshold, else OTHER_SUSPICIOUS."""
+    split = _find_structuring_counterexample(list(txs), CounterfactualPolicy(), ledger)
+    return "OTHER_SUSPICIOUS" if split is None else "STRUCTURING"
 
 
 def _find_layering_counterexample_with_status(
@@ -907,23 +921,27 @@ def verify_disposition_claims_and_counterfactuals(
                 proposal.subject_id, acct_id, parse_utc_timestamp(tx.event_at), ledger, acct_set
             )
         ]
-        for direction, evs in (("FAN_IN", incoming), ("FAN_OUT", outgoing)):
-            ce = _find_structuring_counterexample(evs, pol, ledger)
+        for direction, evs, cash in (
+            ("FAN_IN", incoming, True), ("FAN_OUT", outgoing, True), ("FAN_IN", incoming, False), ("FAN_OUT", outgoing, False)
+        ):
+            ce = _find_structuring_counterexample(evs, pol, ledger, cash=cash)
             if ce is not None:
                 ce_ids = [t.id for t in ce]
                 ce_cur = ce[0].currency
                 ce_tot = decimal_string(exact_sum(ledger.net_amount(t.id) for t in ce))
+                found = "structuring cluster" if cash else "repeated transfers just under the cash reporting threshold"
                 violations.append(
                     CompletenessViolationSpec(
                         code="COUNTERFACTUAL_FALSE_DISMISSAL",
                         field="disposition",
                         message=(
                             f"Refuted AUTO_DISPOSITION_NO_SAR: deterministic scan found unaddressed {direction} "
-                            f"structuring cluster on account '{acct_id}' ({len(ce)} {ce_cur} "
+                            f"{found} on account '{acct_id}' ({len(ce)} {ce_cur} "
                             f"events totaling {ce_tot} within {pol.structuring_window_seconds}s: {ce_ids})"
+                            + ("" if cash else ". None of them is recorded as cash, so ARGUS does not call this structuring, but a person has to look at them")
                         ),
                         expected="ESCALATE_HUMAN_REVIEW or SAR_ESCALATION_DRAFT",
-                        observed=f"AUTO_DISPOSITION_NO_SAR despite {len(ce)} structuring events ({ce_tot})",
+                        observed=f"AUTO_DISPOSITION_NO_SAR despite {len(ce)} {'structuring events' if cash else 'such transfers'} ({ce_tot})",
                     )
                 )
 

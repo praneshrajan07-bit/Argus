@@ -152,7 +152,6 @@ def _victim_counterparty_case() -> tuple[CanonicalLedger, ProposedInvestigation]
                 "currency": "USD",
                 "event_at": "2026-07-19T10:00:00Z",
                 "posted_at": "2026-07-19T10:00:05Z",
-                "payment_format": "Wire",
             },
             {
                 "id": "TX-SG-02",
@@ -163,7 +162,6 @@ def _victim_counterparty_case() -> tuple[CanonicalLedger, ProposedInvestigation]
                 "currency": "USD",
                 "event_at": "2026-07-19T11:00:00Z",
                 "posted_at": "2026-07-19T11:00:05Z",
-                "payment_format": "Wire",
             },
             {
                 "id": "TX-SG-03",
@@ -174,7 +172,6 @@ def _victim_counterparty_case() -> tuple[CanonicalLedger, ProposedInvestigation]
                 "currency": "USD",
                 "event_at": "2026-07-19T12:00:00Z",
                 "posted_at": "2026-07-19T12:00:05Z",
-                "payment_format": "Wire",
             },
         ],
     )
@@ -183,7 +180,7 @@ def _victim_counterparty_case() -> tuple[CanonicalLedger, ProposedInvestigation]
         subject_id="E-SUSPECT",
         disposition="SAR_ESCALATION_DRAFT",
         classification="BSA_PRIVILEGED_SAR_DRAFT",
-        typologies=["STRUCTURING"],
+        typologies=["OTHER_SUSPICIOUS"],  # wires, and only cash can be structuring
         cited_event_ids=["TX-SG-01", "TX-SG-02", "TX-SG-03"],
         cited_entity_ids=["E-SUSPECT", "E-ELDER-VICTIM", "E-COSUBJ"],
         cited_account_ids=["A-SUSPECT", "A-VICTIM", "A-COSUBJ"],
@@ -523,7 +520,6 @@ def test_sg05_azure_openai_unified_surgical_orchestrator_caml_and_midflight_halt
                 "currency": "USD",
                 "event_at": f"2026-07-19T1{i}:00:00Z",
                 "posted_at": f"2026-07-19T1{i}:00:05Z",
-                "payment_format": "Wire",
             }
             for i in (1, 2, 3)
         ],
@@ -556,7 +552,7 @@ def test_sg05_azure_openai_unified_surgical_orchestrator_caml_and_midflight_halt
         claim_ir=ir_live,
         disposition="SAR_ESCALATION_DRAFT",
         classification="BSA_PRIVILEGED_SAR_DRAFT",
-        typologies=("STRUCTURING",),
+        typologies=("OTHER_SUSPICIOUS",),
     )
     claim_json = json.dumps(sub_live.model_dump(mode="json"))
     quarantined_json = json.dumps({

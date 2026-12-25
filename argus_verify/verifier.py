@@ -27,7 +27,7 @@ from .completeness import (
     verify_disposition_claims_and_counterfactuals,
 )
 from .ir_compiler import verify_claim_ir_compilation_proof
-from .ledger import CanonicalLedger, TransactionRecord
+from .ledger import CanonicalLedger, TransactionRecord, is_cash
 from .open_statements import OpenStatement, review_free_text, still_open
 from .policy import (
     BankPolicyPack,
@@ -1274,6 +1274,31 @@ def _verify_structured_factual_claims(
     return claims_checked
 
 
+_NAMES_STRUCTURING = re.compile(r"STRUCTURING|SMURF", re.IGNORECASE)  # also "SUB_THRESHOLD_STRUCTURING"
+
+
+def _verify_structuring_is_cash(proposal: ProposedInvestigation, ledger: CanonicalLedger, violations: list[Violation]) -> None:
+    """Structuring means splitting cash (31 CFR 1010.100). A report may not say it about wires, checks or ACH alone."""
+    named = sorted({typ for typ in proposal.typologies if _NAMES_STRUCTURING.search(typ)})
+    if not named or proposal.disposition != "SAR_ESCALATION_DRAFT":
+        return
+    cited = [ledger.transactions[eid] for eid in set(proposal.cited_event_ids) if ledger.eligibility(eid)[0]]
+    if not any(is_cash(tx) for tx in cited):
+        violations.append(
+            Violation(
+                code="STRUCTURING_WITHOUT_CASH",
+                field="typologies",
+                message=(
+                    f"The report calls the activity {', '.join(named)}, but none of the {len(cited)} transactions it cites is "
+                    "recorded as cash. Structuring is splitting cash to stay under a currency transaction report (31 U.S.C. 5324, 31 CFR "
+                    "1010.100). Nobody reports wires, checks or ACH that way. Name what is unusual about them instead"
+                ),
+                expected="At least one cited transaction recorded as cash, or another typology",
+                observed=", ".join(sorted({tx.payment_format or tx.event_type for tx in cited})) or "no eligible transaction",
+            )
+        )
+
+
 def _verify_completeness_and_policy(
     proposal: ProposedInvestigation,
     ledger: CanonicalLedger,
@@ -1974,6 +1999,7 @@ def verify_investigation(
         smt_witness_event_ids,
         smt_triggered_rule_ids,
     ) = _verify_completeness_and_policy(proposal, ledger, pol, violations)
+    _verify_structuring_is_cash(proposal, ledger, violations)
 
     prose_ctx = _build_prose_audit_context(
         proposal,

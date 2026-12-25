@@ -159,7 +159,7 @@ def _build_structuring_ledger_and_proposal(
                 "target_account_id": "ACCT-V25-DST",
                 "amount": "9500.00",
                 "currency": "USD",
-                "payment_format": "ISO20022_PACS008",
+                "payment_format": "Cash",
             },
             {
                 "id": "TX-V25-02",
@@ -170,7 +170,7 @@ def _build_structuring_ledger_and_proposal(
                 "target_account_id": "ACCT-V25-DST",
                 "amount": "9500.00",
                 "currency": "USD",
-                "payment_format": "ISO20022_PACS008",
+                "payment_format": "Cash",
             },
         ],
     )

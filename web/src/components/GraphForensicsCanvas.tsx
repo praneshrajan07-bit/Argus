@@ -540,7 +540,7 @@ export function GraphForensicsCanvas({ caseData, onOpenSarWorkbench }: GraphFore
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
               <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700 }}>
                 <Clock size={14} color="var(--accent-ink)" />
-                Chronological Structuring &amp; Layering Timeline Scrubber
+                Timeline of the transactions
               </span>
               <span className="mono" style={{ fontSize: 11, color: "var(--ink-secondary)" }}>
                 Showing {Math.min(timelineCutoff, graph.timeline.length)} / {graph.timeline.length} events · CTR Floor: ${graph.statutory_floor_usd} · Near-Miss Band: [${graph.near_miss_band_usd[0]}..${graph.near_miss_band_usd[1]})

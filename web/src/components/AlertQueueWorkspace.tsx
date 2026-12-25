@@ -53,26 +53,20 @@ const SAMPLE_STRUCTURING_LEDGER = {
   namespace: "faq4_structuring_trap",
   entities: [
     { id: "ENT-STRUCT-1", entity_type: "BUSINESS", name: "Redline Imports LLC", country: "US" },
-    { id: "ENT-OFFSHORE-1", entity_type: "BUSINESS", name: "Cayman Trade Desk Ltd", country: "KY" },
   ],
-  accounts: [
-    { id: "ACCT-S1", account_type: "CHECKING", currency: "USD" },
-    { id: "ACCT-O1", account_type: "CHECKING", currency: "USD" },
-  ],
+  accounts: [{ id: "ACCT-S1", account_type: "CHECKING", currency: "USD" }],
   relationships: [
     { id: "R1", entity_id: "ENT-STRUCT-1", account_id: "ACCT-S1", role: "OWNER", valid_from: "2025-01-01T00:00:00Z" },
-    { id: "R2", entity_id: "ENT-OFFSHORE-1", account_id: "ACCT-O1", role: "OWNER", valid_from: "2025-01-01T00:00:00Z" },
   ],
   transactions: [1, 2, 3].map((i) => ({
     id: `TX-SMURF-0${i}`,
-    event_type: "TRANSFER",
-    source_account_id: "ACCT-S1",
-    target_account_id: "ACCT-O1",
+    event_type: "CASH_DEPOSIT",
+    target_account_id: "ACCT-S1",
     amount: "9500.00",
     currency: "USD",
     event_at: `2026-07-18T1${i}:00:00Z`,
     posted_at: `2026-07-18T1${i}:00:04Z`,
-    payment_format: "Wire",
+    payment_format: "Cash",
   })),
 };
 
@@ -295,7 +289,7 @@ export function AlertQueueWorkspace({
               Clear Benign $24.50 Retail Alert (0 Tokens)
             </button>
             <button type="button" className="btn" disabled={faq4Busy || !isLiveBackend} onClick={() => triggerFaq4("structuring")}>
-              Attempt Clearance on $28,500 Structuring Trap (Must Fail-Closed)
+              Try to clear three cash deposits of $9,500 (must be refused)
             </button>
           </div>
           {faq4Result && (

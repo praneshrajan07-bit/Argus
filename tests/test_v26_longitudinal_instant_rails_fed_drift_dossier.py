@@ -112,6 +112,7 @@ def _structuring_case(
             "source_account_id": "ACCT-SUBJ-01",
             "target_account_id": "ACCT-CP-01",
             "amount": amount,
+            "payment_format": "Cash",
             "currency": "USD",
             "event_at": f"{day}T{9 + i:02d}:00:00Z",
             "posted_at": f"{day}T{9 + i:02d}:00:05Z",
@@ -329,7 +330,7 @@ def test_v26_instant_rail_camt056_camt029_pacs002_and_new_tms_presets() -> None:
             {"id": "R2", "entity_id": "ENT-VICTIM", "account_id": "ACCT-VICTIM", "role": "OWNER", "valid_from": "2024-01-01T00:00:00Z"},
         ],
         transactions=[
-            {"id": "TX-FN-01", "event_type": "TRANSFER", "source_account_id": "ACCT-VICTIM", "target_account_id": "ACCT-MULE", "amount": "9500.00", "currency": "USD", "event_at": "2026-07-15T10:00:00Z", "posted_at": "2026-07-15T10:00:01Z"},
+            {"id": "TX-FN-01", "event_type": "TRANSFER", "source_account_id": "ACCT-VICTIM", "target_account_id": "ACCT-MULE", "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-07-15T10:00:00Z", "posted_at": "2026-07-15T10:00:01Z"},
             {"id": "CXL-FN-01", "event_type": "REVERSAL", "source_account_id": "ACCT-MULE", "target_account_id": "ACCT-VICTIM", "amount": "9500.00", "currency": "USD", "event_at": "2026-07-15T10:05:00Z", "posted_at": "2026-07-15T10:05:01Z", "related_event_id": "TX-FN-01"},
         ],
     )

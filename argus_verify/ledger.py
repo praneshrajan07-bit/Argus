@@ -239,6 +239,27 @@ class TransactionRecord(_BaseRecord):
         return self
 
 
+# Payment formats that are not notes and coins, whatever the record calls the transaction. Exports often call a check
+# or an ACH credit a "deposit", and an import then files it under CASH_DEPOSIT.
+_NOT_CASH: frozenset[str] = frozenset({
+    "ach", "wire", "swift", "fedwire", "sepa", "rtp", "fednow", "zelle", "upi", "transfer", "book transfer", "check", "cheque",
+    "cashiers check", "cashier's check", "money order", "card", "credit card", "debit card", "reinvestment", "bitcoin", "crypto",
+    "usdc", "pyusd", "acp", "mpp", "x402", "payroll", "direct deposit", "unspecified",
+})
+
+
+def is_cash(tx: TransactionRecord) -> bool:
+    """True when notes and coins changed hands.
+
+    Only that is "currency" (31 CFR 1010.100), goes on a currency transaction report (31 CFR 1010.311) and can be
+    structured to avoid one. A wire of $9,500 cannot: nobody reports wires that way.
+    """
+    label = (tx.payment_format or "").strip().lower()
+    if tx.event_type in ("CASH_DEPOSIT", "CASH_WITHDRAWAL"):
+        return label not in _NOT_CASH
+    return label == "cash"
+
+
 @dataclass(frozen=True)
 class SourceFileMeta:
     """Cryptographic fingerprint of an ingested raw source file."""

@@ -116,7 +116,7 @@ def _base_ledger_dict() -> dict[str, Any]:
                 "currency": "USD",
                 "event_at": "2026-06-15T10:00:00Z",
                 "posted_at": "2026-06-15T10:00:05Z",
-                "payment_format": "Wire",
+                "payment_format": "Cash",
             },
             {
                 "id": "TX-E2E-02",
@@ -127,7 +127,7 @@ def _base_ledger_dict() -> dict[str, Any]:
                 "currency": "USD",
                 "event_at": "2026-06-15T11:00:00Z",
                 "posted_at": "2026-06-15T11:00:05Z",
-                "payment_format": "Wire",
+                "payment_format": "Cash",
             },
             {
                 "id": "TX-E2E-03",
@@ -138,7 +138,7 @@ def _base_ledger_dict() -> dict[str, Any]:
                 "currency": "USD",
                 "event_at": "2026-06-15T12:00:00Z",
                 "posted_at": "2026-06-15T12:00:05Z",
-                "payment_format": "Wire",
+                "payment_format": "Cash",
             },
         ],
     }
@@ -1415,12 +1415,12 @@ _J13_UNIT21_CSV = (
     "txn_id,sender_account_id,receiver_account_id,sender_entity_id,sender_name,sender_country,"
     "receiver_entity_id,receiver_name,receiver_country,txn_amount,currency_code,txn_type,"
     "txn_status,payment_rail,txn_timestamp,posted_timestamp,alert_id,subject_entity_id,disposition\n"
-    "U21-E2E-01,ACCT-U21-A,ACCT-U21-OUT,ENT-SMURF,Smurf Holdings LLC,US,ENT-OFF,Offshore Clearing,KY,"
-    "9500.00,USD,WIRE,POSTED,Fedwire,2026-06-15T10:00:00Z,2026-06-15T10:01:00Z,CASE-U21-SAR,ENT-SMURF,FILE_SAR\n"
-    "U21-E2E-02,ACCT-U21-A,ACCT-U21-OUT,ENT-SMURF,Smurf Holdings LLC,US,ENT-OFF,Offshore Clearing,KY,"
-    "9500.00,USD,WIRE,POSTED,Fedwire,2026-06-15T11:00:00Z,2026-06-15T11:01:00Z,CASE-U21-SAR,ENT-SMURF,FILE_SAR\n"
-    "U21-E2E-03,ACCT-U21-A,ACCT-U21-OUT,ENT-SMURF,Smurf Holdings LLC,US,ENT-OFF,Offshore Clearing,KY,"
-    "9500.00,USD,WIRE,POSTED,Fedwire,2026-06-15T12:00:00Z,2026-06-15T12:01:00Z,CASE-U21-SAR,ENT-SMURF,FILE_SAR\n"
+    "U21-E2E-01,,ACCT-U21-A,,,,ENT-SMURF,Smurf Holdings LLC,US,"
+    "9500.00,USD,CASH_DEPOSIT,POSTED,Cash,2026-06-15T10:00:00Z,2026-06-15T10:01:00Z,CASE-U21-SAR,ENT-SMURF,FILE_SAR\n"
+    "U21-E2E-02,,ACCT-U21-A,,,,ENT-SMURF,Smurf Holdings LLC,US,"
+    "9500.00,USD,CASH_DEPOSIT,POSTED,Cash,2026-06-15T11:00:00Z,2026-06-15T11:01:00Z,CASE-U21-SAR,ENT-SMURF,FILE_SAR\n"
+    "U21-E2E-03,,ACCT-U21-A,,,,ENT-SMURF,Smurf Holdings LLC,US,"
+    "9500.00,USD,CASH_DEPOSIT,POSTED,Cash,2026-06-15T12:00:00Z,2026-06-15T12:01:00Z,CASE-U21-SAR,ENT-SMURF,FILE_SAR\n"
     "U21-E2E-04,ACCT-U21-B,ACCT-U21-MERCH,ENT-MID,Midsize Trade Corp,US,ENT-SUP,Supplier Inc,US,"
     "6200.00,USD,ACH,POSTED,ACH,2026-06-16T09:00:00Z,2026-06-16T09:05:00Z,CASE-U21-MID,ENT-MID,NO_SAR\n"
     "U21-E2E-05,ACCT-U21-C,ACCT-U21-CAFE,ENT-RET,Alice Retail,US,ENT-CAFE,Corner Cafe,US,"
@@ -2573,7 +2573,7 @@ def _journey_j21_rfc9964_pqc_cose_quorum_bundle_and_c2sp_tiles(
                 "target_account_id": "ACCT-J21-B",
                 "amount": "9500.00",
                 "currency": "USD",
-                "payment_format": "ISO20022_PACS008",
+                "payment_format": "Cash",
             },
             {
                 "id": "TX-J21-02",
@@ -2584,7 +2584,7 @@ def _journey_j21_rfc9964_pqc_cose_quorum_bundle_and_c2sp_tiles(
                 "target_account_id": "ACCT-J21-B",
                 "amount": "9500.00",
                 "currency": "USD",
-                "payment_format": "ISO20022_PACS008",
+                "payment_format": "Cash",
             },
         ],
     )
@@ -3262,6 +3262,7 @@ def _journey_j25_instant_rail_recalls_and_chainalysis_stripe_intake(
             "source_account_id": "ACCT-FN-SRC",
             "target_account_id": "ACCT-FN-DST",
             "amount": "9000.00",
+            "payment_format": "Cash",
             "currency": "USD",
             "event_at": "2026-07-15T10:00:00Z",
             "posted_at": "2026-07-15T10:00:02Z",
@@ -3461,6 +3462,7 @@ def _journey_j26_federated_drift_consensus_and_mrm_dossier(
             "currency": "USD",
             "event_at": f"2026-07-15T{10 + (i % 10):02d}:00:00Z",
             "posted_at": f"2026-07-15T{10 + (i % 10):02d}:00:05Z",
+            "payment_format": "Cash",
         }
         for i in range(1, 13)
     ]
@@ -3786,7 +3788,7 @@ def _journey_j28_pi_queue_completeness_and_dossier(
             {"id": "R2", "entity_id": "E-C1", "account_id": "A-C1", "role": "OWNER", "valid_from": "2024-01-01T00:00:00Z"},
         ],
         transactions=[
-            {"id": f"T-{i}", "event_type": "TRANSFER", "source_account_id": "A-S1", "target_account_id": "A-C1", "amount": "9500.00", "currency": "USD", "event_at": f"2026-06-15T1{i}:00:00Z", "posted_at": f"2026-06-15T1{i}:00:02Z"}
+            {"id": f"T-{i}", "event_type": "TRANSFER", "source_account_id": "A-S1", "target_account_id": "A-C1", "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": f"2026-06-15T1{i}:00:00Z", "posted_at": f"2026-06-15T1{i}:00:02Z"}
             for i in (0, 1, 2)
         ],
     )
@@ -4106,10 +4108,10 @@ def _journey_j31_decadal_multi_rotation_trust_root_cose_quorum(
         ],
         sections=NarrativeSections(
             who="ENT-APEX-E2E sent funds to ENT-SHELL-E2E.",
-            what="3 wires totaling USD 28500.",
+            what="3 cash payments totaling USD 28500.",
             where="Source-recorded jurisdictions: KY, US.",
             when="2026-06-15.",
-            why="Each of the 3 wires was for USD 9500.",
+            why="Each of the 3 cash payments was for USD 9500.",
             how="Checked against the pinned ledger.",
         ),
     )
@@ -4247,10 +4249,10 @@ def _journey_j32_adversarial_typed_hole_forgery_and_window_truncation(
         ],
         sections=NarrativeSections(
             who="ENT-APEX-E2E controlled ACCT-E2E-01.",
-            what="3 wires totaling USD 28500.",
+            what="3 cash payments totaling USD 28500.",
             where="Source-recorded jurisdictions: KY, US.",
             when="2026-06-15.",
-            why="Each of the 3 wires was for USD 9500.",
+            why="Each of the 3 cash payments was for USD 9500.",
             how="Checked against the pinned ledger.",
         ),
     )
@@ -4340,10 +4342,10 @@ def _journey_j33_hybrid_pqc_sidecar_flight_recorder_and_queue_sla(
         ],
         sections=NarrativeSections(
             who="ENT-APEX-E2E controlled ACCT-E2E-01.",
-            what="3 wires totaling USD 28500.",
+            what="3 cash payments totaling USD 28500.",
             where="Source-recorded jurisdictions: KY, US.",
             when="2026-06-15.",
-            why="Each of the 3 wires was for USD 9500.",
+            why="Each of the 3 cash payments was for USD 9500.",
             how="Checked against the pinned ledger.",
         ),
     )

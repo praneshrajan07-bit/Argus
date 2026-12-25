@@ -117,8 +117,8 @@ def _st_valid_snapshot(draw: st.DrawFn, currency: str = "USD") -> SubjectMetricS
         total_vol = Decimal("0")
         max_tx = Decimal("0")
         rapid_out = Decimal("0")
-        struct_cnt = 0
-        struct_vol = Decimal("0")
+        struct_cnt = near_cnt = 0
+        struct_vol = near_vol = Decimal("0")
         cash_vol = Decimal("0")
         eft_cnt = 0
         eft_vol = Decimal("0")
@@ -157,6 +157,10 @@ def _st_valid_snapshot(draw: st.DrawFn, currency: str = "USD") -> SubjectMetricS
             struct_vol = Decimal(draw(st.integers(min_value=sv_lo, max_value=sv_hi)))
         else:
             struct_vol = Decimal("0")
+        # The same amounts, but not in cash: a count of its own.
+        near_cnt = draw(st.integers(min_value=0, max_value=max_sc))
+        near_hi = min(int(total_vol), near_cnt * 9999)
+        near_vol = Decimal(draw(st.integers(min_value=near_cnt * 9000, max_value=near_hi))) if near_cnt > 0 else Decimal("0")
         cash_vol = Decimal(draw(st.integers(min_value=0, max_value=int(total_vol))))
         eft_cnt = draw(st.integers(min_value=0, max_value=tx_count))
         eft_vol = Decimal(draw(st.integers(min_value=1, max_value=int(total_vol)))) if eft_cnt > 0 else Decimal("0")
@@ -184,6 +188,7 @@ def _st_valid_snapshot(draw: st.DrawFn, currency: str = "USD") -> SubjectMetricS
         "total_volume": total_vol,
         "max_tx_amount": max_tx,
         "rolling_48h_structuring_volume": struct_vol,
+        "rolling_48h_near_threshold_volume": near_vol,
         "ubo_aggregated_volume": ubo_vol,
         "cash_volume": cash_vol,
         "eft_rail_volume": eft_vol,
@@ -199,6 +204,7 @@ def _st_valid_snapshot(draw: st.DrawFn, currency: str = "USD") -> SubjectMetricS
         "distinct_currencies": dist_cur,
         "unique_counterparties": counterparties,
         "rolling_48h_structuring_count": struct_cnt,
+        "rolling_48h_near_threshold_count": near_cnt,
         "ubo_account_count": ubo_accts,
         "layering_max_hops": layer_hops,
         "scatter_gather_branches": sg_branches,
@@ -722,7 +728,7 @@ def _clean_single_wire_fixture() -> tuple[CanonicalLedger, ProposedInvestigation
             TransactionRecord(
                 id="TX-P1",
                 event_type="TRANSFER",
-                payment_format="wire",
+                payment_format="Cash",
                 status="POSTED",
                 source_account_id="ACCT-SRC",
                 target_account_id="ACCT-DST",

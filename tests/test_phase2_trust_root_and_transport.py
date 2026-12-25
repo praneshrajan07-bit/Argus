@@ -349,7 +349,7 @@ def _make_phase2_structuring_ledger() -> CanonicalLedger:
                 "currency": "USD",
                 "event_at": "2025-06-15T10:00:00Z",
                 "posted_at": "2025-06-15T10:00:05Z",
-                "payment_format": "WIRE",
+                "payment_format": "Cash",
             },
             {
                 "id": "TX-P2-2",
@@ -360,7 +360,7 @@ def _make_phase2_structuring_ledger() -> CanonicalLedger:
                 "currency": "USD",
                 "event_at": "2025-06-15T12:00:00Z",
                 "posted_at": "2025-06-15T12:00:05Z",
-                "payment_format": "WIRE",
+                "payment_format": "Cash",
             },
             {
                 "id": "TX-P2-3",
@@ -371,7 +371,7 @@ def _make_phase2_structuring_ledger() -> CanonicalLedger:
                 "currency": "USD",
                 "event_at": "2025-06-15T14:00:00Z",
                 "posted_at": "2025-06-15T14:00:05Z",
-                "payment_format": "WIRE",
+                "payment_format": "Cash",
             },
         ],
     )
@@ -382,6 +382,7 @@ def _make_phase2_sar_proposal(
     *,
     case_id: str = "CASE-P2-01",
     resolved_by: str | None = None,
+    typology: str = "STRUCTURING",
 ) -> tuple[ClaimIR, ProposedInvestigation]:
     ir = ClaimIR(
         case_id=case_id,
@@ -426,7 +427,7 @@ def _make_phase2_sar_proposal(
         ledger,
         disposition="SAR_ESCALATION_DRAFT",
         classification="BSA_PRIVILEGED_SAR_DRAFT",
-        typologies=["STRUCTURING"],
+        typologies=[typology],
         contributors=["agent-proposer-1"],
     )
     return ir, prop
@@ -1339,7 +1340,7 @@ def test_bundle_trust_root_full_7morphism_positive_and_fail_closed(tmp_path: Pat
     )
 
     pack = us_bsa_institutional_policy_pack()
-    _, prop = _make_phase2_sar_proposal(led, case_id="CASE-7M-01", resolved_by="mlro-carol")
+    _, prop = _make_phase2_sar_proposal(led, case_id="CASE-7M-01", resolved_by="mlro-carol", typology="OTHER_SUSPICIOUS")
     tlog = TransparencyLog("p2-7m-log", log_key)
     compiled = compile_signed_bundle(
         prop,

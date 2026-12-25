@@ -131,7 +131,7 @@ def _make_adversarial_structuring_case(
             "currency": "USD",
             "event_at": f"2026-06-21T1{i}:00:00Z",
             "posted_at": f"2026-06-21T1{i}:00:05Z",
-            "payment_format": payment_format,
+            "payment_format": "Cash",
         }
         for i in (1, 2, 3)
     ]
@@ -2100,7 +2100,7 @@ def test_v32_tufte_svg_topology_timeline_zero_inline_style_and_4way_chromium_syn
 
     # Both deterministic Tufte canvases + statutory floor near-miss band + structured Proof-Goal card present
     assert "Directed Money-Flow Conservation Topology" in html_text
-    assert "Chronological Structuring &amp; Statutory-Floor Swimlane" in html_text
+    assert "Amounts over time, against the reporting threshold" in html_text
     assert 'class="svg-nearmiss-band"' in html_text
     assert 'class="svg-threshold-line"' in html_text
     assert 'id="defractor-proof-card"' in html_text

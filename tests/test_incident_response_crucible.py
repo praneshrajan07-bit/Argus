@@ -137,7 +137,6 @@ def _make_case(
                 "currency": "USD",
                 "event_at": event_at,
                 "posted_at": event_at,
-                "payment_format": "Wire",
             },
             {
                 "id": f"TX-{case_id}-02",
@@ -148,7 +147,6 @@ def _make_case(
                 "currency": "USD",
                 "event_at": event_at,
                 "posted_at": event_at,
-                "payment_format": "Wire",
             },
         ],
     )
@@ -159,7 +157,7 @@ def _make_case(
         classification=(
             "BSA_PRIVILEGED_SAR_DRAFT" if disposition == "SAR_ESCALATION_DRAFT" else "PRE_SAR_INVESTIGATION"
         ),
-        typologies=["STRUCTURING"],
+        typologies=["OTHER_SUSPICIOUS"],  # wires, and only cash can be structuring
         cited_event_ids=[f"TX-{case_id}-01", f"TX-{case_id}-02"],
         cited_entity_ids=[subject_id, counterparty_id],
         cited_account_ids=[f"A-{subject_id}", f"A-{counterparty_id}"],

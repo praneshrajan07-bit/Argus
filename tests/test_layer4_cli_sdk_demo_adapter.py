@@ -42,7 +42,7 @@ def _build_structuring_ledger_and_proposal() -> tuple[Any, Any]:
             "currency": "USD",
             "event_at": f"2026-06-20T1{i}:00:00Z",
             "posted_at": f"2026-06-20T1{i}:00:05Z",
-            "payment_format": "Wire",
+            "payment_format": "Cash",
         }
         for i in (1, 2, 3)
     ]

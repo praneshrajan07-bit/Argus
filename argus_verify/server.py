@@ -7832,6 +7832,7 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
         else:
             # Deterministic ClaimIR investigator grounded strictly in eligible subject transactions
             from .canonical import parse_utc_timestamp
+            from .completeness import typology_in_the_records
 
             t_s0 = time.perf_counter()
             subj_ever_accts = led.ever_ubo_candidate_accounts(req.subject_id)
@@ -7917,7 +7918,7 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                     if req.disposition == "SAR_ESCALATION_DRAFT"
                     else "PRE_SAR_INVESTIGATION"
                 ),
-                typologies=["STRUCTURING"],
+                typologies=[typology_in_the_records(subj_txs, led)],
                 proposer_model="deterministic:claim-ir-workbench",
                 contributors=["workbench-proposer"],
             )

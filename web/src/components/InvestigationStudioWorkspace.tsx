@@ -17,7 +17,7 @@ interface InvestigationStudioProps {
 
 const PRESETS = {
   structuring: {
-    label: "3-Leg $28,200 Offshore Structuring (Must Pass SAR Verification)",
+    label: "Three cash deposits of $9,400 in one day (the report must pass)",
     case_id: "CASE-LIVE-STRUCT-01",
     subject_id: "ENT-APEX",
     disposition: "SAR_ESCALATION_DRAFT" as const,
@@ -26,26 +26,20 @@ const PRESETS = {
       namespace: "studio_structuring",
       entities: [
         { id: "ENT-APEX", entity_type: "BUSINESS", name: "Apex Maritime Logistics LLC", country: "US" },
-        { id: "ENT-CAYMAN", entity_type: "BUSINESS", name: "Boreal Clearing Corp", country: "KY" },
       ],
-      accounts: [
-        { id: "ACCT-APEX-CHK", account_type: "CHECKING", currency: "USD" },
-        { id: "ACCT-BOREAL-OFF", account_type: "CHECKING", currency: "USD" },
-      ],
+      accounts: [{ id: "ACCT-APEX-CHK", account_type: "CHECKING", currency: "USD" }],
       relationships: [
         { id: "R1", entity_id: "ENT-APEX", account_id: "ACCT-APEX-CHK", role: "OWNER", valid_from: "2025-01-01T00:00:00Z" },
-        { id: "R2", entity_id: "ENT-CAYMAN", account_id: "ACCT-BOREAL-OFF", role: "OWNER", valid_from: "2025-01-01T00:00:00Z" },
       ],
       transactions: [1, 2, 3].map((i) => ({
         id: `TX-STUDIO-0${i}`,
-        event_type: "TRANSFER",
-        source_account_id: "ACCT-APEX-CHK",
-        target_account_id: "ACCT-BOREAL-OFF",
+        event_type: "CASH_DEPOSIT",
+        target_account_id: "ACCT-APEX-CHK",
         amount: "9400.00",
         currency: "USD",
         event_at: `2026-07-19T1${i}:00:00Z`,
         posted_at: `2026-07-19T1${i}:00:05Z`,
-        payment_format: "Wire",
+        payment_format: "Cash",
       })),
     },
   },
@@ -263,7 +257,7 @@ export function InvestigationStudioWorkspace({
               className={`btn ${presetKey === "structuring" ? "btn-primary" : ""}`}
               onClick={() => loadPreset("structuring")}
             >
-              Preset: $28.2k Structuring SAR
+              Sample: three cash deposits
             </button>
             <button
               type="button"

@@ -635,7 +635,7 @@ def test_bug2_three_tier_deontic_lattice_and_complete_regression_diff() -> None:
     txs_struct = [
         TransactionRecord(
             id=f"TX-ST-{i}", event_type="TRANSFER", source_account_id="ACCT-EXT-1", target_account_id="ACCT-SUBJ-1",
-            amount="9500.00", currency="USD", event_at=f"2026-04-01T1{i}:00:00Z", posted_at=f"2026-04-01T1{i}:00:00Z",
+            amount="9500.00", payment_format="Cash", currency="USD", event_at=f"2026-04-01T1{i}:00:00Z", posted_at=f"2026-04-01T1{i}:00:00Z",
         )
         for i in range(1, 4)
     ]
@@ -777,7 +777,7 @@ def test_bug2c_domain_axioms_and_external_boundary_ubo_subset() -> None:
         policy=VerificationPolicy(bank_policy_pack=pack),
     )
     assert res_ext_sar.passed is True, res_ext_sar.violations
-    assert "BSA-UBO-SPLIT-STRUCTURING" in res_ext_sar.smt_triggered_rule_ids
+    assert "BSA-UBO-SPLIT-AMOUNTS" in res_ext_sar.smt_triggered_rule_ids
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -885,7 +885,7 @@ def test_bug4_and_m05_all_section_prose_audit_ofac_multiword_and_unicode() -> No
     txs = [
         TransactionRecord(
             id="TX-1", event_type="TRANSFER", source_account_id="ACCT-EXT-1", target_account_id="ACCT-SUBJ-1",
-            amount="9175.25", currency="USD", event_at="2026-04-01T10:00:00Z", posted_at="2026-04-01T10:00:00Z",
+            amount="9175.25", payment_format="Cash", currency="USD", event_at="2026-04-01T10:00:00Z", posted_at="2026-04-01T10:00:00Z",
         ),
         TransactionRecord(
             id="TX-PEND", event_type="TRANSFER", source_account_id="ACCT-EXT-1", target_account_id="ACCT-SUBJ-1",
@@ -961,11 +961,11 @@ def test_bug7_window_truncation_structured_exclusions_and_fail_closed_dfs_budget
         ),
         TransactionRecord(
             id="TX-2", event_type="TRANSFER", source_account_id="ACCT-EXT-1", target_account_id="ACCT-SUBJ-1",
-            amount="9000.00", currency="USD", event_at="2026-04-05T10:00:00Z", posted_at="2026-04-05T10:00:00Z",
+            amount="9000.00", payment_format="Cash", currency="USD", event_at="2026-04-05T10:00:00Z", posted_at="2026-04-05T10:00:00Z",
         ),
         TransactionRecord(
             id="TX-3", event_type="TRANSFER", source_account_id="ACCT-EXT-1", target_account_id="ACCT-SUBJ-1",
-            amount="8000.00", currency="USD", event_at="2026-04-10T10:00:00Z", posted_at="2026-04-10T10:00:00Z",
+            amount="8000.00", payment_format="Cash", currency="USD", event_at="2026-04-10T10:00:00Z", posted_at="2026-04-10T10:00:00Z",
         ),
     ]
     ledger = _build_basic_ledger(txs=txs)
@@ -1100,7 +1100,7 @@ def test_bug11_multicurrency_eur_gbp_btc_usdc_and_jpy_anti_false_positive() -> N
     eur_txs = [
         TransactionRecord(
             id=f"TX-EUR-{i}", event_type="TRANSFER", source_account_id="ACCT-EXT-1", target_account_id="ACCT-SUBJ-1",
-            amount="9500.00", currency="EUR", event_at=f"2026-04-01T1{i}:00:00Z", posted_at=f"2026-04-01T1{i}:00:00Z",
+            amount="9500.00", payment_format="Cash", currency="EUR", event_at=f"2026-04-01T1{i}:00:00Z", posted_at=f"2026-04-01T1{i}:00:00Z",
         )
         for i in range(1, 4)
     ]
@@ -1113,7 +1113,7 @@ def test_bug11_multicurrency_eur_gbp_btc_usdc_and_jpy_anti_false_positive() -> N
     eur88_txs = [
         TransactionRecord(
             id=f"TX-E88-{i}", event_type="TRANSFER", source_account_id="ACCT-EXT-1", target_account_id="ACCT-SUBJ-1",
-            amount="8800.00", currency="EUR", event_at=f"2026-04-01T1{i}:00:00Z", posted_at=f"2026-04-01T1{i}:00:00Z",
+            amount="8800.00", payment_format="Cash", currency="EUR", event_at=f"2026-04-01T1{i}:00:00Z", posted_at=f"2026-04-01T1{i}:00:00Z",
         )
         for i in range(1, 4)
     ]
@@ -1224,7 +1224,7 @@ def test_bug12_single_engine_precedence_and_ungrounded_defensive_sar_gate() -> N
     txs_30k = [
         TransactionRecord(
             id=f"TX-C-{i}", event_type="TRANSFER", source_account_id="ACCT-EXT-1", target_account_id="ACCT-SUBJ-1",
-            amount="9500.00", currency="USD", event_at=f"2026-04-01T1{i}:00:00Z", posted_at=f"2026-04-01T1{i}:00:00Z",
+            amount="9500.00", payment_format="Cash", currency="USD", event_at=f"2026-04-01T1{i}:00:00Z", posted_at=f"2026-04-01T1{i}:00:00Z",
         )
         for i in range(1, 4)
     ]
@@ -1308,7 +1308,7 @@ def test_surviving_mutant_killers_m01_m03_m04_m13b_m14() -> None:
     txs_m01 = [
         TransactionRecord(
             id=f"TX-M01-{i}", event_type="TRANSFER", source_account_id="ACCT-EXT-1", target_account_id="ACCT-SUBJ-1",
-            amount="9900.00", currency="USD", event_at=f"2026-04-01T1{i}:00:00Z", posted_at=f"2026-04-01T1{i}:00:00Z",
+            amount="9900.00", payment_format="Cash", currency="USD", event_at=f"2026-04-01T1{i}:00:00Z", posted_at=f"2026-04-01T1{i}:00:00Z",
         )
         for i in range(1, 4)
     ]
@@ -1325,11 +1325,11 @@ def test_surviving_mutant_killers_m01_m03_m04_m13b_m14() -> None:
         ),
         TransactionRecord(
             id="TX-M03-2", event_type="TRANSFER", source_account_id="ACCT-EXT-1", target_account_id="ACCT-EXT-2",
-            amount="9000.00", currency="USD", event_at="2026-04-01T11:00:00Z", posted_at="2026-04-01T11:00:00Z",
+            amount="9000.00", payment_format="Cash", currency="USD", event_at="2026-04-01T11:00:00Z", posted_at="2026-04-01T11:00:00Z",
         ),
         TransactionRecord(
             id="TX-M03-3", event_type="TRANSFER", source_account_id="ACCT-EXT-2", target_account_id="ACCT-SUBJ-1",
-            amount="8100.00", currency="USD", event_at="2026-04-01T12:00:00Z", posted_at="2026-04-01T12:00:00Z",
+            amount="8100.00", payment_format="Cash", currency="USD", event_at="2026-04-01T12:00:00Z", posted_at="2026-04-01T12:00:00Z",
         ),
     ]
     ledger_m03 = _build_basic_ledger(txs=txs_m03)
@@ -1403,7 +1403,7 @@ def test_surviving_mutant_killers_m01_m03_m04_m13b_m14() -> None:
     txs_27150 = [
         TransactionRecord(
             id=f"TX-27150-{i}", event_type="TRANSFER", source_account_id="ACCT-EXT-1", target_account_id="ACCT-SUBJ-1",
-            amount="9050.00", currency="USD", event_at=f"2026-04-01T1{i}:00:00Z", posted_at=f"2026-04-01T1{i}:00:00Z",
+            amount="9050.00", payment_format="Cash", currency="USD", event_at=f"2026-04-01T1{i}:00:00Z", posted_at=f"2026-04-01T1{i}:00:00Z",
         )
         for i in range(1, 4)
     ]
@@ -1657,16 +1657,16 @@ def test_bitemporal_cutoff_with_smt_policy_pack_prevents_future_structuring_leak
     txs = [
         TransactionRecord(
             id="TX-S1", event_type="TRANSFER", source_account_id="ACCT-EXT-1", target_account_id="ACCT-SUBJ-1",
-            amount="9500.00", currency="USD", event_at="2026-04-01T10:00:00Z", posted_at="2026-04-01T10:00:00Z",
+            amount="9500.00", payment_format="Cash", currency="USD", event_at="2026-04-01T10:00:00Z", posted_at="2026-04-01T10:00:00Z",
         ),
         TransactionRecord(
             id="TX-S2", event_type="TRANSFER", source_account_id="ACCT-EXT-1", target_account_id="ACCT-SUBJ-1",
-            amount="9500.00", currency="USD", event_at="2026-04-01T11:00:00Z", posted_at="2026-04-01T11:00:00Z",
+            amount="9500.00", payment_format="Cash", currency="USD", event_at="2026-04-01T11:00:00Z", posted_at="2026-04-01T11:00:00Z",
         ),
         # Third leg posted 48h later -> unknown at 2026-04-01T23:59:59Z!
         TransactionRecord(
             id="TX-S3", event_type="TRANSFER", source_account_id="ACCT-EXT-1", target_account_id="ACCT-SUBJ-1",
-            amount="9500.00", currency="USD", event_at="2026-04-01T12:00:00Z", posted_at="2026-04-03T12:00:00Z",
+            amount="9500.00", payment_format="Cash", currency="USD", event_at="2026-04-01T12:00:00Z", posted_at="2026-04-03T12:00:00Z",
         ),
     ]
     ledger = _build_basic_ledger(txs=txs)
@@ -1731,7 +1731,7 @@ def test_claim_ir_typed_hole_compilation_validation_edges_and_claim_ir_repair() 
     txs = [
         TransactionRecord(
             id="TX-CIR-1", event_type="TRANSFER", source_account_id="ACCT-EXT-1", target_account_id="ACCT-SUBJ-1",
-            amount="9500.00", currency="USD", event_at="2026-04-01T10:00:00Z", posted_at="2026-04-01T10:00:00Z",
+            amount="9500.00", payment_format="Cash", currency="USD", event_at="2026-04-01T10:00:00Z", posted_at="2026-04-01T10:00:00Z",
         ),
     ]
     ledger = _build_basic_ledger(txs=txs)

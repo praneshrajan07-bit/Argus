@@ -864,12 +864,12 @@ def test_full_e2e_sql_proof_to_ledger_to_verifier_to_bundle_zip_roundtrip(tmp_pa
         [
             {
                 "id": "TX-001", "event_type": "TRANSFER", "source_account_id": "ACCT-1", "target_account_id": "ACCT-2",
-                "amount": "9500.25", "currency": "USD", "event_at": "2026-05-02T10:00:00Z",
+                "amount": "9500.25", "payment_format": "Cash", "currency": "USD", "event_at": "2026-05-02T10:00:00Z",
                 "posted_at": "2026-05-02T10:00:00Z", "status": "POSTED",
             },
             {
                 "id": "TX-002", "event_type": "TRANSFER", "source_account_id": "ACCT-1", "target_account_id": "ACCT-2",
-                "amount": "9500.00", "currency": "USD", "event_at": "2026-05-02T11:00:00Z",
+                "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-05-02T11:00:00Z",
                 "posted_at": "2026-05-02T11:00:00Z", "status": "POSTED",
             },
         ],
@@ -903,9 +903,9 @@ def test_full_e2e_sql_proof_to_ledger_to_verifier_to_bundle_zip_roundtrip(tmp_pa
         ]
         txs = [
             {"id": "TX-001", "event_type": "TRANSFER", "source_account_id": "ACCT-1", "target_account_id": "ACCT-2",
-             "amount": "9500.25", "currency": "USD", "event_at": "2026-05-02T10:00:00Z", "posted_at": "2026-05-02T10:00:00Z"},
+             "amount": "9500.25", "payment_format": "Cash", "currency": "USD", "event_at": "2026-05-02T10:00:00Z", "posted_at": "2026-05-02T10:00:00Z"},
             {"id": "TX-002", "event_type": "TRANSFER", "source_account_id": "ACCT-1", "target_account_id": "ACCT-2",
-             "amount": "9500.00", "currency": "USD", "event_at": "2026-05-02T11:00:00Z", "posted_at": "2026-05-02T11:00:00Z"},
+             "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-05-02T11:00:00Z", "posted_at": "2026-05-02T11:00:00Z"},
         ]
         ledger_unbound = CanonicalLedger.build(
             namespace="e2e_sql_ns", entities=ents, accounts=accts, relationships=rels, transactions=txs,
@@ -1245,12 +1245,12 @@ def test_exploit_1_bait_and_switch_ledger_parity_and_cross_case_replay_blocked()
         [
             {
                 "id": "TX-001", "event_type": "TRANSFER", "source_account_id": "A1", "target_account_id": "A2",
-                "amount": "9500.25", "currency": "USD", "event_at": "2026-05-02T10:00:00Z",
+                "amount": "9500.25", "payment_format": "Cash", "currency": "USD", "event_at": "2026-05-02T10:00:00Z",
                 "posted_at": "2026-05-02T10:00:00Z", "status": "POSTED",
             },
             {
                 "id": "TX-002", "event_type": "TRANSFER", "source_account_id": "A1", "target_account_id": "A2",
-                "amount": "9500.00", "currency": "USD", "event_at": "2026-05-02T11:00:00Z",
+                "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-05-02T11:00:00Z",
                 "posted_at": "2026-05-02T11:00:00Z", "status": "POSTED",
             },
         ],
@@ -1281,9 +1281,9 @@ def test_exploit_1_bait_and_switch_ledger_parity_and_cross_case_replay_blocked()
         # 1B. Same row count (`2`) but mutated amount (`+0.01`) MUST fail closed
         mutated_amt_txs = [
             {"id": "TX-001", "event_type": "TRANSFER", "source_account_id": "A1", "target_account_id": "A2",
-             "amount": "9500.26", "currency": "USD", "event_at": "2026-05-02T10:00:00Z", "posted_at": "2026-05-02T10:00:00Z"},
+             "amount": "9500.26", "payment_format": "Cash", "currency": "USD", "event_at": "2026-05-02T10:00:00Z", "posted_at": "2026-05-02T10:00:00Z"},
             {"id": "TX-002", "event_type": "TRANSFER", "source_account_id": "A1", "target_account_id": "A2",
-             "amount": "9500.00", "currency": "USD", "event_at": "2026-05-02T11:00:00Z", "posted_at": "2026-05-02T11:00:00Z"},
+             "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-05-02T11:00:00Z", "posted_at": "2026-05-02T11:00:00Z"},
         ]
         with pytest.raises(LedgerIntegrityError, match="totals"):
             CanonicalLedger.build(
@@ -1299,9 +1299,9 @@ def test_exploit_1_bait_and_switch_ledger_parity_and_cross_case_replay_blocked()
         # 1C. Same row count (`2`) AND identical currency sum (`$19,000.25`) but DIFFERENT TX IDs (cross-case replay!)
         replayed_txs = [
             {"id": "OTHER-CASE-1", "event_type": "TRANSFER", "source_account_id": "A1", "target_account_id": "A2",
-             "amount": "9500.25", "currency": "USD", "event_at": "2026-05-02T10:00:00Z", "posted_at": "2026-05-02T10:00:00Z"},
+             "amount": "9500.25", "payment_format": "Cash", "currency": "USD", "event_at": "2026-05-02T10:00:00Z", "posted_at": "2026-05-02T10:00:00Z"},
             {"id": "OTHER-CASE-2", "event_type": "TRANSFER", "source_account_id": "A1", "target_account_id": "A2",
-             "amount": "9500.00", "currency": "USD", "event_at": "2026-05-02T11:00:00Z", "posted_at": "2026-05-02T11:00:00Z"},
+             "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-05-02T11:00:00Z", "posted_at": "2026-05-02T11:00:00Z"},
         ]
         with pytest.raises(LedgerIntegrityError, match="multiset digest"):
             CanonicalLedger.build(
@@ -1564,7 +1564,7 @@ def test_self_contained_offline_zip_sql_certificate_verification_and_schema_exfi
         [
             {
                 "id": "TX-SC-1", "event_type": "TRANSFER", "source_account_id": "A1", "target_account_id": "A2",
-                "amount": "9500.00", "currency": "USD", "event_at": "2026-05-03T10:00:00Z",
+                "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-05-03T10:00:00Z",
                 "posted_at": "2026-05-03T10:00:00Z", "status": "POSTED",
             },
         ],
@@ -1593,7 +1593,7 @@ def test_self_contained_offline_zip_sql_certificate_verification_and_schema_exfi
         ]
         txs = [
             {"id": "TX-SC-1", "event_type": "TRANSFER", "source_account_id": "A1", "target_account_id": "A2",
-             "amount": "9500.00", "currency": "USD", "event_at": "2026-05-03T10:00:00Z", "posted_at": "2026-05-03T10:00:00Z"},
+             "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-05-03T10:00:00Z", "posted_at": "2026-05-03T10:00:00Z"},
         ]
         ledger = CanonicalLedger.build(
             namespace="self_contained_ns",

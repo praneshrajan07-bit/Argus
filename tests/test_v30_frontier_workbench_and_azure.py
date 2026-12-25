@@ -78,7 +78,7 @@ def _structuring_ledger() -> CanonicalLedger:
                 "currency": "USD",
                 "event_at": f"2026-07-10T1{i}:00:00Z",
                 "posted_at": f"2026-07-10T1{i}:00:05Z",
-                "payment_format": "Wire",
+                "payment_format": "Cash",
             }
             for i in (1, 2, 3)
         ],

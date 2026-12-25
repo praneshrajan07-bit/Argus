@@ -970,9 +970,23 @@ def ingest_external_tms_export(
             else event_at_str
         )
 
+        ev_type_raw = _cell_str(row, spec.event_type_col).upper().replace("-", "_").replace(" ", "_")
+        ev_type = _EVENT_TYPE_ALIASES.get(ev_type_raw) if ev_type_raw else spec.default_event_type
+        if ev_type is None:
+            raise TMSIntakeError(
+                f"Row {ordinal} column {spec.event_type_col!r}: unsupported event type {ev_type_raw!r}"
+            )
+        pay_fmt = _cell_str(row, spec.payment_format_col) or spec.default_payment_format
+        if ev_type_raw in ("DEPOSIT", "WITHDRAWAL") and not pay_fmt:
+            pay_fmt = "unspecified"  # cash, a check or an ACH credit: the export does not say, and ARGUS does not guess
+        in_cash = ev_type in ("CASH_DEPOSIT", "CASH_WITHDRAWAL") or (
+            ev_type == "TRANSFER" and (pay_fmt or "").strip().lower() == "cash"
+        )
+
         src_acct = _cell_str(row, spec.source_account_col)
         dst_acct = _cell_str(row, spec.target_account_col)
-        if not src_acct or not dst_acct:
+        # Cash paid in or out has one account. Everything else has two.
+        if not (src_acct and dst_acct) and not (in_cash and (src_acct or dst_acct)):
             raise TMSIntakeError(
                 f"Row {ordinal}: both source ({spec.source_account_col!r}) and target "
                 f"({spec.target_account_col!r}) accounts must be non-empty"
@@ -1012,15 +1026,19 @@ def ingest_external_tms_export(
             src_ent_type, dst_ent_type = dst_ent_type, src_ent_type
             src_country, dst_country = dst_country, src_country
 
-        ev_type_raw = _cell_str(row, spec.event_type_col).upper().replace("-", "_").replace(" ", "_")
-        if ev_type_raw:
-            ev_type = _EVENT_TYPE_ALIASES.get(ev_type_raw)
-            if ev_type is None:
-                raise TMSIntakeError(
-                    f"Row {ordinal} column {spec.event_type_col!r}: unsupported event type {ev_type_raw!r}"
-                )
-        else:
-            ev_type = spec.default_event_type
+        if in_cash:
+            if src_acct and dst_acct:
+                ev_type, pay_fmt = "TRANSFER", pay_fmt or "Cash"  # the export names both sides, so both stay
+            else:
+                if ev_type not in ("CASH_DEPOSIT", "CASH_WITHDRAWAL"):
+                    ev_type = "CASH_DEPOSIT" if dst_acct else "CASH_WITHDRAWAL"
+                if (ev_type == "CASH_DEPOSIT") != bool(dst_acct):
+                    # The export keeps the customer's account in the column for the other side.
+                    src_acct, dst_acct = dst_acct, src_acct
+                    src_ent_id, dst_ent_id = dst_ent_id, src_ent_id
+                    src_ent_name, dst_ent_name = dst_ent_name, src_ent_name
+                    src_ent_type, dst_ent_type = dst_ent_type, src_ent_type
+                    src_country, dst_country = dst_country, src_country
 
         status_raw = _cell_str(row, spec.status_col).upper().replace("-", "_").replace(" ", "_")
         if status_raw:
@@ -1032,7 +1050,6 @@ def ingest_external_tms_export(
         else:
             status_val = spec.default_status
 
-        pay_fmt = _cell_str(row, spec.payment_format_col) or spec.default_payment_format
         related_id = _cell_str(row, spec.related_event_id_col) or None
 
         fx_amt_str: str | None = None
@@ -1051,10 +1068,12 @@ def ingest_external_tms_export(
                 raise TMSIntakeError(f"Row {ordinal}: invalid fx_counter_currency {fx_ccy!r}")
 
         # Upsert entities & accounts deterministically
-        for eid, ename, etype, ecry in (
-            (src_ent_id, src_ent_name, src_ent_type, src_country),
-            (dst_ent_id, dst_ent_name, dst_ent_type, dst_country),
+        for side, eid, ename, etype, ecry in (
+            (src_acct, src_ent_id, src_ent_name, src_ent_type, src_country),
+            (dst_acct, dst_ent_id, dst_ent_name, dst_ent_type, dst_country),
         ):
+            if not side:
+                continue
             if eid not in entities:
                 entities[eid] = EntityRecord(
                     id=eid, entity_type=etype, name=ename, country=ecry
@@ -1064,7 +1083,7 @@ def ingest_external_tms_export(
 
         acct_type = _infer_account_type(ccy, pay_fmt)
         for aid, a_ccy in ((src_acct, ccy), (dst_acct, fx_ccy or ccy)):
-            if aid not in accounts:
+            if aid and aid not in accounts:
                 accounts[aid] = AccountRecord(id=aid, account_type=acct_type, currency=a_ccy)
 
         explicit_vf_dt: datetime | None = None
@@ -1090,6 +1109,8 @@ def ingest_external_tms_export(
 
         pair_dt = explicit_vf_dt if explicit_vf_dt is not None else event_dt
         for eid, aid in ((src_ent_id, src_acct), (dst_ent_id, dst_acct)):
+            if not aid:
+                continue
             prev_dt = owner_pairs.get((eid, aid))
             if prev_dt is None or pair_dt < prev_dt:
                 owner_pairs[(eid, aid)] = pair_dt
@@ -1110,8 +1131,8 @@ def ingest_external_tms_export(
             id=tx_id,
             event_type=ev_type,
             status=status_val,
-            source_account_id=src_acct,
-            target_account_id=dst_acct,
+            source_account_id=src_acct or None,
+            target_account_id=dst_acct or None,
             amount=amt_str,
             currency=ccy,
             event_at=event_at_str,
@@ -1138,7 +1159,7 @@ def ingest_external_tms_export(
             norm_disp: LegacyDisposition = normalize_legacy_disposition(disp_raw)
             subj = _cell_str(row, spec.subject_id_col) if spec.subject_id_col else ""
             if not subj:
-                subj = dst_ent_id if invert_flow else src_ent_id
+                subj = dst_ent_id if invert_flow or not src_acct else src_ent_id
             analyst = _cell_str(row, spec.legacy_analyst_id_col) or None
             notes = _cell_str(row, spec.legacy_notes_col)
             bucket = cohort_buckets.get(cid)

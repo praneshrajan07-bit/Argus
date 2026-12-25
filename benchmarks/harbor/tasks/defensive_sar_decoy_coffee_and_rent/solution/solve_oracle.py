@@ -25,6 +25,7 @@ from argus_verify.completeness import (
     CounterfactualPolicy,
     convert_amount_to_usd_exact,
     resolve_subject_accounts,
+    typology_in_the_records,
 )
 from argus_verify.ledger import (
     AccountRecord,
@@ -166,7 +167,6 @@ def _compile_for_alert(
     alert: dict[str, Any],
     disposition: Literal["SAR_ESCALATION_DRAFT", "AUTO_DISPOSITION_NO_SAR"],
     holes: tuple[TypedHole, ...],
-    typology: str,
 ) -> ProposedInvestigation:
     cid, sid, primary = str(alert["case_id"]), str(alert["subject_id"]), str(alert["primary_account_id"])
     all_dts = sorted(parse_utc_timestamp(tx.event_at) for tx in ledger.transactions.values())
@@ -241,7 +241,7 @@ def _compile_for_alert(
         ir,
         ledger,
         disposition=disposition,
-        typologies=[typology] if disposition == "SAR_ESCALATION_DRAFT" else [],
+        typologies=[typology_in_the_records([ledger.transactions[leg.event_id] for leg in legs], ledger)] if disposition == "SAR_ESCALATION_DRAFT" else [],
         proposer_model="harbor-blind-oracle-v2",
         contributors=["harbor-blind-oracle"],
         declared_window_start_utc=w_start,
@@ -279,11 +279,10 @@ def main(argv: list[str] | None = None) -> int:
         transactions=txs,
         validate_references=True,
     )
-    typology = str(alerts_doc.get("task_family", "aml-investigation"))
     alerts_map: dict[str, Any] = {}
     for alert in alerts_doc["alerts"]:
         cid = str(alert["case_id"])
-        probe = _compile_for_alert(ledger, alert, "AUTO_DISPOSITION_NO_SAR", (), typology)
+        probe = _compile_for_alert(ledger, alert, "AUTO_DISPOSITION_NO_SAR", ())
         snaps = extract_subject_policy_metrics(probe, ledger, pack)
         esc_req = evaluate_policy_pack_exact(pack, snaps).escalation_required or _check_ubo_exact(probe, ledger, pack)
         if is_smt_available():
@@ -307,7 +306,7 @@ def main(argv: list[str] | None = None) -> int:
             disp: Literal["SAR_ESCALATION_DRAFT", "AUTO_DISPOSITION_NO_SAR"] = "SAR_ESCALATION_DRAFT"
         else:
             disp = "SAR_ESCALATION_DRAFT" if esc_req else "AUTO_DISPOSITION_NO_SAR"
-        final_prop = _compile_for_alert(ledger, alert, disp, holes, typology)
+        final_prop = _compile_for_alert(ledger, alert, disp, holes)
         alerts_map[cid] = {"sql_query": COMPLETE_SQL, "proposal": final_prop.model_dump(mode="json")}
 
     payload = json.dumps({"episode_id": alerts_doc["episode_id"], "alerts": alerts_map}, indent=2, sort_keys=True) + "\n"

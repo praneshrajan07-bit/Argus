@@ -522,7 +522,7 @@ def apply_deterministic_repair_directives(
         )
         patched.sections = NarrativeSections(
             who=f"Subject {patched.subject_id}.",
-            what=f"Verified activity totaling {totals_txt} across {len(cited_txs)} eligible posted transactions." if cited_txs else "Reviewed zero eligible posted transactions.",
+            what=f"Activity totaling {totals_txt} across {len(cited_txs)} {'transaction' if len(cited_txs) == 1 else 'transactions'}." if cited_txs else "Reviewed zero eligible posted transactions.",
             where=where_txt,
             when=when_txt,
             why="Repaired from deterministic verification feedback.",

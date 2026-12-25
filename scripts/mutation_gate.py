@@ -174,7 +174,7 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
             '                rule_id="BSA-FLOOR-STRUCTURING",\n'
             '                effect="STATUTORY_FLOOR",\n'
             '                citation="31 U.S.C. 5324 / 31 CFR 1020.320",\n'
-            '                description="Statutory floor: >=3 sub-CTR transfers totaling >=27,000 within 48h cannot be auto-dismissed.",\n'
+            '                description="Statutory floor: 3 or more cash transactions of $9,000 to $9,999.99 totaling $27,000 or more within 48h cannot be auto-dismissed.",\n'
             '                currency="USD",\n'
             "                condition=parse_policy_expr(\n"
             '                    "rolling_48h_structuring_count >= 3 AND rolling_48h_structuring_volume >= 27000"\n'
@@ -184,7 +184,7 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
             '                rule_id="BSA-FLOOR-STRUCTURING",\n'
             '                effect="STATUTORY_FLOOR",\n'
             '                citation="31 U.S.C. 5324 / 31 CFR 1020.320",\n'
-            '                description="Statutory floor: >=3 sub-CTR transfers totaling >=27,000 within 48h cannot be auto-dismissed.",\n'
+            '                description="Statutory floor: 3 or more cash transactions of $9,000 to $9,999.99 totaling $27,000 or more within 48h cannot be auto-dismissed.",\n'
             '                currency="USD",\n'
             "                condition=parse_policy_expr(\n"
             '                    "rolling_48h_structuring_count >= 3 AND rolling_48h_structuring_volume >= 28600"\n'
@@ -3783,6 +3783,78 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
         target='tin = _place(inst).tin if other_bank is None else inst.account_bank_tins.get(other_bank)',
         replacement='tin = _place(inst).tin',
         fast_tests=("tests/test_fincen_filing.py::test_accounts_stand_under_the_bank_that_holds_them",),
+    ),
+    ComplianceMutant(
+        mutant_id="M380",
+        module="argus_verify.ledger",
+        description="Take a check deposit for cash",
+        target='        return label not in _NOT_CASH\n',
+        replacement='        return True\n',
+        fast_tests=("tests/test_structuring_is_cash.py::test_what_counts_as_cash",),
+    ),
+    ComplianceMutant(
+        mutant_id="M381",
+        module="argus_verify.completeness",
+        description="Call wires just under the threshold a structuring cluster",
+        target='    txs = [tx for tx in txs if is_cash(tx) == cash]\n',
+        replacement='    txs = list(txs)\n',
+        fast_tests=("tests/test_structuring_is_cash.py::test_argus_names_structuring_only_where_the_records_show_it",),
+    ),
+    ComplianceMutant(
+        mutant_id="M382",
+        module="argus_verify.completeness",
+        description="Let the same amounts sent by wire be cleared without a person",
+        target='("FAN_IN", incoming, True), ("FAN_OUT", outgoing, True), ("FAN_IN", incoming, False), ("FAN_OUT", outgoing, False)',
+        replacement='("FAN_IN", incoming, True), ("FAN_OUT", outgoing, True)',
+        fast_tests=("tests/test_structuring_is_cash.py::test_neither_can_be_closed_without_a_person",),
+    ),
+    ComplianceMutant(
+        mutant_id="M383",
+        module="argus_verify.verifier",
+        description="Let a report call wires structuring",
+        target='    if not any(is_cash(tx) for tx in cited):\n',
+        replacement='    if False:\n',
+        fast_tests=("tests/test_structuring_is_cash.py::test_a_report_may_not_call_wires_structuring",),
+    ),
+    ComplianceMutant(
+        mutant_id="M384",
+        module="argus_verify.verifier",
+        description="Catch only the exact word STRUCTURING",
+        target='re.compile(r"STRUCTURING|SMURF", re.IGNORECASE)',
+        replacement='re.compile(r"^STRUCTURING$")',
+        fast_tests=("tests/test_structuring_is_cash.py::test_a_report_may_not_call_wires_structuring",),
+    ),
+    ComplianceMutant(
+        mutant_id="M385",
+        module="argus_verify.policy",
+        description="Count wires in the structuring rule",
+        target='[(tx, amt) for tx, amt in side if is_cash(tx) == cash]',
+        replacement='[(tx, amt) for tx, amt in side]',
+        fast_tests=("tests/test_structuring_is_cash.py::test_the_structuring_rule_counts_cash_and_wires_go_to_a_person",),
+    ),
+    ComplianceMutant(
+        mutant_id="M386",
+        module="argus_verify.adapters.tms_intake",
+        description="Take a deposit of an unsaid kind for cash",
+        target='            pay_fmt = "unspecified"  #',
+        replacement='            pay_fmt = "Cash"  #',
+        fast_tests=("tests/test_structuring_is_cash.py::test_a_bare_deposit_is_not_taken_for_cash",),
+    ),
+    ComplianceMutant(
+        mutant_id="M387",
+        module="argus_verify.report_check",
+        description="Judge the customer on other people's transactions",
+        target='        if of_those_cited or (everybodys.rows and all(others & (r.source | r.target) for r in everybodys.rows)):\n',
+        replacement='        if True:\n',
+        fast_tests=("tests/test_report_check.py::test_other_peoples_transactions_are_not_the_customers",),
+    ),
+    ComplianceMutant(
+        mutant_id="M388",
+        module="argus_verify.report_check",
+        description="Let a draft give the customer what others did",
+        target='                cited = records.chosen and not any(t.text in _SAYS_WHOSE or (t.name is not None and t.name.key == HOME) for t in tokens)\n',
+        replacement='                cited = records.chosen\n',
+        fast_tests=("tests/test_report_check.py::test_a_draft_speaks_of_the_transactions_it_lists",),
     ),
 )
 

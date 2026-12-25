@@ -54,7 +54,7 @@ def ledger() -> CanonicalLedger:
 def _written(why: str, **more: Any) -> ProposedInvestigation:
     """A draft in a person's own words."""
     return ProposedInvestigation(
-        case_id="CASE-OPEN", subject_id="ENT-1", disposition="SAR_ESCALATION_DRAFT", classification="BSA_PRIVILEGED_SAR_DRAFT", typologies=["STRUCTURING"], proposer_model="analyst",
+        case_id="CASE-OPEN", subject_id="ENT-1", disposition="SAR_ESCALATION_DRAFT", classification="BSA_PRIVILEGED_SAR_DRAFT", typologies=["OTHER_SUSPICIOUS"], proposer_model="analyst",
         cited_event_ids=["TX-1", "TX-2", "TX-3"], cited_entity_ids=["ENT-1", "ENT-2"], cited_account_ids=["ACCT-1", "ACCT-2"],
         factual_claims=[SumByCurrencyClaim(claim_id="C-1", statement="Three wires totaling $28,500.", cited_event_ids=["TX-1", "TX-2", "TX-3"], currency="USD", claimed_total="28500", claimed_count=3)],
         sections=NarrativeSections(who="Apex Trading LLC (ENT-1) controlled ACCT-1.", what="Apex Trading LLC sent three wires totaling $28,500 to Offshore Clearing Ltd on June 15, 2026.",
@@ -65,7 +65,7 @@ def _compiled(ledger: CanonicalLedger, note: str) -> ProposedInvestigation:
     """A draft compiled from typed bindings, with one free sentence on method."""
     ir = ClaimIR(case_id="CASE-OPEN", subject_id="ENT-1", methodology_note=note,
                  aggregates=(AggregateMetricBinding(binding_id="SUM", metric="SUM_BY_CURRENCY", event_ids=("TX-1", "TX-2", "TX-3"), currency="USD", section="WHAT"),))
-    return compile_claim_ir_to_proposal(ir, ledger, disposition="SAR_ESCALATION_DRAFT", classification="BSA_PRIVILEGED_SAR_DRAFT", typologies=["STRUCTURING"])[0]
+    return compile_claim_ir_to_proposal(ir, ledger, disposition="SAR_ESCALATION_DRAFT", classification="BSA_PRIVILEGED_SAR_DRAFT", typologies=["OTHER_SUSPICIOUS"])[0]
 
 
 def test_a_proven_draft_is_verified(ledger: CanonicalLedger) -> None:

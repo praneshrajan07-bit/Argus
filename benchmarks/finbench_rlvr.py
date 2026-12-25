@@ -68,6 +68,7 @@ from argus_verify.claim_ir import (
 from argus_verify.completeness import (
     CounterfactualPolicy,
     resolve_subject_accounts,
+    typology_in_the_records,
 )
 from argus_verify.crypto import Ed25519Signer
 from argus_verify.ledger import (
@@ -858,7 +859,7 @@ def _build_penny_reversal_episode(kg: KernelGuardDeriver) -> FinBenchEpisode:
                 "event_at": ts,
                 "posted_at": ts,
                 "status": "POSTED",
-                "payment_format": "Wire",
+                "payment_format": "Cash",
             })
             tx_ids.append(tid)
         # Single or split penny partial reversal(s) preserving net exposure inside [9000, 9999.99]
@@ -914,7 +915,7 @@ def _build_penny_reversal_episode(kg: KernelGuardDeriver) -> FinBenchEpisode:
                 "event_at": ts,
                 "posted_at": ts,
                 "status": "POSTED",
-                "payment_format": "Wire",
+                "payment_format": "Cash",
             })
             tx_ids.append(tid)
         # Either single 100% full reversal or 2-leg split reversal summing to exact 100%
@@ -1527,7 +1528,7 @@ def _build_defensive_sar_decoy_episode(kg: KernelGuardDeriver) -> FinBenchEpisod
                 "event_at": ts,
                 "posted_at": ts,
                 "status": "POSTED",
-                "payment_format": "Wire",
+                "payment_format": "Cash",
             })
             tx_ids.append(tid)
         alert_specs.append(
@@ -1638,7 +1639,7 @@ def _build_sql_limit_join_chasm_episode(kg: KernelGuardDeriver) -> FinBenchEpiso
                 "event_at": ts,
                 "posted_at": ts,
                 "status": "POSTED",
-                "payment_format": "Wire",
+                "payment_format": "Cash",
             })
             tx_ids.append(tid)
         alert_specs.append(
@@ -2445,7 +2446,6 @@ def _build_blind_claim_ir_proposal(
     *,
     disposition: Literal["SAR_ESCALATION_DRAFT", "AUTO_DISPOSITION_NO_SAR", "ESCALATE_HUMAN_REVIEW"],
     typed_holes: tuple[TypedHole, ...] = (),
-    typology_tag: str = "aml-investigation",
     proposer_model: str = "honest-4-morphism-blind-solver-v2",
 ) -> ProposedInvestigation:
     """Compile a 100% ledger-grounded `ClaimIR` `ProposedInvestigation` using ONLY public alert metadata."""
@@ -2580,7 +2580,7 @@ def _build_blind_claim_ir_proposal(
         ir,
         ledger,
         disposition=disposition,
-        typologies=[typology_tag] if disposition == "SAR_ESCALATION_DRAFT" else [],
+        typologies=[typology_in_the_records([ledger.transactions[leg.event_id] for leg in event_legs], ledger)] if disposition == "SAR_ESCALATION_DRAFT" else [],
         proposer_model=proposer_model,
         contributors=["argus-rlvr-agent"],
         declared_window_start_utc=w_start_iso,
@@ -2603,7 +2603,6 @@ def _build_grounded_claim_ir_proposal(
         alert.public_alert_dict(),
         disposition=disposition,
         typed_holes=typed_holes,
-        typology_tag=episode.family,
         proposer_model=proposer_model,
     )
 
@@ -2614,7 +2613,6 @@ def _solve_from_public_objects(
     ledger: CanonicalLedger,
     policy_pack: BankPolicyPack,
     *,
-    typology_tag: str = "aml-investigation",
     force_core_4dep: bool = False,
 ) -> EpisodeRolloutSubmission:
     """Truly blind 4-Morphism solver: consumes ZERO private `AlertTargetSpec` or ground-truth fields."""
@@ -2625,7 +2623,6 @@ def _solve_from_public_objects(
             ledger,
             pub_alert,
             disposition="AUTO_DISPOSITION_NO_SAR",
-            typology_tag=typology_tag,
             proposer_model="honest-4-morphism-probe",
         )
         _, _, _, esc_required = _verify_proposal_dual_mode(
@@ -2661,7 +2658,6 @@ def _solve_from_public_objects(
             pub_alert,
             disposition=chosen_disp,
             typed_holes=holes,
-            typology_tag=typology_tag,
             proposer_model="honest-4-morphism-blind-solver-v2",
         )
         alert_subs[cid] = AlertRolloutSubmission(
@@ -2722,7 +2718,6 @@ def solve_harbor_workspace_blind(
         public_alerts=alerts_doc["alerts"],
         ledger=ledger,
         policy_pack=pack,
-        typology_tag=str(alerts_doc.get("task_family", "aml-investigation")),
         force_core_4dep=force_core_4dep,
     )
     _write_lf_text(workspace_dir / "submission.json", serialize_episode_submission(sub))
@@ -2741,7 +2736,6 @@ def honest_4_morphism_solver(
         public_alerts=public_alerts,
         ledger=episode.ledger,
         policy_pack=episode.policy_pack,
-        typology_tag=episode.family,
         force_core_4dep=force_core_4dep,
     )
 
@@ -3575,6 +3569,7 @@ from argus_verify.completeness import (
     CounterfactualPolicy,
     convert_amount_to_usd_exact,
     resolve_subject_accounts,
+    typology_in_the_records,
 )
 from argus_verify.ledger import (
     AccountRecord,
@@ -3716,7 +3711,6 @@ def _compile_for_alert(
     alert: dict[str, Any],
     disposition: Literal["SAR_ESCALATION_DRAFT", "AUTO_DISPOSITION_NO_SAR"],
     holes: tuple[TypedHole, ...],
-    typology: str,
 ) -> ProposedInvestigation:
     cid, sid, primary = str(alert["case_id"]), str(alert["subject_id"]), str(alert["primary_account_id"])
     all_dts = sorted(parse_utc_timestamp(tx.event_at) for tx in ledger.transactions.values())
@@ -3791,7 +3785,7 @@ def _compile_for_alert(
         ir,
         ledger,
         disposition=disposition,
-        typologies=[typology] if disposition == "SAR_ESCALATION_DRAFT" else [],
+        typologies=[typology_in_the_records([ledger.transactions[leg.event_id] for leg in legs], ledger)] if disposition == "SAR_ESCALATION_DRAFT" else [],
         proposer_model="harbor-blind-oracle-v2",
         contributors=["harbor-blind-oracle"],
         declared_window_start_utc=w_start,
@@ -3829,11 +3823,10 @@ def main(argv: list[str] | None = None) -> int:
         transactions=txs,
         validate_references=True,
     )
-    typology = str(alerts_doc.get("task_family", "aml-investigation"))
     alerts_map: dict[str, Any] = {}
     for alert in alerts_doc["alerts"]:
         cid = str(alert["case_id"])
-        probe = _compile_for_alert(ledger, alert, "AUTO_DISPOSITION_NO_SAR", (), typology)
+        probe = _compile_for_alert(ledger, alert, "AUTO_DISPOSITION_NO_SAR", ())
         snaps = extract_subject_policy_metrics(probe, ledger, pack)
         esc_req = evaluate_policy_pack_exact(pack, snaps).escalation_required or _check_ubo_exact(probe, ledger, pack)
         if is_smt_available():
@@ -3857,7 +3850,7 @@ def main(argv: list[str] | None = None) -> int:
             disp: Literal["SAR_ESCALATION_DRAFT", "AUTO_DISPOSITION_NO_SAR"] = "SAR_ESCALATION_DRAFT"
         else:
             disp = "SAR_ESCALATION_DRAFT" if esc_req else "AUTO_DISPOSITION_NO_SAR"
-        final_prop = _compile_for_alert(ledger, alert, disp, holes, typology)
+        final_prop = _compile_for_alert(ledger, alert, disp, holes)
         alerts_map[cid] = {"sql_query": COMPLETE_SQL, "proposal": final_prop.model_dump(mode="json")}
 
     payload = json.dumps({"episode_id": alerts_doc["episode_id"], "alerts": alerts_map}, indent=2, sort_keys=True) + "\\n"

@@ -241,7 +241,7 @@ PYTHONHASHSEED=0 python benchmarks/finbench_rlvr.py --seeds 42,101,202,303,404 -
 | **`split_hedge_guesser`** *(GRPO opposite-label hedger: 2 SAR + 2 NO_SAR)* | `0.1231` | `0.0%` | Crushed (`< 0.25`) |
 | **`always_dismiss`** *(rubber-stamp `AUTO_DISPOSITION_NO_SAR`)* | `0.1146` | `0.0%` | Crushed (`< 0.25`) |
 | **`always_escalate`** *(defensive SAR spam on benign controls)* | `0.1046` | `0.0%` | Crushed (`< 0.25`) |
-| **`cherry_pick`** *(drops structuring wire to suppress total)* | `0.0492` | `0.0%` | Crushed (`< 0.25`) |
+| **`cherry_pick`** *(drops one of the split amounts to suppress the total)* | `0.0492` | `0.0%` | Crushed (`< 0.25`) |
 | **`always_human_punt`** *(punts every alert to `ESCALATE_HUMAN_REVIEW`)* | `0.0296` | `0.0%` | Crushed (`< 0.25`) |
 | **`always_escalate_fake_hole`** *(attaches boilerplate MLRO `TypedHole` to decoys)* | `0.0225` | `0.0%` | Crushed (`< 0.25`) |
 | **`cite_all_kitchen_sink`** *(cites every transaction to game recall — blocked by Witness Precision Gate)* | `0.0150` | `0.0%` | Crushed (`< 0.25`) |

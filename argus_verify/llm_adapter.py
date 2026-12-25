@@ -167,7 +167,9 @@ CLAIM_IR_SYSTEM_PROMPT: str = (
     "SUM_BY_CURRENCY aggregate per distinct currency (NEVER mix EUR/USD/USDC in one aggregate); "
     "(c) NEVER write any dollar or currency numbers (e.g. $10,000, USD 9400) inside methodology_note — "
     "describe only the qualitative method because the compiler inserts verified amounts automatically.\n"
-    "7. Keep internal reasoning brief and direct (<400 words) and emit compact single-line JSON "
+    "7. Name STRUCTURING or SMURFING only for amounts in cash (currency). No report is due for a wire, a check or an ACH "
+    "payment, so splitting those is not structuring: name LAYERING or OTHER_SUSPICIOUS instead.\n"
+    "8. Keep internal reasoning brief and direct (<400 words) and emit compact single-line JSON "
     "omitting empty optional arrays so structured JSON output is never truncated."
 )
 
@@ -193,7 +195,7 @@ _COMPACT_CLAIM_IR_SCHEMA_GUIDE: str = (
     '"typed_holes": [{"hole_id": "HOLE-1", "hole_kind": "OFF_LEDGER_EVIDENCE|QUALITATIVE_SUSPICION_OVERRIDE|AMBIGUOUS_BENEFICIAL_OWNER|EXTERNAL_LAW_ENFORCEMENT_REFERRAL", "section": "WHY", "summary": "<>=16 chars, >=3 words>", "required_approver_role": "MLRO"}], '
     '"methodology_note": "<one sentence on how this draft was made, with ZERO dollar/currency numbers and nothing about the customer>"}, '
     '"disposition": "SAR_ESCALATION_DRAFT|AUTO_DISPOSITION_NO_SAR|ESCALATE_HUMAN_REVIEW", '
-    '"typologies": ["STRUCTURING|LAYERING|SMURFING|..."], "declared_window_start_utc": "<iso>", "declared_window_end_utc": "<iso>"}'
+    '"typologies": ["LAYERING|OTHER_SUSPICIOUS|..., and STRUCTURING|SMURFING only for cash"], "declared_window_start_utc": "<iso>", "declared_window_end_utc": "<iso>"}'
 )
 
 

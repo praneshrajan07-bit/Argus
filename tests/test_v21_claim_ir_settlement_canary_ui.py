@@ -153,7 +153,7 @@ def _structuring_ledger(
             "currency": currency,
             "event_at": f"2026-06-15T1{i}:00:00Z",
             "posted_at": f"2026-06-15T1{i}:00:05Z",
-            "payment_format": "Wire",
+            "payment_format": "Cash" if currency == "USD" else currency,  # only cash can be structuring
         }
         for i, amt in enumerate(amounts, 1)
     ]
@@ -1686,7 +1686,7 @@ def test_pi_settle_counterparty_polarity_multilog_evm_and_dos_bounds() -> None:
                 "currency": "USD",
                 "event_at": "2026-06-15T10:00:00Z",
                 "posted_at": "2026-06-15T10:00:05Z",
-                "payment_format": "Wire",
+                "payment_format": "Cash",
             }
         ],
     )
@@ -2012,11 +2012,11 @@ def test_stage3_proof_inspector_camt053_conservation_waterfall_and_break_flag() 
     demo_vm = build_inspector_view_model(demo_art)
     demo_html = render_inspector_html(demo_vm)
     demo_md = render_inspector_markdown(demo_vm)
-    assert demo_vm.panel_sql_ledger.camt053_conservation == "USD 50000 + 0 - 29500 = 20500 (CONSERVED)"
-    assert "USD 50000 + 0 - 29500 = 20500 (CONSERVED)" in demo_html
+    assert demo_vm.panel_sql_ledger.camt053_conservation == "USD 50000 + 28500 - 1000 = 77500 (CONSERVED)"
+    assert "USD 50000 + 28500 - 1000 = 77500 (CONSERVED)" in demo_html
     camt_md_lines = [ln for ln in demo_md.splitlines() if ln.startswith("- `camt053_conservation`:")]
     assert len(camt_md_lines) == 1
-    assert "29500" in camt_md_lines[0] and "20500" in camt_md_lines[0] and "CONSERVED" in camt_md_lines[0]
+    assert "28500" in camt_md_lines[0] and "77500" in camt_md_lines[0] and "CONSERVED" in camt_md_lines[0]
     assert "+ 0 - 0 =" not in demo_html and "+ 0 - 0 =" not in camt_md_lines[0]
 
     # Imbalanced camt.053 (internally_balanced=False) MUST render (BREAK), never default to (CONSERVED)
@@ -2025,7 +2025,7 @@ def test_stage3_proof_inspector_camt053_conservation_waterfall_and_break_flag() 
     manifest_break["ledger"]["reconciliation"]["settlement_anchor"]["camt053_conservation"][0]["internal_balance_delta"] = "-500"
     break_art = dc_replace(demo_art, manifest_bytes=json.dumps(manifest_break).encode("utf-8"))
     vm_break = build_inspector_view_model(break_art)
-    assert vm_break.panel_sql_ledger.camt053_conservation == "USD 50000 + 0 - 29500 = 20500 (BREAK)"
+    assert vm_break.panel_sql_ledger.camt053_conservation == "USD 50000 + 28500 - 1000 = 77500 (BREAK)"
 
 
 def test_stage4_sidecar_approve_external_cert_keys_and_visible_cli_flags(tmp_path: Path) -> None:

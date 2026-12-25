@@ -191,15 +191,15 @@ def _structuring_ledger() -> CanonicalLedger:
         transactions=[
             {
                 "id": "TX-STR-1", "event_type": "TRANSFER", "source_account_id": "ACCT-S1", "target_account_id": "ACCT-S2",
-                "amount": "9500.00", "currency": "USD", "event_at": "2026-05-01T10:00:00Z", "posted_at": "2026-05-01T10:00:00Z",
+                "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-05-01T10:00:00Z", "posted_at": "2026-05-01T10:00:00Z",
             },
             {
                 "id": "TX-STR-2", "event_type": "TRANSFER", "source_account_id": "ACCT-S1", "target_account_id": "ACCT-S2",
-                "amount": "9600.00", "currency": "USD", "event_at": "2026-05-01T12:00:00Z", "posted_at": "2026-05-01T12:00:00Z",
+                "amount": "9600.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-05-01T12:00:00Z", "posted_at": "2026-05-01T12:00:00Z",
             },
             {
                 "id": "TX-STR-3", "event_type": "TRANSFER", "source_account_id": "ACCT-S1", "target_account_id": "ACCT-S2",
-                "amount": "9400.00", "currency": "USD", "event_at": "2026-05-01T14:00:00Z", "posted_at": "2026-05-01T14:00:00Z",
+                "amount": "9400.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-05-01T14:00:00Z", "posted_at": "2026-05-01T14:00:00Z",
             },
         ],
     )
@@ -1768,7 +1768,7 @@ def test_exploit_l3_9_4dep_offline_rejects_6000_dollar_ungrounded_defensive_sar(
         subject_id="E1",
         disposition="SAR_ESCALATION_DRAFT",
         classification="BSA_PRIVILEGED_SAR_DRAFT",
-        typologies=["STRUCTURING"],
+        typologies=["OTHER_SUSPICIOUS"],
         cited_event_ids=["TX6K"],
         cited_entity_ids=["E1", "E2"],
         cited_account_ids=["A1", "A2"],

@@ -147,7 +147,7 @@ def _make_structuring_ledger() -> CanonicalLedger:
                 "currency": "USD",
                 "event_at": "2026-06-15T10:00:00Z",
                 "posted_at": "2026-06-15T10:00:05Z",
-                "payment_format": "WIRE",
+                "payment_format": "Cash",
             },
             {
                 "id": "TX-STR-2",
@@ -158,7 +158,7 @@ def _make_structuring_ledger() -> CanonicalLedger:
                 "currency": "USD",
                 "event_at": "2026-06-15T12:00:00Z",
                 "posted_at": "2026-06-15T12:00:05Z",
-                "payment_format": "WIRE",
+                "payment_format": "Cash",
             },
             {
                 "id": "TX-STR-3",
@@ -169,7 +169,7 @@ def _make_structuring_ledger() -> CanonicalLedger:
                 "currency": "USD",
                 "event_at": "2026-06-15T14:00:00Z",
                 "posted_at": "2026-06-15T14:00:05Z",
-                "payment_format": "WIRE",
+                "payment_format": "Cash",
             },
         ],
     )

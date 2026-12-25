@@ -447,17 +447,17 @@ def test_d2_d3_ubo_4dep_z3_isomorphism_and_sold_account_evasion() -> None:
         contributors=["analyst-1"],
     )
 
-    # 1. Pure-Python 4-dep evaluator MUST detect BSA-UBO-SPLIT-STRUCTURING
+    # 1. Pure-Python 4-dep evaluator MUST detect BSA-UBO-SPLIT-AMOUNTS
     snaps = extract_subject_policy_metrics(prop_nosar, ledger, pack)
     exact_eval = evaluate_policy_pack_exact(pack, snaps)
     assert exact_eval.escalation_required is True
-    assert "BSA-UBO-SPLIT-STRUCTURING" in exact_eval.effective_triggered_ids
+    assert "BSA-UBO-SPLIT-AMOUNTS" in exact_eval.effective_triggered_ids
 
     # 2. Z3 SMT verifier MUST agree and refute AUTO_DISPOSITION_NO_SAR
     if is_smt_available():
         ver = verify_investigation(prop_nosar, ledger, policy=VerificationPolicy(bank_policy_pack=pack))
         assert ver.passed is False
-        assert "BSA-UBO-SPLIT-STRUCTURING" in ver.smt_triggered_rule_ids
+        assert "BSA-UBO-SPLIT-AMOUNTS" in ver.smt_triggered_rule_ids
         assert any(v.code == "SMT_POLICY_VIOLATION" for v in ver.violations)
 
 
@@ -692,7 +692,7 @@ def test_d5_auxiliary_prose_grounding_side_door_closed() -> None:
             {"id": "R2", "entity_id": "E2", "account_id": "A2", "role": "OWNER", "valid_from": "2025-01-01T00:00:00Z"},
         ],
         transactions=[
-            {"id": "TX-1", "event_type": "TRANSFER", "source_account_id": "A1", "target_account_id": "A2", "amount": "9500.00", "currency": "USD", "event_at": "2026-06-15T09:00:00Z", "posted_at": "2026-06-15T09:00:00Z"},
+            {"id": "TX-1", "event_type": "TRANSFER", "source_account_id": "A1", "target_account_id": "A2", "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-06-15T09:00:00Z", "posted_at": "2026-06-15T09:00:00Z"},
             {"id": "TX-EXCL-FEE", "event_type": "TRANSFER", "source_account_id": "A1", "target_account_id": "A2", "amount": "25.00", "currency": "USD", "event_at": "2026-06-15T09:30:00Z", "posted_at": "2026-06-15T09:30:00Z"},
         ],
     )
@@ -795,7 +795,7 @@ def test_d6_fincen_xml_policy_pinned_usdc_and_eur_usd_conversion(tmp_path: Path)
         subject_id="E-PPSI",
         disposition="SAR_ESCALATION_DRAFT",
         classification="BSA_PRIVILEGED_SAR_DRAFT",
-        typologies=["STRUCTURING"],
+        typologies=["OTHER_SUSPICIOUS"],
         cited_event_ids=["TX-U1", "TX-U2", "TX-U3"],
         cited_entity_ids=["E-PPSI", "E-DST"],
         cited_account_ids=["A-W1", "A-W2"],
@@ -1392,9 +1392,9 @@ def test_d12b_sidecar_4morphism_sql_audit_replay_and_cutoff_parity() -> None:
             {"id": "R2", "entity_id": "E2", "account_id": "A2", "role": "OWNER", "valid_from": "2025-01-01T00:00:00Z"},
         ],
         transactions=[
-            {"id": "TX-1", "event_type": "TRANSFER", "source_account_id": "A1", "target_account_id": "A2", "amount": "9500.00", "currency": "USD", "event_at": "2026-06-15T09:00:00Z", "posted_at": "2026-06-15T09:00:00Z"},
-            {"id": "TX-2", "event_type": "TRANSFER", "source_account_id": "A1", "target_account_id": "A2", "amount": "9600.00", "currency": "USD", "event_at": "2026-06-15T10:00:00Z", "posted_at": "2026-06-15T10:00:00Z"},
-            {"id": "TX-3", "event_type": "TRANSFER", "source_account_id": "A1", "target_account_id": "A2", "amount": "9700.00", "currency": "USD", "event_at": "2026-06-15T11:00:00Z", "posted_at": "2026-06-15T11:00:00Z"},
+            {"id": "TX-1", "event_type": "TRANSFER", "source_account_id": "A1", "target_account_id": "A2", "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-06-15T09:00:00Z", "posted_at": "2026-06-15T09:00:00Z"},
+            {"id": "TX-2", "event_type": "TRANSFER", "source_account_id": "A1", "target_account_id": "A2", "amount": "9600.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-06-15T10:00:00Z", "posted_at": "2026-06-15T10:00:00Z"},
+            {"id": "TX-3", "event_type": "TRANSFER", "source_account_id": "A1", "target_account_id": "A2", "amount": "9700.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-06-15T11:00:00Z", "posted_at": "2026-06-15T11:00:00Z"},
         ],
     )
     r_rep = client.post(
@@ -1703,11 +1703,11 @@ def test_adversarial_h1_h3_h6_per_currency_ubo_exempt_unmapped_fx_layering_and_i
     snaps_h1 = extract_subject_policy_metrics(prop_h1, led_h1, pack_h1)
     exact_h1 = evaluate_policy_pack_exact(pack_h1, snaps_h1)
     assert exact_h1.escalation_required is True
-    assert "BSA-UBO-SPLIT-STRUCTURING" in exact_h1.effective_triggered_ids
+    assert "BSA-UBO-SPLIT-AMOUNTS" in exact_h1.effective_triggered_ids
     if is_smt_available():
         ver_h1 = verify_investigation(prop_h1, led_h1, policy=VerificationPolicy(bank_policy_pack=pack_h1))
         assert ver_h1.passed is False
-        assert "BSA-UBO-SPLIT-STRUCTURING" in ver_h1.smt_triggered_rule_ids
+        assert "BSA-UBO-SPLIT-AMOUNTS" in ver_h1.smt_triggered_rule_ids
 
     # H3a: Unmapped currency AED on Hop-2+ after USD->AED FX_CONVERSION caught under BankPolicyPack
     led_h3 = CanonicalLedger.build(
@@ -1779,9 +1779,9 @@ def test_adversarial_h1_h3_h6_per_currency_ubo_exempt_unmapped_fx_layering_and_i
         ],
         transactions=[
             {"id": "T0", "event_type": "TRANSFER", "source_account_id": "A1", "target_account_id": "A-EXT", "amount": "100.00", "currency": "USD", "event_at": "2026-06-15T10:00:00Z", "posted_at": "2026-06-15T10:00:00Z"},
-            {"id": "T1", "event_type": "TRANSFER", "source_account_id": "A2", "target_account_id": "A-EXT", "amount": "9500.00", "currency": "USD", "event_at": "2026-06-16T12:00:00Z", "posted_at": "2026-06-16T12:00:00Z"},
-            {"id": "T2", "event_type": "TRANSFER", "source_account_id": "A2", "target_account_id": "A-EXT", "amount": "9500.00", "currency": "USD", "event_at": "2026-06-16T12:00:00Z", "posted_at": "2026-06-16T12:00:00Z"},
-            {"id": "T3", "event_type": "TRANSFER", "source_account_id": "A2", "target_account_id": "A-EXT", "amount": "9500.00", "currency": "USD", "event_at": "2026-06-16T12:00:00Z", "posted_at": "2026-06-16T12:00:00Z"},
+            {"id": "T1", "event_type": "TRANSFER", "source_account_id": "A2", "target_account_id": "A-EXT", "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-06-16T12:00:00Z", "posted_at": "2026-06-16T12:00:00Z"},
+            {"id": "T2", "event_type": "TRANSFER", "source_account_id": "A2", "target_account_id": "A-EXT", "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-06-16T12:00:00Z", "posted_at": "2026-06-16T12:00:00Z"},
+            {"id": "T3", "event_type": "TRANSFER", "source_account_id": "A2", "target_account_id": "A-EXT", "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-06-16T12:00:00Z", "posted_at": "2026-06-16T12:00:00Z"},
         ],
     )
     prop_h6 = ProposedInvestigation(

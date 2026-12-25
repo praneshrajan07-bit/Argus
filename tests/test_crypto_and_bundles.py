@@ -61,12 +61,12 @@ def _sample_csvs_and_proposal() -> tuple[dict[str, bytes], CanonicalLedger, Prop
         ]),
         "transactions": _csv_bytes("transactions", [
             {"id": "TX-001", "event_type": "TRANSFER", "source_account_id": "ACCT-1", "target_account_id": "ACCT-2",
-             "amount": "9500.25", "currency": "USD", "event_at": "2025-01-02T10:00:00Z",
+             "amount": "9500.25", "payment_format": "Cash", "currency": "USD", "event_at": "2025-01-02T10:00:00Z",
              "posted_at": "2025-01-02T10:00:00Z", "related_event_id": ""},
             {"id": "TX-002", "event_type": "TRANSFER", "source_account_id": "ACCT-1", "target_account_id": "ACCT-2",
-             "amount": "9500.00", "currency": "USD", "event_at": "2025-01-02T11:00:00Z",
+             "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2025-01-02T11:00:00Z",
              "posted_at": "2025-01-02T11:00:00Z", "related_event_id": ""},
-        ]),
+        ], extra_cols=("payment_format",)),
     }
     ledger = load_canonical_csv_bytes(raw_files, "bank_prod")
     proposal = ProposedInvestigation(
@@ -240,13 +240,13 @@ def test_bundle_id_is_deterministic_rfc9562_uuid7_and_additive_csv_source_audit_
             "transactions",
             [
                 {"id": "TX-001", "event_type": "TRANSFER", "source_account_id": "ACCT-1", "target_account_id": "ACCT-2",
-                 "amount": "9500.25", "currency": "USD", "event_at": "2025-01-02T10:00:00Z",
+                 "amount": "9500.25", "payment_format": "Cash", "currency": "USD", "event_at": "2025-01-02T10:00:00Z",
                  "posted_at": "2025-01-02T10:00:00Z", "related_event_id": "", "uetr_v2": "u-1"},
                 {"id": "TX-002", "event_type": "TRANSFER", "source_account_id": "ACCT-1", "target_account_id": "ACCT-2",
-                 "amount": "9500.00", "currency": "USD", "event_at": "2025-01-02T11:00:00Z",
+                 "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2025-01-02T11:00:00Z",
                  "posted_at": "2025-01-02T11:00:00Z", "related_event_id": "", "uetr_v2": "u-2"},
             ],
-            extra_cols=("uetr_v2",),
+            extra_cols=("uetr_v2", "payment_format"),
         ),
     }
     ledger = load_canonical_csv_bytes(raw_files, "bank_prod")

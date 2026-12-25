@@ -58,97 +58,62 @@ class RawShowcaseSeedBundle:
     settlement_public_key_pem: bytes
 
 
-def _structuring_csv_and_txs() -> tuple[bytes, list[dict[str, Any]]]:
-    rows = [
-        "id,source_account_id,target_account_id,amount,currency,event_at,posted_at",
-        "TX-DEMO-01,ACCT-SMURF-01,ACCT-OFFSHORE-01,400.00,USD,2026-06-15T09:00:00Z,2026-06-15T09:00:05Z",
-        "TX-DEMO-02,ACCT-SMURF-01,ACCT-OFFSHORE-01,600.00,USD,2026-06-15T09:30:00Z,2026-06-15T09:30:05Z",
-        "TX-DEMO-03,ACCT-SMURF-01,ACCT-OFFSHORE-01,9500.00,USD,2026-06-15T10:00:00Z,2026-06-15T10:00:05Z",
-        "TX-DEMO-04,ACCT-SMURF-01,ACCT-OFFSHORE-01,9500.00,USD,2026-06-15T11:00:00Z,2026-06-15T11:00:05Z",
-        "TX-DEMO-05,ACCT-SMURF-01,ACCT-OFFSHORE-01,9500.00,USD,2026-06-15T12:00:00Z,2026-06-15T12:00:05Z",
-    ]
-    txs = [
-        {
-            "id": "TX-DEMO-01",
-            "event_type": "TRANSFER",
-            "source_account_id": "ACCT-SMURF-01",
-            "target_account_id": "ACCT-OFFSHORE-01",
-            "amount": "400.00",
-            "currency": "USD",
-            "event_at": "2026-06-15T09:00:00Z",
-            "posted_at": "2026-06-15T09:00:05Z",
-            "payment_format": "Wire",
-        },
-        {
-            "id": "TX-DEMO-02",
-            "event_type": "TRANSFER",
-            "source_account_id": "ACCT-SMURF-01",
-            "target_account_id": "ACCT-OFFSHORE-01",
-            "amount": "600.00",
-            "currency": "USD",
-            "event_at": "2026-06-15T09:30:00Z",
-            "posted_at": "2026-06-15T09:30:05Z",
-            "payment_format": "Wire",
-        },
-        {
-            "id": "TX-DEMO-03",
-            "event_type": "TRANSFER",
-            "source_account_id": "ACCT-SMURF-01",
-            "target_account_id": "ACCT-OFFSHORE-01",
-            "amount": "9500.00",
-            "currency": "USD",
-            "event_at": "2026-06-15T10:00:00Z",
-            "posted_at": "2026-06-15T10:00:05Z",
-            "payment_format": "Wire",
-        },
-        {
-            "id": "TX-DEMO-04",
-            "event_type": "TRANSFER",
-            "source_account_id": "ACCT-SMURF-01",
-            "target_account_id": "ACCT-OFFSHORE-01",
-            "amount": "9500.00",
-            "currency": "USD",
-            "event_at": "2026-06-15T11:00:00Z",
-            "posted_at": "2026-06-15T11:00:05Z",
-            "payment_format": "Wire",
-        },
-        {
-            "id": "TX-DEMO-05",
-            "event_type": "TRANSFER",
-            "source_account_id": "ACCT-SMURF-01",
-            "target_account_id": "ACCT-OFFSHORE-01",
-            "amount": "9500.00",
-            "currency": "USD",
-            "event_at": "2026-06-15T12:00:00Z",
-            "posted_at": "2026-06-15T12:00:05Z",
-            "payment_format": "Wire",
-        },
-    ]
-    return ("\n".join(rows) + "\n").encode("utf-8"), txs
+# The sample case, the same everywhere: on one day Apex Trading LLC sends two small wires and pays in cash three times, at
+# three branches, $9,500 each. Everybody and everything in it is invented.
+DEMO_SUBJECT, DEMO_ACCOUNT, DEMO_COUNTERPARTY = "ENT-APEX-TRADING", "ACCT-SMURF-01", "ACCT-OFFSHORE-01"
+_DEMO_ROWS = (
+    # id, amount, hour, what it is, Fedwire reference
+    ("TX-DEMO-01", "400.00", "09:00", "Wire", "20260615B1Q8011C000001"),
+    ("TX-DEMO-02", "600.00", "09:30", "Wire", "20260615B1Q8011C000002"),
+    ("TX-DEMO-03", "9500.00", "10:00", "Cash", ""),
+    ("TX-DEMO-04", "9500.00", "11:00", "Cash", ""),
+    ("TX-DEMO-05", "9500.00", "12:00", "Cash", ""),
+)
+DEMO_WIRES = FedwireSequenceWindow(cycle_date_yyyymmdd="20260615", endpoint_id="B1Q8011C", start_seq=1, end_seq=2)
 
 
-def _demo_camt053_xml() -> bytes:
+def demo_transactions() -> list[dict[str, Any]]:
+    """The five transactions as ledger records."""
+    return [
+        {
+            "id": tx_id,
+            "event_type": "CASH_DEPOSIT" if kind == "Cash" else "TRANSFER",
+            "source_account_id": None if kind == "Cash" else DEMO_ACCOUNT,
+            "target_account_id": DEMO_ACCOUNT if kind == "Cash" else DEMO_COUNTERPARTY,
+            "amount": amount,
+            "currency": "USD",
+            "event_at": f"2026-06-15T{hour}:00Z",
+            "posted_at": f"2026-06-15T{hour}:05Z",
+            "payment_format": kind,
+        }
+        for tx_id, amount, hour, kind, _ in _DEMO_ROWS
+    ]
+
+
+def demo_warehouse_csv() -> bytes:
+    """The same five as the bank's own database holds them."""
+    columns = ("id", "source_account_id", "target_account_id", "amount", "currency", "event_at", "posted_at")
+    rows = [",".join(columns), *(",".join(str(tx[name] or "") for name in columns) for tx in demo_transactions())]
+    return ("\n".join(rows) + "\n").encode("utf-8")
+
+
+def demo_camt053_xml() -> bytes:
+    """The bank statement of that day: $50,000 at the start, $1,000 out by wire, $28,500 in cash, $77,500 at the end."""
     entries = "".join(
-        f'<Ntry><Amt Ccy="USD">{amt}</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>'
+        f'<Ntry><Amt Ccy="USD">{amount}</Amt><CdtDbtInd>{"CRDT" if kind == "Cash" else "DBIT"}</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>'
         f"<BookgDt><Dt>2026-06-15</Dt></BookgDt>"
-        f"<NtryDtls><TxDtls><Refs><TxId>{tx_id}</TxId><ClrSysRef>{imad}</ClrSysRef></Refs></TxDtls></NtryDtls>"
+        f"<NtryDtls><TxDtls><Refs><TxId>{tx_id}</TxId>{f'<ClrSysRef>{imad}</ClrSysRef>' if imad else ''}</Refs></TxDtls></NtryDtls>"
         f"</Ntry>"
-        for tx_id, amt, imad in (
-            ("TX-DEMO-01", "400.00", "20260615B1Q8011C000001"),
-            ("TX-DEMO-02", "600.00", "20260615B1Q8011C000002"),
-            ("TX-DEMO-03", "9500.00", "20260615B1Q8011C000003"),
-            ("TX-DEMO-04", "9500.00", "20260615B1Q8011C000004"),
-            ("TX-DEMO-05", "9500.00", "20260615B1Q8011C000005"),
-        )
+        for tx_id, amount, _, kind, imad in _DEMO_ROWS
     )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08"><BkToCstmrStmt>'
         "<GrpHdr><MsgId>STMT-DEMO-20260615</MsgId><CreDtTm>2026-06-15T18:00:00Z</CreDtTm></GrpHdr>"
         "<Stmt><Id>STMT-DEMO-01</Id><CreDtTm>2026-06-15T18:00:00Z</CreDtTm>"
-        "<Acct><Id><Othr><Id>ACCT-SMURF-01</Id></Othr></Id><Ccy>USD</Ccy></Acct>"
+        f"<Acct><Id><Othr><Id>{DEMO_ACCOUNT}</Id></Othr></Id><Ccy>USD</Ccy></Acct>"
         '<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="USD">50000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>'
-        '<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="USD">20500.00</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>'
+        '<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="USD">77500.00</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>'
         f"{entries}</Stmt></BkToCstmrStmt></Document>"
     ).encode()
 
@@ -165,8 +130,7 @@ def build_raw_showcase_seeds() -> RawShowcaseSeedBundle:
     pack = us_bsa_institutional_policy_pack()
     ver_policy = VerificationPolicy(bank_policy_pack=pack, allow_exact_policy_fallback=True)
 
-    csv_bytes, demo_txs = _structuring_csv_and_txs()
-    conn = load_csv_tables_to_readonly_sqlite({"transactions": csv_bytes})
+    conn = load_csv_tables_to_readonly_sqlite({"transactions": demo_warehouse_csv()})
     try:
         clean_sql_cert = audit_sql_query(
             "SELECT id, source_account_id, target_account_id, amount, currency, event_at, posted_at "
@@ -200,24 +164,17 @@ def build_raw_showcase_seeds() -> RawShowcaseSeedBundle:
                     "valid_from": "2025-01-01T00:00:00Z",
                 },
             ],
-            transactions=demo_txs,
+            transactions=demo_transactions(),
             sql_certificate=clean_sql_cert,
             sql_public_key_pem=sql_signer.public_key_pem(),
             require_passed_sql_proof=True,
             verify_sql_ledger_parity=True,
         )
-        demo_camt = parse_iso20022_camt053(_demo_camt053_xml(), filename="demo_camt053.xml")
+        demo_camt = parse_iso20022_camt053(demo_camt053_xml(), filename="demo_camt053.xml")
         demo_settle_cert = prove_upstream_settlement_completeness(
             structuring_ledger,
             camt053_statements=(demo_camt,),
-            fedwire_expected_windows=(
-                FedwireSequenceWindow(
-                    cycle_date_yyyymmdd="20260615",
-                    endpoint_id="B1Q8011C",
-                    start_seq=1,
-                    end_seq=5,
-                ),
-            ),
+            fedwire_expected_windows=(DEMO_WIRES,),
             warehouse_conn=conn,
             require_no_unanchored_ledger_rows=True,
             signer=settlement_signer,
@@ -236,11 +193,11 @@ def build_raw_showcase_seeds() -> RawShowcaseSeedBundle:
         hole_id="HOLE-SHOW-MLRO-01",
         hole_kind="QUALITATIVE_SUSPICION_OVERRIDE",
         section="WHY",
-        summary="Assessment of intentional sub-CTR wire fragmentation pattern under 31 U.S.C. 5324.",
+        summary="Were the three cash deposits split on purpose to stay under the $10,000 report (31 U.S.C. 5324)?",
         required_approver_role="MLRO",
         statutory_basis="31 U.S.C. 5324 / 31 CFR 1020.320(a)(2)",
         resolved_by="mlro-independent-alice",
-        resolution_rationale="Independent MLRO confirmed absence of commercial invoices for same-day split wires.",
+        resolution_rationale="Independent reviewer found no business reason for three cash deposits at three branches on one day.",
     )
     clean_ir = ClaimIR(
         case_id="CASE-SHOW-STRUCT-01",
@@ -304,7 +261,7 @@ def build_raw_showcase_seeds() -> RawShowcaseSeedBundle:
         reviewer_id="mlro-independent-alice",
         reviewer_signer=reviewer_signer,
         current_ledger_digest=clean_bundle.ledger_digest,
-        review_note="Independent MLRO verification of $29,500.00 structuring package.",
+        review_note="Independent review of the cash structuring case, $29,500.00 in five transactions.",
         reviewed_at_utc=_DEMO_REVIEWED_AT,
     )
     clean_approval_bytes = canonical_json({

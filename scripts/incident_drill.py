@@ -71,7 +71,7 @@ def _build_drill_case(
                 "currency": "USD",
                 "event_at": compiled_at,
                 "posted_at": compiled_at,
-                "payment_format": "Wire",
+                "payment_format": "Cash",
             },
             {
                 "id": f"TX-{case_id}-02",
@@ -82,7 +82,7 @@ def _build_drill_case(
                 "currency": "USD",
                 "event_at": compiled_at,
                 "posted_at": compiled_at,
-                "payment_format": "Wire",
+                "payment_format": "Cash",
             },
         ],
     )

@@ -149,7 +149,7 @@ def _minimal_structuring_ledger(namespace: str = "ns_v29") -> CanonicalLedger:
                 "currency": "USD",
                 "event_at": "2026-06-10T10:00:00Z",
                 "posted_at": "2026-06-10T10:01:00Z",
-                "payment_format": "Wire",
+                "payment_format": "Cash",
             },
             {
                 "id": "TX-2",
@@ -160,7 +160,7 @@ def _minimal_structuring_ledger(namespace: str = "ns_v29") -> CanonicalLedger:
                 "currency": "USD",
                 "event_at": "2026-06-10T11:00:00Z",
                 "posted_at": "2026-06-10T11:01:00Z",
-                "payment_format": "Wire",
+                "payment_format": "Cash",
             },
         ],
     )

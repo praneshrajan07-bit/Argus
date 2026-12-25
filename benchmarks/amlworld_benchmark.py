@@ -328,8 +328,8 @@ def build_clean_proposal(case: AMLWorldCase) -> ProposedInvestigation:
             claim_id="CLM-001",
             section="WHAT",
             statement=(
-                f"Verified net transfers totaling {primary_cur} {primary_total} across "
-                f"{len(primary_ids)} eligible posted transactions."
+                f"Transfers totaling {primary_cur} {primary_total} across "
+                f"{len(primary_ids)} transactions."
             ),
             cited_event_ids=primary_ids,
             currency=primary_cur,
@@ -375,7 +375,7 @@ def build_clean_proposal(case: AMLWorldCase) -> ProposedInvestigation:
             SumByCurrencyClaim(
                 claim_id=f"CLM-SUM-{extra_cur}",
                 section="WHAT",
-                statement=f"Verified net transfers totaling {extra_cur} {cur_tot} across {len(cur_ids)} eligible posted transactions.",
+                statement=f"Transfers totaling {extra_cur} {cur_tot} across {len(cur_ids)} transactions.",
                 cited_event_ids=cur_ids,
                 currency=extra_cur,
                 claimed_total=cur_tot,
@@ -408,8 +408,8 @@ def build_clean_proposal(case: AMLWorldCase) -> ProposedInvestigation:
             f"Subject entity {case.subject_entity_id} controlled account {case.subject_account_id}."
         ),
         what=(
-            f"Verified net transfers totaling {primary_cur} {primary_total} across "
-            f"{len(primary_ids)} eligible posted transactions."
+            f"Transfers totaling {primary_cur} {primary_total} across "
+            f"{len(primary_ids)} transactions."
         ),
         where="Not provided in source records.",
         when=f"{start_iso} to {end_iso} UTC.",

@@ -121,8 +121,8 @@ STATUTORY_ANCHOR_CATALOG: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "31 CFR § 1010.230",
-        "CDD beneficial ownership temporal aggregation & 0-1 UBO split-structuring witness",
-        "BSA-UBO-SPLIT-STRUCTURING / owners_at(t)",
+        "CDD beneficial ownership temporal aggregation & 0-1 witness of amounts split over one owner's accounts",
+        "BSA-UBO-SPLIT-AMOUNTS / owners_at(t)",
     ),
     (
         "31 CFR § 1010.520 (Section 314(a))",

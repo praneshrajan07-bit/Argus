@@ -171,6 +171,7 @@ def _sample_structuring_case(
             "source_account_id": "ACCT-SUBJ-01",
             "target_account_id": "ACCT-CP-01",
             "amount": amount,
+            "payment_format": "Cash",
             "currency": "USD",
             "event_at": f"{day}T{9 + i:02d}:00:00Z",
             "posted_at": f"{day}T{9 + i:02d}:00:05Z",
