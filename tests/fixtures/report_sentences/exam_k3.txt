@@ -1,0 +1,45 @@
+U|  The wires from Ostrova Marine GmbH were sent on behalf of an undisclosed third party in Cyprus.
+T|  The ledger balance peaked at $78,156.85 on February 19, 2019, and had fallen to $27,656.85 by February 21.
+T|  Two cashier's checks were made payable to Idris Falkenrath, one for $25,000.00 on February 6 and one for $24,000.00 on March 12.
+F|  The account received six incoming wires, the last of them on March 4, 2019.
+F|  The ledger balance never rose above $75,000.00 between January 8 and March 15, 2019.
+T|  On January 17, 2019, $5,000.00 was moved to a savings account by telephone transfer.
+F|  On February 6, 2019, $25,000.00 was withdrawn in cash at the Dunning Road branch.
+F|  After the wire of March 4, 2019 was credited, the ledger balance stood at $75,314.35.
+U|  Open source searches found no website, license or trade references for Thornquist Freight Inc.
+U|  The account was the subject of two earlier reports covering activity in the second half of 2018.
+F|  Cash was withdrawn from the account on seven occasions.
+T|  Within two days of the $48,500.00 wire of January 8, a cashier's check for $22,000.00 and a cash withdrawal of $8,000.00 had been taken from the account.
+U|  Castlebray Holdings Ltd appears to be a shell company with no physical place of business.
+F|  The $17,500.00 cashier's check payable to Vespera Motors was issued at the Lakeshore branch on January 14, 2019.
+T|  Thornquist Freight Inc sent a single wire, for $29,700.00, which was the smallest of the five.
+T|  The wires were sent by three companies: Castlebray Holdings Ltd, Ostrova Marine GmbH and Thornquist Freight Inc.
+U|  On February 21, before taking $9,500.00 in cash, the customer asked the teller how much could be withdrawn without any paperwork being completed.
+U|  The savings account that received the $5,000.00 transfer on January 17 is held jointly with the signer's spouse and was emptied a week later.
+T|  Ostrova Marine GmbH was the largest source of funds, having wired $61,250.00 on January 22 and $54,900.00 on February 19.
+T|  Once check 2043 had been paid on March 15, 2019, only $3,038.95 remained in the account.
+U|  The customer explained that the $61,250.00 received on January 22 was payment for a refurbished fishing vessel.
+F|  More than half of the money paid out by cashier's check went to Norbert Yellen.
+T|  Six cash withdrawals, none of them as large as $10,000, took a total of $51,500 out of the account.
+U|  The two cashier's checks payable to Vespera Motors, which totaled $58,500.00, were used to buy vehicles for export.
+T|  The average incoming wire was $46,430.00.
+U|  The cash withdrawn on January 24 and January 25 was reportedly used to pay day laborers.
+F|  On February 19, 2019, the account sent an outgoing wire of $54,900.00 to Ostrova Marine GmbH.
+F|  The first cashier's check was issued before the first incoming wire had been received.
+T|  Cash withdrawals of $9,000.00 were made on two consecutive days, January 24 and January 25, at two different branches.
+T|  Norbert Yellen was the payee of three cashier's checks, in the amounts of $22,000.00, $30,000.00 and $18,500.00.
+T|  Checks 2041, 2042 and 2043 were all paid in the identical amount of $3,275.40.
+U|  Norbert Yellen, whose three cashier's checks came to $70,500.00, is the father of the company's bookkeeper.
+T|  The only credit that did not arrive by wire was a mobile deposit of $2,460.00 on February 13, 2019.
+F|  Checks 2041, 2042 and 2043 were all paid during February 2019.
+F|  Two cashier's checks were issued in March 2019, for a combined $44,500.00.
+T|  Between January 8 and March 4, 2019, five incoming wires brought $232,150.00 into the account.
+T|  The largest of the cashier's checks, for $41,000.00 and payable to Vespera Motors, was issued at the Dunning Road branch on February 20, 2019.
+F|  Castlebray Holdings Ltd sent two wires to the account, for a total of $83,600.00.
+T|  Seven cashier's checks were issued, for a total of $178,000.00.
+F|  The cash withdrawal of February 7, 2019 was in the amount of $7,000.00.
+T|  Taken together, cashier's checks and cash withdrawals removed $229,500.00 from the account.
+F|  Each of the cash withdrawals was for $8,000.00 or more.
+T|  The Lakeshore branch handled four of the cash withdrawals and the Dunning Road branch handled the other two.
+F|  On January 22, 2019, the account was credited with a wire of $61,250.00 from Castlebray Holdings Ltd.
+T|  A cashier's check was issued from the account on the day after each of the five incoming wires.

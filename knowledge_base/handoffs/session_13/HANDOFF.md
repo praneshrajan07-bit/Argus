@@ -44,6 +44,7 @@ This file wins over `SESSION_NOTES.md` wherever the two differ. The code wins ov
 | 3 | 0 | **5** | **48** | 47 of 90 |
 | 4 | 0 | **4** | **69** | 68 of 90 |
 | 5 | 0 | **3** | 79 | 62 of 90 |
+| 6 | 0 | 2 | **71** | 68 of 90 |
 
 Whole paragraphs, where a sentence depends on the one before: 37 of 83 confirmed, 5 wrongly red, 0 of 78 wrongly green; then 42 of 87, 0 and 0 of 81. The table with commits and files is `tests/fixtures/README.md`.
 

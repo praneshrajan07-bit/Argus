@@ -1,0 +1,27 @@
+ID,Datetime,Type,Status,Note,From,To,Amount (total),Amount (fee),Funding Source,Destination
+3840196022,2023-06-03T09:14:22,Payment,Complete,deposit for room,Corinne Adeyemi-Vance,Tobiah Renwick,+ $450.00,,,Pocketline balance
+3840227698,2023-06-03T13:40:05,Payment,Complete,holding fee apt 2B,Lukas Brandvold,Tobiah Renwick,+ $600.00,,,Pocketline balance
+3840267293,2023-06-04T18:02:51,Standard Transfer,Complete,,Tobiah Renwick,,"- $1,050.00",,Pocketline balance,Fernhollow Credit Union *3306
+3840314807,2023-06-07T10:21:33,Payment,Complete,first month,Priyasha Nandakumar-Lowe,Tobiah Renwick,+ $875.00,,,Pocketline balance
+3840370240,2023-06-07T10:58:47,Payment,Complete,first month,Dashiell Ormonde,Tobiah Renwick,+ $875.00,,,Pocketline balance
+3840433592,2023-06-07T11:30:12,Instant Transfer,Complete,,Tobiah Renwick,,"- $1,700.00",$29.75,Pocketline balance,Fernhollow Credit Union *3306
+3840504863,2023-06-10T08:05:09,Payment,Complete,thx for the help,Tobiah Renwick,Marisela Quint,- $300.00,,Fernhollow Credit Union *3306,
+3840584053,2023-06-12T16:44:30,Payment,Complete,rest of deposit,Corinne Adeyemi-Vance,Tobiah Renwick,+ $450.00,,,Pocketline balance
+3840671162,2023-06-14T19:12:08,Payment,Complete,deposit lakeview,Oskar Telfair,Tobiah Renwick,"+ $1,200.00",,,Pocketline balance
+3840766190,2023-06-14T19:35:41,Instant Transfer,Complete,,Tobiah Renwick,,"- $1,180.00",$20.65,Pocketline balance,Fernhollow Credit Union *3306
+3840869137,2023-06-18T12:00:16,Payment,Complete,room deposit,Wren Halloway,Tobiah Renwick,+ $950.00,,,Pocketline balance
+3840980003,2023-06-19T09:27:55,Payment,Complete,lakeview room,Ignatius Pell,Tobiah Renwick,+ $950.00,,,Pocketline balance
+3841098788,2023-06-19T09:49:02,Instant Transfer,Complete,,Tobiah Renwick,,"- $1,900.00",$33.25,Pocketline balance,Fernhollow Credit Union *3306
+3841225492,2023-06-21T21:15:38,Payment,Complete,week 2,Tobiah Renwick,Marisela Quint,- $300.00,,Fernhollow Credit Union *3306,
+3841360115,2023-06-24T14:08:19,Payment,Complete,1st month + key,Bettina Cray,Tobiah Renwick,"+ $1,100.00",,,Pocketline balance
+3841502657,2023-06-25T07:50:44,Standard Transfer,Complete,,Tobiah Renwick,,"- $1,100.00",,Pocketline balance,Fernhollow Credit Union *3306
+3841653118,2023-06-28T17:33:27,Merchant Payment,Complete,,Tobiah Renwick,Cobalt Cup Coffee,- $14.75,,Pocketline balance,
+3841811498,2023-07-01T10:10:10,Payment,Complete,2nd half,Lukas Brandvold,Tobiah Renwick,+ $600.00,,,Pocketline balance
+3841977797,2023-07-01T11:25:00,Payment,Complete,july,Dashiell Ormonde,Tobiah Renwick,+ $875.00,,,Pocketline balance
+3842152015,2023-07-01T12:02:36,Instant Transfer,Complete,,Tobiah Renwick,,"- $1,475.00",$25.81,Pocketline balance,Fernhollow Credit Union *3306
+3842334152,2023-07-05T15:19:49,Payment,Complete,week 3 + extra,Tobiah Renwick,Marisela Quint,- $350.00,,Fernhollow Credit Union *3306,
+3842524208,2023-07-08T20:41:12,Payment,Complete,deposit + 1st month,Anselm Dufresne-Katz,Tobiah Renwick,"+ $1,350.00",,,Pocketline balance
+3842722183,2023-07-08T21:03:58,Instant Transfer,Complete,,Tobiah Renwick,,"- $1,325.00",$23.19,Pocketline balance,Saltmarsh Bank *7741
+3842928077,2023-07-12T08:36:20,Payment,Complete,here you go,Tobiah Renwick,Oskar Telfair,"- $1,200.00",,Fernhollow Credit Union *3306,
+3843141890,2023-07-15T13:22:07,Payment,Complete,lakeview unit,Philippa Stroud-Avery,Tobiah Renwick,"+ $1,350.00",,,Pocketline balance
+3843363622,2023-07-15T13:47:33,Instant Transfer,Complete,,Tobiah Renwick,,"- $1,300.00",$22.75,Pocketline balance,Saltmarsh Bank *7741

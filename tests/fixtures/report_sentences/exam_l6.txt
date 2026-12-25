@@ -1,0 +1,45 @@
+F|Every wire sent to Crestline Auto Auction LLC was for more than $40,000.00.
+U|The $95,000.00 wired by Zephyrine General Trading LLC on October 2, 2019 came from the proceeds of narcotics sales.
+T|The largest outgoing wire was the $64,750.00 sent to Crestline Auto Auction LLC on September 17, 2019.
+F|The eight incoming wires averaged $65,293.75.
+F|The incoming wires ranged from $39,900.00 to $95,000.00.
+T|The four wires to Crestline Auto Auction LLC averaged $49,562.50.
+T|The export shows no cash deposits and no cash withdrawals on the account between September 9, 2019 and November 22, 2019.
+U|Two other institutions filed suspicious activity reports on Baltskaya Motors OU in 2018.
+T|Between September 9, 2019 and November 22, 2019, Tallgrass Auto Exports Inc received eight incoming wires totaling $482,350.00.
+U|The payroll debit rose to $9,340.25 on November 15, 2019 because the company had hired a new dispatcher.
+T|On September 25, 2019, one day after receiving $39,900.00 from Baltskaya Motors OU, the company wired $38,000.00 to Moravec Import Export Kft.
+U|The vehicles bought from Crestline Auto Auction LLC were shipped on to a sanctioned buyer in Belarus.
+U|When the account was opened, the company stated that it expected no more than $50,000.00 a month in foreign wires.
+U|The president of the company explained that the $27,350.00 was returned to Kestrel Bay Autohaus GmbH because three cars had failed inspection.
+F|Baltskaya Motors OU sent the company four wires between September 9, 2019 and November 8, 2019.
+T|Zephyrine General Trading LLC accounted for about 65 percent of the dollar value of all incoming wires.
+T|On October 2, 2019, the company received $95,000.00 from Zephyrine General Trading LLC and wired $55,000.00 to Crestline Auto Auction LLC on the same day.
+T|The most recent transaction in the export is a wire of $60,000.00 received from Zephyrine General Trading LLC on November 22, 2019.
+F|Total debits from the account over the period came to $474,486.45.
+T|The payroll debit paid through Brightledger Payroll Services was $8,915.40 on three occasions and then rose to $9,340.25 on November 15, 2019.
+F|The $36,500.00 wire to Moravec Import Export Kft was sent before the $95,000.00 wire from Zephyrine General Trading LLC arrived.
+T|All eight incoming wires came from counterparties outside the United States.
+U|The owner of Tallgrass Auto Exports Inc also controls Zephyrine General Trading LLC through a nominee director.
+F|On September 16, 2019, the company received a wire of $72,000.00 from Zephyrine General Trading LLC in Germany.
+T|On October 22, 2019, one day after receiving $88,000.00 from Zephyrine General Trading LLC, the company wired out a total of $87,500.00 to Crestline Auto Auction LLC and Moravec Import Export Kft.
+U|Tallgrass Auto Exports Inc holds a second operating account at another bank, through which a further $210,000.00 passed in the same three months.
+T|The company sent nine outgoing wires with a combined value of $389,300.00.
+T|Two ACH payments totaling $13,600.00 were made to Pinnacle Harbor Freight Inc, one on September 11, 2019 and one on October 15, 2019.
+F|The company wired $47,300.00 to Crestline Auto Auction LLC five days after the $88,000.00 wire from Zephyrine General Trading LLC was received.
+T|The $27,350.00 that Kestrel Bay Autohaus GmbH wired to the company on October 10, 2019 was sent back in full on November 5, 2019.
+F|On November 12, 2019, the company paid Moravec Import Export Kft $49,000.00 by check.
+T|October 2019 was the busiest month, with 11 transactions posted to the account.
+F|The company wired more money in total to Moravec Import Export Kft than to Crestline Auto Auction LLC.
+F|On October 31, 2019, check 2058 for $4,250.00 was paid to Pinnacle Harbor Freight Inc.
+F|On October 10, 2019, the company wired $27,350.00 to Kestrel Bay Autohaus GmbH.
+F|The payroll debit to Brightledger Payroll Services on October 18, 2019 was for $8,951.40.
+T|Dunmore Property Management was paid by two checks of $4,250.00 each, numbered 2051 and 2058.
+T|Baltskaya Motors OU of Estonia sent the company three wires, for $48,500.00, $39,900.00 and $51,600.00.
+T|Total credits to the account exceeded total debits by $34,863.55 over the period covered by the export.
+T|Moravec Import Export Kft in Hungary was sent four wires totaling $163,700.00, each of which carried the memo "CONSULTING".
+U|A site visit found that the company occupies a one-room office with no vehicles on the premises.
+F|A wire of $51,600.00 from Baltskaya Motors OU was credited to the account on November 18, 2019.
+U|Moravec Import Export Kft performed no actual consulting work in return for the $163,700.00 it was sent.
+T|Zephyrine General Trading LLC, located in the United Arab Emirates, sent four wires totaling $315,000.00 and was the largest source of incoming funds.
+F|In November 2019, the company received three incoming wires totaling $111,600.00.

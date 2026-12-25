@@ -54,11 +54,11 @@ Each promise has a command that proves it, and all of them run before every rele
 
 ## How good is it, really
 
-Five times, AI helpers who had never seen this project wrote new accounts with labelled sentences, and ARGUS was scored once on each before anything was changed. The latest round, 120 true and 150 untrue or unprovable sentences: <!-- latest-round -->**79 true ones confirmed, 3 wrongly marked wrong, none of the others confirmed**<!-- /latest-round -->.
+Six times, AI helpers who had never seen this project wrote new accounts with labelled sentences, and ARGUS was scored once on each before anything was changed. The latest round, 120 true and 150 untrue or unprovable sentences: <!-- latest-round -->**71 true ones confirmed, 2 wrongly marked wrong, none of the others confirmed**<!-- /latest-round -->.
 
-So today it leaves about one true sentence in three for you to compare, and about one in 40 was marked wrong. Sentences that depend on the one before them ("These deposits totaled ...") are harder: in the latest round of whole paragraphs it confirmed 42 of 87 true ones, marked none of them wrong, and confirmed none of the 81 others.
+So today it leaves about four true sentences in ten for you to compare, and about one in 60 was marked wrong. (The round before: 79 confirmed and 3 marked wrong.) Sentences that depend on the one before them ("These deposits totaled ...") are harder: in the latest round of whole paragraphs it confirmed 42 of 87 true ones, marked none of them wrong, and confirmed none of the 81 others.
 
-The exams do not find everything. At the same version, a test user (an AI helper, not a person) wrote cunning sentences about their own statement and got **seven false ones marked as agreeing**: "The customer sent only one wire", after a sentence about one day, was checked against that day alone. The cause is fixed and the seven are tests now. So read what is green too, above all where it says "only", "all" or "in total". All rounds: [tests/fixtures/README.md](tests/fixtures/README.md#practice-and-exams).
+The exams do not find everything. At the version before, a test user (an AI helper, not a person) wrote cunning sentences about their own statement and got **seven false ones marked as agreeing**: "The customer sent only one wire", after a sentence about one day, was checked against that day alone. The cause is fixed and the seven are tests now. So read what is green too, above all where it says "only", "all" or "in total". All rounds: [tests/fixtures/README.md](tests/fixtures/README.md#practice-and-exams).
 
 ## What it does not do
 

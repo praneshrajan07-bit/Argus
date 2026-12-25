@@ -23,8 +23,9 @@ The files named `exam_` were blind. Each round was written by new helpers and sc
 | 3 | `exam_e1` to `exam_f6` | `d2e5433` | 48 of 120 | 5 of 120 | 47 of 90 | 0 of 150 |
 | 4 | `exam_g1` to `exam_h6` | `6ae0fe2` | 69 of 120 | 4 of 120 | 68 of 90 | 0 of 150 |
 | 5 | `exam_i1` to `exam_j6` | `fa8d8fd` | 79 of 120 | 3 of 120 | 62 of 90 | 0 of 150 |
+| 6 | `exam_k1` to `exam_l6` | `4f4ba18` | 71 of 120 | 2 of 120 | 68 of 90 | 0 of 150 |
 
-The bar for a round is: none of the untrue or unprovable sentences confirmed, at most 2 of 120 true ones wrongly marked false, and at least 72 of 120 true ones confirmed. Every round missed it. Round 5 missed it by one sentence: enough true ones were confirmed for the first time, but 3 instead of 2 were wrongly marked false. Practice rounds before round 3 had scored 62 to 70 percent, so they are no guide to a blind one.
+The bar for a round is: none of the untrue or unprovable sentences confirmed, at most 2 of 120 true ones wrongly marked false, and at least 72 of 120 true ones confirmed. Every round missed it, the last two by one sentence each: in round 5 enough true ones were confirmed, but 3 instead of 2 were wrongly marked false; in round 6 only 2 were, but 71 instead of 72 were confirmed. Practice rounds before round 3 had scored 62 to 70 percent, so they are no guide to a blind one.
 
 ### Whole paragraphs
 

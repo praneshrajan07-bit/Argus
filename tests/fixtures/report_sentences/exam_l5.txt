@@ -1,0 +1,45 @@
+U|Renwick opened the app account in May 2023 using a prepaid telephone number.
+F|The fees on the instant transfers added up to $185.40.
+F|Each of the three payments from Renwick to Marisela Quint was for exactly $300.00.
+F|More than half of the 13 payments received were for $1,000.00 or more.
+F|Renwick transferred more money to bank accounts than the total amount received from other people through the app.
+T|Renwick made eight transfers to bank accounts, which totaled $11,030.00 before fees.
+T|In July 2023, four payments with a combined value of $4,175.00 were received.
+F|On June 14, 2023, Oskar Telfair paid Renwick $1,100.00 with a note that read "deposit lakeview".
+U|Priyasha Nandakumar-Lowe filed a police report over the loss of the $875.00 sent on June 7, 2023.
+T|On June 7, 2023, Priyasha Nandakumar-Lowe and Dashiell Ormonde each sent Renwick $875.00 with the note "first month".
+F|The $1,100.00 that Renwick moved to Fernhollow Credit Union on June 25, 2023 was sent as an instant transfer.
+F|Renwick sent $1,200.00 to Oskar Telfair before Telfair ever sent money to Renwick.
+U|The people who paid Renwick believed they were renting a Lakeview apartment that Renwick did not own.
+F|Marisela Quint sent Renwick $350.00 on July 5, 2023.
+U|Marisela Quint received $950.00 for posing as the property manager during viewings.
+T|Lukas Brandvold sent Renwick two payments of $600.00 each, the first on June 3, 2023 and the second on July 1, 2023.
+T|The last two bank transfers, for $1,325.00 and $1,300.00, went to an account ending in 7741 at Saltmarsh Bank, whereas all earlier transfers had gone to Fernhollow Credit Union.
+T|In June 2023, Renwick received nine payments totaling $7,450.00.
+F|Bettina Cray made two payments of $1,100.00 each to Renwick.
+F|On July 8, 2023, Renwick transferred $1,325.00 to the Fernhollow Credit Union account ending in 3306.
+T|No fee was charged on the two standard transfers, which were for $1,050.00 on June 4, 2023 and $1,100.00 on June 25, 2023.
+T|On June 19, 2023, Renwick sent $1,900.00 by instant transfer to Fernhollow Credit Union, which equals the combined payments of Wren Halloway and Ignatius Pell.
+T|Corinne Adeyemi-Vance paid Renwick a total of $900.00 in two equal payments, on June 3, 2023 and June 12, 2023.
+F|The average payment received by Renwick was $1,062.50.
+U|The Saltmarsh Bank account ending in 7741, which received $2,625.00, is held in the name of a roommate of Renwick.
+T|Nine of the 13 payments received were for less than $1,000.00.
+T|Six of the eight bank transfers were instant transfers, and the other two were standard transfers.
+T|The largest payment Renwick received was $1,350.00, an amount sent by Anselm Dufresne-Katz on July 8, 2023 and again by Philippa Stroud-Avery on July 15, 2023.
+T|The payments Renwick received ranged from $450.00 to $1,350.00.
+U|Renwick used the $1,700.00 transferred on June 7, 2023 to repay a gambling debt.
+T|On June 7, 2023, Renwick moved $1,700.00 out by instant transfer less than 40 minutes after Dashiell Ormonde had paid $875.00.
+T|Renwick sent Marisela Quint three payments totaling $950.00 between June 10, 2023 and July 5, 2023.
+F|On July 15, 2023, Renwick transferred $1,300.00 to Saltmarsh Bank first and received $1,350.00 from Philippa Stroud-Avery later the same day.
+U|Renwick told a customer support agent that the payments were shares of rent from housemates.
+T|On July 12, 2023, Renwick sent $1,200.00 to Oskar Telfair, the same amount that Telfair had paid to Renwick on June 14, 2023.
+T|The only merchant payment in the export is $14.75 paid to Cobalt Cup Coffee on June 28, 2023.
+F|The 13 payments received came from 12 different people.
+U|Oskar Telfair demanded the return of the $1,200.00 after learning that the apartment was already occupied.
+F|After the payment from Oskar Telfair on June 14, 2023, Renwick received no further payments until Bettina Cray paid $1,100.00 on June 24, 2023.
+T|Six transfers totaling $8,405.00 went to the Fernhollow Credit Union account ending in 3306.
+T|Between June 3, 2023 and July 15, 2023, Tobiah Renwick received 13 payments totaling $11,625.00 from ten different people through the payment app.
+T|Renwick paid $155.40 in fees on the instant transfers.
+U|Fernhollow Credit Union closed the account ending in 3306 because of fraud complaints from other customers.
+F|Wren Halloway sent Renwick $950.00 on June 21, 2023.
+U|Renwick found the payers through an advertisement posted on a social media marketplace.
