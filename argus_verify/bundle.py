@@ -4178,13 +4178,14 @@ def extract_verified_goaml_xml(
     trust_evaluation_time_utc: str | None = None,
     quarantine_registry: IncidentQuarantineRegistry | Path | None = None,
 ) -> dict[str, Any]:
-    """Fail-closed on-demand UNODC goAML 5.0 / EU AMLR Art. 69 STR XML compiler & extractor.
+    """Write the goAML draft of an approved case. No authority accepts it as it is (see `goaml_xml`).
 
     Preserves the wire-locked 12-member `.zip` bundle schema (`ALLOWED_BUNDLE_MEMBERS == 12`):
-    verifies signatures, MLRO approval, and embedded ledger integrity offline before compiling
-    and validating a canonical goAML 5.0 STR XML payload gated on `GOAML_SUBMISSION_READY`.
+    verifies signatures, MLRO approval, and embedded ledger integrity offline before compiling.
+    `require_submission_ready` refuses a draft with placeholders in the bank's own details.
     """
     from .goaml_xml import (
+        GOAML_DRAFT_NOTICE,
         compile_goaml_str_xml,
         load_goaml_reporting_entity_config,
         validate_goaml_str_xml,
@@ -4290,9 +4291,9 @@ def extract_verified_goaml_xml(
     )
     if not xml_res.valid:
         raise BundleError(f"Compiled goAML 5.0 STR XML failed validation: {xml_res.errors[:3]}")
-    if require_submission_ready and xml_res.filing_readiness != "GOAML_SUBMISSION_READY":
+    if require_submission_ready and xml_res.filing_readiness == "DRAFT_PLACEHOLDER_RENTITY":
         raise BundleError(
-            "goAML 5.0 STR XML carries draft placeholder reporting-entity identifiers and is NOT FIU submission-ready: "
+            "The goAML draft carries placeholder reporting-entity identifiers: "
             f"{'; '.join(xml_res.placeholder_warnings[:3])}. "
             "Supply --goaml-config <goaml_entity.json> (or pass --allow-draft-goaml for non-filing review)."
         )
@@ -4313,7 +4314,7 @@ def extract_verified_goaml_xml(
     exceptions_used: list[str] = []
     if not require_approval and audit.reviewer_signature_status != "VERIFIED":
         exceptions_used.append("ALLOW_UNAPPROVED_DRAFT")
-    if not require_submission_ready and xml_res.filing_readiness != "GOAML_SUBMISSION_READY":
+    if not require_submission_ready and xml_res.filing_readiness == "DRAFT_PLACEHOLDER_RENTITY":
         exceptions_used.append("ALLOW_DRAFT_GOAML")
 
     out_xml_bytes = compiled.xml_bytes
@@ -4349,6 +4350,7 @@ def extract_verified_goaml_xml(
         "disposition": audit.disposition,
         "reviewer_signature_status": audit.reviewer_signature_status,
         "filing_readiness": eff_readiness,
+        "notice": GOAML_DRAFT_NOTICE,
         "placeholder_warnings": eff_warnings,
         "currency_code_local": compiled.currency_code_local,
         "total_suspicious_amount": compiled.total_suspicious_amount,

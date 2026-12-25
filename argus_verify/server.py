@@ -7002,7 +7002,7 @@ def _register_cohort_and_governance_routes(rt: _SidecarRuntime) -> None:
 
     @app.post("/v1/goaml-xml/validate")
     def validate_goaml_xml_endpoint(req: VerifyXMLRequest) -> dict[str, Any]:
-        """Fail-closed UNODC goAML 5.0 / EU AMLR Art. 69 STR XML validator (forbids XXE/DTD & truncated wallets)."""
+        """Is a goAML draft complete, well formed and safe to read? Not a check against any authority's own schema."""
         from .goaml_xml import validate_goaml_str_xml
 
         res = validate_goaml_str_xml(req.xml_text.encode("utf-8"))

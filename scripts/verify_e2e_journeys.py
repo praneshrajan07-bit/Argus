@@ -4053,7 +4053,7 @@ def _journey_j30_occ_ps01_and_transatlantic_goaml(
         "--extract-goaml-xml", str(out_goaml),
     ])
     assert rc_ga == 0, f"goAML 5.0 STR extraction failed rc={rc_ga}: {out_ga} {err_ga}"
-    assert json.loads(out_ga)["filing_readiness"] == "GOAML_SUBMISSION_READY"
+    assert json.loads(out_ga)["filing_readiness"] == "DRAFT_NO_AUTHORITY_ACCEPTS"
     rc_gav, _, err_gav = _run_cli(["verify", str(out_goaml)])
     assert rc_gav == 0, f"Standalone goAML 5.0 XML validation failed: {err_gav}"
 

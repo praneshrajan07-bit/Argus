@@ -1055,7 +1055,7 @@ def render_inspector_overview_html(
         '        <h2 id="h-overview-canary">Operational Precision Counterweight — False-Rejection &amp; Adversarial Canary Gate</h2>\n'
         f'        <span class="panel-kicker">{canary_total_cases} Live Cases · {canary_slice_count} Slices · 95%/99% Wilson Score CIs · FP == 0 &amp; FN == 0 CI Gate</span>\n'
         "      </div>\n"
-        '      <p class="mono">Inspect benign messy KYC names (diacritics, multi-script, US postal homonyms, FinCEN Form 111 &amp; FAQ-4 zero-token clearances) paired with adversarial, pi_QUEUE, pi_TRACE, Form PS-01, goAML 5.0 &amp; pi_SETTLE attacks: '
+        '      <p class="mono">Inspect benign messy KYC names (diacritics, multi-script, US postal homonyms, FinCEN Form 111 &amp; FAQ-4 zero-token clearances) paired with adversarial, pi_QUEUE, pi_TRACE, Form PS-01, goAML drafts &amp; pi_SETTLE attacks: '
         f'<a href="{_safe_relative_href(f"{base}/canary/index.html" if static_mode else f"{base}/canary")}">HTML Canary Workpaper</a> | '
         f'<a href="{_safe_relative_href(f"{base}/canary/index.md" if static_mode else f"{base}/canary/md")}">/md Agent Surface</a>{docs_link}</p>\n'
         "    </section>\n"

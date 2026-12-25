@@ -1257,12 +1257,12 @@ def _build_canary_slice_9_part2(
         val = validate_goaml_str_xml(comp.xml_bytes, expected_exact_total="14500.00", expected_currency="EUR")
         return (
             val.valid
-            and val.filing_readiness == "GOAML_SUBMISSION_READY"
+            and val.filing_readiness == "DRAFT_NO_AUTHORITY_ACCEPTS"
             and evm_wallet.encode("utf-8") in comp.xml_bytes,
             tuple(val.errors),
         )
 
-    out.append(_eval_settlement_case("CAN-STAT-07", "STATUTORY_AND_FINCEN_FORM_CITATIONS", "ACCEPT_BENIGN", "UNODC goAML 5.0 / EU AMLR Art. 69 STR XML compiles with lossless 42-char EVM wallet", _clean_goaml_eu_amla_str))
+    out.append(_eval_settlement_case("CAN-STAT-07", "STATUTORY_AND_FINCEN_FORM_CITATIONS", "ACCEPT_BENIGN", "goAML draft (no authority accepts it as it is) keeps a 42-char EVM wallet whole", _clean_goaml_eu_amla_str))
 
     # 9.12 Clean GENIUS Act 42-char EVM 0x wallet lossless ElectronicAddress SAR XML 2.0
     def _clean_evm_wallet_sar_xml() -> tuple[bool, tuple[str, ...]]:

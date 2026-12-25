@@ -2967,9 +2967,9 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
     ComplianceMutant(
         mutant_id="M282",
         module="argus_verify.bundle",
-        description="v2.8 UNODC goAML 5.0 extraction safety regression: bypass GOAML_SUBMISSION_READY placeholder-rentity gate",
-        target='    if require_submission_ready and xml_res.filing_readiness != "GOAML_SUBMISSION_READY":',
-        replacement='    if False and require_submission_ready and xml_res.filing_readiness != "GOAML_SUBMISSION_READY":',
+        description="goAML draft: write a file with placeholders in the bank's own details",
+        target='    if require_submission_ready and xml_res.filing_readiness == "DRAFT_PLACEHOLDER_RENTITY":',
+        replacement='    if False and require_submission_ready and xml_res.filing_readiness == "DRAFT_PLACEHOLDER_RENTITY":',
         fast_tests=("tests/test_v28_queue_trace_ps01_goaml.py::test_v28_stage4_goaml_eu_amla_xml_extractor_canary80_and_demo_7morphism",),
     ),
     ComplianceMutant(

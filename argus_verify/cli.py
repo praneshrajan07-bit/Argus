@@ -717,16 +717,16 @@ class _VerifyModeHandlers:
     def goaml_xml(args: argparse.Namespace, fmt: str) -> int:
         from pathlib import Path
 
-        from .goaml_xml import validate_goaml_str_xml
+        from .goaml_xml import GOAML_DRAFT_NOTICE, validate_goaml_str_xml
 
         res_ga = validate_goaml_str_xml(Path(args.goaml_xml).read_bytes())
         _emit(
             res_ga.to_dict(),
             fmt=fmt,
             text_summary=(
-                f"GOAML 5.0 STR XML VALID (readiness={res_ga.filing_readiness})"
+                f"goAML draft: complete and well formed. {GOAML_DRAFT_NOTICE}"
                 if res_ga.valid
-                else f"GOAML 5.0 STR XML INVALID: {res_ga.errors[:3]}"
+                else f"goAML draft: not usable: {res_ga.errors[:3]}"
             ),
         )
         return 0 if res_ga.valid else 1
@@ -1285,8 +1285,8 @@ class _VerifyModeHandlers:
                 ext_ga,
                 fmt=fmt,
                 text_summary=(
-                    f"GOAML 5.0 STR XML EXTRACTED: {ext_ga['out_xml_path']} "
-                    f"(readiness={ext_ga['filing_readiness']}, {ext_ga['currency_code_local']} {ext_ga['total_suspicious_amount']})"
+                    f"goAML draft written: {ext_ga['out_xml_path']} "
+                    f"({ext_ga['currency_code_local']} {ext_ga['total_suspicious_amount']}). {ext_ga['notice']}"
                 ),
             )
             return 0
@@ -3803,7 +3803,7 @@ def _register_verify_subparser(sub: Any, argparse_mod: Any) -> None:
     g_bundle.add_argument(
         "--extract-goaml-xml",
         default=None,
-        help="Fail-closed on-demand UNODC goAML 5.0 / EU AMLR Art. 69 STR XML compilation & extraction from a verified MLRO-approved .zip bundle",
+        help="Write a goAML draft from a verified, approved .zip bundle. No authority accepts it as it is: every country has its own version of the format",
     )
     g_bundle.add_argument(
         "--goaml-config",
@@ -3815,7 +3815,7 @@ def _register_verify_subparser(sub: Any, argparse_mod: Any) -> None:
         action="store_true",
         help="Allow --extract-goaml-xml with placeholder rentity_id (non-filing review only)",
     )
-    g_bundle.add_argument("--goaml-xml", default=None, help="UNODC goAML 5.0 / EU AMLR STR XML document to validate")
+    g_bundle.add_argument("--goaml-xml", default=None, help="goAML draft to check: is it complete and well formed? (not against any authority's own schema)")
     g_bundle.add_argument(
         "--allow-draft-tin",
         action="store_true",

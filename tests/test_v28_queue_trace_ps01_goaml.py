@@ -65,6 +65,7 @@ from argus_verify import (
 )
 from argus_verify.bundle import BundleError
 from argus_verify.cli import main as cli_main
+from argus_verify.goaml_xml import GOAML_DRAFT_NOTICE
 from argus_verify.mcp_server import list_mcp_tool_names
 
 
@@ -842,13 +843,15 @@ def test_v28_stage4_goaml_eu_amla_xml_extractor_canary80_and_demo_7morphism(
     )
     compiled = compile_goaml_str_xml(prop, led, config=cfg)
     assert b"0x1111111111111111111111111111111111111111" in compiled.xml_bytes
-    assert compiled.filing_readiness == "GOAML_SUBMISSION_READY"
+    # Never "ready": measured against the goAML version Luxembourg publishes, this file has 46 errors.
+    assert compiled.filing_readiness == "DRAFT_NO_AUTHORITY_ACCEPTS"
+    assert GOAML_DRAFT_NOTICE.encode() in compiled.xml_bytes and compiled.to_dict()["notice"] == GOAML_DRAFT_NOTICE
     val_ok = validate_goaml_str_xml(
         compiled.xml_bytes,
         expected_exact_total="28500",
         expected_currency="USD",
     )
-    assert val_ok.valid is True and val_ok.filing_readiness == "GOAML_SUBMISSION_READY"
+    assert val_ok.valid is True and val_ok.filing_readiness == "DRAFT_NO_AUTHORITY_ACCEPTS"
 
     # 2. M281 killer: XXE <!DOCTYPE declaration & truncated 40-char EVM wallet rejected fail-closed!
     xxe_payload = (
@@ -902,8 +905,8 @@ def test_v28_stage4_goaml_eu_amla_xml_extractor_canary80_and_demo_7morphism(
         compiler_public_key_pem=comp_signer.public_key_pem(),
         reviewer_public_key_pem=rev_signer.public_key_pem(),
     )
-    assert ext["verified"] is True and ext["filing_readiness"] == "GOAML_SUBMISSION_READY"
-    assert out_xml.is_file()
+    assert ext["verified"] is True and ext["filing_readiness"] == "DRAFT_NO_AUTHORITY_ACCEPTS"
+    assert GOAML_DRAFT_NOTICE in out_xml.read_text(encoding="utf-8") and ext["notice"] == GOAML_DRAFT_NOTICE
 
     # 4. CLI positional `.xml` goAML auto-detect + `--extract-goaml-xml` + `--schema` new topics
     assert cli_main(["verify", str(out_xml)]) == 0

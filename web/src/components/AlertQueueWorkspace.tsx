@@ -145,7 +145,7 @@ export function AlertQueueWorkspace({
             MLRO Sealed &amp; Signed <ShieldCheck size={14} color="var(--ok-border)" />
           </div>
           <div className="kpi-value" style={{ color: "var(--ok-ink)" }}>{stats.approved}</div>
-          <div className="kpi-sub">FinCEN XML 2.0 / goAML 5.0 Ready</div>
+          <div className="kpi-sub">Approved, not filed</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">

@@ -983,7 +983,7 @@ def materialize_starter_workspace(out_dir: Path) -> dict[str, Any]:
     filing_cfg_doc = sample_filing_details("Pacific Meridian Bank N.A.", "ENT-APEX-TRADING")
     _write_lf(root / "filing_institution.json", json.dumps(filing_cfg_doc, indent=2) + "\n")
 
-    # 4b. Submission-ready UNODC goAML 5.0 / EU AMLR Art. 69 reporting entity config JSON
+    # 4b. The bank's details for the goAML draft (no authority accepts that file as it is)
     goaml_cfg_doc: dict[str, Any] = {
         "rentity_id": "DE-FIU-49201",
         "rentity_branch": "FRANKFURT_MAIN",
@@ -1064,20 +1064,20 @@ def materialize_starter_workspace(out_dir: Path) -> dict[str, Any]:
         "3. Verify your ClaimIR investigation against the CSV + SOP policy:",
         "   argus verify --ledger unit21_alert.csv --intake-map auto --claim-ir claim_ir.json --policy-pack bank_sop.yaml --format text",
         "",
-        "4. Seal a custom bundle with submission-ready FinCEN metadata (replace --ephemeral-key with --key or --kms-uri in prod):",
+        "4. Seal a custom bundle with your bank's details for the SAR filing (put your own into filing_institution.json; see argus --schema filing; use --key or --kms-uri instead of --ephemeral-key in production):",
         "   argus verify --ledger unit21_alert.csv --intake-map auto --claim-ir claim_ir.json --policy-pack bank_sop.yaml --filing-config filing_institution.json --seal custom.zip --ephemeral-key --format text",
         "",
         "5. Verify the pre-sealed bundle offline & export an air-gapped HTML + CaMeL /md Proof Inspector workpaper:",
         "   argus verify case_sealed.zip --compiler-pub compiler.pub.pem --reviewer-pub mlro.pub.pem --intake-pub compiler.pub.pem --require-approval --export-workpaper ./workpaper --format text",
         "",
-        "6. Extract E-Filing-ready FinCEN SAR XML 2.0 OR transatlantic UNODC goAML 5.0 / EU AMLR Art. 69 STR XML:",
+        "6. Write the FinCEN SAR filing (checked against FinCEN's own schema and written rules), or a goAML draft, which no authority accepts as it is:",
         "   argus verify case_sealed.zip --compiler-pub compiler.pub.pem --reviewer-pub mlro.pub.pem --intake-pub compiler.pub.pem --extract-fincen-xml ./fincen_filing.xml --format text",
         "   argus verify case_sealed.zip --compiler-pub compiler.pub.pem --reviewer-pub mlro.pub.pem --intake-pub compiler.pub.pem --goaml-config goaml_entity.json --extract-goaml-xml ./goaml_str.xml --format text",
         "",
         "7. Export a 31 U.S.C. 5318(g)(2) salt-redacted .zip archive (strips salts.json for external audit/archival):",
         "   argus verify case_sealed.zip --compiler-pub compiler.pub.pem --reviewer-pub mlro.pub.pem --intake-pub compiler.pub.pem --export-redacted-bundle ./case_redacted.zip --format text",
         "",
-        "Tip: Inspect schemas offline anytime with `argus --schema presets | claim-ir | policy | queue | ps01 | goaml | mcp`.",
+        "Tip: Inspect schemas offline anytime with `argus --schema presets | claim-ir | policy | queue | ps01 | goaml | filing | mcp`.",
         "",
     ])
     _write_lf(root / "QUICKSTART.txt", quickstart)

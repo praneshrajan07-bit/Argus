@@ -211,7 +211,7 @@ def test_goaml_config_compiler_and_validator_all_error_paths(tmp_path: Path) -> 
         reporting_entity_name="Rheinische Kreditbank AG",
         submission_date_utc="2026-07-15T18:00:00Z",
     )
-    assert ready_cfg.is_submission_ready() is True
+    assert ready_cfg.has_own_details() is True
     assert load_goaml_reporting_entity_config(ready_cfg) is ready_cfg
     assert load_goaml_reporting_entity_config(ready_cfg.to_dict()).rentity_id == "DE-FIU-9001"
     with pytest.raises(ValueError):
@@ -239,7 +239,7 @@ def test_goaml_config_compiler_and_validator_all_error_paths(tmp_path: Path) -> 
     # Empty typologies fallback to STR_OTHER_SUSPICIOUS
     compiled_no_typ = compile_goaml_str_xml(prop.model_copy(update={"typologies": []}), led, config=ready_cfg)
     assert b"STR_OTHER_SUSPICIOUS" in compiled_no_typ.xml_bytes
-    assert compiled_no_typ.to_dict()["filing_readiness"] == "GOAML_SUBMISSION_READY"
+    assert compiled_no_typ.to_dict()["filing_readiness"] == "DRAFT_NO_AUTHORITY_ACCEPTS"
 
     # validate_goaml_str_xml fail-closed paths
     assert not validate_goaml_str_xml(b"").valid

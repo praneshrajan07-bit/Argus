@@ -374,7 +374,7 @@ def _mcp_tool_definitions() -> list[dict[str, Any]]:
                     "include_goaml_xml": {"type": "boolean", "default": False},
                     "goaml_config": {
                         "type": "object",
-                        "description": "Optional GoAMLReportingEntityConfig JSON for UNODC goAML 5.0 / EU AMLR Art. 69 STR XML output.",
+                        "description": "Optional GoAMLReportingEntityConfig JSON for the goAML draft. No authority accepts that file as it is.",
                     },
                     "filing_config": {
                         "type": "object",
