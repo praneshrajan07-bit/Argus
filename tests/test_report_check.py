@@ -1,6 +1,7 @@
 """The sentence check: what it confirms, what it contradicts, and what it leaves to a person."""
 from __future__ import annotations
 
+import random
 import re
 from collections import Counter
 from dataclasses import replace
@@ -437,3 +438,33 @@ def test_the_example_on_the_public_page_shows_each_mistake_once() -> None:
     result = check_report((EXAMPLE / "report.txt").read_text(encoding="utf-8"), read_statement(EXAMPLE / "statement.csv").ledger)
     assert [s.number for s in result.statements if s.status == "CONTRADICTS"] == [1, 5, 9]
     assert [s.number for s in result.statements if s.status == "MATCHES"] == [7, 8, 10, 11, 12, 13]
+
+
+def test_what_was_judged_before_is_judged_the_same_way() -> None:
+    """Typing changes one sentence, and the others are not judged again. Nobody may see a difference."""
+    for name in ("case6", "exam_b6", "own9", "exam_f5"):
+        ledger, sentences = _labelled(name)
+        kept = Records(ledger)
+        text = " ".join(s for _, s in sentences)
+        dice = random.Random(5)
+        for _ in range(6):
+            at = dice.randrange(len(text))
+            text = dice.choice((text[:at] + dice.choice("0123456789 ,.") + text[at + 1 :], text[at:] + " " + text[:at], "On June 3, 2021, " + text, text.replace(".", ".\n- ", 1), text[: at + 40]))
+            assert check_text(text, kept) == check_text(text, Records(ledger))
+        assert kept.judged
+
+
+def test_an_edit_costs_one_sentence() -> None:
+    ledger, sentences = _labelled("exam_b6")
+    records = Records(ledger)
+    text = " ".join(s for _, s in sentences)
+    check_text(text, records)
+    before = len(records.judged)
+    check_text(text + " No wires were sent.", records)
+    assert len(records.judged) == before + 1
+
+
+def test_the_same_words_in_another_year_are_judged_anew() -> None:
+    records = Records(read_statement("Date,Description,Amount\n2023-06-03,CASH DEPOSIT,500\n2024-06-03,CASH DEPOSIT,700\n").ledger)
+    first, second = (check_text(f"The review covers {year}. On June 3, $500 in cash was deposited.", records).statements[1].status for year in ("January 2, 2023", "January 2, 2024"))
+    assert (first, second) == ("MATCHES", "CONTRADICTS")

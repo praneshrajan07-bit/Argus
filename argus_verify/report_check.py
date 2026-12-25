@@ -2577,12 +2577,19 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
         under = lead if piece.item and lead is not None and piece.lead == lead[0] else None
         parser = Parser(tokens, printed=records.printed, home_known=records.home_known, pronoun_safe=pronoun_safe, memo_words=records.memo_words, inherited=under[1] if under else None, period=under[2] if under else None,
                         account_words=records.account_words)
+        # The same words, read with the same dates in the same place of a list, are judged once. Only what is typed is judged again.
+        same = (flat[piece.start : piece.end], pronoun_safe, by_figures_only, under[1:] if under else None, tuple((f.kind, f.start - piece.start, f.amount, f.currency, f.first, f.last, f.minute, f.problem) for f in facts))
+        remembered = records.judged.get(same)
         try:
-            verdict = _judge_sentence(judge, tokens, parser, piece.start, piece.end) if tokens else _Verdict("NEEDS_A_PERSON", "Your records do not show this either way.")
-            if own_judge is not None and tokens:
+            verdict = _moved_by(remembered[1], piece.start - remembered[0]) if remembered is not None else _judge_sentence(judge, tokens, parser, piece.start, piece.end) if tokens else _Verdict("NEEDS_A_PERSON", "Your records do not show this either way.")
+            if own_judge is not None and tokens and remembered is None:
                 others = frozenset(t.name.key for t in tokens if t.name is not None and t.name.key.startswith(("party:", "account:")))
                 cited = records.chosen and not any(t.text in _SAYS_WHOSE or (t.name is not None and t.name.key == HOME) for t in tokens)
                 verdict = _settle_whose(_judge_sentence(own_judge, tokens, parser, piece.start, piece.end), verdict, others, of_those_cited=cited)
+            if remembered is None:
+                if len(records.judged) >= _REMEMBERED:
+                    records.judged.clear()
+                records.judged[same] = (piece.start, verdict)
         except Exception:  # one sentence that trips the checker must not cost the user the rest of the report
             verdict = _Verdict("NEEDS_A_PERSON", TRIPPED, (), (), (), ((piece.start, piece.end),))
         if piece.item and piece.lead is not None:
@@ -2611,6 +2618,19 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
         of_the_customer.first.isoformat() if of_the_customer is not None and of_the_customer.first else None,
         of_the_customer.last.isoformat() if of_the_customer is not None and of_the_customer.last else None, unmentioned, records is not None,
         tuple(name for name, _ in strangers.most_common(5)),
+    )
+
+
+_REMEMBERED = 4_000
+
+
+def _moved_by(verdict: _Verdict, by: int) -> _Verdict:
+    """The same verdict for the same sentence further on in the text."""
+    if not by:
+        return verdict
+    return replace(
+        verdict, problems=tuple(replace(p, start=p.start + by, end=p.end + by) for p in verdict.problems), confirmed=tuple((a + by, b + by) for a, b in verdict.confirmed),
+        unconfirmed=tuple((a + by, b + by) for a, b in verdict.unconfirmed), claims=(),
     )
 
 

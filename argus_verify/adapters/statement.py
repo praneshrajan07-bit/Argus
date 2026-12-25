@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import io
 import re
+import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -356,6 +357,8 @@ def _table(raw: bytes, roles: Mapping[str, str]) -> tuple[list[str], list[tuple[
         text = raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("utf-8-sig")
     except UnicodeDecodeError:
         text = raw.decode("cp1252", errors="replace")
+    # Marks nobody sees (zero-width spaces, direction marks, control characters) come along from web pages and are no part of a name.
+    text = "".join(ch for ch in text if ch in "\t\r\n" or unicodedata.category(ch) not in ("Cf", "Cc", "Cs", "Co"))
     sample = "\n".join(text.splitlines()[:40])
     delimiter = max(",;\t|", key=sample.count)
     lines = [(number, row) for number, row in enumerate(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter), 1) if any(cell.strip() for cell in row)]

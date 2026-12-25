@@ -4256,6 +4256,22 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
         replacement='|webb?|',
         fast_tests=("tests/test_statement_layouts.py::test_a_name_that_begins_like_an_abbreviation_is_still_a_name",),
     ),
+    ComplianceMutant(
+        mutant_id="M439",
+        module="argus_verify.report_check",
+        description="Leave the marks of a remembered sentence where it stood before",
+        target='verdict = _moved_by(remembered[1], piece.start - remembered[0]) if remembered is not None',
+        replacement='verdict = remembered[1] if remembered is not None',
+        fast_tests=("tests/test_report_check.py::test_what_was_judged_before_is_judged_the_same_way",),
+    ),
+    ComplianceMutant(
+        mutant_id="M440",
+        module="argus_verify.report_check",
+        description="Remember a sentence without the dates it was read with",
+        target=', tuple((f.kind, f.start - piece.start, f.amount, f.currency, f.first, f.last, f.minute, f.problem) for f in facts))',
+        replacement=')',
+        fast_tests=("tests/test_report_check.py::test_the_same_words_in_another_year_are_judged_anew",),
+    ),
 )
 
 _WORKER_SCRIPT = r"""

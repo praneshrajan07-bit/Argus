@@ -143,10 +143,12 @@ def read_records(
         elif preset := _known_export(raw):
             return RecordsRead(ingest_external_tms_export(raw, spec_or_preset=preset, source_filename=name).ledger)
         read = read_statement(raw, filename=name, day_first=day_first, positive_is=positive_is, currency=currency, roles=roles)
-    except StatementQuestion:
+    except (StatementQuestion, ReportFileError):
         raise
     except (StatementError, TMSIntakeError, OfficeFileError, LedgerError) as problem:
         raise ReportFileError(str(problem)) from None
+    except ValueError:  # a name or a number that no record may hold
+        raise ReportFileError("A name or an identifier in this file holds a character that cannot be used. Export it again, or remove the odd character.") from None
     return RecordsRead(read.ledger, (*notes, *read.rows_skipped))
 
 

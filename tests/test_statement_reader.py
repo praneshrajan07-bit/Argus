@@ -199,6 +199,13 @@ def test_a_payment_app_cash_out_is_a_transfer_and_a_tellers_is_cash(text: str, k
     assert said == {"cash_out": "MATCHES", "cash_withdrawal": "CONTRADICTS", "unclear": "NEEDS_A_PERSON"}[kind]
 
 
+def test_marks_nobody_sees_are_no_part_of_a_name() -> None:
+    text = "Date,From,To,Amount\n2024-01-02,Ann\u200b Poe,Ben\u202e Roe,90\n2024-01-03,Ann Poe,\ufeffBen Roe,10\n"
+    records = Records(read_statement(text).ledger)
+    assert {r.record_id for r in records.rows} == {"ROW-2", "ROW-3"}
+    assert check_text("Ann Poe sent $90 to Ben Roe on January 2, 2024.", records).verdict == "MATCHES"
+
+
 def test_encodings() -> None:
     text = "Date,Description,Amount\n01/31/2024,CAF\u00c9 DEPOSIT,-5\n"
     for raw in (text.encode("utf-16"), text.encode("cp1252"), text.encode("utf-8-sig")):

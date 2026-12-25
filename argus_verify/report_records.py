@@ -262,6 +262,7 @@ class Records:
         self.last = self.rows[-1].day if self.rows else None
         self.printed_kinds = frozenset(r.kind for r in self.rows) - {"unknown"}  # methods this file puts a name to
         self.memo_words = frozenset(w for r in self.rows for w in r.words)
+        self.judged: dict[Any, Any] = {}  # what `report_check` has found out about single sentences, so that an edit costs one sentence
         self._phrases = frozenset(
             tuple(singular(w) for w in r.words[i : i + size]) for r in self.rows for i in range(len(r.words)) for size in range(1, 7) if i + size <= len(r.words)
         )
