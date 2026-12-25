@@ -11,7 +11,7 @@ import pytest
 
 from argus_verify.adapters.statement import read_statement
 from argus_verify.ledger import CanonicalLedger
-from argus_verify.report_check import check_report, check_text
+from argus_verify.report_check import TRIPPED, check_report, check_text
 from argus_verify.report_grammar import Bits, Parser, left_over, tokenize
 from argus_verify.report_records import Records
 from argus_verify.report_text import StatementReader, plain
@@ -19,11 +19,13 @@ from argus_verify.report_text import StatementReader, plain
 FIXTURES = Path(__file__).parent / "fixtures"
 SETS = sorted(p.stem for p in (FIXTURES / "report_sentences").glob("*.csv"))
 TRAPS = sorted(p.stem for p in (FIXTURES / "report_traps").glob("*.txt"))
+OWN = sorted(p.stem for p in (FIXTURES / "report_own").glob("*.csv"))
 
 
 def _labelled(name: str) -> tuple[CanonicalLedger, list[tuple[str, str]]]:
-    ledger = read_statement(FIXTURES / "report_sentences" / f"{name}.csv").ledger
-    lines = (FIXTURES / "report_sentences" / f"{name}.txt").read_text(encoding="utf-8").splitlines()
+    folder = FIXTURES / ("report_own" if name.startswith("own") else "report_sentences")
+    ledger = read_statement(folder / f"{name}.csv").ledger
+    lines = (folder / f"{name}.txt").read_text(encoding="utf-8").splitlines()
     return ledger, [(line[0], line[2:].strip()) for line in lines if line[1:2] == "|"]
 
 
@@ -43,6 +45,25 @@ def test_no_labelled_sentence_is_marked_wrongly(verdicts: dict[str, list[tuple[s
     """Never green for a sentence the records do not show, never red for one they do."""
     wrong = [f"{label} {verdict}: {sentence}" for label, verdict, sentence in verdicts[name] if (label != "T" and verdict == "MATCHES") or (label == "T" and verdict == "CONTRADICTS")]
     assert wrong == []
+
+
+@pytest.mark.parametrize("name", OWN)
+def test_no_sentence_of_our_own_is_marked_wrongly(name: str) -> None:
+    """More exports and sentences, written while the checker was taught. They are not part of the bars below."""
+    ledger, sentences = _labelled(name)
+    records = Records(ledger)
+    found = [(label, check_text(sentence, records), sentence) for label, sentence in sentences]
+    assert [f"{label} {r.verdict}: {s}" for label, r, s in found if (label != "T" and r.verdict == "MATCHES") or (label == "T" and r.verdict == "CONTRADICTS")] == []
+    assert not any(statement.reason == TRIPPED for _, r, _ in found for statement in r.statements)
+
+
+@pytest.mark.parametrize("name", ["case1", "case16", "exam_b6", "exam_c3"])
+def test_no_sentence_trips_the_checker(name: str) -> None:
+    """Sentences about other accounts: whatever they get, reading them must not fail."""
+    ledger, _ = _labelled(name)
+    records = Records(ledger)
+    foreign = [s for other in SETS[:: 3] if other != name for _, s in _labelled(other)[1]]
+    assert [s for s in foreign if any(x.reason == TRIPPED for x in check_text(s, records).statements)] == []
 
 
 @pytest.mark.parametrize("name", TRAPS)

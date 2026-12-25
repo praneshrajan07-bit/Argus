@@ -1,0 +1,29 @@
+T|Four insurance checks totaling $33,195.75 were deposited into the account between January 14 and February 12, 2019.
+T|Three of the checks were issued by Hartwell Mutual and one by Bellwether Casualty.
+T|In addition to the checks, Bellwether Casualty sent an incoming wire of $14,500.00 on February 19, 2019.
+T|Payments received from Bellwether Casualty amounted to $25,760.00, including the $14,500.00 wire.
+T|Each insurance deposit was followed within three days by one or more cash withdrawals.
+T|Eight cash withdrawals totaling $44,700.00 were conducted at the Meridian Mall and Fairground branches.
+T|The day after the $6,120.00 check was deposited, $4,000.00 was withdrawn in cash, and a further $2,000.00 was withdrawn on January 16.
+T|The $8,475.50 check deposited on January 22 was followed by cash withdrawals of $5,000.00 on January 23 and $3,400.00 on January 24, 2019.
+T|On February 4, 2019, three days after an $11,260.00 check was deposited, the customer withdrew $9,000.00 in cash at the Fairground branch.
+T|The two withdrawals that followed the $14,500.00 wire, $9,500.00 on February 20 and $4,800.00 on February 21, totaled $14,300.00.
+T|Four of the eight cash withdrawals took place at Meridian Mall and four at Fairground.
+T|Withdrawals at the Fairground branch totaled $25,800.00, more than the $18,900.00 withdrawn at Meridian Mall.
+T|No single cash withdrawal exceeded $9,500.00.
+T|Cash withdrawals represented approximately 94 percent of the money received during the period.
+T|Three checks of $1,250.00 each were written to Orson Delacroix, numbered 1016 through 1018.
+T|Orson Delacroix received $3,750.00 by check over a period of less than three weeks.
+T|Total withdrawals and debits of $49,443.00 exceeded total deposits of $47,695.75 by $1,747.25.
+T|The smallest cash withdrawal was $2,000.00, on January 16, 2019.
+T|The account had no cash deposits.
+T|The only ACH activity was a $975.00 debit to Northstar Office Leasing on February 8, 2019.
+F|Five insurance checks totaling $33,195.75 were deposited into the account between January 14 and February 12, 2019.
+F|Two of the checks were issued by Bellwether Casualty.
+F|Withdrawals at the Meridian Mall branch totaled $25,800.00.
+F|The $11,260.00 check was deposited the day before $9,000.00 was withdrawn in cash.
+F|Each insurance deposit was followed the next day by a cash withdrawal.
+F|Four checks of $1,250.00 each were written to Orson Delacroix.
+U|The insurance claims were paid for staged accidents.
+U|Orson Delacroix is a chiropractor who referred patients to the business.
+U|The customer withdrew $9,000.00 in cash on February 4, 2019 to pay employees.

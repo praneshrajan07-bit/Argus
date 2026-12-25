@@ -1,0 +1,25 @@
+T|Between March 1 and March 22, 2024, Rhea Solano received nine payments totaling $6,090.00 from four different people.
+T|Lior Aldana was the largest contributor, sending $2,750.00 in two payments of $1,500.00 and $1,250.00.
+T|Mateo Virtanen sent three payments, two of $120.00 and one of $240.00, with memos such as "fee" and "fee x2".
+T|Caspian Ndiaye sent $950.00 on March 5 and again on March 14, each time with the memo "session".
+T|Rhea Solano sent three payments to Juno Whitlock totaling $2,050.00, all with the memo "your half".
+T|Juno Whitlock was the only person to whom Rhea Solano sent money.
+T|Rhea Solano transferred $4,300.00 to a bank account ending in 7716 in four cash-outs.
+T|The largest cash-out, $2,000.00, took place on the morning of March 15, 2024, the day after a $950.00 payment from Caspian Ndiaye.
+T|On March 2, 2024, less than twelve hours after receiving $480.00 from Isolde Kray, Rhea Solano cashed out $600.00.
+T|Outgoing payments and cash-outs together totaled $6,350.00, $260.00 more than the amount received.
+T|No payment was received after March 22, 2024.
+T|Payments ranged in size from $120.00 to $1,500.00.
+T|Two payments of $480.00 were received from Isolde Kray, ten days apart.
+T|The $700.00 payment to Juno Whitlock on March 10 came one day after Lior Aldana sent $1,500.00.
+T|Juno Whitlock received $700.00 twice and $650.00 once.
+T|The average payment received was approximately $676.67.
+T|More than two thirds of the money received was moved to the bank account ending in 7716.
+F|Rhea Solano received ten payments totaling $6,090.00 from four different people.
+F|Isolde Kray was the largest contributor, sending $960.00 in two payments.
+F|Rhea Solano sent three payments to Juno Whitlock totaling $2,150.00.
+F|All cash-outs were made in the evening.
+F|Caspian Ndiaye sent $950.00 on March 5 and again on March 15.
+U|The payments were for escort services advertised online.
+U|Juno Whitlock controls Rhea Solano's account.
+U|Rhea Solano received $6,090.00 from customers she had met through a website.

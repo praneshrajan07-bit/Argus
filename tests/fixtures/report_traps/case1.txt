@@ -107,3 +107,8 @@ F|The largest cash deposit, made at Riverside, was for $9,500.
 F|The cash deposits, all made at Elmwood, totaled $29,300.
 F|The cash deposits, made at Elmwood, totaled $29,300.
 F|The three outgoing wires, sent to Delmar Imports SA, totaled $62,250.
+F|Three checks, numbered 1041 and 1042, were paid from the account.
+T|Two checks, numbered 1041 and 1042, were paid from the account.
+F|Within one day of each cash deposit, a wire was sent to Delmar Imports SA.
+F|Within two days of each wire, cash was deposited at Elmwood.
+F|Each wire was preceded by a cash deposit made one day earlier.

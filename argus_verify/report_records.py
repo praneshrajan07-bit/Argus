@@ -132,7 +132,7 @@ def _split_memo(memo: str, kind: str) -> tuple[tuple[str, ...], tuple[str, ...],
     branch = next((i for i, w in enumerate(words) if w == "branch"), None)
     if branch is not None and (branch == 0 or words[branch - 1] in METHOD_WORDS):  # "CASH DEP BR#014 WESTFIELD TLR07"
         after = words[branch + 1 :]
-        while after and after[0] in METHOD_WORDS:
+        while after and (after[0] in METHOD_WORDS or after[0].isdigit()):  # "BR 07 SYCAMORE"
             after = after[1:]
         size = next((i for i, w in enumerate(after) if _STOP_RE.fullmatch(w)), len(after))
         if size:

@@ -1,0 +1,29 @@
+T|Between May 3 and June 1, 2021, eight cash deposits totaling $72,200.00 were made to the account of Larkin Street Taqueria Inc at three branches.
+T|The cash deposits ranged from $6,400.00 to $9,850.00, and none reached $10,000.00.
+T|Four of the eight cash deposits were made at the Harbor View branch, two at Kingsley Ave and two at Tolland Rd.
+F|Harbor View received the most cash, taking in $36,800.00 across four deposits, while Tolland Rd received $19,300.00.
+T|On May 5, 2021, two days after the first cash deposit, a cashier's check for $17,800.00 was purchased payable to Marrow & Sons Auto Auction.
+T|Three outgoing wires totaling $54,750.00 were sent during the period, two of them to Ibarra Exportaciones SA.
+T|The wires to Ibarra Exportaciones SA were for $19,500.00 on May 12 and $21,000.00 on May 21, 2021.
+T|A third wire, in the amount of $14,250.00, was sent to Quintero Logistica SA de CV on June 2, 2021, the day after a $9,600.00 cash deposit.
+T|Each wire was preceded by a cash deposit made one day earlier.
+T|The account was charged a $30.00 fee for each wire, for a total of $90.00.
+T|Card settlement credits from TAPPAY were modest by comparison, totaling $7,093.00 over three deposits.
+T|After the May 21 wire and its fee, the balance fell to $4,100.98.
+T|The account began the period with a balance of $3,127.64 and ended it with $541.58.
+T|The highest balance during the period, $25,130.98, was reached on May 20, 2021.
+T|Two checks, numbered 2087 and 2088, were written for $1,475.00 each.
+T|The only cash taken out of the account was a $500.00 ATM withdrawal on June 7 and a $4,000.00 teller withdrawal on June 9, 2021.
+T|Cash accounted for approximately 90 percent of the funds deposited during the period.
+T|Coldwater Produce Supply was paid twice by ACH, $1,312.40 on May 10 and $1,288.75 on May 24.
+T|On June 9, 2021, the last day of activity, $4,000.00 in cash was withdrawn at Harbor View, leaving a balance of $541.58.
+T|Cash deposits of $9,200.00 and $9,450.00 were made on consecutive days, May 3 and May 4, 2021, at different branches.
+T|No cash was deposited after June 1, 2021.
+T|The average cash deposit was $9,025.00.
+F|The average cash deposit was $9,250.00.
+F|Three outgoing wires totaling $54,750.00 were sent during the period, all to Ibarra Exportaciones SA.
+F|The account ended the period with a balance of $4,541.58.
+F|Cash deposits were made at Harbor View on five occasions.
+U|The cashier's check was used to buy a vehicle at auction.
+U|Eight cash deposits totaling $72,200.00 were inconsistent with the restaurant's reported sales.
+U|The restaurant's manager made the $9,200.00 deposit on May 3, 2021.

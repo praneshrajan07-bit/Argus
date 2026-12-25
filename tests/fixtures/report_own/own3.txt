@@ -1,0 +1,25 @@
+T|Oriel Bay Holdings Ltd, a British Virgin Islands entity, sent Halberd Components LLC three wires totaling $282,500.00 between September 7 and September 27, 2022.
+T|Halberd Components LLC sent four wires totaling $279,500.00 to Zephyrine Trading FZCO in the United Arab Emirates.
+T|The wires to Zephyrine Trading FZCO were for $88,000.00, $76,500.00, $64,000.00 and $51,000.00.
+T|Each successive wire to Zephyrine Trading FZCO was smaller than the last.
+T|On September 14, 2022, Halberd sent two wires within 18 minutes: $76,500.00 to Zephyrine Trading FZCO and $39,800.00 to Lindqvist Metall AB.
+T|The September 14 wires, which totaled $116,300.00, were sent one day after a $120,000.00 wire arrived from Oriel Bay Holdings Ltd.
+T|Lindqvist Metall AB, located in Sweden, received two wires totaling $81,050.00.
+T|Tamsin Brockhurst received three ACH payments of $4,200.00 each.
+T|Pell & Rowe Machining Inc was the only domestic source of funds, sending $18,350.00 on September 20 and $22,175.00 on October 4, 2022.
+F|Pell & Rowe Machining Inc sent three ACH payments to Halberd Components LLC.
+T|On October 12, 2022, Zephyrine Trading FZCO returned $12,000.00 to Halberd Components LLC by wire.
+T|Of the $335,025.00 received by Halberd, $282,500.00 came from Oriel Bay Holdings Ltd.
+T|All three wires from Oriel Bay Holdings Ltd carried the payment reference "CAPITAL".
+T|The largest incoming wire was $120,000.00, received from Oriel Bay Holdings Ltd on September 13, 2022.
+T|Wires accounted for 97 percent of the money Halberd sent out.
+T|Halberd Components LLC sent out $373,150.00 in total, $38,125.00 more than it received.
+F|Halberd Components LLC sent out $373,150.00 in total, $28,125.00 more than it received.
+T|The $88,000.00 wire of September 6, 2022 was sent the day before the first wire from Oriel Bay Holdings Ltd was received.
+T|Zephyrine Trading FZCO was the largest recipient of funds, receiving $279,500.00.
+T|No wires were sent to Lindqvist Metall AB after October 6, 2022.
+F|Halberd Components LLC sent five wires totaling $279,500.00 to Zephyrine Trading FZCO.
+F|Lindqvist Metall AB, located in Norway, received two wires totaling $81,050.00.
+U|Oriel Bay Holdings Ltd is owned by the same person as Halberd Components LLC.
+U|The $120,000.00 wire received on September 13, 2022 represented a capital contribution from the owner.
+U|Zephyrine Trading FZCO does not appear to have an online presence.

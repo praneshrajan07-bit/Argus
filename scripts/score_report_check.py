@@ -9,9 +9,9 @@ A sentence file has one sentence per line, with a letter and a bar in front of i
     python scripts/score_report_check.py export.csv sentences.txt
     python scripts/score_report_check.py                  every set in tests/fixtures/report_sentences, then the traps
 
-The traps (tests/fixtures/report_traps) are sentences about the same exports whose small words make them false:
-"all of the cash", "the only wire", "then", "to individuals". They are counted apart, because they were written by
-somebody who knew the checker.
+Two folders are counted apart, because they were written by somebody who knew the checker. report_own holds more
+exports with ordinary sentences. report_traps holds sentences about the exports of report_sentences whose small words
+make them false: "all of the cash", "the only wire", "then", "to individuals".
 
 It ends with code 1 when a sentence is marked wrongly: green for something the export does not show,
 or red for something it does. Sentences handed to a person are counted, and are not mistakes.
@@ -29,6 +29,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 SETS = ROOT / "tests" / "fixtures" / "report_sentences"
+OWN = ROOT / "tests" / "fixtures" / "report_own"
 TRAPS = ROOT / "tests" / "fixtures" / "report_traps"
 
 
@@ -69,19 +70,22 @@ def main(argv: list[str] | None = None) -> int:
     if (args.export is None) != (args.sentences is None):
         parser.error("Give both files, or neither.")
     pairs = [(args.export, args.sentences)] if args.export else [(p, p.with_suffix(".txt")) for p in sorted(SETS.glob("*.csv"))]
-    traps = [] if args.export else [(SETS / f"{p.stem}.csv", p) for p in sorted(TRAPS.glob("*.txt"))]
-    together, trapped = Counter[tuple[str, str]](), Counter[tuple[str, str]]()
+    traps = [] if args.export else [*((p, p.with_suffix(".txt")) for p in sorted(OWN.glob("*.csv"))), *((SETS / f"{p.stem}.csv", p) for p in sorted(TRAPS.glob("*.txt")))]
+    together, own, trapped = Counter[tuple[str, str]](), Counter[tuple[str, str]](), Counter[tuple[str, str]]()
     mistakes: list[str] = []
     with ProcessPoolExecutor(max_workers=max(1, min(args.workers, len(pairs)))) as pool:
         for (_, sentences), (name, seen, wrong) in zip([*pairs, *traps], pool.map(score, *zip(*pairs, *traps, strict=True)), strict=True):
             trap = sentences.parent == TRAPS
             if trap:
                 trapped += seen
+            elif sentences.parent == OWN:
+                own += seen
             else:
                 print(_line(name, seen))
                 together += seen
             mistakes += [f"{'trap ' if trap else ''}{name}: {w}" for w in wrong]
     if len(pairs) > 1:
+        print(_line("all own", own))
         print(_line("all traps", trapped))
         print(_line("together", together))
     for mistake in mistakes:

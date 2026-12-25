@@ -24,3 +24,6 @@ F|Each of the five check deposits was followed by a cash withdrawal within one d
 F|Two ACH debits to Tallowfield Equipment Rental, each for $1,875.50, were posted on the same day.
 F|Eleven cash withdrawals, all of them made at an ATM, removed $202,000 from the account.
 F|Cash withdrawals were equal to approximately 85 percent of all money credited to the account.
+U|By June 14, 2024, the account was overdrawn.
+F|On October 26, 2022, the account was overdrawn.
+T|On October 24, 2022, the account was overdrawn.

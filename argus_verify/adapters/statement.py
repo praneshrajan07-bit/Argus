@@ -77,8 +77,8 @@ _HEADER_WORDS: tuple[tuple[Role, str], ...] = (
     ("to", r"to|(?:receiver|recipient|beneficiary|payee|creditor|counterparty|receiving party|beneficiary customer)(?: name)?|destination|to (?:account|name|party)|other party"),
     ("bank_from", r"(?:sender|sending|originator|originating|ordering|payer|remitting|from)(?: 's)? (?:bank|institution|fi)(?: name)?"),
     ("bank_to", r"(?:receiver|receiving|recipient|beneficiary|payee|creditor|destination|to)(?: 's)? (?:bank|institution|fi)(?: name)?"),
-    ("country_from", r"from country|(?:sender|originator|payer|source) country(?: code)?"),
-    ("country_to", r"to country|(?:receiver|recipient|beneficiary|payee|counterparty|destination) country(?: code)?"),
+    ("country_from", r"from country|(?:sender|sending|originator|originating|originator 's|ordering|ordering party|payer|source|debtor|remitter) country(?: code)?|country (?:from|of origin|of sender|of originator)"),
+    ("country_to", r"to country|(?:receiver|receiving|recipient|beneficiary|payee|counterparty|destination|creditor) country(?: code)?|country (?:to|of destination|of beneficiary|of recipient)"),
 )
 _HEADERS = tuple((role, re.compile(rf"^(?:{pattern})$")) for role, pattern in _HEADER_WORDS)
 _ZONE_NAMES = r"utc|gmt|e[sd]?t|c[sd]?t|m[sd]?t|p[sd]?t"
@@ -129,6 +129,10 @@ _IN_WORDS = re.compile(r"^(?:c|cr|credit|deposit|in|incoming|inbound|received|\+
 def _clean_header(text: str) -> str:
     spaced = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", text.strip().lstrip("\ufeff"))
     words = re.sub(r"[^a-z0-9$#]+", " ", spaced.lower()).split()
+    while len(words) > 1 and words[-1] in ("$", "usd", "us$", "dollars"):  # "Money Out ($)", "Debit (USD)"
+        words.pop()
+        if len(words) > 1 and words[-1] == "in" and words[-2] in ("amount", "value", "balance", "total", "debit", "credit"):  # "Amount in USD", but never "Money In ($)"
+            words.pop()
     return " ".join(_HEADER_SHORT.get(w, w) for w in words)
 
 
@@ -140,11 +144,19 @@ _LOOSE_HEADERS: tuple[tuple[Role, str, str], ...] = (  # when no exact name fits
 )
 
 
-def _find_columns(headers: Sequence[str]) -> dict[Role, int]:
+def _find_columns(headers: Sequence[str], roles: Mapping[str, str] | None = None) -> dict[Role, int]:
     found: dict[Role, int] = {}
+    told = {h.strip().lower(): role for h, role in (roles or {}).items()}
+    for index, header in enumerate(headers):
+        role = next((r for r, _ in _HEADERS if r == told.get(header.strip().lower())), None)
+        if role is not None and role not in found:
+            found[role] = index
+    settled = {i for i, h in enumerate(headers) if h.strip().lower() in told}
     clocks = [i for i, h in enumerate(headers) if _TIME_ONLY.fullmatch(_clean_header(h))]
     for role, pattern in _HEADERS:
-        fitting = [i for i, h in enumerate(headers) if i not in found.values() and pattern.fullmatch(_clean_header(h))]
+        if role in found:
+            continue
+        fitting = [i for i, h in enumerate(headers) if i not in found.values() and i not in settled and pattern.fullmatch(_clean_header(h))]
         if role == "date" and any(i not in clocks for i in fitting):  # "Date" beside "Time (UTC)"
             fitting = [i for i in fitting if i not in clocks]
         if fitting:
@@ -155,7 +167,7 @@ def _find_columns(headers: Sequence[str]) -> dict[Role, int]:
         clean = [_clean_header(h) for h in headers]
         if role in found or (role == "amount" and ("out" in found or "in" in found)):
             continue
-        loose = next((i for i, h in enumerate(clean) if i not in found.values() and re.search(wanted, h) and not re.search(unwanted, h)), None)
+        loose = next((i for i, h in enumerate(clean) if i not in found.values() and i not in settled and re.search(wanted, h) and not re.search(unwanted, h)), None)
         if loose is not None:
             found[role] = loose
     if "kind" in found and "transaction" in (clean := [_clean_header(h) for h in headers]) and clean.index("transaction") not in found.values():
@@ -163,9 +175,9 @@ def _find_columns(headers: Sequence[str]) -> dict[Role, int]:
     return found
 
 
-def looks_like_statement(headers: Sequence[str]) -> bool:
+def looks_like_statement(headers: Sequence[str], roles: Mapping[str, str] | None = None) -> bool:
     """True when the columns are enough to read the file as a statement or a simple table."""
-    found = _find_columns(headers)
+    found = _find_columns(headers, roles or {})
     return "date" in found and ("amount" in found or "out" in found or "in" in found)
 
 
@@ -281,16 +293,16 @@ def _above_the_table(lines: Sequence[Sequence[str]]) -> dict[str, str]:
     found: dict[str, str] = {}
     for cells in lines:
         text = " ".join(c.strip() for c in cells if c.strip())
-        m = re.match(r"\W*(account(?:\s+(?:name|title|holder|owner|number|no\.?|type))?|customer(?:\s+name)?|name)\W*[:,]?\s+(.+)$", text, re.IGNORECASE)
+        m = re.match(r"\W*((?:share\s+|deposit\s+)?account(?:\s+(?:name|title|holder|owner|number|no\.?|type))?|(?:customer|member|client|business|company)(?:\s+name)?|(?:primary\s+)?owner|name|title)\W*[:,]?\s+(.+)$", text, re.IGNORECASE)
         if m is None or re.match(r"(?:activity|history|statement|summary)\b", m.group(2), re.IGNORECASE):
             continue
         label = m.group(1).lower()
-        role = "holder" if re.search(r"name|title|holder|owner|customer", label) else "type" if "type" in label else "number"
+        role = "holder" if re.search(r"name|title|holder|owner|customer|member|client|business|company", label) else "type" if "type" in label else "number"
         found.setdefault(role, m.group(2).strip()[:120])
     return found
 
 
-def _table(raw: bytes) -> tuple[list[str], list[tuple[int, list[str]]], dict[str, str]]:
+def _table(raw: bytes, roles: Mapping[str, str]) -> tuple[list[str], list[tuple[int, list[str]]], dict[str, str]]:
     """The heading row, the rows below it, and what the lines above it say about the account."""
     if not raw.strip():
         raise StatementError("The file is empty.")
@@ -310,12 +322,28 @@ def _table(raw: bytes) -> tuple[list[str], list[tuple[int, list[str]]], dict[str
     delimiter = max(",;\t|", key=sample.count)
     lines = [(number, row) for number, row in enumerate(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter), 1) if any(cell.strip() for cell in row)]
     for position, (_, row) in enumerate(lines[:25]):
-        if looks_like_statement(row):
+        if looks_like_statement(row, roles):
             return [c.strip() for c in row], lines[position + 1 :], _above_the_table([cells for _, cells in lines[:position]])
     if not lines:
         raise StatementError("The file is empty.")
     seen = ", ".join(f'"{c.strip()}"' for c in lines[0][1][:8] if c.strip())
     raise StatementError(f"I cannot tell which columns hold the date and the amount. The first line says: {seen}. The file needs a column called Date and one called Amount, or Withdrawals and Deposits.")
+
+
+def _ask_about_money_nobody_read(headers: Sequence[str], dated: Sequence[tuple[int, list[str]]], columns: Mapping[Role, int], roles: Mapping[str, str]) -> None:
+    """Rows without an amount are left out. When another column holds one there, leaving them out would falsify the account."""
+    money: tuple[Role, ...] = ("out", "in", "amount")
+    known = [columns[r] for r in money if r in columns]
+    told = {h.strip().lower() for h in roles}
+    for index, header in enumerate(headers):
+        if index in columns.values() or header.strip().lower() in told or looks_like_date_or_id(header) and "amount" not in _clean_header(header):
+            continue
+        missed = [n for n, row in dated if index < len(row) and re.fullmatch(r"[-+(]?\s*\$?\s*[\d,]+\.\d{2}\)?", row[index].strip()) and not any(re.search(r"[1-9]", row[i]) for i in known if i < len(row))]
+        if missed:
+            raise StatementQuestion(
+                f'The column "{header.strip()}" holds amounts where the columns I know have none, first on row {missed[0]}. What does it hold?', "roles",
+                {"Money coming in": f"{header.strip()}=in", "Money going out": f"{header.strip()}=out", "Neither: leave it out": f"{header.strip()}=ignore"},
+            )
 
 
 def read_statement(
@@ -326,12 +354,16 @@ def read_statement(
     positive_is: Literal["in", "out"] | None = None,
     currency: str = "USD",
     namespace: str = "statement",
+    roles: Mapping[str, str] | None = None,
 ) -> StatementRead:
-    """Turn a statement into records. Raises `StatementQuestion` when the file can be read two ways."""
+    """Turn a statement into records. Raises `StatementQuestion` when the file can be read two ways.
+
+    `roles` settles what a column holds when its heading does not: `{"Received": "in"}`. "ignore" leaves one out.
+    """
     raw = source.read_bytes() if isinstance(source, Path) else source.encode("utf-8") if isinstance(source, str) else source
     name = filename or (source.name if isinstance(source, Path) else "statement.csv")
-    headers, lines, above = _table(raw)
-    columns = _find_columns(headers)
+    headers, lines, above = _table(raw, roles or {})
+    columns = _find_columns(headers, roles or {})
     if len(lines) > MAX_STATEMENT_ROWS:
         raise StatementError(f"The file has more than {MAX_STATEMENT_ROWS:,} rows.")
 
@@ -339,6 +371,12 @@ def read_statement(
         index = columns.get(role)
         return row[index].strip() if index is not None and index < len(row) else ""
 
+    if "id" in columns:  # a "Payment Reference" column may hold words ("CAPITAL", "PROFORMA 221") and not numbers
+        told = [cell(row, "id") for _, row in lines if cell(row, "id")]
+        if told and sum(re.match(r"[A-Za-z]{3,}(?:\s|$)", v) is not None for v in told) > len(told) / 2:
+            index = columns.pop("id")
+            if "description" not in columns:
+                columns["description"] = index
     dated = [(n, row) for n, row in lines if cell(row, "date")]
     order = _dates_need_an_answer([cell(row, "date") for _, row in dated])
     if order is None:
@@ -354,6 +392,7 @@ def read_statement(
                 {f"{as_month:%B} {int(m.group(2))} (month first)": "false", f"{as_day:%B} {int(m.group(1))} (day first)": "true"},
             )
     starts_with_day = bool(order)
+    _ask_about_money_nobody_read(headers, dated, columns, roles or {})
 
     two_columns = "out" in columns or "in" in columns
     has_parties = "from" in columns and "to" in columns

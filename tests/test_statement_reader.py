@@ -66,6 +66,18 @@ def test_the_day_or_the_month_first() -> None:
     assert _rows(text, day_first=True)[0][0] == "2024-04-03"
 
 
+def test_money_in_a_column_nobody_knows_is_asked_about_and_never_dropped() -> None:
+    """Half the account could go missing in silence, and "no cash was deposited" would then be confirmed."""
+    text = "Date,Description,Withdrawals,Lodged,Balance\n01/31/2024,CASH DEPOSIT,,500.00,600.00\n02/01/2024,CHECK 12,20.50,,579.50\n"
+    with pytest.raises(StatementQuestion) as asked:
+        read_statement(text)
+    assert asked.value.question == 'The column "Lodged" holds amounts where the columns I know have none, first on row 2. What does it hold?'
+    assert asked.value.option == "roles"
+    assert asked.value.choices == {"Money coming in": "Lodged=in", "Money going out": "Lodged=out", "Neither: leave it out": "Lodged=ignore"}
+    assert _rows(text, roles={"Lodged": "in"}) == [("2024-01-31", "500", "cash_deposit", True), ("2024-02-01", "20.5", "check", False)]
+    assert read_statement(text, roles={"Lodged": "ignore"}).rows_skipped == ("Row 2 has no amount.",)
+
+
 def test_only_positive_amounts_need_a_direction() -> None:
     text = "Date,Description,Amount\n01/31/2024,ACME LLC,5\n02/20/2024,NORTH SHOP,6\n"
     with pytest.raises(StatementQuestion) as asked:
@@ -152,6 +164,14 @@ def test_encodings() -> None:
     text = "Date,Description,Amount\n01/31/2024,CAF\u00c9 DEPOSIT,-5\n"
     for raw in (text.encode("utf-16"), text.encode("cp1252"), text.encode("utf-8-sig")):
         assert read_statement(raw).rows_read == 1
+
+
+def test_headings_of_a_credit_union_and_of_a_wire_log() -> None:
+    read = read_statement("Member Name,LARKIN STREET TAQUERIA INC\nShare Account,*****6620\n\nTrans Date,Post Date,Description,Money Out ($),Money In ($),Balance ($)\n05/13/2021,05/13/2021,Deposit - Cash (Teller),,\"9,200.00\",\"12,327.64\"\n")
+    assert (read.columns["out"], read.columns["in"], read.columns["balance"]) == ("Money Out ($)", "Money In ($)", "Balance ($)")
+    assert (read.ledger.reconciliation["statement_holder"], read.ledger.reconciliation["statement_account"]) == ("LARKIN STREET TAQUERIA INC", "*****6620")
+    read = read_statement("Value Date/Time (UTC),Ordering Party,Ordering Country,Beneficiary,Beneficiary Country,Amount (USD),Channel,Payment Reference\n2022-09-07 15:40,Oriel Bay Ltd,VG,Halberd LLC,US,95000.00,Wire,CAPITAL\n")
+    assert (read.columns["country_from"], read.columns["country_to"], read.columns["description"]) == ("Ordering Country", "Beneficiary Country", "Payment Reference")
 
 
 def test_headers() -> None:

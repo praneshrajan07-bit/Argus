@@ -1,0 +1,29 @@
+T|Over a period of approximately two and a half weeks, from August 4 through August 20, 2020, the member made six cash deposits totaling $52,100.00.
+T|All six cash deposits were below the $10,000.00 currency transaction reporting threshold.
+T|Three of the deposits were made at the Sycamore branch, two at Orchard Park and one at Downtown.
+T|Shortly after each group of cash deposits, the funds were wired to Luxor Precious Metals Inc.
+T|Wires to Luxor Precious Metals Inc were sent on August 6, August 14 and August 21, 2020, in the amounts of $17,950.00, $17,200.00 and $16,400.00.
+T|The three wires, which totaled $51,550.00, nearly equaled the amount of cash deposited.
+T|Every outgoing wire went to the same beneficiary, Luxor Precious Metals Inc.
+T|The first pair of cash deposits, $8,800.00 on August 4 and $9,300.00 on August 5, was followed on August 6 by a wire of $17,950.00.
+T|Within two days of the August 12 and August 13 deposits, $17,200.00 was wired out.
+T|The largest cash deposit was made on August 19, 2020, in the amount of $9,900.00.
+T|The member's payroll from Holloway Medical Group, $1,924.18 every two weeks, was the only regular source of income.
+T|Three payroll deposits of $1,924.18 each were received from Holloway Medical Group.
+T|Payroll deposits made up only about 10 percent of total credits.
+T|The balance never exceeded $21,000.00.
+T|Following the August 14 wire and the associated $28.00 fee, the balance was $2,919.35.
+T|On August 20, 2020, the balance reached $20,957.33 before a $16,400.00 wire the next day reduced it to $4,557.33.
+T|Wire fees of $28.00 were assessed on August 6, August 14 and August 21, 2020.
+T|Other than the cash deposits, credits consisted of three payroll deposits and a dividend of $0.61.
+T|The last transaction reviewed was a $300.00 ATM withdrawal on September 1, 2020.
+T|Two of the six deposits exceeded $9,400.00.
+T|The Downtown branch was used only once, for a $6,700.00 deposit on August 20, 2020.
+F|The Sycamore branch was used for four of the six cash deposits.
+F|The three wires to Luxor Precious Metals Inc totaled $51,500.00.
+F|The largest cash deposit was made on August 20, 2020, in the amount of $9,900.00.
+F|Each wire was sent one day after the last cash deposit before it, and the third wire was the largest.
+F|The balance on August 31, 2020 was $5,054.12.
+U|The member told the teller that the cash came from the sale of a boat.
+U|Six cash deposits totaling $52,100.00 were made by two different people.
+U|Luxor Precious Metals Inc is a coin dealer.
