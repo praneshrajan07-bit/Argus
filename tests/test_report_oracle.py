@@ -235,6 +235,13 @@ def _more(rows: Sequence[Row], dice: random.Random) -> Iterator[tuple[str, bool]
         if count > 1:
             yield f"There were {count} {plural} of {_money(amount)} each.", count == sizes.count(amount)
         yield f"All {plural} were in the same amount.", len(set(sizes)) == 1
+        said = dice.choice((total, total + 100_00))
+        yield f"The {n} {plural} totaled {_money(said)}.", said == total
+        said = dice.choice((mean, mean + 500))
+        yield f"The {n} {plural} averaged {_money(said)}.", abs(said * n - total) <= n // 2 + 1
+        said = dice.choice((sizes[0], sizes[0] + 100_00, sizes[-1]))
+        yield f"The {n} {plural} ranged from {_money(sizes[-1])} to {_money(said)}.", said == sizes[0]
+        yield f"The {n + 1} {plural} totaled {_money(total)}.", False
         big = [r for r in of_kind if abs(r.cents) > limit]
         one = dice.choice(big) if big else of_kind[0]
         yield f"The only {kind} over {_money(limit)} was made on {_day(one.day)}.", len(big) == 1

@@ -193,3 +193,11 @@ def test_the_verb_after_an_opening_is_not_swallowed(opening: str) -> None:
     assert last(f"{opening} the customer sent a $27,000 wire.").status == "MATCHES"
     for wrong in ("received a $27,000 wire.", "received $27,000 by wire.", "received a $27,000 wire from XYZ Bank.", "received by wire $27,000."):
         assert last(f"{opening} the customer {wrong}").status != "MATCHES"
+
+
+def test_a_reading_that_cannot_be_meant_excuses_nothing() -> None:
+    """ "The nine wires" was also read as "those nine", of which nothing had been said. So no wrong total of theirs was ever red."""
+    for says, right, wrong in (("totaled {}", "$255,000", "$256,000"), ("averaged {}", "$28,333.33", "$29,333.33"), ("ranged from $24,000 to {}", "$35,000", "$36,000")):
+        assert last(f"The nine wires {says.format(right)}.").status == "MATCHES"
+        assert last(f"The nine wires {says.format(wrong)}.").status == "CONTRADICTS"
+    assert last("Those nine totaled $256,000.").status == "NEEDS_A_PERSON"

@@ -270,6 +270,7 @@ class _Judge:
         self.everything = (1 << len(self.rows)) - 1
         self._masks: dict[Cond, tuple[int, int]] = {}
         self.before: tuple[Row, ...] = ()  # rows the clause before was about
+        self.impossible = False  # the last reading cannot be what was meant, so it neither proves nor excuses anything
         self.sums: list[tuple[Decimal, str]] = []  # what the clauses of this sentence add up to, one by one
         self.told: tuple[Row, ...] = ()  # rows the sentence before was about, when this one counts on it
         self.used: set[str] = set()  # rows this sentence has already spoken of
@@ -925,6 +926,9 @@ class _Judge:
             return self._missing(every, label, group.head) if not lists and group.quant in ("a", "the") and any(c.kind == "amount" for c in every) else _UNKNOWN
 
         quant, number = group.quant, group.number
+        if group.quant == "those" and not self.before:
+            self.impossible = True  # nothing came before that "the four wires" could point back to
+            return _UNKNOWN
         if group.quant == "those":  # "those seven", "these two deposits": what the clause before was about
             known, _ = self._select((*named, *scope))
             again = [r for r in self.before if known >> self.rows.index(r) & 1]
@@ -1180,6 +1184,7 @@ class _Judge:
         counted = group.number is not None
         merged = self._merged_lists(lists)
         if merged is None:
+            self.impossible = group.number is not None and any(len(x.items) > group.number for x in lists)  # one check cannot be a list of two
             return _UNKNOWN
         for items in merged:
             finding = self._listed(items, group, rows, conds, label, universal=universal)
@@ -2282,7 +2287,7 @@ _HEDGE_RE = re.compile(
 
 
 def _judge_reading(judge: _Judge, claims: Sequence[Claim]) -> tuple[bool | None, list[Row], list[Problem], list[bool | None]]:
-    judge.before, judge.used, judge.event, judge.by_figures, judge.sums = judge.told, set(), (), True, []
+    judge.before, judge.used, judge.event, judge.by_figures, judge.sums, judge.impossible = judge.told, set(), (), True, [], False
     rows: list[Row] = []
     problems: list[Problem] = []
     truths: list[bool | None] = []
@@ -2356,12 +2361,16 @@ def _judge_sentence(judge: _Judge, tokens: Sequence[Token], parser: Parser, star
     readings: list[tuple[bool | None, list[Row], list[Problem], list[bool | None], tuple[Claim, ...]]] = []
     seen: set[tuple[Claim, ...]] = set()
     all_read = True
+    passed_over: tuple[Claim, ...] = ()
     try:
         for claims in parser.sentences():
             if claims in seen:
                 continue
             seen.add(claims)
             truth, rows, problems, truths = _judge_reading(judge, claims)
+            if judge.impossible and truth is None:
+                passed_over = passed_over or claims
+                continue
             if truth and left_over(tokens, claims):
                 truth, truths = None, [None] * len(truths)  # it agrees only because a word was passed over
             if truth and judge.by_figures:
@@ -2372,13 +2381,15 @@ def _judge_sentence(judge: _Judge, tokens: Sequence[Token], parser: Parser, star
                 break
     except TooLong:
         all_read = False
+    if not readings and passed_over:
+        return _Verdict("NEEDS_A_PERSON", "Your records do not show this either way.", (), (), (), tuple((c.start, c.end) for c in passed_over), passed_over)
     failed = [r for r in readings if r[0] is False]
     agreed = [r for r in readings if r[0]]
     if agreed and not failed and all_read and not judge.by_figures_only:
         # "No wire came in", "every deposit was in cash": no figure tells which reading was meant, so none may fail.
         return _Verdict("MATCHES", "Agrees with your records.", tuple(dict.fromkeys(agreed[0][1])), (), ((start, end),), (), agreed[0][4])
     if readings and failed and len(failed) == len(readings) and all_read:  # a reading nobody got to might have agreed
-        best = min(failed, key=lambda r: (len(r[2]), len(r[4]), -len(r[1])))  # the one that comes nearest explains it best
+        best = min(failed, key=lambda r: (any(c.group is not None and c.group.label.isdigit() for c in r[4]), len(r[2]), len(r[4]), -len(r[1])))  # the one that comes nearest explains it best
         return _Verdict("CONTRADICTS", best[2][0].found if best[2] else "", tuple(dict.fromkeys(best[1])), tuple(best[2]), (), (), best[4])
     if readings:
         best = max(readings, key=lambda r: sum(t is True for t in r[3]))

@@ -3316,7 +3316,7 @@ class Parser:
             if j := self.p(i, words) or (self.w(i, "the dollar", "the value of", "the dollar value of", "the amount of") and 0):
                 k = self.w(j, "amount", "value", "size", "dollar amount", "amount of", "value of", "size of", "of", "dollar value of", "dollar amount of") or j
                 for group, m in (*self.group(k, done), *self.mass(k)):
-                    if group.quant in ("bare", "the", "every", "mass", "whole", "count") and (be := self.p(m, ("was", "is", "were", "came to", "amounted to", "stood at", "came out at"))):
+                    if group.quant in ("bare", "the", "every", "mass", "whole", "count") and (be := self.p(m, ("was for", "were for", "was", "is", "were", "came to", "amounted to", "stood at", "came out at"))):
                         chosen = replace(group, quant="the" if group.number is not None else "bare", plural=True)
                         for value, q in self.value(be):
                             for bits, r in self.adjuncts(q, left=2):

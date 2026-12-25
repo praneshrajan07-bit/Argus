@@ -4440,6 +4440,14 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
         replacement='    return statement',
         fast_tests=("tests/test_report_files.py::test_what_became_of_the_account_number_is_said",),
     ),
+    ComplianceMutant(
+        mutant_id="M462",
+        module="argus_verify.report_check",
+        description="Let a reading nobody can mean excuse a wrong total",
+        target='            if judge.impossible and truth is None:',
+        replacement='            if False:',
+        fast_tests=("tests/test_report_context.py::test_a_reading_that_cannot_be_meant_excuses_nothing",),
+    ),
 )
 
 _WORKER_SCRIPT = r"""
