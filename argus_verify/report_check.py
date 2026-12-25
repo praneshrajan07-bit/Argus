@@ -2752,13 +2752,16 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
     listed: dict[int, list[Row]] = {}
     borne_out: dict[int, Statement] = {}  # statements that contradict an earlier one and agree with the records
     pronoun_safe = True
-    told: list[_Said] = []
+    near, far = list[_Said](), list[_Said]()
     block, last_piece = 0, None
     place_of = {r.record_id: 1 << i for i, r in enumerate(records.rows)} if records is not None else {}
     for reading, facts in zip(readings, values, strict=True):
         piece = reading.piece
         if last_piece is not None and re.search(r"\n[^\S\n]*\n", text[last_piece.end : piece.start]) and not (piece.item and piece.lead is not None and piece.lead in (last_piece.lead, reading.index - 1)):
             block += 1
+            if any(s.rows for s in near):  # the last paragraph that spoke of transactions
+                far = near
+            near = []
         last_piece = piece
         body = text[piece.start : piece.end]
         problems = list(inside.get(reading.index, []))
@@ -2773,7 +2776,7 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
         parser = Parser(tokens, printed=records.printed, home_known=records.home_known, pronoun_safe=pronoun_safe, memo_words=records.memo_words, inherited=under[1] if under else None, period=under[2] if under else None,
                         account_words=records.account_words)
         # The same words, read with the same dates in the same place of a list, are judged once. Only what is typed is judged again.
-        around = tuple(s for s in told if s.block >= max((x.block for x in told if x.block < block and x.rows), default=block))
+        around = (*far, *near)
         same = (flat[piece.start : piece.end], pronoun_safe, by_figures_only, under[1:] if under else None, tuple((s.rows, s.sure, s.period, s.block == block) for s in around), tuple((f.kind, f.start - piece.start, f.amount, f.currency, f.first, f.last, f.minute, f.problem) for f in facts))
         remembered = records.judged.get(same)
         try:
@@ -2790,9 +2793,13 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
             if remembered is None:
                 if len(records.judged) >= _REMEMBERED:
                     records.judged.clear()
-                records.judged[same] = (piece.start, verdict)
+                said = _what_was_said(judge, verdict, tokens, parser, reading, block, place_of)
+                records.judged[same] = (piece.start, verdict, said)
+            else:
+                said = replace(remembered[2], block=block)
         except Exception:  # one sentence that trips the checker must not cost the user the rest of the report
-            verdict = _Verdict("NEEDS_A_PERSON", TRIPPED, (), (), (), ((piece.start, piece.end),))
+            verdict, said = _Verdict("NEEDS_A_PERSON", TRIPPED, (), (), (), ((piece.start, piece.end),)), _Said(0, False, None, block)
+        near.append(said)
         if piece.item and piece.lead is not None:
             listed.setdefault(piece.lead, []).extend(verdict.rows)
         names = [t.name for t in tokens if t.name is not None and not t.name.place]
@@ -2805,7 +2812,6 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
         concluded = _conclude(reading, body, verdict, problems, hidden, one_account)
         if problems and verdict.status == "MATCHES":
             borne_out[len(results)] = _conclude(reading, body, verdict, [], hidden, one_account)
-        told.append(_what_was_said(judge, verdict, tokens, parser, reading, block, place_of))
         results.append(replace(concluded, figures=_look_up(flat, tokens, records, reading.facts)) if concluded.status == "NEEDS_A_PERSON" else concluded)
         strangers.update(_names_not_on_file(flat, piece, tokens))
         mentioned.update(r.record_id for r in verdict.rows)
