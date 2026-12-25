@@ -524,7 +524,7 @@ _SAME_AS: tuple[tuple[str, str], ...] = (
     ("within one day of each other", "within one day"), ("within two days of each other", "within two days"),
     *((f"{lead} {same} amount , M", f"{lead} M") for lead in ("for", "of", "in") for same in ("the same", "an identical", "the identical", "the exact same", "an equal")),
     *((f"{was} each {limit} M", f"{was} {limit} M") for was in ("were", "are") for limit in ("below", "under", "less than", "for less than", "over", "above", "more than", "for more than", "for under", "for over")),
-    ("each one", "each"),
+    ("each one", "each"), ("sent with the note", "with the note"), ("sent with the memo", "with the memo"), ("sent with a note of", "with a note of"), ("had an average value of M", "averaged M"), ("had an average of M", "averaged M"),
     *((f"{noun} {over} M", f"{noun} of {meant} M") for noun in ("wire", "wires", "deposit", "deposits", "withdrawal", "withdrawals", "transfer", "transfers", "payment", "payments", "check", "checks", "transaction", "transactions", "purchase", "purchases")
       for over, meant in (("over", "more than"), ("above", "more than"), ("exceeding", "more than"), ("in excess of", "more than"), ("greater than", "more than"), ("larger than", "more than"), ("that exceeded", "more than"), ("that was over", "more than"),
                           ("under", "less than"), ("below", "less than"), ("smaller than", "less than"), ("less than", "less than"))),

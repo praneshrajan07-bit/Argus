@@ -201,3 +201,22 @@ def test_a_reading_that_cannot_be_meant_excuses_nothing() -> None:
         assert last(f"The nine wires {says.format(right)}.").status == "MATCHES"
         assert last(f"The nine wires {says.format(wrong)}.").status == "CONTRADICTS"
     assert last("Those nine totaled $256,000.").status == "NEEDS_A_PERSON"
+
+
+def test_what_two_named_deposits_brought_in_is_their_sum() -> None:
+    said = "The $8,900 deposited on February 1, 2024 and the $9,200 deposited on February 5, 2024 brought {} into the account."
+    assert last(said.format("$18,100")).status == "MATCHES"
+    assert last(said.format("$18,200")).status == "CONTRADICTS"
+
+
+def test_respectively_is_never_wrong_only_because_it_was_not_understood() -> None:
+    said = "Cash deposits of $8,900 and $9,200 were made on February {} and February {}, 2024, respectively."
+    assert last(said.format(1, 5)).status != "CONTRADICTS"
+    assert last(said.format(5, 1)).status != "MATCHES"
+
+
+def test_a_plain_country_column_is_that_of_the_other_side() -> None:
+    raw = b"Date,Type,Counterparty,Country,DR/CR,Amount\n2021-07-06,WIRE,Drovane Motors GmbH,DE,CR,48500.00\n2021-07-28,WIRE,Quillon Holdings Ltd,HK,DR,34000.00\n"
+    records = Records(read_records(raw).ledger)
+    for sentence, status in (("Drovane Motors GmbH of Germany sent $48,500.", "MATCHES"), ("One wire was sent to Hong Kong.", "MATCHES"), ("One wire was sent to Germany.", "CONTRADICTS"), ("One wire was received from Germany.", "MATCHES")):
+        assert check_text(sentence, records).verdict == status, sentence

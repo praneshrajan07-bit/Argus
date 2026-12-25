@@ -4448,6 +4448,22 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
         replacement='            if False:',
         fast_tests=("tests/test_report_context.py::test_a_reading_that_cannot_be_meant_excuses_nothing",),
     ),
+    ComplianceMutant(
+        mutant_id="M463",
+        module="argus_verify.report_check",
+        description="Say of each of two deposits what both brought in",
+        target='        if truth is False and (of_them_together := self._said_of_the_sum(claim.other)) is not None:',
+        replacement='        if False and (of_them_together := self._said_of_the_sum(claim.other)) is not None:',
+        fast_tests=("tests/test_report_context.py::test_what_two_named_deposits_brought_in_is_their_sum",),
+    ),
+    ComplianceMutant(
+        mutant_id="M464",
+        module="argus_verify.adapters.statement",
+        description="Overlook a column that is simply called Country",
+        target='|country (?:to|of destination|of beneficiary|of recipient)|country(?: code)?',
+        replacement='|country (?:to|of destination|of beneficiary|of recipient)',
+        fast_tests=("tests/test_report_context.py::test_a_plain_country_column_is_that_of_the_other_side",),
+    ),
 )
 
 _WORKER_SCRIPT = r"""

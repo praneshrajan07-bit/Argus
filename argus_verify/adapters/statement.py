@@ -80,7 +80,7 @@ _HEADER_WORDS: tuple[tuple[Role, str], ...] = (
     ("bank_from", r"(?:sender|sending|originator|originating|ordering|payer|remitting|from)(?: 's)? (?:bank|institution|fi)(?: name)?"),
     ("bank_to", r"(?:receiver|receiving|recipient|beneficiary|payee|creditor|destination|to)(?: 's)? (?:bank|institution|fi)(?: name)?"),
     ("country_from", r"from country|(?:sender|sending|originator|originating|originator 's|ordering|ordering party|payer|source|debtor|remitter) country(?: code)?|country (?:from|of origin|of sender|of originator)"),
-    ("country_to", r"to country|(?:receiver|receiving|recipient|beneficiary|payee|counterparty|destination|creditor) country(?: code)?|country (?:to|of destination|of beneficiary|of recipient)"),
+    ("country_to", r"to country|(?:receiver|receiving|recipient|beneficiary|payee|counterparty|destination|creditor) country(?: code)?|country (?:to|of destination|of beneficiary|of recipient)|country(?: code)?"),
 )
 _HEADERS = tuple((role, re.compile(rf"^(?:{pattern})$")) for role, pattern in _HEADER_WORDS)
 _ZONE_NAMES = r"utc|gmt|e[sd]?t|c[sd]?t|m[sd]?t|p[sd]?t"

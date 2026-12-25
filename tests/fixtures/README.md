@@ -31,8 +31,8 @@ The rounds above judge one sentence at a time. A report is read as a whole, and 
 
 | Round | Files | Checker at commit | True sentences confirmed | True sentences wrongly marked false | False sentences caught | Untrue or unprovable sentences confirmed |
 |---|---|---|---|---|---|---|
-| 1 | `exam_p1` to `exam_p3` | `6ae0fe2` | 37 of 83 | 5 of 83 | 11 of 47 | 0 of 78 |
-| 2 | `exam_q1` to `exam_q3` | `fa8d8fd` | 42 of 87 | 0 of 87 | 12 of 48 | 0 of 81 |
+| Paragraphs 1 | `exam_p1` to `exam_p3` | `6ae0fe2` | 37 of 83 | 5 of 83 | 11 of 47 | 0 of 78 |
+| Paragraphs 2 | `exam_q1` to `exam_q3` | `fa8d8fd` | 42 of 87 | 0 of 87 | 12 of 48 | 0 of 81 |
 
 About half of the false sentences give a figure that is true of something else, such as the whole account. None of them was confirmed, but most were handed to a person instead of being marked false.
 

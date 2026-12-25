@@ -823,6 +823,20 @@ class _Judge:
         bare = replace(last, group=replace(group, bits=replace(group.bits, measures=tuple(m for m in group.bits.measures if m is not total))), scope=replace(last.scope, measures=tuple(m for m in last.scope.measures if m is not total)))
         return replace(claim, form="together", value=total.value, other=(*sets[:-1], bare)), total
 
+    def _said_of_the_sum(self, sets: Sequence[Claim]) -> _Finding | None:
+        """ "The $9,500 deposited on February 8 and the $9,200 deposited on February 9 brought $18,700 into the account": both together did."""
+        shared = [m for m in sets[0].scope.measures if all(m in c.scope.measures for c in sets)]
+        if len(sets) < 2 or not any(m.role == "total" for m in shared) or any(m.role not in ("total", "days", "consecutive") for m in shared):
+            return None
+        found = [self.claim(replace(c, scope=replace(c.scope, measures=tuple(m for m in c.scope.measures if m not in shared)))) for c in sets]
+        rows = [r for f in found for r in f.rows]
+        if not all(f.truth is True for f in found) or len({r.record_id for r in rows}) != len(rows):
+            return None
+        label = sets[0].group.label if sets[0].group is not None else "transaction"
+        answers = [self._measured(m, rows, (), label, "") for m in shared]
+        problems = tuple(a for a in answers if isinstance(a, Problem))
+        return _Finding(False, (), problems) if problems else _Finding(True, tuple(rows), counted=True) if all(a is True for a in answers) else _UNKNOWN
+
     def _leaves_out(self, sets: Sequence[Claim]) -> bool:
         """ "Apart from the wires, the account shows two checks and one deposit": whether there was something else besides."""
         groups = [c.group for c in sets if c.form == "rows" and c.group is not None]
@@ -858,6 +872,8 @@ class _Judge:
         wrong = [p for f in parts for p in f.problems]
         rows = tuple(dict.fromkeys(r for f in parts for r in f.rows))
         truth = False if any(f.truth is False for f in parts) else None if any(f.truth is None for f in parts) else True
+        if truth is False and (of_them_together := self._said_of_the_sum(claim.other)) is not None:
+            return of_them_together
         return _Finding(truth, rows if truth else (), tuple(wrong), counted=all(f.counted for c, f in zip(claim.other, parts, strict=True) if c.form not in _NOT_EVENTS))
 
     # ── "seven cash deposits totaling $62,200 were made to the account" ──
@@ -2303,6 +2319,12 @@ def _judge_reading(judge: _Judge, claims: Sequence[Claim]) -> tuple[bool | None,
     return truth, rows, problems, truths
 
 
+def _pairs(claim: Claim) -> bool:
+    """Whether it sets one list beside another: these amounts, and these days."""
+    lists = (*claim.scope.lists, *(claim.group.bits.lists if claim.group is not None else ()))
+    return sum(len(x.items) > 1 for x in lists) > 1
+
+
 def _within_the_last_dates(judge: _Judge, claims: Sequence[Claim]) -> bool:
     """ "$17,203 came in and $12,989 went out between September 1 and October 14": the dates at the end are those of both.
 
@@ -2368,6 +2390,8 @@ def _judge_sentence(judge: _Judge, tokens: Sequence[Token], parser: Parser, star
                 continue
             seen.add(claims)
             truth, rows, problems, truths = _judge_reading(judge, claims)
+            if truth is False and any(t.text == "respectively" for t in tokens) and not any(_pairs(c) for c in claims):
+                truth, judge.impossible = None, True  # "in July, August and September respectively" says which goes with which, and this reading does not
             if judge.impossible and truth is None:
                 passed_over = passed_over or claims
                 continue
@@ -2434,6 +2458,8 @@ def _judge_parts(judge: _Judge, tokens: Sequence[Token], parser: Parser, start: 
     finally:
         judge.narrowed = False
     evidence = tuple(dict.fromkeys(rows))
+    if problems and any(t.text == "respectively" for t in tokens):
+        problems = []  # a part of it says nothing about which goes with which
     if problems:
         return _Verdict("CONTRADICTS", problems[0].found, evidence, tuple(problems), tuple(confirmed), strange_words)
     if strange_words:
@@ -3155,11 +3181,13 @@ def _with_its_account(statement: Statement, reading: Reading, records: Records) 
     if statement.status != "NEEDS_A_PERSON":
         return statement
     numbers = [f for f in reading.facts if f.kind == "ACCOUNT" and re.search(r"\d", f.word) and not records.owns_number(f.word, f.word)]
-    if not numbers:
+    before = statement.text[: numbers[0].start - statement.start].lower() if numbers else ""
+    # "$250 moved to the savings account ending in 2205", "the Visa card ending in 4417": another account, and nothing to compare with this one.
+    if not numbers or re.search(r"\b(?:to|from|into|savings|card|external|linked|another|other|second)\b(?:\W+\w+){0,5}\W*$", before):
         return statement
     said = numbers[0].word.strip(" .,#") or numbers[0].word
-    known = sorted(records.account_numbers)
-    told = f"Your records are of account {known[0]}, not {said}." if records.account_known and len(known) == 1 else f"Your records do not give the number of the account, so {said} was not compared." if not records.account_known else ""
+    known = sorted(n for n in records.account_numbers if re.search(r"\d{4}", n))
+    told = f"Your records are of account {known[0]}, not {said}." if len(known) == 1 else f"Your records do not give the number of the account, so {said} was not compared." if not records.account_known else ""
     return replace(statement, reason=f"{statement.reason} {told}") if told else statement
 
 
