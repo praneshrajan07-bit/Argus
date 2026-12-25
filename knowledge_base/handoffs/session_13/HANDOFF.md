@@ -26,7 +26,7 @@ This file wins over `SESSION_NOTES.md` wherever the two differ. The code wins ov
 
 | # | Stage | Done | Missing |
 |---|---|---|---|
-| 1 | Stop saying what isn't true | An unproven sentence can no longer sit under a green verdict: verify, seal, approval, filing, screen and command line all refuse. 14 tests in `tests/test_open_statements.py` | Everything else in the stage: the FinCEN file still has 6 errors against the official schema; "ready" labels; goAML marked as a draft; structuring counts cash only; an edited exported page turns red; false badges and figures on the static page; true Apache-2.0 text; one version number |
+| 1 | Stop saying what isn't true | **Done.** The drug-trafficker report is refused at every step (`tests/test_open_statements.py`). The FinCEN file passes the official schema with 0 errors and is called ready only when nothing is missing (`fincen_schema.py`, `fincen_rules.py`, 124 tests). goAML is a draft and says so. Structuring counts cash alone (`tests/test_structuring_is_cash.py`). An edited exported page turns red in Chrome and Firefox (`ui/offline_page.py`, `tests/test_exported_page.py`). The console shows only what a server sent. The licence is the Apache text. One version, 3.0.0 | `COMMERCIAL-LICENSE.md` describes paid modules nobody could find: a decision for Pranesh |
 | 2 | Check any report | The engine: `report_text`, `report_grammar`, `report_records`, `report_consistency`, `report_check`. All 7 flawed FinCEN reports caught, no false alarm on the 21 samples. Both known wrong marks fixed. The bar of 70% is passed (576 of 710, 81%) | The third blind exam: on sentences it has never met about half of the true ones were confirmed so far, and the plan asks for 60%. Only Python can reach it: not the command line, the MCP server, the web, or the lazy exports in `__init__.py` |
 | 3 | Take files as they are | `adapters/statement.py` reads ordinary CSV statements and tables and asks when a column is unclear. The newcomer's files work unchanged and all 3 mistakes are found, from Python | `argus verify report.txt --ledger statement.csv` still ends in an error; Word files; asking the question on the command line |
 | 4 | Front page | A proof that the unmodified engine runs in the tab | All of the page |
@@ -51,8 +51,8 @@ Only the blind columns say anything about new sentences. The plan says a missed 
 ## Tests
 
 - `tests/test_report_check.py::test_most_labelled_sentences_are_settled` is green since `d56154a`. Its bar is still 70%.
-- **Red on this laptop, before and after:** `test_layer4…::test_cli_help_strictly_5_mece_verbs_and_sub_150ms_latency`. 230 ms here against 150 ms, about 200 ms before this work. See what GitHub says.
-- Every other test file passed at its last run after the verdict gate went in. The last four fixes, in `b2da3eb`, were followed only by the report, statement, open-statement, policy, bundle, repair, journey and architecture tests.
+- The help command's 150 ms limit is measured as installed (81 ms here). It failed on this laptop because `PYTHONDONTWRITEBYTECODE=1` is set, so the source was compiled at every start.
+- After stage 1 every test file was run here once, in groups, and passed. All 34 journeys passed, each with proof that its check can fail. Not run here: the whole suite at once, coverage, the whole planted-bug run.
 - All 34 journeys passed once by script, the incident drill passed, and the canary gave 52 true and 28 caught of 80. The full suite, coverage and planted-bug runs belong on GitHub.
 
 ## Things learned the hard way
@@ -68,6 +68,10 @@ Only the blind columns say anything about new sentences. The plan says a missed 
 - `ruff --fix` rewraps import lines, so edits by exact text can miss.
 - The repository also has old remotes (`argus137`, `old-origin`). Push only to `origin`.
 
+- **A file can hold other people's transactions.** "There were 10 transactions" turned green because ten people had one each. Every sentence is now judged twice, on the customer's own transactions and on all of them (`_settle_whose` in `report_check.py`).
+- Chrome refuses a script or style beside a page opened from disk once the page pins its hash. Exported pages were never checked at all until they became one file.
+- OneDrive sometimes holds a file for a moment. Write again after half a second.
+
 ## Setting up on a new computer
 
 Everything needed is in the branch. From a fresh clone (Windows, Python 3.11 or newer):
@@ -82,7 +86,8 @@ git config core.hooksPath .githooks
 ```
 
 - For the web part: `npm ci` in `web/`.
-- For the filing check, a small environment of its own, so that `lxml` never becomes a dependency of the project: `python -m venv outputs/xsd` and `outputs/xsd/Scripts/python.exe -m pip install lxml`.
+- `lxml` is in the `dev` extra: the tests use it to hold the filing against FinCEN's official schema. The package itself does not need it.
+- The folder name holds an `&`, which breaks `npx` on Windows. Call the tools directly: `node node_modules/typescript/bin/tsc --noEmit`, `node node_modules/vite/bin/vite.js build`.
 - To push, sign in to GitHub as `praneshrajan07-bit` (`gh auth login`).
 - Paths in `SESSION_NOTES.md` that start with `C:\Users\Pranesh\AppData` or `/tmp` point to the old computer's temp folder. What was worth keeping from there is in this folder.
 
