@@ -14,7 +14,7 @@ export function Icon({ status }: { status: Shown }) {
   return <Drawn size={16} strokeWidth={2.4} aria-hidden="true" />;
 }
 
-function rowsOf(statement: Statement): string[] {
+export function rowsOf(statement: Statement): string[] {
   return [...new Set([...statement.problems.flatMap((p) => p.record_ids), ...statement.record_ids])];
 }
 

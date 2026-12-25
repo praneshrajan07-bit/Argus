@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { FileCheck2, FileText, Landmark, Stamp } from "lucide-react";
 import type { Answer, Check, Records, Statement } from "./engine";
-import { Icon } from "./Findings";
+import { Icon, rowNumbers, rowsOf } from "./Findings";
 import { save } from "./store";
 
 export interface Settled {
@@ -15,11 +15,13 @@ export interface Signing {
   /** By the statement's own words: a statement that is changed afterwards needs a new answer. */
   settled: Record<string, Settled>;
   filing: Record<string, string>;
+  /** The last seal. It counts only while nothing has changed since. */
+  made?: Sealed;
 }
 
 export const nothingSigned: Signing = { name: "", role: "", settled: {}, filing: {} };
 
-interface Sealed {
+export interface Sealed {
   sealed: string;
   sheet: string;
   code: string;
@@ -43,6 +45,11 @@ function isAPlace(evidence: string | undefined): boolean {
 }
 
 export const enough = (answer: Settled | undefined, name: string) => (answer?.by || name).trim().length >= 3 && isAPlace(answer?.evidence);
+
+/** The rows of the person's own file that this statement rests on, or that hold its amounts: "Rows 10, 11, 12". */
+function known(s: Statement, records: Records): string {
+  return rowNumbers([...new Set([...rowsOf(s), ...s.figures.flatMap((f) => f.record_ids)])].slice(0, 12), records.rows);
+}
 
 function Field(props: { label: string; value: string; onChange: (value: string) => void; hint?: string; type?: string; missing?: boolean }) {
   return (
@@ -70,13 +77,13 @@ export function Sign(props: {
   const { text, check, reportName, records, opened, changed, signing, onChange, onSealed, ask, ready } = props;
   const [tried, setTried] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
-  const [made, setMade] = useState<Sealed | null>(null);
   const [filing, setFiling] = useState<{ ready: boolean; missing: string[]; xml: string } | null>(null);
   const [wantsFiling, setWantsFiling] = useState(false);
 
   const open = check.statements.filter((s) => s.status === "NEEDS_A_PERSON" || s.status === "CONTRADICTS");
   const missing = open.filter((s) => !enough(signing.settled[s.text], signing.name));
   const fingerprint = JSON.stringify([text, records?.name, records?.shown.count, signing.name, signing.role, signing.settled]);
+  const made = signing.made;
   const current = made && made.of === fingerprint ? made : null;
   const isSealed = current !== null;
   useEffect(() => {
@@ -95,16 +102,26 @@ export function Sign(props: {
     setTried(true);
     setFiling(null);
     if (!records) return setTrouble("Open the bank’s records first. A report that was compared with nothing cannot be signed here.");
-    if (missing.length > 0) return setTrouble(`${missing.length} ${missing.length === 1 ? "statement still needs" : "statements still need"} a name and where the evidence is.`);
+    if (missing.length > 0) {
+      const wrong = missing.filter((s) => s.status === "CONTRADICTS").length;
+      const others = missing.length - wrong;
+      const said = [
+        wrong > 0 ? `${wrong} wrong ${wrong === 1 ? "statement has" : "statements have"} to be corrected, or somebody has to stand by ${wrong === 1 ? "it" : "them"} with a name and evidence` : "",
+        others > 0 ? `${others} ${others === 1 ? "statement still needs" : "statements still need"} a name and where the evidence is` : "",
+      ].filter(Boolean);
+      return setTrouble(`${said.join(". ")}.`);
+    }
     if (signing.name.trim().length < 3) return setTrouble("Type your name.");
     const settled = Object.fromEntries(open.map((s) => [s.number, { by: signing.settled[s.text]?.by || signing.name, evidence: signing.settled[s.text]?.evidence ?? "" }]));
     const answer = await ask({ do: "seal", text, ...(opened === null ? {} : { opened }), settled, signed_by: signing.name, role: signing.role, report_name: reportName, records_name: records.name });
     if (!answer.ok) return setTrouble(answer.problem);
     setTrouble(null);
-    setMade({ sealed: answer.sealed ?? "", sheet: answer.sheet ?? "", code: answer.code ?? "", of: fingerprint });
+    onChange({ ...signing, made: { sealed: answer.sealed ?? "", sheet: answer.sheet ?? "", code: answer.code ?? "", of: fingerprint } });
   };
 
   const f = signing.filing;
+  /** What was chosen, or else what the name says: "Larkmoor Tile & Stone LLC" is a firm. */
+  const kindOf = (chosen: string | undefined) => chosen ?? (/\b(LLC|L\.L\.C|Inc|Incorporated|Ltd|Limited|Corp|Corporation|Co|Company|LP|LLP|PLLC|Trust|Foundation)\b\.?/i.test(f.subject_name ?? records?.shown.holder ?? "") ? "firm" : "person");
   const makeFiling = async () => {
     if (!current) return;
     const address = (who: string) => {
@@ -116,7 +133,7 @@ export function Sign(props: {
     const bank = { transmitter_name: f.bank_name, transmitter_tin: digits("bank_ein"), transmitter_address: address("bank"), transmitter_phone: digits("bank_phone"), transmitter_contact_name: f.office || undefined,
       filing_institution_name: f.bank_name, filing_institution_tin: digits("bank_ein"), filing_institution_address: address("bank"), filing_institution_regulator: f.regulator || "OCC", filing_institution_type: "DEPOSITORY",
       contact_office_name: f.office || undefined, contact_office_phone: digits("bank_phone"), activity_institution_name: f.bank_name, activity_at_filing_institution: true, no_branch_involved: true };
-    const firm = f.subject_is === "firm";
+    const firm = kindOf(f.subject_is) === "firm";
     const names = (f.subject_name ?? records?.shown.holder ?? "").trim().split(/\s+/);
     const home = address("subject");
     const number = digits("subject_tin");
@@ -147,11 +164,18 @@ export function Sign(props: {
               <p className="quote">
                 <Icon status={s.status === "CONTRADICTS" ? "CONTRADICTS" : "NEEDS_A_PERSON"} /> {s.text}
               </p>
+              {s.status === "NEEDS_A_PERSON" && <p className="why">{s.reason}</p>}
+              {s.status === "CONTRADICTS" && <p className="against">{s.problems[0]?.found} </p>}
               {s.status === "CONTRADICTS" && <p className="against">Does not match. Click into the report above and correct it. Only if the records are wrong and the report is right, say who stands by it.</p>}
               <div className="pair">
                 <Field label="Who at the bank answers for it" value={signing.settled[s.text]?.by || signing.name} onChange={(by) => settle(s, { by })} missing={tried && (signing.settled[s.text]?.by || signing.name).trim().length < 3} />
                 <Field label="Where the evidence is" hint="Account opening form, page 2. Or why you say so" value={signing.settled[s.text]?.evidence ?? ""} onChange={(evidence) => settle(s, { evidence })} missing={tried && !isAPlace(signing.settled[s.text]?.evidence)} />
               </div>
+              {s.status === "NEEDS_A_PERSON" && records && !signing.settled[s.text]?.evidence && known(s, records.shown) && (
+                <button type="button" className="use-rows" onClick={() => settle(s, { evidence: `${records.name}, ${known(s, records.shown).toLowerCase()}` })}>
+                  Use {known(s, records.shown).toLowerCase()} of {records.name}
+                </button>
+              )}
             </li>
           ))}
         </ol>
@@ -164,8 +188,21 @@ export function Sign(props: {
           {trouble}
         </p>
       )}
+      {made && !current && (
+        <p className="trouble" role="status">
+          Something was changed after you sealed, so that seal ({made.code.slice(0, 9)}...) no longer counts. Sign again, and use only the files from the new seal.
+        </p>
+      )}
       {current && (
         <div className="sealed" role="status">
+          {check.counts.CONTRADICTS > 0 && (
+            <p>
+              <b>
+                {check.counts.CONTRADICTS} {check.counts.CONTRADICTS === 1 ? "statement does" : "statements do"} not match the records.
+              </b>{" "}
+              The review sheet names who stands by {check.counts.CONTRADICTS === 1 ? "it" : "them"}.
+            </p>
+          )}
           <p>
             <b>Sealed.</b> Seal code <code>{current.code}</code>. It shows that nothing was changed since. It does not prove who typed a name.
           </p>
@@ -231,7 +268,7 @@ export function Sign(props: {
                 <legend>The customer</legend>
                 <label className="field">
                   <span>A person or a firm</span>
-                  <select value={f.subject_is ?? "person"} onChange={(event) => fill("subject_is")(event.target.value)}>
+                  <select value={kindOf(f.subject_is)} onChange={(event) => fill("subject_is")(event.target.value)}>
                     <option value="person">A person</option>
                     <option value="firm">A firm</option>
                   </select>
@@ -243,7 +280,7 @@ export function Sign(props: {
                 <Field label="State" value={f.subject_state ?? ""} onChange={fill("subject_state")} />
                 <Field label="ZIP code" value={f.subject_zip ?? ""} onChange={fill("subject_zip")} />
                 <Field label="Taxpayer number" value={f.subject_tin ?? ""} onChange={fill("subject_tin")} />
-                {f.subject_is !== "firm" && <Field label="Date of birth" type="date" value={f.subject_born ?? ""} onChange={fill("subject_born")} />}
+                {kindOf(f.subject_is) !== "firm" && <Field label="Date of birth" type="date" value={f.subject_born ?? ""} onChange={fill("subject_born")} />}
               </fieldset>
               <fieldset>
                 <legend>The activity</legend>

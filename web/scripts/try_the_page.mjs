@@ -221,6 +221,14 @@ const parts = {
     await b.give(2, changed);
     must("one changed byte is noticed", /was changed after it was sealed/.test(await b.until("the answer", "/changed\\.sealed/.test(document.querySelector('.sealed-check .standing')?.innerText) && document.querySelector('.sealed-check .standing').innerText")));
 
+    // The seal is still there after closing the page, and says so when it no longer counts.
+    await wait(500);
+    await b.on("Page.reload");
+    await wait(300);
+    must("the seal survives a reload", (await b.until("the seal after a reload", "document.querySelector('.sealed code')?.innerText")) === code);
+    await b.ready();
+    await b.checked();
+
     // The filing: a draft while something is missing.
     await b.click("Make a FinCEN filing file");
     await b.run("const set = (l, v) => { const i = [...document.querySelectorAll('.filing .field')].find((f) => f.innerText.startsWith(l)).querySelector('input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, v); i.dispatchEvent(new Event('input', { bubbles: true })); }; set('Account number', '1234567'); set('Amount', '58,800'); set('Full name', 'Does Auto Sales');");
@@ -235,10 +243,50 @@ const parts = {
     await b.on("Input.insertText", { text: " One more sentence." });
     await b.checked();
     must("a later change takes the seal away", !(await b.run("return !!document.querySelector('.sealed')")));
+    must("and the page says so", /no longer counts/.test(await b.run("return document.querySelector('.signing').innerText")));
     must("the browser had nothing to complain about", b.seen.errors.length === 0, b.seen.errors.join("\n      "));
     await b.close();
     await site.stop();
     return `seal code ${code}`;
+  },
+
+  async "takes care of the work on it"() {
+    const site = await serve();
+    const b = await browser();
+    await b.go(site.url);
+    await b.ready();
+    const own = join(ROOT, "tests/fixtures/newcomer_own");
+    await b.give(0, join(own, "statement.csv"));
+    must("a table is never taken for the report", /is a table, so it was opened as the bank/.test(await b.until("the note", "document.querySelector('.trouble')?.innerText")));
+    const picture = join(b.saved, "photo.png");
+    writeFileSync(picture, "not a report");
+    await b.give(0, picture);
+    must("a picture is no report", /photo\.png cannot be read here/.test(await b.until("the refusal", "/photo/.test(document.querySelector('.trouble')?.innerText) && document.querySelector('.trouble').innerText")));
+
+    await b.give(0, join(own, "report.txt"));
+    must("the four planted mistakes of a newcomer's own report are found, and no more", /4 statements are wrong/.test(await b.checked()), await b.checked());
+    await b.type(".signer input", "Tess Example");
+    const rows = await b.run("return [...document.querySelectorAll('.use-rows')].map((e) => e.innerText)");
+    must("rows that are known need not be typed", rows.some((r) => /^Use rows? \d/.test(r)), rows.join(" | "));
+    await b.run("document.querySelector('.use-rows').click()");
+    must("they go into the field", /statement\.csv, rows? \d/.test(await b.run("return [...document.querySelectorAll('.answers .field:nth-child(2) input')].map((e) => e.value).join(' ')")));
+    await wait(500);
+    await b.on("Page.reload");
+    await wait(300);
+    must("it says whose work is shown", /This is the report that was left on this device on /.test(await b.until("the note", "document.querySelector('.left-here')?.innerText")));
+    await b.ready();
+    await b.checked();
+
+    must("nothing was asked so far", b.seen.dialogs.length === 0, b.seen.dialogs.join());
+    await b.give(0, join(NEWCOMER, "report.txt"));
+    await b.until("the other report", "document.querySelector('#report').value.startsWith('Doe')");
+    must("it asks before it puts another report in its place", b.seen.dialogs.length === 1 && /1 answer/.test(b.seen.dialogs[0]), b.seen.dialogs.join());
+    await b.checked();
+    must("the name of the last signer is gone", (await b.run("return document.querySelector('.signer input').value")) === "");
+    must("the browser had nothing to complain about", b.seen.errors.length === 0, b.seen.errors.join("\n      "));
+    await b.close();
+    await site.stop();
+    return "asks, warns, and forgets the last signer";
   },
 
   async "keeps two tabs apart"() {

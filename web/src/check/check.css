@@ -878,3 +878,16 @@ body:has(.check-page) {
     forced-color-adjust: none;
   }
 }
+
+.check-page .why {
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+
+.check-page button.use-rows {
+  margin-top: 8px;
+  height: auto;
+  min-height: 40px;
+  font-size: 0.875rem;
+  text-align: start;
+}

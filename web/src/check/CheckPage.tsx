@@ -36,6 +36,7 @@ interface Work {
   reportName: string;
   records: OpenRecords | null;
   signing: Signing;
+  savedAt?: string;
 }
 
 interface Result {
@@ -82,6 +83,7 @@ export function CheckPage() {
   const [result, setResult] = useState<Result>({ text: example.text, recordsKey: "example", check: example.check, changes: [] });
   const [opened, setOpened] = useState(example.text); // the report as it came, before anybody corrected it
   const [sealed, setSealed] = useState(false);
+  const [leftHere, setLeftHere] = useState<string | null>(null); // when the work on the screen was left here, until something new is opened
   const [selected, setSelected] = useState<number | null>(example.check.statements.find((s) => s.status === "CONTRADICTS")?.number ?? null);
   const [filter, setFilter] = useState<Shown>("CONTRADICTS");
   const [question, setQuestion] = useState<Question | null>(null);
@@ -131,7 +133,10 @@ export function CheckPage() {
     void holdWork().then(async (isMine) => {
       setKeeper(isMine);
       const work = isMine ? await readWork<Work>() : undefined;
-      if (work && !looked.current) show(work);
+      if (work && !looked.current) {
+        show(work);
+        setLeftHere(work.savedAt ?? "");
+      }
       looked.current = true;
     });
   }, [show]);
@@ -139,7 +144,7 @@ export function CheckPage() {
     if (!looked.current || !keeper || isExample) return;
     const timer = setTimeout(() => {
       const empty = text === "" && (records === null || records === exampleRecords);
-      if (!empty) void keepWork({ text, opened, reportName: reportName ?? "", records: records === exampleRecords ? null : records, signing } satisfies Work).then(setKeeps);
+      if (!empty) void keepWork({ text, opened, reportName: reportName ?? "", records: records === exampleRecords ? null : records, signing, savedAt: new Date().toISOString() } satisfies Work).then(setKeeps);
     }, 250);
     return () => clearTimeout(timer);
   }, [text, opened, reportName, records, signing, isExample, keeper]);
@@ -197,6 +202,8 @@ export function CheckPage() {
       setText(answer.text ?? "");
       setOpened(answer.text ?? "");
       setReportName(name);
+      setSigning(nothingSigned); // a new report gets no name and no answer that was given for another one
+      setLeftHere(null);
       setSelected(null);
       setFilter("CONTRADICTS");
       setTrouble(answer.notes?.length ? answer.notes.join(" ") : null);
@@ -213,6 +220,16 @@ export function CheckPage() {
     async (files: Iterable<File>, as?: "report" | "records") => {
       const own = [...files];
       const wasExample = isExample;
+      const unfit = own.find((file) => /\.(pdf|png|jpe?g|gif|heic|webp|zip|exe|msg|eml|pptx?|mp4)$/i.test(file.name));
+      if (unfit) return setTrouble(`${unfit.name} cannot be read here. The report has to be Word or text, the records CSV or Excel.`);
+      // A table is never the report, whichever button it came through.
+      const asReport = (file: File) => !isTable(file.name) && as !== "records";
+      const changed = !isExample && opened !== "" && text !== opened;
+      const answers = Object.values(signing.settled).filter((a) => a.evidence.trim()).length;
+      if (own.some((file) => asReport(file) && !/\.sealed\.json$/i.test(file.name)) && !isExample && (changed || answers > 0)) {
+        const lost = [changed ? "your corrections" : "", answers > 0 ? `${answers} ${answers === 1 ? "answer" : "answers"}` : ""].filter(Boolean).join(" and ");
+        if (!window.confirm(`Open another report? It takes the place of this one, with ${lost}. Save the corrected text first if you need it.`)) return;
+      }
       let gotReport = false;
       let gotRecords = false;
       for (const file of own) {
@@ -221,9 +238,11 @@ export function CheckPage() {
           await openSealed(file.name, encoded);
           continue;
         }
-        if (as === "records" || (as === undefined && isTable(file.name))) {
+        if (as === "records" || isTable(file.name)) {
           await openRecords(file.name, encoded, {});
           gotRecords = true;
+          if (as === "report") setTrouble(`${file.name} is a table, so it was opened as the bank’s records. Your report is Word or text.`);
+          if (as === "records" && /\.(docx|txt|md)$/i.test(file.name)) setTrouble((now) => (now ? `${now} If this is the report, use “Open your report”.` : now));
         } else {
           await openReport(file.name, encoded);
           gotReport = true;
@@ -237,7 +256,7 @@ export function CheckPage() {
         setReportName("");
       }
     },
-    [isExample, openRecords, openReport, openSealed],
+    [isExample, openRecords, openReport, openSealed, opened, text, signing],
   );
 
   const backToExample = () => {
@@ -261,6 +280,7 @@ export function CheckPage() {
     setKept(null);
     setKeeps(null);
     setSigning(nothingSigned);
+    setLeftHere(null);
     setText("");
     setOpened("");
     setReportName("");
@@ -359,6 +379,11 @@ export function CheckPage() {
         <input ref={recordsInput} type="file" accept=".csv,.tsv,.xlsx,.json,text/csv" hidden onChange={(event) => { void take(event.target.files ?? [], "records"); event.target.value = ""; }} />
       </div>
 
+      {leftHere !== null && !isExample && (
+        <p className="kinds left-here">
+          This is the report that was left on this device{leftHere ? ` on ${new Date(leftHere).toLocaleDateString("en-US", { dateStyle: "long" })}` : ""}. Open your own to put it in its place, or delete it.
+        </p>
+      )}
       {keeper === false && <p className="kinds other-tab">This page is open in another tab, and that one keeps your work. What you do in this tab is not kept: save it before you close the tab.</p>}
       {trouble && (
         <p className="trouble" role="alert">
