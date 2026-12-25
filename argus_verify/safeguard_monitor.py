@@ -40,6 +40,7 @@ from .emergency_halt import (
     IncidentQuarantineRegistry,
     SpendCircuitBreakerError,
 )
+from .fincen_rules import SUBJECT, kind_of, legal_name
 from .fincen_xml import FINCEN_NS, compile_fincen_sar_xml, validate_fincen_sar_xml
 from .goaml_xml import compile_goaml_str_xml
 from .incident_response import (
@@ -210,11 +211,7 @@ def _probe_fincen_party33_and_xml_hard_stops() -> tuple[bool, str]:
     )
     _require(val.valid, f"Valid subject-scoped FinCEN XML failed validation: {val.errors}")
     root = ET.fromstring(comp.xml_bytes)
-    p33_names = [
-        (p.findtext(f"{{{FINCEN_NS}}}PartyName/{{{FINCEN_NS}}}RawPartyFullName") or "").strip()
-        for p in root.findall(f".//{{{FINCEN_NS}}}Party")
-        if (p.findtext(f"{{{FINCEN_NS}}}ActivityPartyTypeCode") or "").strip() == "33"
-    ]
+    p33_names = [legal_name(p) for p in root.findall(f".//{{{FINCEN_NS}}}Party") if kind_of(p) == SUBJECT]
     _require(p33_names == ["Surveillance Subject LLC"], f"Collateral Party 33 accusation leak detected: {p33_names}")
 
     no_sar_prop = prop.model_copy(update={"disposition": "AUTO_DISPOSITION_NO_SAR"})

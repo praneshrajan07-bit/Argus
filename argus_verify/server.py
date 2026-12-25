@@ -4736,7 +4736,7 @@ def _compile_sidecar_bundle(
             require_verified_settlement_anchor=req.require_verified_settlement_anchor,
             require_verified_intake_mapping=req.require_verified_intake_mapping,
         )
-        inst = FilingInstitutionConfig(**req.institution) if req.institution else None
+        inst = FilingInstitutionConfig.from_dict(req.institution) if req.institution else None
         pack = coerce_policy_pack(policy_pack=req.policy_pack)
         smt_cfg = SMTConfig(rlimit=req.smt_rlimit, timeout_ms=req.smt_timeout_ms) if pack is not None else None
         trace_pub_comp = req.agent_trace_public_key_pem.encode("utf-8") if req.agent_trace_public_key_pem else default_trace_pub
@@ -5283,7 +5283,7 @@ def _approve_bundle_enclave(
                 "No reviewer signing material available: provide detached (approval_envelope, approval_signature, "
                 "reviewer_public_key_pem), request reviewer_private_key_pem, or configure ARGUS_REVIEWER_KEY_PEM"
             )
-        inst = FilingInstitutionConfig(**req.institution) if req.institution else None
+        inst = FilingInstitutionConfig.from_dict(req.institution) if req.institution else None
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Invalid reviewer signer or institution config: {exc}") from None
 

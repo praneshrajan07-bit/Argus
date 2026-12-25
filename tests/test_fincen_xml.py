@@ -89,10 +89,11 @@ def test_fincen_validator_rejects_xxe_duplicate_legal_name_duplicate_subtype_and
     assert dup_name_val.valid is False
     assert any("exactly 1 legal PartyName" in e for e in dup_name_val.errors)
 
-    # 2c. Duplicate SuspiciousActivityClassification subtype caught
+    # 2c. Duplicate SuspiciousActivityClassification subtype caught: the box of this very filing, once more
+    subtype = compiled.classifications[0]["subtype_id"]
     dup_sub_xml = xml_str.replace(
         "</fc2:SuspiciousActivityClassification>",
-        "</fc2:SuspiciousActivityClassification><fc2:SuspiciousActivityClassification SeqNum='998'><fc2:SuspiciousActivityTypeID>1</fc2:SuspiciousActivityTypeID><fc2:SuspiciousActivitySubtypeID>111</fc2:SuspiciousActivitySubtypeID></fc2:SuspiciousActivityClassification>",
+        f"</fc2:SuspiciousActivityClassification><fc2:SuspiciousActivityClassification SeqNum='998'><fc2:SuspiciousActivitySubtypeID>{subtype}</fc2:SuspiciousActivitySubtypeID><fc2:SuspiciousActivityTypeID>{compiled.classifications[0]['type_id']}</fc2:SuspiciousActivityTypeID></fc2:SuspiciousActivityClassification>",
         1,
     ).encode("utf-8")
     dup_sub_val = validate_fincen_sar_xml(dup_sub_xml)
@@ -108,9 +109,10 @@ def test_fincen_narrative_over_20000_chars_rejected() -> None:
         compile_fincen_sar_xml(proposal, case.ledger, "A" * 20001, ver.computed_totals_by_currency)
 
 
-def test_bug5_party_count_exact_when_subject_omitted_from_cited_entities_and_no_dead_xsd_url() -> None:
-    assert "http://" not in FINCEN_SCHEMA_LOCATION
-    assert "https://" not in FINCEN_SCHEMA_LOCATION
+def test_bug5_party_count_exact_when_subject_omitted_from_cited_entities_and_fincens_schema_address() -> None:
+    # The value FinCEN's guide prescribes (section 4.2); its error table (7.1) names the same address. It is a label for
+    # FinCEN's own system, nobody has to be able to open it.
+    assert FINCEN_SCHEMA_LOCATION == "www.fincen.gov/base https://www.fincen.gov/base/EFL_SARXBatchSchema.xsd"
 
     case = generate_synthetic_amlworld_suite(seed=42, cases_per_typology=1)[0]
     proposal = build_clean_proposal(case)
@@ -124,8 +126,10 @@ def test_bug5_party_count_exact_when_subject_omitted_from_cited_entities_and_no_
     ver = verify_investigation(proposal_omitted_subj, case.ledger)
     compiled = compile_fincen_sar_xml(proposal_omitted_subj, case.ledger, "Grounded SAR narrative.", ver.computed_totals_by_currency)
     root = ET.fromstring(compiled.xml_bytes)
-    actual_parties = root.findall(f".//{{{FINCEN_NS}}}Party")
-    assert int(root.attrib["PartyCount"]) == len(actual_parties)
+    # Guide, section 4.2: PartyCount is "the count of all <Party> elements in the batch where the <ActivityPartyTypeCode>
+    # is equal to "33" (Subject)", and FinCEN refuses the file when it does not match.
+    actual_parties = [p for p in root.findall(f".//{{{FINCEN_NS}}}Party") if p.findtext(f"{{{FINCEN_NS}}}ActivityPartyTypeCode") == "33"]
+    assert int(root.attrib["PartyCount"]) == len(actual_parties) == 1
 
     val = validate_fincen_sar_xml(compiled.xml_bytes, expected_exact_usd_total=Decimal(ver.computed_totals_by_currency["USD"]))
     assert val.valid is True, val.errors
@@ -279,30 +283,30 @@ def test_fincen_batch_unique_seqnum_subject_account_association_and_expired_owne
     assert val.valid is True, val.errors
 
     root = ET.fromstring(compiled.xml_bytes)
-    assert root.attrib["SeqNum"] == "1"
+    assert "SeqNum" not in root.attrib  # FinCEN's schema: "The attribute 'SeqNum' is not allowed."
     act = root.find(f"{{{FINCEN_NS}}}Activity")
-    assert act is not None and act.attrib["SeqNum"] == "2"
+    assert act is not None and act.attrib["SeqNum"] == "1"
 
     # All @SeqNum attributes across the batch must be unique positive integers
     seq_vals = [int(el.attrib["SeqNum"]) for el in root.iter() if "SeqNum" in el.attrib]
     assert len(seq_vals) == len(set(seq_vals))
 
-    # Subject Party (33) includes A-ACTIVE-2026 with PartyAccountAssociationTypeCode=7 and excludes A-EXPIRED-2021
+    # Subject Party (33) includes A-ACTIVE-2026 and excludes A-EXPIRED-2021. FinCEN's way there: subject (33), link with
+    # code 7, bank that holds the account (41), account, link with code 5.
     subj_parties = [
         p for p in root.findall(f".//{{{FINCEN_NS}}}Party")
         if (p.findtext(f"{{{FINCEN_NS}}}ActivityPartyTypeCode") or "").strip() == "33"
     ]
     assert len(subj_parties) == 1
-    acct_nums = [
-        (a.findtext(f"{{{FINCEN_NS}}}AccountNumberText") or "").strip()
-        for a in subj_parties[0].findall(f"{{{FINCEN_NS}}}Account")
-    ]
+    links = subj_parties[0].findall(f"{{{FINCEN_NS}}}PartyAccountAssociation")
+    assert [link.findtext(f"{{{FINCEN_NS}}}PartyAccountAssociationTypeCode") for link in links] == ["7"]
+    banks = links[0].findall(f"{{{FINCEN_NS}}}Party")
+    assert [bank.findtext(f"{{{FINCEN_NS}}}ActivityPartyTypeCode") for bank in banks] == ["41"]
+    accounts = banks[0].findall(f"{{{FINCEN_NS}}}Account")
+    acct_nums = [(a.findtext(f"{{{FINCEN_NS}}}AccountNumberText") or "").strip() for a in accounts]
     assert acct_nums == ["A-ACTIVE-2026"]
-    paa_codes = [
-        (a.findtext(f".//{{{FINCEN_NS}}}PartyAccountAssociationTypeCode") or "").strip()
-        for a in subj_parties[0].findall(f"{{{FINCEN_NS}}}Account")
-    ]
-    assert paa_codes == ["7"]
+    paa_codes = [(a.findtext(f".//{{{FINCEN_NS}}}PartyAccountAssociationTypeCode") or "").strip() for a in accounts]
+    assert paa_codes == ["5"]
 
     # Duplicate @SeqNum injection MUST fail validation
     dup_seq_xml = compiled.xml_bytes.decode("utf-8").replace('SeqNum="3"', 'SeqNum="2"', 1).encode("utf-8")

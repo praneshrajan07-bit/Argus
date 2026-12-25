@@ -46,7 +46,7 @@ from .claim_ir import (
     compile_claim_ir_to_proposal,
 )
 from .crypto import Ed25519Signer
-from .fincen_xml import FilingInstitutionConfig
+from .fincen_xml import FilingInstitutionConfig, sample_filing_details
 from .ledger import CanonicalLedger
 from .policy import (
     evaluate_policy_pack_exact,
@@ -979,15 +979,8 @@ def materialize_starter_workspace(out_dir: Path) -> dict[str, Any]:
     }
     _write_lf(root / "claim_ir.json", json.dumps(claim_ir_doc, indent=2) + "\n")
 
-    # 4. E-Filing-ready FilingInstitutionConfig JSON (non-placeholder 9-digit TINs)
-    filing_cfg_doc: dict[str, Any] = {
-        "transmitter_name": "Pacific Meridian Bank N.A.",
-        "transmitter_tin": "123456789",
-        "transmitter_contact_name": "BSA Compliance Officer",
-        "filing_institution_name": "Pacific Meridian Bank N.A.",
-        "filing_institution_tin": "123456789",
-        "activity_institution_name": "Pacific Meridian Bank Main Branch",
-    }
+    # 4. What the bank has to state for a SAR filing, about itself and about the subject
+    filing_cfg_doc = sample_filing_details("Pacific Meridian Bank N.A.", "ENT-APEX-TRADING")
     _write_lf(root / "filing_institution.json", json.dumps(filing_cfg_doc, indent=2) + "\n")
 
     # 4b. Submission-ready UNODC goAML 5.0 / EU AMLR Art. 69 reporting entity config JSON

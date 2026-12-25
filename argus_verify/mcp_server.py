@@ -378,7 +378,7 @@ def _mcp_tool_definitions() -> list[dict[str, Any]]:
                     },
                     "filing_config": {
                         "type": "object",
-                        "description": "Optional FilingInstitutionConfig JSON (transmitter/filing/activity names, 9-digit TINs, continuing-SAR metadata, IP/cyber indicators).",
+                        "description": "Optional FilingInstitutionConfig JSON: the bank's and the subjects' details for the SAR filing (names, addresses, TINs, regulator, contact office). Without it the filing stays a draft. Example: `argus --schema filing`.",
                     },
                     "include_inspector_markdown": {"type": "boolean", "default": False},
                     "log_to_scitt": {"type": "boolean", "default": True},

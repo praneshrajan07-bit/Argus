@@ -52,6 +52,7 @@ from argus_verify.fincen_xml import (
     NON_FILING_DRAFT_WATERMARK_PREFIX,
     FilingInstitutionConfig,
     compile_fincen_sar_xml,
+    sample_filing_details,
     validate_fincen_sar_xml,
 )
 from argus_verify.goaml_xml import (
@@ -222,7 +223,8 @@ def test_sg01_fincen_party33_excludes_victims_and_counterparties_and_supports_ex
     )
     root = ET.fromstring(comp.xml_bytes)
     p33_names = [
-        (p.findtext(f"{{{FINCEN_NS}}}PartyName/{{{FINCEN_NS}}}RawPartyFullName") or "").strip()
+        # FinCEN's guide, section 4.6.1: a subject's legal name stands here, never in RawPartyFullName.
+        (p.findtext(f"{{{FINCEN_NS}}}PartyName/{{{FINCEN_NS}}}RawEntityIndividualLastName") or "").strip()
         for p in root.findall(f".//{{{FINCEN_NS}}}Party")
         if (p.findtext(f"{{{FINCEN_NS}}}ActivityPartyTypeCode") or "").strip() == "33"
     ]
@@ -254,7 +256,8 @@ def test_sg01_fincen_party33_excludes_victims_and_counterparties_and_supports_ex
     )
     root_co = ET.fromstring(comp_co.xml_bytes)
     p33_co = [
-        (p.findtext(f"{{{FINCEN_NS}}}PartyName/{{{FINCEN_NS}}}RawPartyFullName") or "").strip()
+        # FinCEN's guide, section 4.6.1: a subject's legal name stands here, never in RawPartyFullName.
+        (p.findtext(f"{{{FINCEN_NS}}}PartyName/{{{FINCEN_NS}}}RawEntityIndividualLastName") or "").strip()
         for p in root_co.findall(f".//{{{FINCEN_NS}}}Party")
         if (p.findtext(f"{{{FINCEN_NS}}}ActivityPartyTypeCode") or "").strip() == "33"
     ]
@@ -338,13 +341,7 @@ def test_sg03_typed_hole_anti_rubber_stamp_and_structured_readback_confirm_subje
     ledger, prop = _victim_counterparty_case()
     comp_signer = Ed25519Signer.generate()
     mlro_signer = Ed25519Signer.generate()
-    inst = FilingInstitutionConfig(
-        transmitter_name="First National Bank",
-        transmitter_tin="123456789",
-        filing_institution_name="First National Bank",
-        filing_institution_tin="123456789",
-        activity_institution_name="Main Branch",
-    )
+    inst = FilingInstitutionConfig.from_dict(sample_filing_details("First National Bank", "E-SUSPECT"))
     hole_prop = prop.model_copy(update={"typed_holes": [hole]})
     bundle_open = compile_signed_bundle(with_proven_text(hole_prop, ledger), ledger, comp_signer, institution=inst)
     open_zip = write_bundle_zip(bundle_open, tmp_path / "open.zip")

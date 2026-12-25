@@ -3484,7 +3484,7 @@ def _format_top_level_help() -> str:
     return "\n".join(lines)
 
 
-_SCHEMA_TOPICS: tuple[str, ...] = ("presets", "claim-ir", "policy", "mcp", "queue", "ps01", "goaml")
+_SCHEMA_TOPICS: tuple[str, ...] = ("presets", "claim-ir", "policy", "mcp", "queue", "ps01", "goaml", "filing")
 
 
 def _build_tms_preset_specs_dict() -> dict[str, Any]:
@@ -3610,6 +3610,32 @@ def _build_cli_schema(verb: str | None = None, *, topic: str | None = None) -> d
                 "regulatory_citation": EU_AMLR_CITATION,
                 "amla_sectors": sorted(AMLA_OBLIGED_SECTORS),
                 "usage": "argus verify <approved.zip> --goaml-config <goaml_entity.json> --extract-goaml-xml <str.xml>",
+            }
+        if topic == "filing":
+            from .fincen_xml import (
+                DOCUMENT_CODES,
+                INSTITUTION_TYPE_CODES,
+                REGULATOR_CODES,
+                TAXPAYER_NUMBER_CODES,
+                sample_filing_details,
+            )
+
+            return {
+                "cli_schema_version": "argus-cli-schema-v2.0",
+                "package": "argus-verify",
+                "version": __version__,
+                "topic": "filing",
+                "about": (
+                    "What a bank has to state for a SAR filing and the transaction records do not hold. 'example' is complete: "
+                    "copy it, put in your own details and leave nothing invented. 'subjects' uses the subject's id in the records. "
+                    "What the bank does not know goes into 'unknown'; what is neither given nor named there keeps the file a draft."
+                ),
+                "example": sample_filing_details("Example Bank N.A.", "SUBJECT-ID"),
+                "regulators": sorted(REGULATOR_CODES),
+                "institution_types": sorted(INSTITUTION_TYPE_CODES),
+                "taxpayer_number_types": sorted(TAXPAYER_NUMBER_CODES),
+                "document_types": sorted(DOCUMENT_CODES),
+                "usage": "argus verify --ledger <records.csv> --claim-ir <ir.json> --filing-config <details.json> --seal <case.zip> --key <key.pem>",
             }
         raise ValueError(
             f"Unknown --schema topic {topic!r}; choose from {', '.join((*_SCHEMA_TOPICS, *VISIBLE_VERBS))}"
@@ -3751,7 +3777,7 @@ def _register_verify_subparser(sub: Any, argparse_mod: Any) -> None:
     g_core.add_argument(
         "--filing-config",
         default=None,
-        help="Optional FilingInstitutionConfig JSON (Party 35/37/30/34 names, 9-digit TINs, continuing-SAR & IP/cyber metadata) for --seal / --resolve-hole",
+        help="JSON with the bank's and the subjects' details for the SAR filing (example: argus --schema filing), for --seal / --resolve-hole",
     )
 
     g_bundle = p_ver.add_argument_group("2. Bundle Audit, MLRO Sign-Off & Fail-Closed Export")

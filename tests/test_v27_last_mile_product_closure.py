@@ -51,6 +51,7 @@ from argus_verify.crypto import Ed25519Signer
 from argus_verify.demo import materialize_starter_workspace, run_demo
 from argus_verify.fincen_xml import (
     FilingInstitutionConfig,
+    sample_filing_details,
     validate_fincen_sar_xml,
 )
 from argus_verify.mcp_server import ArgusMCPServer, export_agent_tool_schemas
@@ -109,14 +110,7 @@ _CLAIM_IR_SUBMISSION: dict[str, Any] = {
     },
 }
 
-_FILING_CONFIG_READY: dict[str, Any] = {
-    "transmitter_name": "Pacific Meridian Bank N.A.",
-    "transmitter_tin": "123456789",
-    "transmitter_contact_name": "BSA Officer",
-    "filing_institution_name": "Pacific Meridian Bank N.A.",
-    "filing_institution_tin": "123456789",
-    "activity_institution_name": "Pacific Meridian Bank Main Branch",
-}
+_FILING_CONFIG_READY: dict[str, Any] = sample_filing_details("Pacific Meridian Bank N.A.", "ENT-V27-SUBJ")
 
 _CAMT056_RECALL_XML = """<?xml version="1.0" encoding="UTF-8"?>
 <Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.056.001.10">

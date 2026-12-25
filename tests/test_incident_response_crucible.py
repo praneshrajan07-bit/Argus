@@ -45,6 +45,7 @@ from argus_verify.emergency_halt import (
 from argus_verify.fincen_xml import (
     FINCEN_NS,
     FilingInstitutionConfig,
+    sample_filing_details,
     validate_fincen_sar_xml,
 )
 from argus_verify.goaml_xml import GoAMLReportingEntityConfig
@@ -81,15 +82,11 @@ from scripts.ops_control import (
 
 from .proven_text import with_proven_text
 
+_SUBJECTS = ("E-INNOCENT-1", "E-SUSPECT-2", "E-CP-CLEAN", "E-SUBJ-MEND", "E-HTTP-SUBJ", "E-NESTED-1")
+
 
 def _institution_cfg() -> FilingInstitutionConfig:
-    return FilingInstitutionConfig(
-        transmitter_name="First Frontier Trust Bank",
-        transmitter_tin="123456789",
-        filing_institution_name="First Frontier Trust Bank",
-        filing_institution_tin="123456789",
-        activity_institution_name="Main Compliance Desk",
-    )
+    return FilingInstitutionConfig.from_dict(sample_filing_details("First Frontier Trust Bank", *_SUBJECTS))
 
 
 def _make_case(

@@ -1,29 +1,26 @@
-"""FinCEN SAR XML Schema 2.0 (EFilingBatchXML / SARX) Compiler and Strict Validator.
+"""FinCEN SAR filing (EFilingBatchXML / SARX): writes the file and checks it.
 
-Implements FinCEN BSA E-Filing XML Schema 2.0 conventions:
-  - Namespace: fc2="www.fincen.gov/base"
-  - Mandatory Party types: 35 (Transmitter), 37 (Transmitter Contact),
-    30 (Filing Institution), 34 (Financial Institution Where Activity Occurred),
-    33 (Subject)
-  - FinCEN single-legal-name rule per Party
-  - FinCEN deduplicated SuspiciousActivityClassification (TypeID / SubtypeID)
-  - FinCEN narrative chunking: <= 4,000 chars per ActivityNarrativeInformation block,
-    maximum 5 blocks (20,000 chars total)
-  - Exact FinCEN whole-dollar ceiling rounding on TotalSuspiciousAmountText, with
-    transparent rounding-delta metadata preserved for reconciliation against exact
-    Decimal ledger totals.
+The file follows FinCEN's BSA E-Filing XML schema 2.0 and the FinCEN SAR XML Schema User Guide, version 1.6:
+  - `fincen_schema` checks the shape against FinCEN's own schema, `fincen_rules` checks the written rules.
+  - "Ready" (`EFILING_SUBMISSION_READY`) means that both find nothing wrong and nothing missing. It cannot mean that
+    FinCEN takes the file: FinCEN's own system has the last word.
+  - The bank has to state what the transaction records do not hold, such as the subject's address. ARGUS never writes
+    "unknown" on its own, because that is a statement to FinCEN. What nobody stated stays empty and keeps the file a draft.
+  - Amounts are rounded up to whole dollars, as FinCEN asks. The exact total stays in the reconciliation data.
 """
 from __future__ import annotations
 
+import datetime as dt
 import ipaddress
 import re
+import unicodedata
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass, field, fields
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from .canonical import (
     CanonicalError,
@@ -34,19 +31,49 @@ from .canonical import (
     parse_utc_timestamp,
 )
 from .completeness import convert_amount_to_usd_exact
-from .ledger import CanonicalLedger
+from .fincen_rules import (
+    ALIEN_CARD,
+    BRANCH,
+    CONTACT,
+    CONTROL_CODE,
+    DRIVERS_LICENSE,
+    EIN,
+    FILER,
+    FOREIGN_TIN,
+    HOLDER,
+    OFFICE,
+    OTHER_DOCUMENT,
+    PASSPORT,
+    PLACE,
+    RSSD,
+    SSN,
+    SUBJECT,
+    TIN,
+    TRANSMITTER,
+    broken_rules,
+    kind_of,
+    labelled_parties,
+    legal_name,
+    party_gaps,
+    side_notes,
+    still_missing,
+)
+from .fincen_schema import FINCEN_NS as FINCEN_NS
+from .fincen_schema import XSI_NS, schema_errors
+from .fincen_tables import ACTIVITY_SUBTYPES
+from .ledger import CanonicalLedger, EntityRecord
 from .proposer import ProposedInvestigation
 
-FINCEN_NS = "www.fincen.gov/base"
-XSI_NS = "http://www.w3.org/2001/XMLSchema-instance"
-FINCEN_SCHEMA_LOCATION = "www.fincen.gov/base EFL_FinCEN_SARXBatchSchema.xsd"
+FINCEN_SCHEMA_LOCATION = "www.fincen.gov/base https://www.fincen.gov/base/EFL_SARXBatchSchema.xsd"
 NON_FILING_DRAFT_WATERMARK_PREFIX = "ARGUS_NON_FILING_DRAFT_EXCEPTION"
+_XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>'
 
 MAX_NARRATIVE_BLOCK_CHARS = 4000
 MAX_NARRATIVE_BLOCKS = 5
 MAX_NARRATIVE_TOTAL_CHARS = MAX_NARRATIVE_BLOCK_CHARS * MAX_NARRATIVE_BLOCKS
 MAX_FINCEN_ACCOUNT_NUMBER_CHARS = 40
 MAX_FINCEN_ELECTRONIC_ADDRESS_CHARS = 517
+MAX_FINCEN_NAME_CHARS = 150
 
 _EVM_WALLET_RE = re.compile(r"^0[xX][0-9a-fA-F]{40}$")
 _TRUNCATED_EVM_WALLET_RE = re.compile(r"^0[xX][0-9a-fA-F]{38}$")
@@ -54,24 +81,13 @@ _BECH32_WALLET_RE = re.compile(r"^(?:bc1|tb1)[a-zA-Z0-9]{25,87}$")
 _CVC_PREFIX_RE = re.compile(r"^(?:0[xX][0-9a-fA-F]{40}|(?:bc1|tb1)[a-zA-Z0-9]{25,87}|[13][a-km-zA-HJ-NP-Z1-9]{25,34}|T[1-9A-HJ-NP-Za-km-z]{33})$")
 _PRIOR_DOC_NUM_RE = re.compile(r"^[0-9]{14}$")
 _CUMULATIVE_WHOLE_USD_RE = re.compile(r"^[1-9][0-9]{0,14}$")
-_TIN_9_DIGIT_RE = re.compile(r"^[0-9]{9}$")
 UNKNOWN_PRIOR_DOCUMENT_NUMBER = "00000000000000"
-FinCENFilingReadiness = Literal["EFILING_SUBMISSION_READY", "DRAFT_PLACEHOLDER_TIN"]
-_PLACEHOLDER_NAME_MARKERS: tuple[str, ...] = ("ARGUS DRAFT", "(UNFILED)")
+FinCENFilingReadiness = Literal["EFILING_SUBMISSION_READY", "DRAFT_PLACEHOLDER_TIN", "DRAFT_INCOMPLETE"]
 
 
-def _is_placeholder_tin(raw_tin: str | None) -> bool:
-    clean = (raw_tin or "").strip().replace("-", "")
-    if not _TIN_9_DIGIT_RE.fullmatch(clean):
-        return True
-    return len(set(clean)) == 1
-
-
-def _has_placeholder_name_marker(raw_name: str | None) -> bool:
-    upper = (raw_name or "").strip().upper()
-    if not upper:
-        return True
-    return any(marker in upper for marker in _PLACEHOLDER_NAME_MARKERS)
+def fincen_today() -> dt.date:
+    """The date in Washington. FinCEN refuses a filing date in the future, and evening there is already tomorrow in UTC."""
+    return dt.datetime.now(ZoneInfo("America/New_York")).date()
 
 
 def is_digital_wallet_address(identifier: str) -> bool:
@@ -106,46 +122,220 @@ class FinCENIPAddressIndicator:
 
 @dataclass(frozen=True)
 class FinCENCyberEventIndicator:
-    """Structured FinCEN SAR XML 2.0 `<fc2:CyberEventIndicators>` indicator."""
+    """Item 44 of the SAR. The codes are in `fincen_tables.CYBER_INDICATORS`: 5 is a port, 8 a suspicious IP address."""
 
-    event_type_code: str  # e.g., "1" (Command & Control), "5" (Suspicious IP/Wallet), "999" (Other)
+    event_type_code: str
     event_value_text: str
     event_timestamp_utc: str | None = None
     other_type_text: str | None = None
 
-# Official FinCEN SAR XML 2.0 SuspiciousActivityTypeID / SubtypeID mappings
+
+# The box under items 32 to 42 that a typology belongs in. `fincen_tables.ACTIVITY_SUBTYPES` names every box.
+_BELOW_CTR = ("1", "114")  # Structuring: transaction(s) below CTR threshold
+_MANY_ACCOUNTS = ("8", "807")  # Money laundering: suspicious use of multiple accounts
+_OTHER_ACTIVITY = ("9", "9999")  # Other suspicious activities: other, with a description
 TYPOLOGY_TO_FINCEN_CLASSIFICATION: dict[str, tuple[str, str]] = {
-    "STRUCTURING": ("1", "111"),       # Structuring -> Alters or cancels transaction / multiple below CTR
-    "FAN-IN": ("1", "111"),
-    "FAN_IN": ("1", "111"),
-    "SMURFING": ("1", "111"),
-    "LAYERING": ("11", "1105"),        # Money Laundering -> Suspicious use of multiple accounts / layering
-    "FAN-OUT": ("11", "1105"),
-    "FAN_OUT": ("11", "1105"),
-    "CYCLE": ("11", "1105"),
-    "SCATTER-GATHER": ("11", "1105"),
-    "GATHER-SCATTER": ("11", "1105"),
-    "GATHER_SCATTER": ("11", "1105"),
-    "STACK": ("11", "1105"),
-    "BIPARTITE": ("11", "1105"),
-    "RANDOM": ("11", "1105"),
-    "WIRE_FRAUD": ("4", "403"),        # Fraud -> Wire
-    "TERRORIST_FINANCING": ("2", "201"),
-    "OTHER_SUSPICIOUS": ("12", "1299"),
+    "STRUCTURING": _BELOW_CTR,
+    "SMURFING": _BELOW_CTR,
+    "LAYERING": _MANY_ACCOUNTS,
+    "FAN-IN": _MANY_ACCOUNTS,
+    "FAN_IN": _MANY_ACCOUNTS,
+    "FAN-OUT": _MANY_ACCOUNTS,
+    "FAN_OUT": _MANY_ACCOUNTS,
+    "CYCLE": _MANY_ACCOUNTS,
+    "SCATTER-GATHER": _MANY_ACCOUNTS,
+    "GATHER-SCATTER": _MANY_ACCOUNTS,
+    "GATHER_SCATTER": _MANY_ACCOUNTS,
+    "STACK": _MANY_ACCOUNTS,
+    "BIPARTITE": _MANY_ACCOUNTS,
+    "RANDOM": _MANY_ACCOUNTS,
+    "WIRE_FRAUD": ("3", "312"),  # Fraud: wire transfer
+    "TERRORIST_FINANCING": ("7", "701"),  # Terrorist financing: known or suspected terrorist/terrorist organization
+    "OTHER_SUSPICIOUS": _OTHER_ACTIVITY,
 }
+
+# Names a person can write in the bank's file of details, and FinCEN's code for each.
+REGULATOR_CODES = {
+    "FEDERAL_RESERVE": "1", "FDIC": "2", "NCUA": "3", "OCC": "4", "SEC": "6", "IRS": "7", "CFTC": "9", "FHFA": "13",
+    "NOT_APPLICABLE": "99",
+}
+INSTITUTION_TYPE_CODES = {
+    "CASINO": "1", "DEPOSITORY": "2", "INSURANCE": "3", "MSB": "4", "SECURITIES_FUTURES": "5", "LOAN_OR_FINANCE": "11",
+    "HOUSING_GSE": "12", "OTHER": "999",
+}
+TAXPAYER_NUMBER_CODES = {"EIN": EIN, "SSN_ITIN": SSN, "FOREIGN": FOREIGN_TIN}
+DOCUMENT_CODES = {
+    "DRIVERS_LICENSE": DRIVERS_LICENSE, "PASSPORT": PASSPORT, "ALIEN_REGISTRATION": ALIEN_CARD, "OTHER": OTHER_DOCUMENT,
+}
+
+
+def _code(value: str | None, codes: Mapping[str, str], what: str) -> str | None:
+    """FinCEN's code for a name such as OCC. The code itself is fine too."""
+    if value is None:
+        return None
+    clean = value.strip().upper().replace(" ", "_")
+    if clean in codes:
+        return codes[clean]
+    if clean in codes.values():
+        return clean
+    raise ValueError(f"{what} {value!r} is not known. Use one of: {', '.join(codes)}")
+
+
+def _strict_fields(kind: type[Any], data: Any, where: str) -> dict[str, Any]:
+    """The entries of a JSON object, or an error that names what is wrong with it."""
+    if not isinstance(data, Mapping):
+        raise ValueError(f"{where} must be a JSON object")
+    known = {entry.name for entry in fields(kind)}
+    unknown = sorted(str(key) for key in data if key not in known)
+    if unknown:
+        raise ValueError(f"Unknown {where} field(s) rejected: {unknown}")
+    for key, value in data.items():
+        if isinstance(value, float):
+            raise ValueError(f"Binary float rejected for {where}.{key}; use an exact string")
+    return {str(key): value for key, value in data.items() if value is not None}
+
+
+def _texts(kind: type[Any], given: Mapping[str, Any], where: str) -> dict[str, Any]:
+    """The plain text and yes-or-no entries of an object, each checked for its kind."""
+    found: dict[str, Any] = {}
+    for entry in fields(kind):
+        value = given.get(entry.name)
+        if value is None:
+            continue
+        if entry.type in ("str", "str | None"):
+            if isinstance(value, bool) or not isinstance(value, (str, int)):
+                raise ValueError(f"{where}.{entry.name} must be text in quotes")
+            found[entry.name] = str(value).strip()
+        elif entry.type in ("bool", "bool | None"):
+            if not isinstance(value, bool):
+                raise ValueError(f"{where}.{entry.name} must be true or false, without quotes")
+            found[entry.name] = value
+    return found
+
+
+@dataclass(frozen=True)
+class FilingAddress:
+    """An address as FinCEN takes it: one field for each part, two letters for the country, a code for the state."""
+
+    street: str | None = None
+    city: str | None = None
+    state: str | None = None
+    postal_code: str | None = None
+    country: str | None = None
+
+    @classmethod
+    def from_dict(cls, data: Any, where: str = "address") -> FilingAddress:
+        return data if isinstance(data, FilingAddress) else cls(**_texts(cls, _strict_fields(cls, data, where), where))
+
+
+_ADDRESS_UNKNOWNS = ("street", "city", "state", "postal_code", "country")
+_SUBJECT_UNKNOWNS = frozenset({
+    "last_name", "first_name", "address", *_ADDRESS_UNKNOWNS, "taxpayer_number", "document", "birth_date", "sex", "everything",
+})
+
+
+@dataclass(frozen=True)
+class SubjectDetails:
+    """What the bank knows about a subject and the transaction records do not hold (items 4 to 19 and 27 of the SAR).
+
+    `unknown` lists what the bank does not know. "address" stands for all five parts of it, "everything" for item 3b:
+    all critical subject information is unavailable. That list is the bank's statement to FinCEN.
+    """
+
+    last_name: str | None = None
+    first_name: str | None = None
+    middle_name: str | None = None
+    suffix: str | None = None
+    is_organization: bool | None = None
+    address: FilingAddress | None = None
+    taxpayer_number: str | None = None
+    taxpayer_number_type: str | None = None
+    document_type: str | None = None
+    document_number: str | None = None
+    document_country: str | None = None
+    document_state: str | None = None
+    document_description: str | None = None
+    birth_date: str | None = None
+    sex: str | None = None
+    no_account_involved: bool = False
+    unknown: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        strange = sorted(set(self.unknown) - _SUBJECT_UNKNOWNS)
+        if strange:
+            raise ValueError(f"'unknown' cannot name {strange}. It can name: {', '.join(sorted(_SUBJECT_UNKNOWNS))}")
+        given = {entry.name for entry in fields(self) if entry.name != "unknown" and getattr(self, entry.name) not in (None, False)}
+        if self.document_number or self.document_type:
+            given.add("document")
+        if self.address is not None:
+            given |= {part for part in _ADDRESS_UNKNOWNS if getattr(self.address, part)}
+        both = sorted(given & set(self.unknown))
+        if both or ("everything" in self.unknown and given - {"no_account_involved"}):
+            raise ValueError(f"given and also marked as unknown: {both or sorted(given - {'no_account_involved'})}")
+        if self.sex is not None and self.sex.upper() not in ("FEMALE", "MALE"):
+            raise ValueError("sex must be FEMALE or MALE, or stand in 'unknown'")
+        _code(self.taxpayer_number_type, TAXPAYER_NUMBER_CODES, "taxpayer_number_type")
+        _code(self.document_type, DOCUMENT_CODES, "document_type")
+
+    @classmethod
+    def from_dict(cls, data: Any, where: str = "subject") -> SubjectDetails:
+        if isinstance(data, SubjectDetails):
+            return data
+        given = _strict_fields(cls, data, where)
+        found = _texts(cls, given, where)
+        if "address" in given:
+            found["address"] = FilingAddress.from_dict(given["address"], f"{where}.address")
+        listed = given.get("unknown", ())
+        if not isinstance(listed, (list, tuple)) or not all(isinstance(entry, str) for entry in listed):
+            raise ValueError(f"{where}.unknown must be a list of field names")
+        return cls(**found, unknown=tuple(listed))
 
 
 @dataclass(frozen=True)
 class FilingInstitutionConfig:
-    """Institutional metadata required by FinCEN SAR XML 2.0 Party blocks (35/37/30/34)."""
+    """What the bank has to state once for all its filings, and about each subject.
+
+    Parties of the file: the transmitter (35) with its contact (37), the filing institution (30) with the office FinCEN
+    can call (8), the institution where the activity took place (34), and the subjects (33). A field that nobody filled in
+    stays out of the file and keeps it a draft; `efiling_readiness_issues` lists what is missing.
+    """
 
     transmitter_name: str = "ARGUS DRAFT TRANSMITTER (UNFILED)"
     transmitter_tin: str = "000000000"
     transmitter_contact_name: str = "BSA Compliance Officer"
+    transmitter_address: FilingAddress | None = None
+    transmitter_phone: str | None = None
+    # FinCEN gives every filer the same code for real filings. "TBSATEST" is the code for its test system.
+    transmitter_control_code: str = "PBSA8180"
     filing_institution_name: str = "ARGUS DRAFT INSTITUTION (UNFILED)"
     filing_institution_tin: str = "000000000"
+    filing_institution_tin_type: str = "EIN"
+    filing_institution_address: FilingAddress | None = None
+    filing_institution_regulator: str | None = None
+    filing_institution_type: str | None = None
+    filing_institution_subtype: str | None = None
+    filing_institution_type_description: str | None = None
+    contact_office_name: str = "ARGUS DRAFT CONTACT OFFICE (UNFILED)"
+    contact_office_phone: str | None = None
+    contact_office_phone_extension: str | None = None
     activity_institution_name: str = "ARGUS DRAFT BRANCH (UNFILED)"
+    # True when the activity took place at the filing institution itself: its details then count for both.
+    activity_at_filing_institution: bool = False
+    activity_institution_tin: str | None = None
+    activity_institution_tin_type: str = "EIN"
+    activity_institution_address: FilingAddress | None = None
+    activity_institution_regulator: str | None = None
+    activity_institution_type: str | None = None
+    activity_institution_subtype: str | None = None
+    activity_institution_type_description: str | None = None
     activity_institution_rssd: str | None = None
+    branch_address: FilingAddress | None = None
+    branch_rssd: str | None = None
+    no_branch_involved: bool = False
+    # The taxpayer number of each other bank that holds one of the subject's accounts, by its `bank_id` in the records.
+    account_bank_tins: Mapping[str, str] = field(default_factory=dict)
+    # What the bank knows about each subject, by the subject's id in the records.
+    subjects: Mapping[str, SubjectDetails] = field(default_factory=dict)
     filing_date_yyyymmdd: str | None = None
     is_continuing_activity: bool = False
     is_corrects_amends: bool = False
@@ -155,138 +345,115 @@ class FilingInstitutionConfig:
     activity_ip_addresses: tuple[FinCENIPAddressIndicator, ...] = ()
     cyber_event_indicators: tuple[FinCENCyberEventIndicator, ...] = ()
 
+    def __post_init__(self) -> None:
+        for name in ("filing_institution_regulator", "activity_institution_regulator"):
+            _code(getattr(self, name), REGULATOR_CODES, name)
+        for name in ("filing_institution_type", "activity_institution_type"):
+            _code(getattr(self, name), INSTITUTION_TYPE_CODES, name)
+        for name in ("filing_institution_tin_type", "activity_institution_tin_type"):
+            _code(getattr(self, name), TAXPAYER_NUMBER_CODES, name)
+
     def efiling_readiness_issues(self) -> tuple[str, ...]:
-        """Return concrete FinCEN BSA E-Filing submission-readiness blockers (placeholder TINs or unfiled draft names)."""
-        issues: list[str] = []
-        if _is_placeholder_tin(self.transmitter_tin):
-            issues.append(
-                f"Party 35 transmitter_tin ({self.transmitter_tin!r}) is a placeholder or non-9-digit TIN"
-            )
-        if _is_placeholder_tin(self.filing_institution_tin):
-            issues.append(
-                f"Party 30 filing_institution_tin ({self.filing_institution_tin!r}) is a placeholder or non-9-digit TIN"
-            )
-        if _has_placeholder_name_marker(self.transmitter_name):
-            issues.append(
-                f"Party 35 transmitter_name ({self.transmitter_name!r}) carries an unfiled draft placeholder"
-            )
-        if _has_placeholder_name_marker(self.filing_institution_name):
-            issues.append(
-                f"Party 30 filing_institution_name ({self.filing_institution_name!r}) carries an unfiled draft placeholder"
-            )
-        if _has_placeholder_name_marker(self.activity_institution_name):
-            issues.append(
-                f"Party 34 activity_institution_name ({self.activity_institution_name!r}) carries an unfiled draft placeholder"
-            )
-        return tuple(issues)
+        """What the bank's own part of the file still lacks before FinCEN would take it without a complaint."""
+        activity = ET.Element(_q("Activity"))
+        _write_institutions(_Writer(), activity, self)
+        return tuple(gap for label, party in labelled_parties(activity) for gap in party_gaps(party, label))
 
     def is_efiling_submission_ready(self) -> bool:
-        """Return True iff all mandatory Party 30/34/35 institutional identifiers are non-placeholder."""
+        """Return True iff nothing is missing in the bank's own part of the file. The subjects have their own part."""
         return len(self.efiling_readiness_issues()) == 0
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> FilingInstitutionConfig:
         """Strictly parse a `FilingInstitutionConfig` mapping, forbidding unknown keys and binary floats."""
-        if not isinstance(data, Mapping):
-            raise ValueError("FilingInstitutionConfig must be a JSON object")
-        allowed_keys = {
-            "transmitter_name",
-            "transmitter_tin",
-            "transmitter_contact_name",
-            "filing_institution_name",
-            "filing_institution_tin",
-            "activity_institution_name",
-            "activity_institution_rssd",
-            "filing_date_yyyymmdd",
-            "is_continuing_activity",
-            "is_corrects_amends",
-            "is_joint_report",
-            "prior_document_number",
-            "prior_cumulative_usd",
-            "activity_ip_addresses",
-            "cyber_event_indicators",
+        name = cls.__name__
+        given = _strict_fields(cls, data, name)
+        found = _texts(cls, given, name)
+        for key in ("transmitter_tin", "filing_institution_tin", "activity_institution_tin"):
+            if key in found:
+                found[key] = found[key].replace("-", "")
+        if "prior_cumulative_usd" in given:
+            found["prior_cumulative_usd"] = str(given["prior_cumulative_usd"])
+        for key in ("transmitter_address", "filing_institution_address", "activity_institution_address", "branch_address"):
+            if key in given:
+                found[key] = FilingAddress.from_dict(given[key], f"{name}.{key}")
+        for key in ("account_bank_tins", "subjects"):
+            if not isinstance(given.get(key, {}), Mapping):
+                raise ValueError(f"{name}.{key} must be a JSON object")
+        found["account_bank_tins"] = {str(bank): str(tin).replace("-", "") for bank, tin in given.get("account_bank_tins", {}).items()}
+        found["subjects"] = {
+            str(subject): SubjectDetails.from_dict(details, f"{name}.subjects.{subject}")
+            for subject, details in given.get("subjects", {}).items()
         }
-        unknown = sorted(set(data.keys()) - allowed_keys)
-        if unknown:
-            raise ValueError(f"Unknown FilingInstitutionConfig field(s) rejected: {unknown}")
+        found["activity_ip_addresses"] = tuple(map(_ip_indicator, _listed(given, "activity_ip_addresses")))
+        found["cyber_event_indicators"] = tuple(map(_cyber_indicator, _listed(given, "cyber_event_indicators")))
+        return cls(**found)
 
-        for k, v in data.items():
-            if isinstance(v, float):
-                raise ValueError(f"Binary float rejected for FilingInstitutionConfig.{k}; use an exact string")
 
-        ip_items: list[FinCENIPAddressIndicator] = []
-        raw_ips = data.get("activity_ip_addresses")
-        if raw_ips is not None:
-            if not isinstance(raw_ips, (list, tuple)):
-                raise ValueError("activity_ip_addresses must be a list")
-            for item in raw_ips:
-                if isinstance(item, str):
-                    ip_items.append(FinCENIPAddressIndicator(ip_address=validate_fincen_ip_address(item)))
-                elif isinstance(item, Mapping):
-                    ip_items.append(
-                        FinCENIPAddressIndicator(
-                            ip_address=validate_fincen_ip_address(str(item["ip_address"])),
-                            timestamp_utc=str(item["timestamp_utc"]) if item.get("timestamp_utc") else None,
-                        )
-                    )
-                else:
-                    raise ValueError(
-                        "activity_ip_addresses entries must be IP strings or {ip_address, timestamp_utc?} objects"
-                    )
+def sample_filing_details(bank_name: str, *subject_ids: str) -> dict[str, Any]:
+    """The details of an invented bank and its subjects, complete enough for a SAR that FinCEN's rules find nothing wrong with.
 
-        cyber_items: list[FinCENCyberEventIndicator] = []
-        raw_cyber = data.get("cyber_event_indicators")
-        if raw_cyber is not None:
-            if not isinstance(raw_cyber, (list, tuple)):
-                raise ValueError("cyber_event_indicators must be a list")
-            for item in raw_cyber:
-                if not isinstance(item, Mapping):
-                    raise ValueError("cyber_event_indicators entries must be JSON objects")
-                cyber_items.append(
-                    FinCENCyberEventIndicator(
-                        event_type_code=str(item["event_type_code"]),
-                        event_value_text=str(item["event_value_text"]),
-                        event_timestamp_utc=(
-                            str(item["event_timestamp_utc"]) if item.get("event_timestamp_utc") else None
-                        ),
-                        other_type_text=str(item["other_type_text"]) if item.get("other_type_text") else None,
-                    )
-                )
+    Every name, number and address is made up. The taxpayer number is the one FinCEN uses in its own examples.
+    """
+    address = {"street": "100 Example Street", "city": "Anytown", "state": "CA", "postal_code": "90001", "country": "US"}
+    return {
+        "transmitter_name": bank_name,
+        "transmitter_tin": "660623559",
+        "transmitter_address": address,
+        "transmitter_phone": "5305550100",
+        "transmitter_contact_name": "BSA Compliance Officer",
+        "filing_institution_name": bank_name,
+        "filing_institution_tin": "660623559",
+        "filing_institution_address": address,
+        "filing_institution_regulator": "OCC",
+        "filing_institution_type": "DEPOSITORY",
+        "contact_office_name": "BSA Department",
+        "contact_office_phone": "5305550101",
+        "activity_institution_name": bank_name,
+        "activity_at_filing_institution": True,
+        "no_branch_involved": True,
+        "subjects": {
+            subject_id: {
+                "is_organization": True,
+                "address": {**address, "street": "200 Example Street"},
+                "unknown": ["taxpayer_number", "document"],
+            }
+            for subject_id in subject_ids
+        },
+    }
 
-        defaults = cls()
-        return cls(
-            transmitter_name=str(data.get("transmitter_name", defaults.transmitter_name)),
-            transmitter_tin=str(data.get("transmitter_tin", defaults.transmitter_tin)).replace("-", ""),
-            transmitter_contact_name=str(
-                data.get("transmitter_contact_name", defaults.transmitter_contact_name)
-            ),
-            filing_institution_name=str(
-                data.get("filing_institution_name", defaults.filing_institution_name)
-            ),
-            filing_institution_tin=str(
-                data.get("filing_institution_tin", defaults.filing_institution_tin)
-            ).replace("-", ""),
-            activity_institution_name=str(
-                data.get("activity_institution_name", defaults.activity_institution_name)
-            ),
-            activity_institution_rssd=(
-                str(data["activity_institution_rssd"]) if data.get("activity_institution_rssd") else None
-            ),
-            filing_date_yyyymmdd=(
-                str(data["filing_date_yyyymmdd"]) if data.get("filing_date_yyyymmdd") else None
-            ),
-            is_continuing_activity=bool(data.get("is_continuing_activity", False)),
-            is_corrects_amends=bool(data.get("is_corrects_amends", False)),
-            is_joint_report=bool(data.get("is_joint_report", False)),
-            prior_document_number=(
-                str(data["prior_document_number"]) if data.get("prior_document_number") else None
-            ),
-            prior_cumulative_usd=(
-                str(data["prior_cumulative_usd"]) if data.get("prior_cumulative_usd") is not None else None
-            ),
-            activity_ip_addresses=tuple(ip_items),
-            cyber_event_indicators=tuple(cyber_items),
+
+def _listed(given: Mapping[str, Any], key: str) -> Sequence[Any]:
+    entries = given.get(key, ())
+    if not isinstance(entries, (list, tuple)):
+        raise ValueError(f"{key} must be a list")
+    return entries
+
+
+def _ip_indicator(entry: Any) -> FinCENIPAddressIndicator:
+    if isinstance(entry, FinCENIPAddressIndicator):
+        return entry
+    if isinstance(entry, str):
+        return FinCENIPAddressIndicator(ip_address=validate_fincen_ip_address(entry))
+    if isinstance(entry, Mapping):
+        return FinCENIPAddressIndicator(
+            ip_address=validate_fincen_ip_address(str(entry["ip_address"])),
+            timestamp_utc=str(entry["timestamp_utc"]) if entry.get("timestamp_utc") else None,
         )
+    raise ValueError("activity_ip_addresses entries must be IP strings or {ip_address, timestamp_utc?} objects")
+
+
+def _cyber_indicator(entry: Any) -> FinCENCyberEventIndicator:
+    if isinstance(entry, FinCENCyberEventIndicator):
+        return entry
+    if not isinstance(entry, Mapping):
+        raise ValueError("cyber_event_indicators entries must be JSON objects")
+    return FinCENCyberEventIndicator(
+        event_type_code=str(entry["event_type_code"]),
+        event_value_text=str(entry["event_value_text"]),
+        event_timestamp_utc=str(entry["event_timestamp_utc"]) if entry.get("event_timestamp_utc") else None,
+        other_type_text=str(entry["other_type_text"]) if entry.get("other_type_text") else None,
+    )
 
 
 def load_filing_institution_config(
@@ -321,6 +488,7 @@ class FinCENCompilationResult:
     cumulative_whole_dollar_usd: str | None = None
     filing_readiness: FinCENFilingReadiness = "DRAFT_PLACEHOLDER_TIN"
     placeholder_warnings: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
 
     def reconciliation_metadata(self) -> dict[str, Any]:
         meta: dict[str, Any] = {
@@ -334,6 +502,8 @@ class FinCENCompilationResult:
         }
         if self.placeholder_warnings:
             meta["placeholder_warnings"] = list(self.placeholder_warnings)
+        if self.notes:
+            meta["notes"] = list(self.notes)
         if self.fx_conversions:
             meta["fx_conversions"] = {k: dict(v) for k, v in sorted(self.fx_conversions.items())}
         if self.unconverted_currencies:
@@ -419,6 +589,13 @@ def compute_fincen_usd_total(
 
 @dataclass(frozen=True)
 class FinCENXMLValidationResult:
+    """`errors` are breaks of FinCEN's schema or rules, or differences from the bank's records.
+
+    `placeholder_warnings` is what a person still has to add before the file can be filed, `notes` what FinCEN takes as it
+    is although a person may want to look at it. `filing_readiness` is EFILING_SUBMISSION_READY only when the first two
+    lists are empty.
+    """
+
     valid: bool
     errors: list[str] = field(default_factory=list)
     party_type_codes: list[str] = field(default_factory=list)
@@ -427,6 +604,7 @@ class FinCENXMLValidationResult:
     narrative_total_chars: int = 0
     filing_readiness: FinCENFilingReadiness = "DRAFT_PLACEHOLDER_TIN"
     placeholder_warnings: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -438,6 +616,7 @@ class FinCENXMLValidationResult:
             "narrative_total_chars": self.narrative_total_chars,
             "filing_readiness": self.filing_readiness,
             "placeholder_warnings": list(self.placeholder_warnings),
+            "notes": list(self.notes),
         }
 
 
@@ -448,20 +627,323 @@ def fincen_whole_dollar_ceiling(exact_amount: Decimal) -> Decimal:
     return exact_amount.to_integral_value(rounding=ROUND_CEILING)
 
 
+_UNPRINTABLE = "\x00-\x1f\x7f-\x9f\u2028\u2029"
+_LINE_BREAKS = re.compile(f" *[{_UNPRINTABLE}][ {_UNPRINTABLE}]*")
+
+
+def _one_line(text: str) -> str:
+    """The text without line breaks, tabs and spaces around it. FinCEN's guide (section 3.2) allows none of them."""
+    return _LINE_BREAKS.sub(" ", text).strip()
+
+
 def chunk_narrative_for_fincen(narrative: str) -> list[str]:
-    """Split narrative into <=5 blocks of <=4,000 characters each per FinCEN SAR XML 2.0 spec."""
-    text = narrative.strip()
+    """The narrative on one line, in at most 5 blocks of at most 4,000 characters each. Put together, nothing is lost.
+
+    No block may start or end with a space, so a cut that would fall on a space moves back into the word before it.
+    """
+    text = _one_line(narrative)
     if not text:
         raise ValueError("FinCEN SAR narrative cannot be empty")
     if len(text) > MAX_NARRATIVE_TOTAL_CHARS:
         raise ValueError(
             f"Narrative length ({len(text)}) exceeds FinCEN SAR XML 2.0 limit ({MAX_NARRATIVE_TOTAL_CHARS} chars)"
         )
-    return [text[i : i + MAX_NARRATIVE_BLOCK_CHARS] for i in range(0, len(text), MAX_NARRATIVE_BLOCK_CHARS)]
+    blocks: list[str] = []
+    while text:
+        end = min(len(text), MAX_NARRATIVE_BLOCK_CHARS)
+        while 0 < end < len(text) and " " in text[end - 1 : end + 1]:
+            end -= 1
+        if end == 0 or len(blocks) == MAX_NARRATIVE_BLOCKS:
+            raise ValueError(f"The narrative does not fit into {MAX_NARRATIVE_BLOCKS} blocks; shorten it by a few words")
+        blocks.append(text[:end])
+        text = text[end:]
+    return blocks
 
 
 def _q(tag: str) -> str:
     return f"{{{FINCEN_NS}}}{tag}"
+
+
+class _Writer:
+    """Adds the numbered groups of the file. FinCEN wants every number to stand once in the whole file."""
+
+    def __init__(self) -> None:
+        self.last = 0
+
+    def group(self, parent: ET.Element, name: str) -> ET.Element:
+        self.last += 1
+        return ET.SubElement(parent, _q(name), {"SeqNum": str(self.last)})
+
+
+def _put(parent: ET.Element, name: str, value: str | None) -> None:
+    """Write one field. Without a value the field stays out of the file."""
+    clean = _one_line(value or "")
+    if clean:
+        ET.SubElement(parent, _q(name)).text = clean
+
+
+def _mark(parent: ET.Element, name: str, yes: bool) -> None:
+    _put(parent, name, "Y" if yes else None)
+
+
+def _name_text(name: str | None) -> str:
+    clean = _one_line(name or "")
+    if len(clean) > MAX_FINCEN_NAME_CHARS:
+        raise ValueError(f"The name {clean[:40]!r}… has {len(clean)} characters; FinCEN takes at most {MAX_FINCEN_NAME_CHARS}")
+    return clean
+
+
+def _party(writer: _Writer, activity: ET.Element, kind: str) -> ET.Element:
+    party = writer.group(activity, "Party")
+    _put(party, "ActivityPartyTypeCode", kind)
+    return party
+
+
+def _write_name(writer: _Writer, party: ET.Element, name: str | None) -> None:
+    group = writer.group(party, "PartyName")
+    _put(group, "PartyNameTypeCode", "L")
+    _put(group, "RawPartyFullName", _name_text(name))
+
+
+def _write_address(writer: _Writer, party: ET.Element, address: FilingAddress | None, unknown: frozenset[str] = frozenset()) -> None:
+    if address is None and not unknown:
+        return
+    given = address or FilingAddress()
+    group = writer.group(party, "Address")
+    _mark(group, "CityUnknownIndicator", "city" in unknown)
+    _mark(group, "CountryCodeUnknownIndicator", "country" in unknown)
+    _put(group, "RawCityText", given.city)
+    _put(group, "RawCountryCodeText", (given.country or "").upper())
+    _put(group, "RawStateCodeText", (given.state or "").upper())
+    _put(group, "RawStreetAddress1Text", given.street)
+    _put(group, "RawZIPCode", re.sub(r"[\s.-]", "", given.postal_code or "").upper())
+    _mark(group, "StateCodeUnknownIndicator", "state" in unknown)
+    _mark(group, "StreetAddressUnknownIndicator", "street" in unknown)
+    _mark(group, "ZIPCodeUnknownIndicator", "postal_code" in unknown)
+
+
+def _write_phone(writer: _Writer, party: ET.Element, number: str | None, extension: str | None = None) -> None:
+    digits = re.sub(r"[\s().+/-]", "", number or "")
+    if digits:
+        group = writer.group(party, "PhoneNumber")
+        _put(group, "PhoneNumberExtensionText", extension)
+        _put(group, "PhoneNumberText", digits)
+
+
+def _write_number(writer: _Writer, party: ET.Element, number: str | None, code: str | None) -> None:
+    clean = re.sub(r"[\s.-]", "", number or "")
+    if clean:
+        group = writer.group(party, "PartyIdentification")
+        _put(group, "PartyIdentificationNumberText", clean)
+        _put(group, "PartyIdentificationTypeCode", code)
+
+
+def _write_institution_type(writer: _Writer, party: ET.Element, kind: str | None, subtype: str | None, description: str | None) -> None:
+    if kind is None:
+        return
+    group = writer.group(party, "OrganizationClassificationTypeSubtype")
+    _put(group, "OrganizationSubtypeID", subtype)
+    _put(group, "OrganizationTypeID", kind)
+    _put(group, "OtherOrganizationSubTypeText", description if (subtype or "").endswith("999") else None)
+    _put(group, "OtherOrganizationTypeText", description if kind == INSTITUTION_TYPE_CODES["OTHER"] else None)
+
+
+def _write_institutions(writer: _Writer, activity: ET.Element, inst: FilingInstitutionConfig) -> None:
+    """The transmitter, its contact, the filing institution, its contact office and the institution of the activity."""
+    party = _party(writer, activity, TRANSMITTER)
+    _write_name(writer, party, inst.transmitter_name)
+    _write_address(writer, party, inst.transmitter_address)
+    _write_phone(writer, party, inst.transmitter_phone)
+    _write_number(writer, party, inst.transmitter_tin, TIN)
+    _write_number(writer, party, inst.transmitter_control_code, CONTROL_CODE)
+
+    _write_name(writer, _party(writer, activity, CONTACT), inst.transmitter_contact_name)
+
+    party = _party(writer, activity, FILER)
+    _put(party, "PrimaryRegulatorTypeCode", _code(inst.filing_institution_regulator, REGULATOR_CODES, "regulator"))
+    _write_name(writer, party, inst.filing_institution_name)
+    _write_address(writer, party, inst.filing_institution_address)
+    _write_number(
+        writer, party, inst.filing_institution_tin, _code(inst.filing_institution_tin_type, TAXPAYER_NUMBER_CODES, "TIN type")
+    )
+    _write_institution_type(
+        writer, party, _code(inst.filing_institution_type, INSTITUTION_TYPE_CODES, "institution type"),
+        inst.filing_institution_subtype, inst.filing_institution_type_description,
+    )
+
+    party = _party(writer, activity, OFFICE)
+    _write_name(writer, party, inst.contact_office_name)
+    _write_phone(writer, party, inst.contact_office_phone, inst.contact_office_phone_extension)
+
+    place = _place(inst)
+    party = _party(writer, activity, PLACE)
+    _mark(party, "NoBranchActivityInvolvedIndicator", inst.no_branch_involved)
+    _put(party, "PrimaryRegulatorTypeCode", _code(place.regulator, REGULATOR_CODES, "regulator"))
+    _write_name(writer, party, inst.activity_institution_name)
+    _write_address(writer, party, place.address)
+    _write_number(writer, party, place.tin, _code(place.tin_type, TAXPAYER_NUMBER_CODES, "TIN type"))
+    _write_number(writer, party, inst.activity_institution_rssd, RSSD)
+    _write_institution_type(
+        writer, party, _code(place.kind, INSTITUTION_TYPE_CODES, "institution type"), place.subtype, place.description
+    )
+    if inst.branch_address is not None:
+        branch = _party(writer, writer.group(party, "PartyAssociation"), BRANCH)
+        _write_address(writer, branch, inst.branch_address)
+        _write_number(writer, branch, inst.branch_rssd, RSSD)
+
+
+@dataclass(frozen=True)
+class _Place:
+    """The details of the institution where the activity took place."""
+
+    tin: str | None
+    tin_type: str
+    address: FilingAddress | None
+    regulator: str | None
+    kind: str | None
+    subtype: str | None
+    description: str | None
+
+
+def _place(inst: FilingInstitutionConfig) -> _Place:
+    own = _Place(
+        inst.activity_institution_tin, inst.activity_institution_tin_type, inst.activity_institution_address,
+        inst.activity_institution_regulator, inst.activity_institution_type, inst.activity_institution_subtype,
+        inst.activity_institution_type_description,
+    )
+    if not inst.activity_at_filing_institution:
+        return own
+    if any((own.tin, own.address, own.regulator, own.kind, own.subtype, own.description)):
+        raise ValueError(
+            "activity_at_filing_institution means that the filing institution's details count for both. "
+            "Leave out the activity_institution fields other than the name and the RSSD number, or set it to false"
+        )
+    return _Place(
+        inst.filing_institution_tin, inst.filing_institution_tin_type, inst.filing_institution_address,
+        inst.filing_institution_regulator, inst.filing_institution_type, inst.filing_institution_subtype,
+        inst.filing_institution_type_description,
+    )
+
+
+def _words(text: str) -> set[str]:
+    plain = "".join(char for char in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(char))
+    return set(re.findall(r"[^\W_]+", plain))
+
+
+def _write_subject(
+    writer: _Writer,
+    activity: ET.Element,
+    entity: EntityRecord | None,
+    details: SubjectDetails,
+    wallets: Sequence[str],
+    accounts_by_tin: Mapping[str, Sequence[str]],
+) -> None:
+    """One subject (Part I of the SAR). What nobody stated stays out, and `fincen_rules` then lists it as missing."""
+    if details.last_name and entity is not None and not _words(details.last_name) & _words(entity.name):
+        raise ValueError(f"The details for {entity.id} name somebody else than the records do; no SAR may name the wrong subject")
+    unknown = frozenset(details.unknown)
+    nobody_known = "everything" in unknown
+    organization = (
+        details.is_organization if details.is_organization is not None else entity is not None and entity.entity_type == "BUSINESS"
+    ) and not nobody_known
+    person = not organization and not nobody_known
+    sex = (details.sex or "").upper()
+
+    party = _party(writer, activity, SUBJECT)
+    _mark(party, "AllCriticalSubjectInformationUnavailableIndicator", nobody_known)
+    _mark(party, "BirthDateUnknownIndicator", person and "birth_date" in unknown)
+    _mark(party, "FemaleGenderIndicator", sex == "FEMALE")
+    _put(party, "IndividualBirthDateText", (details.birth_date or "").replace("-", ""))
+    _mark(party, "MaleGenderIndicator", sex == "MALE")
+    _mark(party, "NoKnownAccountInvolvedIndicator", details.no_account_involved)
+    _mark(party, "PartyAsEntityOrganizationIndicator", organization)
+    _mark(party, "UnknownGenderIndicator", person and "sex" in unknown)
+
+    last_name = details.last_name or (entity.name if entity is not None and "last_name" not in unknown else None)
+    if not nobody_known and (last_name or "last_name" in unknown):
+        name = writer.group(party, "PartyName")
+        _mark(name, "EntityLastNameUnknownIndicator", "last_name" in unknown)
+        _mark(name, "FirstNameUnknownIndicator", person and "first_name" in unknown)
+        _put(name, "PartyNameTypeCode", "L")
+        _put(name, "RawEntityIndividualLastName", _name_text(last_name))
+        _put(name, "RawIndividualFirstName", details.first_name)
+        _put(name, "RawIndividualMiddleName", details.middle_name)
+        _put(name, "RawIndividualNameSuffixText", details.suffix)
+    _write_address(
+        writer, party, details.address, frozenset(_ADDRESS_UNKNOWNS) if "address" in unknown else unknown & set(_ADDRESS_UNKNOWNS)
+    )
+    number_type = _code(details.taxpayer_number_type, TAXPAYER_NUMBER_CODES, "taxpayer_number_type")
+    _write_number(writer, party, details.taxpayer_number, number_type or (EIN if organization else SSN))
+    if "taxpayer_number" in unknown:
+        _mark(writer.group(party, "PartyIdentification"), "TINUnknownIndicator", True)
+    if details.document_number or details.document_type:
+        paper = writer.group(party, "PartyIdentification")
+        _put(paper, "OtherIssuerCountryText", (details.document_country or "").upper())
+        _put(paper, "OtherIssuerStateText", (details.document_state or "").upper())
+        _put(paper, "OtherPartyIdentificationTypeText", details.document_description)
+        _put(paper, "PartyIdentificationNumberText", re.sub(r"[\s.-]", "", details.document_number or ""))
+        _put(paper, "PartyIdentificationTypeCode", _code(details.document_type, DOCUMENT_CODES, "document_type"))
+    if "document" in unknown:
+        _mark(writer.group(party, "PartyIdentification"), "IdentificationPresentUnknownIndicator", True)
+    for wallet in wallets:
+        electronic = writer.group(party, "ElectronicAddress")
+        _put(electronic, "ElectronicAddressText", wallet)
+        _put(electronic, "ElectronicAddressTypeCode", "U")
+    if accounts_by_tin:
+        link = writer.group(party, "PartyAccountAssociation")
+        _put(link, "PartyAccountAssociationTypeCode", "7")
+        for tin, numbers in accounts_by_tin.items():
+            bank = _party(writer, link, HOLDER)
+            _write_number(writer, bank, tin, TIN)
+            for number in numbers:
+                account = writer.group(bank, "Account")
+                _put(account, "AccountNumberText", number)
+                _put(writer.group(account, "PartyAccountAssociation"), "PartyAccountAssociationTypeCode", "5")
+
+
+def _sorted_accounts(
+    account_ids: Sequence[str], ledger: CanonicalLedger, inst: FilingInstitutionConfig
+) -> tuple[list[str], dict[str, list[str]]]:
+    """The subject's wallets, and the accounts by the taxpayer number of the bank that holds them ("" when not known)."""
+    wallets: list[str] = []
+    accounts: dict[str, list[str]] = {}
+    for raw_id in account_ids:
+        clean = raw_id.strip()
+        if is_digital_wallet_address(clean):
+            if len(clean) > MAX_FINCEN_ELECTRONIC_ADDRESS_CHARS:
+                raise ValueError(
+                    f"Digital wallet address exceeds FinCEN ElectronicAddress limit ({MAX_FINCEN_ELECTRONIC_ADDRESS_CHARS} chars)"
+                )
+            wallets.append(clean)
+            continue
+        if len(clean) > MAX_FINCEN_ACCOUNT_NUMBER_CHARS:
+            raise ValueError(
+                f"Account identifier {clean!r} ({len(clean)} chars) exceeds FinCEN SAR XML 2.0 "
+                f"40-char AccountNumberText limit; silent truncation is forbidden"
+            )
+        record = ledger.accounts.get(raw_id)
+        other_bank = record.bank_id if record is not None else None
+        # An account without a bank id is one of the bank's own. For another bank ARGUS never guesses the number.
+        tin = _place(inst).tin if other_bank is None else inst.account_bank_tins.get(other_bank)
+        accounts.setdefault(tin or "", []).append(clean)
+    return wallets, accounts
+
+
+def _boxes_to_check(typologies: Sequence[str]) -> list[tuple[str, str, str | None]]:
+    """Type, subtype and description under items 32 to 42. FinCEN takes each subtype once."""
+    boxes: dict[tuple[str, str], list[str]] = {}
+    for typology in typologies or ["OTHER_SUSPICIOUS"]:
+        box = TYPOLOGY_TO_FINCEN_CLASSIFICATION.get(typology.upper(), _OTHER_ACTIVITY)
+        words = boxes.setdefault(box, [])
+        if typology.upper() not in TYPOLOGY_TO_FINCEN_CLASSIFICATION:
+            words.append(_one_line(typology.replace("_", " ")).lower())
+    found = []
+    for (kind, subtype), words in boxes.items():
+        description = "; ".join(dict.fromkeys(filter(None, words)))
+        if subtype.endswith("999") and not 0 < len(description) <= 50:
+            description = "Described in the narrative"
+        found.append((kind, subtype, description or None))
+    return found
 
 
 def compile_fincen_sar_xml(
@@ -511,21 +993,9 @@ def compile_fincen_sar_xml(
         if ledger.eligibility(eid)[0]
     ]
     dts = sorted(parse_utc_timestamp(tx.event_at) for tx in eligible_txs)
-    today_yyyymmdd = inst.filing_date_yyyymmdd or datetime.now(UTC).strftime("%Y%m%d")
+    today_yyyymmdd = inst.filing_date_yyyymmdd or fincen_today().strftime("%Y%m%d")
     from_yyyymmdd = dts[0].strftime("%Y%m%d") if dts else today_yyyymmdd
     to_yyyymmdd = dts[-1].strftime("%Y%m%d") if dts else today_yyyymmdd
-
-    # Deduplicated FinCEN classifications
-    seen_pairs: set[tuple[str, str]] = set()
-    classifications: list[tuple[str, str]] = []
-    for typ in proposal.typologies or ["OTHER_SUSPICIOUS"]:
-        pair = TYPOLOGY_TO_FINCEN_CLASSIFICATION.get(typ.upper(), ("12", "1299"))
-        if pair not in seen_pairs:
-            seen_pairs.add(pair)
-            classifications.append(pair)
-    if not classifications:
-        classifications.append(("12", "1299"))
-
     narrative_chunks = chunk_narrative_for_fincen(narrative_text)
 
     # Resolve strict Subject Party 33 entities BEFORE emitting batch root so @PartyCount is exact.
@@ -557,24 +1027,20 @@ def compile_fincen_sar_xml(
                 )
             subject_id_set.add(cid)
 
-    candidate_subject_ids = sorted(subject_id_set)
-    subject_entities = [ledger.entities[eid] for eid in candidate_subject_ids if eid in ledger.entities]
-    exact_party_count = 4 + (len(subject_entities) if subject_entities else 1)
+    subject_entities = [ledger.entities[eid] for eid in sorted(subject_id_set) if eid in ledger.entities]
 
     root = ET.Element(
         _q("EFilingBatchXML"),
         {
-            f"{{{XSI_NS}}}schemaLocation": FINCEN_SCHEMA_LOCATION,
-            "SeqNum": "1",
-            "ActivityCount": "1",
             "TotalAmount": decimal_string(rounded_usd),
-            "PartyCount": str(exact_party_count),
+            "PartyCount": str(len(subject_entities) or 1),  # FinCEN counts the subjects, not all parties
+            "ActivityCount": "1",
             "ActivityAttachmentCount": "0",
             "AttachmentCount": "0",
+            f"{{{XSI_NS}}}schemaLocation": FINCEN_SCHEMA_LOCATION,
         },
     )
-    form_code = ET.SubElement(root, _q("FormTypeCode"))
-    form_code.text = "SARX"
+    _put(root, "FormTypeCode", "SARX")
 
     needs_prior_doc = inst.is_continuing_activity or inst.is_corrects_amends
     resolved_prior_doc: str | None = None
@@ -621,204 +1087,91 @@ def compile_fincen_sar_xml(
     elif inst.prior_cumulative_usd is not None:
         raise ValueError("prior_cumulative_usd is only valid when is_continuing_activity=True")
 
-    activity = ET.SubElement(root, _q("Activity"), {"SeqNum": "2"})
-    if resolved_prior_doc is not None:
-        prior_el = ET.SubElement(activity, _q("EFilingPriorDocumentNumber"))
-        prior_el.text = resolved_prior_doc
-    filing_date = ET.SubElement(activity, _q("FilingDateText"))
-    filing_date.text = today_yyyymmdd
+    writer = _Writer()
+    activity = writer.group(root, "Activity")
+    _put(activity, "EFilingPriorDocumentNumber", resolved_prior_doc)
+    _put(activity, "FilingDateText", today_yyyymmdd)
+    kind_of_report = writer.group(activity, "ActivityAssociation")
+    _mark(kind_of_report, "ContinuingActivityReportIndicator", inst.is_continuing_activity)
+    _mark(kind_of_report, "CorrectsAmendsPriorReportIndicator", inst.is_corrects_amends)
+    _mark(kind_of_report, "InitialReportIndicator", not needs_prior_doc)
+    _mark(kind_of_report, "JointReportIndicator", inst.is_joint_report)
 
-    # Strict FinCEN SAR XML 2.0 <ActivityAssociation> XSD alphabetical sequence (active "Y" indicators only)
-    assoc = ET.SubElement(activity, _q("ActivityAssociation"), {"SeqNum": "3"})
-    if inst.is_continuing_activity:
-        cont_ind = ET.SubElement(assoc, _q("ContinuingActivityReportIndicator"))
-        cont_ind.text = "Y"
-    if inst.is_corrects_amends:
-        corr_ind = ET.SubElement(assoc, _q("CorrectsAmendsPriorReportIndicator"))
-        corr_ind.text = "Y"
-    if not inst.is_continuing_activity and not inst.is_corrects_amends:
-        init_ind = ET.SubElement(assoc, _q("InitialReportIndicator"))
-        init_ind.text = "Y"
-    if inst.is_joint_report:
-        joint_ind = ET.SubElement(assoc, _q("JointReportIndicator"))
-        joint_ind.text = "Y"
-
-    seq = 4
-
-    emitted_wallets: list[str] = []
-
-    def _add_party(party_type: str, legal_name: str, *, entity_ind: bool = True, tin: str | None = None, accounts: list[str] | None = None) -> None:
-        nonlocal seq
-        party = ET.SubElement(activity, _q("Party"), {"SeqNum": str(seq)})
-        seq += 1
-        ptc = ET.SubElement(party, _q("ActivityPartyTypeCode"))
-        ptc.text = party_type
-        if entity_ind:
-            ind = ET.SubElement(party, _q("IndividualEntityIndicator"))
-            ind.text = "Y"
-        pname = ET.SubElement(party, _q("PartyName"), {"SeqNum": str(seq)})
-        seq += 1
-        pntc = ET.SubElement(pname, _q("PartyNameTypeCode"))
-        pntc.text = "L"  # Legal Name (strictly 1 per Party per FinCEN XML 2.0)
-        raw_name = ET.SubElement(pname, _q("RawPartyFullName"))
-        raw_name.text = legal_name[:150]
-        if tin:
-            pid = ET.SubElement(party, _q("PartyIdentification"), {"SeqNum": str(seq)})
-            seq += 1
-            pid_type = ET.SubElement(pid, _q("PartyIdentificationTypeCode"))
-            pid_type.text = "4"  # TIN
-            pid_num = ET.SubElement(pid, _q("PartyIdentificationNumberText"))
-            pid_num.text = tin
-        if accounts:
-            wallet_ids: list[str] = []
-            bank_acct_ids: list[str] = []
-            for aid in accounts:
-                clean_aid = aid.strip()
-                if is_digital_wallet_address(clean_aid):
-                    if len(clean_aid) > MAX_FINCEN_ELECTRONIC_ADDRESS_CHARS:
-                        raise ValueError(
-                            f"Digital wallet address exceeds FinCEN ElectronicAddress limit ({MAX_FINCEN_ELECTRONIC_ADDRESS_CHARS} chars)"
-                        )
-                    wallet_ids.append(clean_aid)
-                else:
-                    if len(clean_aid) > MAX_FINCEN_ACCOUNT_NUMBER_CHARS:
-                        raise ValueError(
-                            f"Account identifier {clean_aid!r} ({len(clean_aid)} chars) exceeds FinCEN SAR XML 2.0 "
-                            f"40-char AccountNumberText limit; silent truncation is forbidden"
-                        )
-                    bank_acct_ids.append(clean_aid)
-            # Emit lossless ElectronicAddress (type 'U') for 42-char EVM / CVC wallets before Account elements
-            for wid in wallet_ids:
-                eaddr = ET.SubElement(party, _q("ElectronicAddress"), {"SeqNum": str(seq)})
-                seq += 1
-                etype = ET.SubElement(eaddr, _q("ElectronicAddressTypeCode"))
-                etype.text = "U"
-                etext = ET.SubElement(eaddr, _q("ElectronicAddressText"))
-                etext.text = wid
-                if wid not in emitted_wallets:
-                    emitted_wallets.append(wid)
-            for aid in bank_acct_ids:
-                acct_el = ET.SubElement(party, _q("Account"), {"SeqNum": str(seq)})
-                seq += 1
-                acct_num = ET.SubElement(acct_el, _q("AccountNumberText"))
-                acct_num.text = aid
-                if party_type == "33":
-                    paa = ET.SubElement(acct_el, _q("PartyAccountAssociation"), {"SeqNum": str(seq)})
-                    seq += 1
-                    paa_code = ET.SubElement(paa, _q("PartyAccountAssociationTypeCode"))
-                    paa_code.text = "7"  # Part I Item 27 Subject-to-Account association
-
-    # Mandatory FinCEN Party blocks: 35 Transmitter, 37 Contact, 30 Filing Inst, 34 Activity Inst
-    _add_party("35", inst.transmitter_name, entity_ind=True, tin=inst.transmitter_tin)
-    _add_party("37", inst.transmitter_contact_name, entity_ind=False)
-    _add_party("30", inst.filing_institution_name, entity_ind=True, tin=inst.filing_institution_tin)
-    _add_party("34", inst.activity_institution_name, entity_ind=True)
+    _write_institutions(writer, activity, inst)
 
     # Subject Party blocks (ActivityPartyTypeCode = 33), filtered to relationships active in [dts[0], dts[-1]]
-    if subject_entities:
-        for ent in subject_entities:
-            active_rels = (
-                ledger.active_relationships_in_window(dts[0], dts[-1], entity_id=ent.id, inclusive_end=True)
-                if dts
-                else [rel for rel in ledger.relationships if rel.entity_id == ent.id]
-            )
-            owned_accounts = sorted({
-                rel.account_id for rel in active_rels
-                if not proposal.cited_account_ids or rel.account_id in proposal.cited_account_ids
-            })
-            _add_party(
-                "33",
-                ent.name,
-                entity_ind=(ent.entity_type != "PERSON"),
-                accounts=owned_accounts or None,
-            )
-    else:
-        _add_party(
-            "33",
-            f"Subject Account {proposal.subject_id}",
-            entity_ind=True,
-            accounts=[proposal.subject_id] if proposal.subject_id in ledger.accounts else None,
+    emitted_wallets: list[str] = []
+    for entity in subject_entities:
+        active_rels = (
+            ledger.active_relationships_in_window(dts[0], dts[-1], entity_id=entity.id, inclusive_end=True)
+            if dts
+            else [rel for rel in ledger.relationships if rel.entity_id == entity.id]
         )
+        owned_accounts = sorted({
+            rel.account_id for rel in active_rels
+            if not proposal.cited_account_ids or rel.account_id in proposal.cited_account_ids
+        })
+        wallets, accounts = _sorted_accounts(owned_accounts, ledger, inst)
+        _write_subject(writer, activity, entity, inst.subjects.get(entity.id, SubjectDetails()), wallets, accounts)
+        emitted_wallets.extend(wallet for wallet in wallets if wallet not in emitted_wallets)
+    if not subject_entities:
+        # The records know only an account number, not who owns it. A person has to say who it is, or that nobody knows.
+        known = [proposal.subject_id] if proposal.subject_id in ledger.accounts else []
+        emitted_wallets, accounts = _sorted_accounts(known, ledger, inst)
+        details = inst.subjects.get(proposal.subject_id, SubjectDetails())
+        _write_subject(writer, activity, None, details, emitted_wallets, accounts)
 
-    # SuspiciousActivity sibling container in strict FinCEN SAR XML 2.0 XSD child sequence:
-    # AmountUnknownIndicator -> CumulativeTotalViolationAmountText -> SuspiciousActivityFromDateText -> SuspiciousActivityToDateText -> TotalSuspiciousAmountText -> SuspiciousActivityClassification
-    susp = ET.SubElement(activity, _q("SuspiciousActivity"), {"SeqNum": str(seq)})
-    seq += 1
-    if rounded_usd <= 0:
-        no_amt = ET.SubElement(susp, _q("AmountUnknownIndicator"))
-        no_amt.text = "Y"
+    suspicion = writer.group(activity, "SuspiciousActivity")
+    _mark(suspicion, "AmountUnknownIndicator", rounded_usd <= 0)
     if inst.is_continuing_activity and cumulative_whole_usd is not None and cumulative_whole_usd > 0:
-        cum_el = ET.SubElement(susp, _q("CumulativeTotalViolationAmountText"))
-        cum_el.text = decimal_string(cumulative_whole_usd)
-    from_el = ET.SubElement(susp, _q("SuspiciousActivityFromDateText"))
-    from_el.text = from_yyyymmdd
-    to_el = ET.SubElement(susp, _q("SuspiciousActivityToDateText"))
-    to_el.text = to_yyyymmdd
+        _put(suspicion, "CumulativeTotalViolationAmountText", decimal_string(cumulative_whole_usd))
+    _put(suspicion, "SuspiciousActivityFromDateText", from_yyyymmdd)
+    _put(suspicion, "SuspiciousActivityToDateText", to_yyyymmdd)
     if rounded_usd > 0:
-        amt_el = ET.SubElement(susp, _q("TotalSuspiciousAmountText"))
-        amt_el.text = decimal_string(rounded_usd)
-
+        _put(suspicion, "TotalSuspiciousAmountText", decimal_string(rounded_usd))
     class_meta: list[dict[str, str]] = []
-    for type_id, subtype_id in classifications:
-        cls_el = ET.SubElement(susp, _q("SuspiciousActivityClassification"), {"SeqNum": str(seq)})
-        seq += 1
-        t_el = ET.SubElement(cls_el, _q("SuspiciousActivityTypeID"))
-        t_el.text = type_id
-        st_el = ET.SubElement(cls_el, _q("SuspiciousActivitySubtypeID"))
-        st_el.text = subtype_id
-        class_meta.append({"type_id": type_id, "subtype_id": subtype_id})
+    for type_id, subtype_id, description in _boxes_to_check(proposal.typologies):
+        box = writer.group(suspicion, "SuspiciousActivityClassification")
+        _put(box, "OtherSuspiciousActivityTypeText", description)
+        _put(box, "SuspiciousActivitySubtypeID", subtype_id)
+        _put(box, "SuspiciousActivityTypeID", type_id)
+        class_meta.append({"type_id": type_id, "subtype_id": subtype_id, "meaning": description or ACTIVITY_SUBTYPES[subtype_id]})
 
-    # Optional structured ActivityIPAddress & CyberEventIndicators (strict FinCEN SAR XML 2.0 XSD sequence)
     for ip_ind in inst.activity_ip_addresses:
-        canon_ip = validate_fincen_ip_address(ip_ind.ip_address)
-        ip_el = ET.SubElement(activity, _q("ActivityIPAddress"), {"SeqNum": str(seq)})
-        seq += 1
-        ip_txt = ET.SubElement(ip_el, _q("IPAddressText"))
-        ip_txt.text = canon_ip
+        contact = writer.group(activity, "ActivityIPAddress")
         if ip_ind.timestamp_utc:
             ip_dt = parse_utc_timestamp(ip_ind.timestamp_utc)
-            d_el = ET.SubElement(ip_el, _q("ActivityIPAddressDateText"))
-            d_el.text = ip_dt.strftime("%Y%m%d")
-            t_el = ET.SubElement(ip_el, _q("ActivityIPAddressTimeStampText"))
-            t_el.text = ip_dt.strftime("%H:%M:%S")
+            _put(contact, "ActivityIPAddressDateText", ip_dt.strftime("%Y%m%d"))
+            _put(contact, "ActivityIPAddressTimeStampText", ip_dt.strftime("%H:%M:%S"))
+        _put(contact, "IPAddressText", validate_fincen_ip_address(ip_ind.ip_address))
 
+    own_notes: list[str] = []
     for cyb_ind in inst.cyber_event_indicators:
         code_clean = cyb_ind.event_type_code.strip()
-        val_clean = cyb_ind.event_value_text.strip()
+        val_clean = _one_line(cyb_ind.event_value_text)
         if not code_clean or not val_clean:
             raise ValueError("FinCENCyberEventIndicator requires non-empty event_type_code and event_value_text")
-        cyb_el = ET.SubElement(activity, _q("CyberEventIndicators"), {"SeqNum": str(seq)})
-        seq += 1
-        c_code = ET.SubElement(cyb_el, _q("CyberEventIndicatorsTypeCode"))
-        c_code.text = code_clean
-        c_val = ET.SubElement(cyb_el, _q("EventValueText"))
-        c_val.text = val_clean[:4000]
-        if cyb_ind.event_timestamp_utc:
-            cdt = parse_utc_timestamp(cyb_ind.event_timestamp_utc)
-            cd_el = ET.SubElement(cyb_el, _q("CyberEventDateText"))
-            cd_el.text = cdt.strftime("%Y%m%d")
-            ct_el = ET.SubElement(cyb_el, _q("CyberEventTimeStampText"))
-            ct_el.text = cdt.strftime("%H:%M:%S")
-        if cyb_ind.other_type_text:
-            co_el = ET.SubElement(cyb_el, _q("CyberEventTypeOtherText"))
-            co_el.text = cyb_ind.other_type_text.strip()[:50]
+        moment = parse_utc_timestamp(cyb_ind.event_timestamp_utc) if cyb_ind.event_timestamp_utc else None
+        if moment is not None and code_clean not in ("1", "8"):
+            own_notes.append(
+                f"Item 44, cyber indicator of type {code_clean}: its time is left out, because FinCEN takes a time only with an IP address."
+            )
+            moment = None
+        clue = writer.group(activity, "CyberEventIndicators")
+        _put(clue, "CyberEventDateText", moment.strftime("%Y%m%d") if moment else None)
+        _put(clue, "CyberEventIndicatorsTypeCode", code_clean)
+        _put(clue, "CyberEventTimeStampText", moment.strftime("%H:%M:%S") if moment else None)
+        _put(clue, "CyberEventTypeOtherText", cyb_ind.other_type_text)
+        _put(clue, "EventValueText", val_clean)
 
-    # ActivityNarrativeInformation sibling blocks (strictly <= 4000 chars each, <= 5 blocks)
     for block_idx, chunk in enumerate(narrative_chunks, 1):
-        narr_el = ET.SubElement(activity, _q("ActivityNarrativeInformation"), {"SeqNum": str(seq)})
-        seq += 1
-        nseq = ET.SubElement(narr_el, _q("ActivityNarrativeSequenceNumber"))
-        nseq.text = str(block_idx)
-        ntext = ET.SubElement(narr_el, _q("ActivityNarrativeText"))
-        ntext.text = chunk
+        block = writer.group(activity, "ActivityNarrativeInformation")
+        _put(block, "ActivityNarrativeSequenceNumber", str(block_idx))
+        _put(block, "ActivityNarrativeText", chunk)
 
     ET.indent(root, space="  ")
-    xml_bytes = b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="utf-8") + b"\n"
-
-    readiness_issues = inst.efiling_readiness_issues()
-    filing_readiness: FinCENFilingReadiness = (
-        "EFILING_SUBMISSION_READY" if not readiness_issues else "DRAFT_PLACEHOLDER_TIN"
-    )
+    xml_bytes = f"{_XML_DECLARATION}\n".encode() + ET.tostring(root, encoding="utf-8") + b"\n"
+    check = validate_fincen_sar_xml(xml_bytes)
     return FinCENCompilationResult(
         xml_bytes=xml_bytes,
         exact_usd_total=decimal_string(exact_usd),
@@ -837,56 +1190,191 @@ def compile_fincen_sar_xml(
             if cumulative_whole_usd is not None and cumulative_whole_usd > 0
             else None
         ),
-        filing_readiness=filing_readiness,
-        placeholder_warnings=readiness_issues,
+        filing_readiness=check.filing_readiness,
+        placeholder_warnings=tuple(check.placeholder_warnings),
+        notes=(*check.notes, *own_notes),
     )
 
 
-_ACTIVITY_CHILD_RANKS: dict[str, int] = {
-    _q("EFilingPriorDocumentNumber"): 0,
-    _q("FilingDateText"): 1,
-    _q("ActivityAssociation"): 2,
-    _q("Party"): 3,
-    _q("SuspiciousActivity"): 4,
-    _q("ActivityIPAddress"): 5,
-    _q("CyberEventIndicators"): 6,
-    _q("ActivityNarrativeInformation"): 7,
-}
-_ASSOC_CHILD_RANKS: dict[str, int] = {
-    _q("ContinuingActivityReportIndicator"): 0,
-    _q("CorrectsAmendsPriorReportIndicator"): 1,
-    _q("InitialReportIndicator"): 2,
-    _q("JointReportIndicator"): 3,
-}
-_REPEATABLE_ACTIVITY_TAGS: frozenset[str] = frozenset({
-    _q("Party"),
-    _q("ActivityIPAddress"),
-    _q("CyberEventIndicators"),
-    _q("ActivityNarrativeInformation"),
-})
-_PARTY_CHILD_RANKS: dict[str, int] = {
-    _q("ActivityPartyTypeCode"): 0,
-    _q("IndividualEntityIndicator"): 1,
-    _q("PartyName"): 2,
-    _q("PartyIdentification"): 3,
-    _q("ElectronicAddress"): 4,
-    _q("Account"): 5,
-}
-_REPEATABLE_PARTY_TAGS: frozenset[str] = frozenset({
-    _q("PartyName"),
-    _q("PartyIdentification"),
-    _q("ElectronicAddress"),
-    _q("Account"),
-})
-_SUSP_CHILD_RANKS: dict[str, int] = {
-    _q("AmountUnknownIndicator"): 0,
-    _q("NoAmountInvolvedIndicator"): 0,
-    _q("CumulativeTotalViolationAmountText"): 1,
-    _q("SuspiciousActivityFromDateText"): 2,
-    _q("SuspiciousActivityToDateText"): 3,
-    _q("TotalSuspiciousAmountText"): 4,
-    _q("SuspiciousActivityClassification"): 5,
-}
+def _header_errors(root: ET.Element, activities: Sequence[ET.Element]) -> list[str]:
+    """FinCEN counts again what the first element says, and refuses the file when a number is wrong."""
+
+    def total(name: str) -> int | None:
+        text = (root.attrib.get(name) or "").strip()
+        return int(text) if text.isdigit() and len(text) < 20 else None
+
+    subjects = sum(kind_of(party) == SUBJECT for act in activities for party in act.findall(_q("Party")))
+    amounts = [(act.findtext(f"{_q('SuspiciousActivity')}/{_q('TotalSuspiciousAmountText')}") or "").strip() for act in activities]
+    files = sum(1 for act in activities if act.findtext(f"{_q('ActivitySupportDocument')}/{_q('OriginalAttachmentFileName')}"))
+    expected = {
+        "ActivityCount": (len(activities), "the number of SARs"),
+        "PartyCount": (subjects, "the number of subjects"),
+        "TotalAmount": (sum(int(text) for text in amounts if text.isdigit()), "the sum of the suspicious amounts"),
+        "ActivityAttachmentCount": (files, "the number of SARs with an attachment"),
+        "AttachmentCount": (files, "the number of attachments"),
+    }
+    return [
+        f"EFilingBatchXML @{name} is {root.attrib.get(name)!r}, but {what} is {count}"
+        for name, (count, what) in expected.items()
+        if total(name) != count
+    ]
+
+
+def _association_errors(act: ET.Element, where: str) -> tuple[list[str], bool]:
+    """The kind of report, the number of the prior report, and whether this is a continuing report."""
+    errors: list[str] = []
+    assoc_el = act.find(_q("ActivityAssociation"))
+    if assoc_el is None:
+        return [f"{where}: missing mandatory ActivityAssociation element"], False
+    errors += [
+        f"{where}: ActivityAssociation indicator {child.tag} must be 'Y' (omit inactive indicators), got {child.text!r}"
+        for child in assoc_el
+        if (child.text or "").strip() != "Y"
+    ]
+    is_continuing, is_corrects_amends, is_initial = (
+        assoc_el.findtext(_q(name), default="").strip() == "Y"
+        for name in ("ContinuingActivityReportIndicator", "CorrectsAmendsPriorReportIndicator", "InitialReportIndicator")
+    )
+    if not (is_initial or is_continuing or is_corrects_amends):
+        errors.append(f"{where}: ActivityAssociation requires at least one of Initial/Continuing/CorrectsAmends='Y'")
+    if is_initial and (is_continuing or is_corrects_amends):
+        errors.append(
+            f"{where}: InitialReportIndicator='Y' is mutually exclusive with Continuing/CorrectsAmends indicators"
+        )
+    prior_doc_el = act.find(_q("EFilingPriorDocumentNumber"))
+    if prior_doc_el is not None:
+        prior_doc_txt = (prior_doc_el.text or "").strip()
+        if not _PRIOR_DOC_NUM_RE.fullmatch(prior_doc_txt):
+            errors.append(f"{where}: EFilingPriorDocumentNumber must be 14 numeric digits, got {prior_doc_txt!r}")
+        if is_initial and not (is_continuing or is_corrects_amends):
+            errors.append(f"{where}: EFilingPriorDocumentNumber is forbidden on pure Initial SAR filings")
+    elif is_continuing or is_corrects_amends:
+        errors.append(
+            f"{where}: Continuing or Corrected/Amended SAR requires EFilingPriorDocumentNumber (14-digit BSA ID)"
+        )
+    return errors, is_continuing
+
+
+def _activity_errors(
+    susp: ET.Element,
+    where: str,
+    *,
+    is_continuing: bool,
+    expected_exact_usd_total: Decimal | None,
+    expected_cumulative_usd_total: Decimal | None,
+) -> tuple[list[str], str | None]:
+    """Dates and amounts of the suspicious activity, compared with the totals from the bank's records."""
+    errors: list[str] = []
+    from_d = susp.findtext(_q("SuspiciousActivityFromDateText"), default="").strip()
+    to_d = susp.findtext(_q("SuspiciousActivityToDateText"), default="").strip()
+    if len(from_d) != 8 or not from_d.isdigit() or len(to_d) != 8 or not to_d.isdigit():
+        errors.append(f"{where}: SuspiciousActivity dates must be YYYYMMDD")
+    elif from_d > to_d:
+        errors.append(f"{where}: SuspiciousActivityFromDateText ({from_d}) > ToDateText ({to_d})")
+
+    amt_unknown = susp.findtext(_q("AmountUnknownIndicator"))
+    no_amt_inv = susp.findtext(_q("NoAmountInvolvedIndicator"))
+    cum_txt_raw = susp.findtext(_q("CumulativeTotalViolationAmountText"))
+    cum_txt = cum_txt_raw.strip() if cum_txt_raw is not None else None
+    amt_txt = susp.findtext(_q("TotalSuspiciousAmountText"))
+    if is_continuing:
+        if cum_txt is None and amt_txt is not None:
+            errors.append(f"{where}: ContinuingActivityReportIndicator='Y' requires CumulativeTotalViolationAmountText")
+        elif cum_txt is not None and not _CUMULATIVE_WHOLE_USD_RE.fullmatch(cum_txt):
+            errors.append(
+                f"{where}: CumulativeTotalViolationAmountText must be 1-15 whole-dollar digits with no leading zeros, got {cum_txt!r}"
+            )
+        elif cum_txt is not None:
+            cum_dec = Decimal(cum_txt)
+            if amt_txt is not None and amt_txt.strip().isdigit():
+                if cum_dec < Decimal(amt_txt.strip()):
+                    errors.append(
+                        f"{where}: CumulativeTotalViolationAmountText ({cum_txt}) cannot be less than TotalSuspiciousAmountText ({amt_txt.strip()})"
+                    )
+            if expected_cumulative_usd_total is not None:
+                exp_cum_whole = decimal_string(fincen_whole_dollar_ceiling(expected_cumulative_usd_total))
+                if cum_txt != exp_cum_whole:
+                    errors.append(
+                        f"{where}: CumulativeTotalViolationAmountText ({cum_txt}) does not match expected cumulative USD total ({exp_cum_whole})"
+                    )
+    elif cum_txt is not None:
+        errors.append(
+            f"{where}: CumulativeTotalViolationAmountText is forbidden when ContinuingActivityReportIndicator is not 'Y'"
+        )
+    if amt_txt is not None and (amt_unknown is not None or no_amt_inv is not None):
+        errors.append(
+            f"{where}: TotalSuspiciousAmountText is mutually exclusive with AmountUnknownIndicator/NoAmountInvolvedIndicator"
+        )
+    elif amt_txt is None and amt_unknown is None and no_amt_inv is None:
+        errors.append(f"{where}: SuspiciousActivity requires TotalSuspiciousAmountText or AmountUnknownIndicator")
+
+    if amt_txt is None:
+        if expected_exact_usd_total is not None and fincen_whole_dollar_ceiling(expected_exact_usd_total) > 0:
+            errors.append(
+                f"{where}: missing TotalSuspiciousAmountText for positive expected USD total ({expected_exact_usd_total})"
+            )
+        return errors, None
+    total_amount_text = amt_txt.strip()
+    if not total_amount_text.isdigit():
+        errors.append(
+            f"{where}: TotalSuspiciousAmountText must be whole dollars only (no decimals), got {total_amount_text!r}"
+        )
+    elif expected_exact_usd_total is not None:
+        expected_whole = decimal_string(fincen_whole_dollar_ceiling(expected_exact_usd_total))
+        if total_amount_text != expected_whole:
+            errors.append(
+                f"{where}: TotalSuspiciousAmountText ({total_amount_text}) does not match "
+                f"FinCEN ceiling of exact USD total ({expected_whole})"
+            )
+    return errors, total_amount_text
+
+
+def _account_errors(act: ET.Element, where: str) -> list[str]:
+    errors: list[str] = []
+    for p_idx, party in enumerate(act.findall(_q("Party")), 1):
+        for acct_idx, acct_node in enumerate(party.iter(_q("Account")), 1):
+            acct_num_txt = acct_node.findtext(_q("AccountNumberText"), default="").strip()
+            if not acct_num_txt:
+                errors.append(f"{where} Party {p_idx} Account {acct_idx}: missing AccountNumberText")
+            elif _TRUNCATED_EVM_WALLET_RE.fullmatch(acct_num_txt):
+                errors.append(
+                    f"{where} Party {p_idx} Account {acct_idx}: TRUNCATED_EVM_WALLET_ADDRESS ({acct_num_txt!r}); "
+                    "42-char EVM/CVC wallets must be emitted losslessly in <ElectronicAddress>"
+                )
+    return errors
+
+
+def _narrative_errors(act: ET.Element, where: str) -> tuple[list[str], int, int]:
+    errors: list[str] = []
+    blocks = act.findall(_q("ActivityNarrativeInformation"))
+    chars = 0
+    for idx, block in enumerate(blocks, 1):
+        seq_num = block.findtext(_q("ActivityNarrativeSequenceNumber"), default="").strip()
+        ntext = block.findtext(_q("ActivityNarrativeText"), default="")
+        if seq_num != str(idx):
+            errors.append(f"{where}: narrative block sequence mismatch (expected {idx}, got {seq_num!r})")
+        if not ntext.strip():
+            errors.append(f"{where}: narrative block {idx} is empty")
+        chars += len(ntext)
+    if chars > MAX_NARRATIVE_TOTAL_CHARS:
+        errors.append(f"{where}: total narrative length {chars} > {MAX_NARRATIVE_TOTAL_CHARS}")
+    return errors, len(blocks), chars
+
+
+def _what_keeps_it_a_draft(root: ET.Element, xml_text: str) -> list[str]:
+    """Everything that stands between this file and FinCEN, apart from errors."""
+    found = still_missing(root, fincen_today())
+    if NON_FILING_DRAFT_WATERMARK_PREFIX in xml_text:
+        found.append(
+            "XML carries ARGUS_NON_FILING_DRAFT_EXCEPTION non-filing watermark and is forbidden for BSA E-Filing submission"
+        )
+    if not xml_text.startswith(_XML_DECLARATION):
+        found.append(f"The file does not start with {_XML_DECLARATION}. FinCEN refuses the file.")
+    if "<fc2:EFilingBatchXML" not in xml_text:
+        found.append("The names of the elements do not start with fc2. FinCEN refuses the file.")
+    if not (root.attrib.get(f"{{{XSI_NS}}}schemaLocation") or "").startswith(f"{FINCEN_NS} "):
+        found.append("The first element does not name FinCEN's schema (xsi:schemaLocation). FinCEN refuses the file.")
+    return found
 
 
 def validate_fincen_sar_xml(
@@ -896,8 +1384,7 @@ def validate_fincen_sar_xml(
     expected_cumulative_usd_total: Decimal | None = None,
     expected_subject_names: Sequence[str] | None = None,
 ) -> FinCENXMLValidationResult:
-    """Strictly validate FinCEN SAR XML Schema 2.0 structure, XSD sequence, cardinality, and business rules."""
-    errors: list[str] = []
+    """Check a SAR filing against FinCEN's schema, FinCEN's written rules and, where given, the bank's own totals."""
     try:
         xml_text = decode_safe_xml_text(xml_bytes)
     except CanonicalError as exc:
@@ -908,378 +1395,62 @@ def validate_fincen_sar_xml(
     except ET.ParseError as exc:
         return FinCENXMLValidationResult(valid=False, errors=[f"Malformed XML: {exc}"])
 
-    if root.tag != _q("EFilingBatchXML"):
-        errors.append(f"Root element must be fc2:EFilingBatchXML, got {root.tag}")
-
-    form_code = root.find(_q("FormTypeCode"))
-    if form_code is None or (form_code.text or "").strip() != "SARX":
-        errors.append("Missing or invalid FormTypeCode (expected 'SARX')")
-
+    errors = schema_errors(root)
     activities = root.findall(_q("Activity"))
-    if not activities:
+    if root.tag != _q("EFilingBatchXML") or not activities:
         errors.append("EFilingBatchXML must contain at least one fc2:Activity")
         return FinCENXMLValidationResult(valid=False, errors=errors)
-
-    act_count_attr = (root.attrib.get("ActivityCount") or "").strip()
-    if not act_count_attr.isdigit() or int(act_count_attr) != len(activities):
-        errors.append(
-            f"EFilingBatchXML @ActivityCount ({act_count_attr!r}) does not match Activity element count ({len(activities)})"
-        )
-
-    # Document-wide @SeqNum positive numeric & uniqueness validation per FinCEN XML 2.0 User Guide
-    seen_seq_nums: set[int] = set()
-    for elem in root.iter():
-        if "SeqNum" in elem.attrib:
-            raw_seq = elem.attrib["SeqNum"].strip()
-            if not raw_seq.isdigit() or len(raw_seq) > 19 or int(raw_seq) <= 0:
-                errors.append(f"Element {elem.tag} has invalid @SeqNum ({raw_seq!r}); expected positive integer <= 19 digits")
-            else:
-                seq_int = int(raw_seq)
-                if seq_int in seen_seq_nums:
-                    errors.append(
-                        f"Duplicate @SeqNum={seq_int} on element {elem.tag} (FinCEN XML 2.0 requires batch-unique SeqNum)"
-                    )
-                seen_seq_nums.add(seq_int)
+    errors += broken_rules(root) + _header_errors(root, activities)
 
     party_codes: list[str] = []
-    total_party_elements = 0
-    batch_amount_sum = Decimal("0")
     total_amount_text: str | None = None
     total_blocks = 0
     total_chars = 0
-
     for a_idx, act in enumerate(activities, 1):
-        act_chars = 0
-        # Enforce top-level <fc2:Activity> XSD child element sequence
-        prev_act_rank = -1
-        for child in act:
-            rank = _ACTIVITY_CHILD_RANKS.get(child.tag)
-            if rank is None:
-                errors.append(f"Activity {a_idx}: unsupported child element {child.tag}")
-                continue
-            if rank < prev_act_rank or (rank == prev_act_rank and child.tag not in _REPEATABLE_ACTIVITY_TAGS):
-                errors.append(
-                    f"Activity {a_idx}: child element {child.tag} violates FinCEN SAR XML 2.0 <Activity> XSD sequence"
-                )
-            prev_act_rank = max(prev_act_rank, rank)
-
-        fdate = act.findtext(_q("FilingDateText"), default="").strip()
-        if len(fdate) != 8 or not fdate.isdigit():
-            errors.append(f"Activity {a_idx}: FilingDateText must be YYYYMMDD, got {fdate!r}")
-
-        # Validate <ActivityAssociation> XSD alphabetical order & <EFilingPriorDocumentNumber> rules
-        assoc_el = act.find(_q("ActivityAssociation"))
-        is_continuing = False
-        is_corrects_amends = False
-        is_initial = False
-        if assoc_el is None:
-            errors.append(f"Activity {a_idx}: missing mandatory ActivityAssociation element")
-        else:
-            prev_assoc_rank = -1
-            for achild in assoc_el:
-                arank = _ASSOC_CHILD_RANKS.get(achild.tag)
-                if arank is None:
-                    errors.append(f"Activity {a_idx}: unsupported ActivityAssociation child element {achild.tag}")
-                    continue
-                if arank <= prev_assoc_rank:
-                    errors.append(
-                        f"Activity {a_idx}: element {achild.tag} violates FinCEN SAR XML 2.0 <ActivityAssociation> XSD sequence"
-                    )
-                prev_assoc_rank = max(prev_assoc_rank, arank)
-                ind_val = (achild.text or "").strip()
-                if ind_val != "Y":
-                    errors.append(
-                        f"Activity {a_idx}: ActivityAssociation indicator {achild.tag} must be 'Y' (omit inactive indicators), got {ind_val!r}"
-                    )
-            is_continuing = (assoc_el.findtext(_q("ContinuingActivityReportIndicator"), default="").strip() == "Y")
-            is_corrects_amends = (assoc_el.findtext(_q("CorrectsAmendsPriorReportIndicator"), default="").strip() == "Y")
-            is_initial = (assoc_el.findtext(_q("InitialReportIndicator"), default="").strip() == "Y")
-            if not (is_initial or is_continuing or is_corrects_amends):
-                errors.append(
-                    f"Activity {a_idx}: ActivityAssociation requires at least one of Initial/Continuing/CorrectsAmends='Y'"
-                )
-            if is_initial and (is_continuing or is_corrects_amends):
-                errors.append(
-                    f"Activity {a_idx}: InitialReportIndicator='Y' is mutually exclusive with Continuing/CorrectsAmends indicators"
-                )
-
-        prior_doc_el = act.find(_q("EFilingPriorDocumentNumber"))
-        prior_doc_txt = (prior_doc_el.text or "").strip() if prior_doc_el is not None else None
-        if prior_doc_txt is not None:
-            if not _PRIOR_DOC_NUM_RE.fullmatch(prior_doc_txt):
-                errors.append(
-                    f"Activity {a_idx}: EFilingPriorDocumentNumber must be 14 numeric digits, got {prior_doc_txt!r}"
-                )
-            if is_initial and not (is_continuing or is_corrects_amends):
-                errors.append(
-                    f"Activity {a_idx}: EFilingPriorDocumentNumber is forbidden on pure Initial SAR filings"
-                )
-        elif is_continuing or is_corrects_amends:
-            errors.append(
-                f"Activity {a_idx}: Continuing or Corrected/Amended SAR requires EFilingPriorDocumentNumber (14-digit BSA ID)"
-            )
-
-        act_party_codes: set[str] = set()
-        act_parties = act.findall(_q("Party"))
-        total_party_elements += len(act_parties)
-        for p_idx, party in enumerate(act_parties, 1):
-            prev_party_rank = -1
-            for pchild in party:
-                prank = _PARTY_CHILD_RANKS.get(pchild.tag)
-                if prank is None:
-                    errors.append(f"Activity {a_idx} Party {p_idx}: unsupported Party child element {pchild.tag}")
-                    continue
-                if prank < prev_party_rank or (prank == prev_party_rank and pchild.tag not in _REPEATABLE_PARTY_TAGS):
-                    errors.append(
-                        f"Activity {a_idx} Party {p_idx}: element {pchild.tag} violates FinCEN SAR XML 2.0 <Party> XSD sequence"
-                    )
-                prev_party_rank = max(prev_party_rank, prank)
-
-            code = party.findtext(_q("ActivityPartyTypeCode"), default="").strip()
-            if not code:
-                errors.append(f"Activity {a_idx} Party {p_idx}: missing ActivityPartyTypeCode")
-            else:
-                act_party_codes.add(code)
-                party_codes.append(code)
-            # FinCEN XML 2.0 strict rule: at most ONE legal name (PartyNameTypeCode = 'L') per Party
-            legal_names = [
-                pn for pn in party.findall(_q("PartyName"))
-                if pn.findtext(_q("PartyNameTypeCode"), default="").strip() == "L"
-            ]
-            if len(legal_names) != 1:
-                errors.append(
-                    f"Activity {a_idx} Party {p_idx} (type {code}): must have exactly 1 legal PartyName ('L'), found {len(legal_names)}"
-                )
-            for ea_idx, ea_node in enumerate(party.findall(_q("ElectronicAddress")), 1):
-                ea_type = ea_node.findtext(_q("ElectronicAddressTypeCode"), default="").strip()
-                ea_txt = ea_node.findtext(_q("ElectronicAddressText"), default="").strip()
-                if ea_type not in ("E", "U") or not ea_txt or len(ea_txt) > MAX_FINCEN_ELECTRONIC_ADDRESS_CHARS:
-                    errors.append(
-                        f"Activity {a_idx} Party {p_idx} ElectronicAddress {ea_idx}: invalid type ({ea_type!r}) or text length"
-                    )
-            for acct_idx, acct_node in enumerate(party.findall(_q("Account")), 1):
-                acct_num_txt = acct_node.findtext(_q("AccountNumberText"), default="").strip()
-                if not acct_num_txt:
-                    errors.append(f"Activity {a_idx} Party {p_idx} Account {acct_idx}: missing AccountNumberText")
-                elif len(acct_num_txt) > MAX_FINCEN_ACCOUNT_NUMBER_CHARS:
-                    errors.append(
-                        f"Activity {a_idx} Party {p_idx} Account {acct_idx}: AccountNumberText length ({len(acct_num_txt)}) exceeds 40-char limit"
-                    )
-                elif _TRUNCATED_EVM_WALLET_RE.fullmatch(acct_num_txt):
-                    errors.append(
-                        f"Activity {a_idx} Party {p_idx} Account {acct_idx}: TRUNCATED_EVM_WALLET_ADDRESS ({acct_num_txt!r}); "
-                        "42-char EVM/CVC wallets must be emitted losslessly in <ElectronicAddress>"
-                    )
-                if code == "33":
-                    paa_node = acct_node.find(_q("PartyAccountAssociation"))
-                    paa_type = paa_node.findtext(_q("PartyAccountAssociationTypeCode"), default="").strip() if paa_node is not None else ""
-                    if paa_type != "7":
-                        errors.append(
-                            f"Activity {a_idx} Subject Party {p_idx} Account {acct_idx}: missing PartyAccountAssociationTypeCode '7'"
-                        )
-
-        for req_code in ("35", "37", "30", "34", "33"):
-            if req_code not in act_party_codes:
-                errors.append(f"Activity {a_idx}: missing mandatory ActivityPartyTypeCode '{req_code}'")
-
+        where = f"Activity {a_idx}"
+        party_codes += [kind_of(party) for party in act.findall(_q("Party"))]
+        found, is_continuing = _association_errors(act, where)
+        errors += found + _account_errors(act, where)
         susp = act.find(_q("SuspiciousActivity"))
-        if susp is None:
-            errors.append(f"Activity {a_idx}: missing SuspiciousActivity element")
-        else:
-            # Enforce strict FinCEN SAR XML 2.0 <fc2:SuspiciousActivity> XSD sequence
-            prev_susp_rank = -1
-            for schild in susp:
-                srank = _SUSP_CHILD_RANKS.get(schild.tag)
-                if srank is None:
-                    errors.append(f"Activity {a_idx}: unsupported SuspiciousActivity child element {schild.tag}")
-                    continue
-                is_repeatable_cls = schild.tag == _q("SuspiciousActivityClassification")
-                if srank < prev_susp_rank or (srank == prev_susp_rank and not is_repeatable_cls):
-                    errors.append(
-                        f"Activity {a_idx}: element {schild.tag} violates FinCEN SAR XML 2.0 <SuspiciousActivity> XSD sequence "
-                        "(expected AmountUnknownIndicator/FromDateText -> ToDateText -> TotalSuspiciousAmountText -> SuspiciousActivityClassification)"
-                    )
-                prev_susp_rank = max(prev_susp_rank, srank)
-
-            from_d = susp.findtext(_q("SuspiciousActivityFromDateText"), default="").strip()
-            to_d = susp.findtext(_q("SuspiciousActivityToDateText"), default="").strip()
-            if len(from_d) != 8 or not from_d.isdigit() or len(to_d) != 8 or not to_d.isdigit():
-                errors.append(f"Activity {a_idx}: SuspiciousActivity dates must be YYYYMMDD")
-            elif from_d > to_d:
-                errors.append(f"Activity {a_idx}: SuspiciousActivityFromDateText ({from_d}) > ToDateText ({to_d})")
-
-            amt_unknown = susp.findtext(_q("AmountUnknownIndicator"))
-            no_amt_inv = susp.findtext(_q("NoAmountInvolvedIndicator"))
-            cum_txt_raw = susp.findtext(_q("CumulativeTotalViolationAmountText"))
-            cum_txt = cum_txt_raw.strip() if cum_txt_raw is not None else None
-            amt_txt = susp.findtext(_q("TotalSuspiciousAmountText"))
-            if is_continuing:
-                if cum_txt is None and amt_txt is not None:
-                    errors.append(
-                        f"Activity {a_idx}: ContinuingActivityReportIndicator='Y' requires CumulativeTotalViolationAmountText"
-                    )
-                elif cum_txt is not None:
-                    if not _CUMULATIVE_WHOLE_USD_RE.fullmatch(cum_txt):
-                        errors.append(
-                            f"Activity {a_idx}: CumulativeTotalViolationAmountText must be 1-15 whole-dollar digits with no leading zeros, got {cum_txt!r}"
-                        )
-                    else:
-                        cum_dec = Decimal(cum_txt)
-                        if amt_txt is not None and amt_txt.strip().isdigit():
-                            if cum_dec < Decimal(amt_txt.strip()):
-                                errors.append(
-                                    f"Activity {a_idx}: CumulativeTotalViolationAmountText ({cum_txt}) cannot be less than TotalSuspiciousAmountText ({amt_txt.strip()})"
-                                )
-                        if expected_cumulative_usd_total is not None:
-                            exp_cum_whole = decimal_string(fincen_whole_dollar_ceiling(expected_cumulative_usd_total))
-                            if cum_txt != exp_cum_whole:
-                                errors.append(
-                                    f"Activity {a_idx}: CumulativeTotalViolationAmountText ({cum_txt}) does not match expected cumulative USD total ({exp_cum_whole})"
-                                )
-            elif cum_txt is not None:
-                errors.append(
-                    f"Activity {a_idx}: CumulativeTotalViolationAmountText is forbidden when ContinuingActivityReportIndicator is not 'Y'"
-                )
-            if amt_txt is not None and (amt_unknown is not None or no_amt_inv is not None):
-                errors.append(
-                    f"Activity {a_idx}: TotalSuspiciousAmountText is mutually exclusive with AmountUnknownIndicator/NoAmountInvolvedIndicator"
-                )
-            elif amt_txt is None and amt_unknown is None and no_amt_inv is None:
-                errors.append(
-                    f"Activity {a_idx}: SuspiciousActivity requires TotalSuspiciousAmountText or AmountUnknownIndicator"
-                )
-
-            if amt_txt is not None:
-                total_amount_text = amt_txt.strip()
-                if not total_amount_text.isdigit():
-                    errors.append(
-                        f"Activity {a_idx}: TotalSuspiciousAmountText must be whole dollars only (no decimals), got {total_amount_text!r}"
-                    )
-                else:
-                    batch_amount_sum += Decimal(total_amount_text)
-                    if expected_exact_usd_total is not None:
-                        expected_whole = decimal_string(fincen_whole_dollar_ceiling(expected_exact_usd_total))
-                        if total_amount_text != expected_whole:
-                            errors.append(
-                                f"Activity {a_idx}: TotalSuspiciousAmountText ({total_amount_text}) does not match "
-                                f"FinCEN ceiling of exact USD total ({expected_whole})"
-                            )
-            elif expected_exact_usd_total is not None and fincen_whole_dollar_ceiling(expected_exact_usd_total) > 0:
-                errors.append(
-                    f"Activity {a_idx}: missing TotalSuspiciousAmountText for positive expected USD total ({expected_exact_usd_total})"
-                )
-
-            seen_subtypes: set[tuple[str, str]] = set()
-            cls_nodes = susp.findall(_q("SuspiciousActivityClassification"))
-            if not cls_nodes:
-                errors.append(f"Activity {a_idx}: at least one SuspiciousActivityClassification is required")
-            for cls_el in cls_nodes:
-                tid = cls_el.findtext(_q("SuspiciousActivityTypeID"), default="").strip()
-                stid = cls_el.findtext(_q("SuspiciousActivitySubtypeID"), default="").strip()
-                if not tid or not stid:
-                    errors.append(f"Activity {a_idx}: SuspiciousActivityClassification missing TypeID or SubtypeID")
-                elif (tid, stid) in seen_subtypes:
-                    errors.append(f"Activity {a_idx}: duplicate SuspiciousActivityClassification ({tid}, {stid})")
-                else:
-                    seen_subtypes.add((tid, stid))
-
+        if susp is not None:
+            found, amount = _activity_errors(
+                susp,
+                where,
+                is_continuing=is_continuing,
+                expected_exact_usd_total=expected_exact_usd_total,
+                expected_cumulative_usd_total=expected_cumulative_usd_total,
+            )
+            errors += found
+            total_amount_text = amount if amount is not None else total_amount_text
         for ip_idx, ip_node in enumerate(act.findall(_q("ActivityIPAddress")), 1):
-            ip_val = ip_node.findtext(_q("IPAddressText"), default="").strip()
             try:
-                validate_fincen_ip_address(ip_val)
+                validate_fincen_ip_address(ip_node.findtext(_q("IPAddressText"), default="").strip())
             except ValueError as exc:
-                errors.append(f"Activity {a_idx} ActivityIPAddress {ip_idx}: {exc}")
-
+                errors.append(f"{where} ActivityIPAddress {ip_idx}: {exc}")
         for cyb_idx, cyb_node in enumerate(act.findall(_q("CyberEventIndicators")), 1):
-            c_code = cyb_node.findtext(_q("CyberEventIndicatorsTypeCode"), default="").strip()
-            c_val = cyb_node.findtext(_q("EventValueText"), default="").strip()
-            if not c_code or not c_val:
-                errors.append(
-                    f"Activity {a_idx} CyberEventIndicators {cyb_idx}: missing CyberEventIndicatorsTypeCode or EventValueText"
-                )
+            if not cyb_node.findtext(_q("EventValueText"), default="").strip():
+                errors.append(f"{where} CyberEventIndicators {cyb_idx}: missing EventValueText")
+        found, blocks, chars = _narrative_errors(act, where)
+        errors += found
+        total_blocks += blocks
+        total_chars += chars
 
-        narr_nodes = act.findall(_q("ActivityNarrativeInformation"))
-        if not narr_nodes:
-            errors.append(f"Activity {a_idx}: missing ActivityNarrativeInformation")
-        elif len(narr_nodes) > MAX_NARRATIVE_BLOCKS:
-            errors.append(f"Activity {a_idx}: {len(narr_nodes)} narrative blocks exceeds FinCEN max ({MAX_NARRATIVE_BLOCKS})")
-        for idx, nnode in enumerate(narr_nodes, 1):
-            seq_num = nnode.findtext(_q("ActivityNarrativeSequenceNumber"), default="").strip()
-            ntext = nnode.findtext(_q("ActivityNarrativeText"), default="")
-            if seq_num != str(idx):
-                errors.append(f"Activity {a_idx}: narrative block sequence mismatch (expected {idx}, got {seq_num!r})")
-            if not ntext.strip():
-                errors.append(f"Activity {a_idx}: narrative block {idx} is empty")
-            if len(ntext) > MAX_NARRATIVE_BLOCK_CHARS:
-                errors.append(f"Activity {a_idx}: narrative block {idx} length {len(ntext)} > {MAX_NARRATIVE_BLOCK_CHARS}")
-            total_blocks += 1
-            act_chars += len(ntext)
-            total_chars += len(ntext)
-
-        if act_chars > MAX_NARRATIVE_TOTAL_CHARS:
-            errors.append(f"Activity {a_idx}: total narrative length {act_chars} > {MAX_NARRATIVE_TOTAL_CHARS}")
-
-    party_count_attr = (root.attrib.get("PartyCount") or "").strip()
-    if not party_count_attr.isdigit() or int(party_count_attr) != total_party_elements:
-        errors.append(
-            f"EFilingBatchXML @PartyCount ({party_count_attr!r}) does not match actual Party element count ({total_party_elements})"
-        )
-
-    batch_total_attr = (root.attrib.get("TotalAmount") or "").strip()
-    if not batch_total_attr.isdigit() or Decimal(batch_total_attr) != batch_amount_sum:
-        errors.append(
-            f"EFilingBatchXML @TotalAmount ({batch_total_attr!r}) does not match sum of Activity suspicious amounts ({decimal_string(batch_amount_sum)})"
-        )
-
-    placeholder_warnings: list[str] = []
-    if NON_FILING_DRAFT_WATERMARK_PREFIX in xml_text:
-        placeholder_warnings.append(
-            "XML carries ARGUS_NON_FILING_DRAFT_EXCEPTION non-filing watermark and is forbidden for BSA E-Filing submission"
-        )
     if expected_subject_names is not None:
         allowed_subj_names = {str(n).strip() for n in expected_subject_names if str(n).strip()}
-        emitted_subj_names: list[str] = []
-        for act in activities:
-            for party in act.findall(_q("Party")):
-                if party.findtext(_q("ActivityPartyTypeCode"), default="").strip() == "33":
-                    for pn in party.findall(_q("PartyName")):
-                        if pn.findtext(_q("PartyNameTypeCode"), default="").strip() == "L":
-                            emitted_subj_names.append(pn.findtext(_q("RawPartyFullName"), default="").strip())
-        unexpected_subjects = sorted(n for n in emitted_subj_names if n not in allowed_subj_names)
+        emitted = [legal_name(party) for act in activities for party in act.findall(_q("Party")) if kind_of(party) == SUBJECT]
+        unexpected_subjects = sorted(n for n in emitted if n and n not in allowed_subj_names)
         if unexpected_subjects:
             errors.append(
                 f"Collateral/unexpected Party 33 SAR Subject(s) detected: {unexpected_subjects} "
                 f"(allowed: {sorted(allowed_subj_names)})"
             )
-    for act in activities:
-        for party in act.findall(_q("Party")):
-            pcode = party.findtext(_q("ActivityPartyTypeCode"), default="").strip()
-            if pcode in ("35", "30", "34"):
-                for pn in party.findall(_q("PartyName")):
-                    if pn.findtext(_q("PartyNameTypeCode"), default="").strip() == "L":
-                        rname = pn.findtext(_q("RawPartyFullName"), default="").strip()
-                        if _has_placeholder_name_marker(rname):
-                            placeholder_warnings.append(
-                                f"Party {pcode} RawPartyFullName ({rname!r}) contains an unfiled draft placeholder"
-                            )
-            if pcode in ("35", "30"):
-                tins = [
-                    pid.findtext(_q("PartyIdentificationNumberText"), default="").strip()
-                    for pid in party.findall(_q("PartyIdentification"))
-                    if pid.findtext(_q("PartyIdentificationTypeCode"), default="").strip() in ("2", "4")
-                ]
-                if not tins:
-                    placeholder_warnings.append(f"Party {pcode} is missing a 9-digit TIN PartyIdentification")
-                else:
-                    for tin_val in tins:
-                        if _is_placeholder_tin(tin_val):
-                            placeholder_warnings.append(
-                                f"Party {pcode} TIN ({tin_val!r}) is a placeholder or non-9-digit TIN"
-                            )
 
-    readiness_val: FinCENFilingReadiness = (
-        "EFILING_SUBMISSION_READY" if (not errors and not placeholder_warnings) else "DRAFT_PLACEHOLDER_TIN"
-    )
+    missing = _what_keeps_it_a_draft(root, xml_text)
+    readiness: FinCENFilingReadiness = "EFILING_SUBMISSION_READY"
+    if any("placeholder" in line or NON_FILING_DRAFT_WATERMARK_PREFIX in line for line in missing):
+        readiness = "DRAFT_PLACEHOLDER_TIN"
+    elif errors or missing:
+        readiness = "DRAFT_INCOMPLETE"
     return FinCENXMLValidationResult(
         valid=len(errors) == 0,
         errors=errors,
@@ -1287,6 +1458,7 @@ def validate_fincen_sar_xml(
         total_suspicious_amount=total_amount_text,
         narrative_blocks=total_blocks,
         narrative_total_chars=total_chars,
-        filing_readiness=readiness_val,
-        placeholder_warnings=placeholder_warnings,
+        filing_readiness=readiness,
+        placeholder_warnings=missing,
+        notes=side_notes(root),
     )
