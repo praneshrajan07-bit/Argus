@@ -10,6 +10,7 @@ import binascii
 import json
 from collections.abc import Mapping
 from datetime import UTC, datetime
+from difflib import SequenceMatcher
 from typing import TYPE_CHECKING, Any
 
 from .adapters.statement import StatementQuestion
@@ -22,9 +23,31 @@ from .report_records import HOME, Records
 if TYPE_CHECKING:
     from .ledger import CanonicalLedger
 
-__all__ = ["ReportSession"]
+__all__ = ["ReportSession", "what_was_changed"]
 
 _MAX_ROWS_SHOWN = 5_000
+
+
+_MAX_CHANGES = 60
+
+
+def what_was_changed(before: str, after: str) -> list[dict[str, str]]:
+    """Every place where the words of a report differ from those it was opened with, so that nobody has to remember them."""
+    old, new = before.split(), after.split()
+    first = next((i for i, (a, b) in enumerate(zip(old, new, strict=False)) if a != b), min(len(old), len(new)))
+    last = next((i for i, (a, b) in enumerate(zip(reversed(old[first:]), reversed(new[first:]), strict=False)) if a != b), min(len(old), len(new)) - first)
+    was, now = old[first : len(old) - last], new[first : len(new) - last]
+    if not was and not now:
+        return []
+    if len(was) * len(now) > 4_000_000:  # two different reports
+        return [{"was": _short(was), "now": _short(now)}]
+    steps = [s for s in SequenceMatcher(None, was, now, autojunk=False).get_opcodes() if s[0] != "equal"]
+    return [{"was": _short(was[a:b]), "now": _short(now[c:d])} for _, a, b, c, d in steps[:_MAX_CHANGES]]
+
+
+def _short(words: list[str]) -> str:
+    text = " ".join(words)
+    return text if len(text) <= 240 else f"{text[:200]}... ({len(words)} words)"
 
 
 class ReportSession:
@@ -100,7 +123,10 @@ class ReportSession:
             check = check_text(text, self._records)
         except ValueError as problem:
             raise ReportFileError(f"{problem}.") from None
-        return {"check": {**check.to_dict(), "report_sha256": sha256_hex(text.encode("utf-8")), "notes": list(self._notes)}}
+        answer: dict[str, Any] = {"check": {**check.to_dict(), "report_sha256": sha256_hex(text.encode("utf-8")), "notes": list(self._notes)}}
+        if isinstance(opened := given.get("opened"), str):
+            answer["changes"] = what_was_changed(opened, text)
+        return answer
 
 
     # ── signing: loaded only when somebody signs ──
@@ -117,6 +143,7 @@ class ReportSession:
         sealed = seal_review(
             text=text, check=check_text(text, self._records), settled=settled, signed_by=str(given.get("signed_by") or ""), role=str(given.get("role") or ""), sealed_at=datetime.now(UTC),
             report_name=str(given.get("report_name") or ""), records_name=str(given.get("records_name") or ""), records_sha256=self._sha256, holder="" if holder == "the account" else holder,
+            changes=what_was_changed(opened, text) if isinstance(opened := given.get("opened"), str) else (),
         )
         return {"sealed": sealed.decode("utf-8"), "sheet": review_sheet(sealed), "code": seal_code(sealed)}
 

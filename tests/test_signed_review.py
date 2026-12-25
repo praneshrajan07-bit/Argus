@@ -10,11 +10,13 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
+from argus_verify.adapters.statement import read_statement
 from argus_verify.cli import main
 from argus_verify.fincen_schema import schema_errors
 from argus_verify.fincen_xml import sample_filing_details
-from argus_verify.report_session import ReportSession
-from argus_verify.signed_review import ReviewError, open_review, review_sheet, seal_code
+from argus_verify.report_check import check_report
+from argus_verify.report_session import ReportSession, what_was_changed
+from argus_verify.signed_review import ReviewError, Settled, open_review, review_sheet, seal_code, what_is_open
 
 from .fincen_validator import official_errors
 
@@ -185,3 +187,37 @@ def test_the_command_line_knows_a_sealed_file(tab: _Tab, tmp_path: Path, capsys:
     assert main(["verify", str(file)]) == 1
     assert "changed after it was sealed" in capsys.readouterr().out
     assert main(["verify", str(tmp_path / "none.sealed.json")]) == 2
+
+
+def test_what_was_changed_since_the_report_was_opened() -> None:
+    before = "On June 9 $9,300 was deposited. Seven cash deposits were made. The end."
+    assert what_was_changed(before, before) == []
+    assert what_was_changed(before, before.replace(" ", "\n")) == []  # only the words count
+    assert what_was_changed(before, before.replace("9,300", "9,800").replace("Seven", "Six")) == [{"was": "$9,300", "now": "$9,800"}, {"was": "Seven", "now": "Six"}]
+    assert what_was_changed(before, before.replace(" The end.", "")) == [{"was": "The end.", "now": ""}]
+    assert what_was_changed("", "New words.") == [{"was": "", "now": "New words."}]
+    other = what_was_changed("old " * 3_000, "new " * 3_000)
+    assert len(other) == 1 and other[0]["now"].endswith("... (3000 words)")
+
+
+def test_the_changes_are_sealed_and_printed() -> None:
+    session = ReportSession()
+    raw = Path("tests/fixtures/newcomer/statement.csv").read_bytes()
+    json.loads(session.handle(json.dumps({"do": "open_records", "file": base64.b64encode(raw).decode()})))
+    opened = "In total, seven cash deposits were made in June 2003."
+    text = opened.replace("seven", "six")
+    checked = json.loads(session.handle(json.dumps({"do": "check", "text": text, "opened": opened})))
+    assert checked["changes"] == [{"was": "seven", "now": "six"}]
+    assert checked["check"]["verdict"] == "MATCHES"
+    sealed = json.loads(session.handle(json.dumps({"do": "seal", "text": text, "opened": opened, "settled": {}, "signed_by": "Ann <b>Poe</b>", "report_name": "report.txt", "records_name": "statement.csv"})))
+    assert open_review(sealed["sealed"].encode())["report"]["changes"] == [{"was": "seven", "now": "six"}]
+    assert "Changed since the report was opened" in sealed["sheet"] and "<td>seven</td><td>six</td>" in sealed["sheet"]
+    same = json.loads(session.handle(json.dumps({"do": "seal", "text": text, "settled": {}, "signed_by": "Ann Poe"})))
+    assert "Changed since" not in same["sheet"]
+
+
+@pytest.mark.parametrize("evidence", ["nothing", " Nothing. ", "unknown", "don't know", "n/a", "?????", "xxxxxx", "-----", "To follow"])
+def test_no_place_is_no_evidence(evidence: str) -> None:
+    check = check_report("The customer is a student.", read_statement(Path("tests/fixtures/newcomer/statement.csv")).ledger)
+    assert what_is_open(check, {1: Settled("Ann Poe", evidence)}) == ["Statement 1 needs a name and where the evidence is."]
+    assert what_is_open(check, {1: Settled("Ann Poe", "Nothing on file: call note of June 14")}) == []

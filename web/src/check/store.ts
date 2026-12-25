@@ -32,6 +32,25 @@ async function run<T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => 
   }
 }
 
+let mine: Promise<boolean> | undefined;
+
+/** Only one tab keeps work, so that two tabs never write over each other. The first one has it until it closes. */
+export function holdWork(): Promise<boolean> {
+  const ask = () =>
+    new Promise<boolean>((resolve) => {
+      navigator.locks
+        .request("argus-work", { ifAvailable: true }, (lock) => {
+          resolve(lock !== null);
+          return lock === null ? undefined : new Promise<void>(() => {});
+        })
+        .catch(() => resolve(true));
+    });
+  if (!("locks" in navigator)) return Promise.resolve(true);
+  // A tab that is loaded again may ask a moment before its former self has let go.
+  mine ??= ask().then((got) => got || new Promise((later) => setTimeout(later, 400)).then(ask));
+  return mine;
+}
+
 export const readWork = <T>(): Promise<T | undefined> => run<T>("readonly", (store) => store.get(KEY) as IDBRequest<T>);
 export const keepWork = async (work: unknown): Promise<boolean> => (await run("readwrite", (store) => store.put(work, KEY))) !== undefined;
 export const forgetWork = (): Promise<unknown> => run("readwrite", (store) => store.delete(KEY));

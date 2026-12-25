@@ -312,6 +312,66 @@ body:has(.check-page) {
   border: 2px solid var(--wrong);
 }
 
+.check-page .keep {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check-page .keep li {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: 4px 14px;
+  align-items: center;
+}
+
+.check-page .keep span {
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+
+@media (max-width: 640px) {
+  .check-page .keep li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.check-page .changes {
+  margin-top: 12px;
+  font-size: 0.875rem;
+}
+
+.check-page .changes summary {
+  padding: 10px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.check-page .changes ul {
+  margin: 0 0 10px;
+  padding-inline-start: 1.2em;
+}
+
+.check-page .changes li {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.check-page .changes del {
+  color: var(--soft);
+}
+
+.check-page .changes ins {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.check-page .changes button + button {
+  margin-inline-start: 8px;
+}
+
 .check-page .sealed {
   margin-top: 16px;
   padding: 14px 18px;
@@ -465,6 +525,7 @@ body:has(.check-page) {
 
 .check-page .side {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 22px;
 }
 
@@ -587,7 +648,7 @@ body:has(.check-page) {
 .check-page table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
 }
 
 .check-page th {
@@ -602,8 +663,12 @@ body:has(.check-page) {
 
 .check-page th,
 .check-page td {
-  padding: 7px 10px;
+  padding: 7px 7px;
   vertical-align: top;
+}
+
+.check-page td.words {
+  min-width: 9.5rem;
 }
 
 .check-page td + td,
@@ -622,6 +687,16 @@ body:has(.check-page) {
 .check-page .figure {
   text-align: end;
   white-space: nowrap;
+}
+
+.check-page button.left-out {
+  margin-bottom: 8px;
+  font-size: 0.875rem;
+}
+
+.check-page button.left-out[aria-pressed="true"] {
+  border-color: var(--act);
+  box-shadow: inset 0 0 0 1px var(--act);
 }
 
 .check-page tr.lit td {

@@ -35,7 +35,7 @@ export function RecordsTable({ records, lit }: { records: Records; lit: string[]
             <tr key={r.id} data-id={r.id} className={lit.includes(r.id) ? "lit" : undefined}>
               <td>{r.row}</td>
               <td className="date">{r.date}</td>
-              <td>{r.text}</td>
+              <td className="words">{r.text}</td>
               <td className="figure">{money(r.out ?? r.between, r.currency)}</td>
               <td className="figure">{money(r.in, r.currency)}</td>
               {balances && <td className="figure">{money(r.balance, r.currency)}</td>}

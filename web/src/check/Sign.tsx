@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FileCheck2, FileText, Landmark, Stamp } from "lucide-react";
 import type { Answer, Check, Records, Statement } from "./engine";
 import { Icon } from "./Findings";
@@ -34,7 +34,15 @@ const KINDS_OF_ACTIVITY = [
   ["OTHER_SUSPICIOUS", "Something else, described in the report"],
 ] as const;
 
-const enough = (answer: Settled | undefined, name: string) => (answer?.by || name).trim().length >= 3 && (answer?.evidence ?? "").trim().length >= 5;
+const NO_ANSWER = /^(nothing|none|no evidence|unknown|not (known|applicable|available)|no idea|(i )?(don'?t|do not) know|no ?where|later|to do|to follow|pending|missing)$/;
+
+/** The engine decides with the same rule when it seals: a place that says nothing is no place. */
+function isAPlace(evidence: string | undefined): boolean {
+  const said = (evidence ?? "").trim().toLowerCase().replace(/\s+/g, " ").replace(/^[ .!?-]+|[ .!?-]+$/g, "");
+  return said.length >= 5 && !NO_ANSWER.test(said) && new Set(said).size > 2;
+}
+
+export const enough = (answer: Settled | undefined, name: string) => (answer?.by || name).trim().length >= 3 && isAPlace(answer?.evidence);
 
 function Field(props: { label: string; value: string; onChange: (value: string) => void; hint?: string; type?: string; missing?: boolean }) {
   return (
@@ -51,12 +59,15 @@ export function Sign(props: {
   check: Check;
   reportName: string;
   records: { name: string; shown: Records } | null;
+  opened: string | null;
+  changed: number;
   signing: Signing;
   onChange: (signing: Signing) => void;
+  onSealed: (sealed: boolean) => void;
   ask: (message: Record<string, unknown>) => Promise<Answer>;
   ready: boolean;
 }) {
-  const { text, check, reportName, records, signing, onChange, ask, ready } = props;
+  const { text, check, reportName, records, opened, changed, signing, onChange, onSealed, ask, ready } = props;
   const [tried, setTried] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [made, setMade] = useState<Sealed | null>(null);
@@ -67,6 +78,11 @@ export function Sign(props: {
   const missing = open.filter((s) => !enough(signing.settled[s.text], signing.name));
   const fingerprint = JSON.stringify([text, records?.name, records?.shown.count, signing.name, signing.role, signing.settled]);
   const current = made && made.of === fingerprint ? made : null;
+  const isSealed = current !== null;
+  useEffect(() => {
+    onSealed(isSealed);
+    return () => onSealed(false);
+  }, [isSealed, onSealed]);
   const base = (reportName || "report").replace(/\.[a-z]+$/i, "");
 
   const settle = (s: Statement, change: Partial<Settled>) => {
@@ -82,7 +98,7 @@ export function Sign(props: {
     if (missing.length > 0) return setTrouble(`${missing.length} ${missing.length === 1 ? "statement still needs" : "statements still need"} a name and where the evidence is.`);
     if (signing.name.trim().length < 3) return setTrouble("Type your name.");
     const settled = Object.fromEntries(open.map((s) => [s.number, { by: signing.settled[s.text]?.by || signing.name, evidence: signing.settled[s.text]?.evidence ?? "" }]));
-    const answer = await ask({ do: "seal", text, settled, signed_by: signing.name, role: signing.role, report_name: reportName, records_name: records.name });
+    const answer = await ask({ do: "seal", text, ...(opened === null ? {} : { opened }), settled, signed_by: signing.name, role: signing.role, report_name: reportName, records_name: records.name });
     if (!answer.ok) return setTrouble(answer.problem);
     setTrouble(null);
     setMade({ sealed: answer.sealed ?? "", sheet: answer.sheet ?? "", code: answer.code ?? "", of: fingerprint });
@@ -119,7 +135,11 @@ export function Sign(props: {
   return (
     <section className="signing" aria-labelledby="sign-title">
       <h2 id="sign-title">Settle the rest, then sign</h2>
-      <p className="how">What the records cannot prove needs a person: a name, and where the evidence is. The name and the place go on the review sheet.</p>
+      <p className="how">What the records cannot prove needs a person: a name, and where the evidence is. Both go on the review sheet. Your name is used for every statement where you do not write another.</p>
+      <div className="pair signer">
+        <Field label="Your name" value={signing.name} onChange={(name) => onChange({ ...signing, name })} missing={tried && signing.name.trim().length < 3} />
+        <Field label="Your role, if you like" hint="BSA officer" value={signing.role} onChange={(role) => onChange({ ...signing, role })} />
+      </div>
       {open.length > 0 && (
         <ol className="answers">
           {open.map((s) => (
@@ -127,19 +147,15 @@ export function Sign(props: {
               <p className="quote">
                 <Icon status={s.status === "CONTRADICTS" ? "CONTRADICTS" : "NEEDS_A_PERSON"} /> {s.text}
               </p>
-              {s.status === "CONTRADICTS" && <p className="against">Does not match. Correct it above. If the records are wrong and the report is right, say who stands by it.</p>}
+              {s.status === "CONTRADICTS" && <p className="against">Does not match. Click into the report above and correct it. Only if the records are wrong and the report is right, say who stands by it.</p>}
               <div className="pair">
-                <Field label="Who answers for it" value={signing.settled[s.text]?.by ?? signing.name} onChange={(by) => settle(s, { by })} missing={tried && (signing.settled[s.text]?.by ?? signing.name).trim().length < 3} />
-                <Field label="Where the evidence is" hint="Account opening form, page 2" value={signing.settled[s.text]?.evidence ?? ""} onChange={(evidence) => settle(s, { evidence })} missing={tried && (signing.settled[s.text]?.evidence ?? "").trim().length < 5} />
+                <Field label="Who at the bank answers for it" value={signing.settled[s.text]?.by || signing.name} onChange={(by) => settle(s, { by })} missing={tried && (signing.settled[s.text]?.by || signing.name).trim().length < 3} />
+                <Field label="Where the evidence is" hint="Account opening form, page 2. Or why you say so" value={signing.settled[s.text]?.evidence ?? ""} onChange={(evidence) => settle(s, { evidence })} missing={tried && !isAPlace(signing.settled[s.text]?.evidence)} />
               </div>
             </li>
           ))}
         </ol>
       )}
-      <div className="pair signer">
-        <Field label="Your name" value={signing.name} onChange={(name) => onChange({ ...signing, name })} missing={tried && signing.name.trim().length < 3} />
-        <Field label="Your role" hint="BSA officer" value={signing.role} onChange={(role) => onChange({ ...signing, role })} />
-      </div>
       <button type="button" className="main" disabled={!ready} onClick={() => void sign()}>
         <Stamp size={16} aria-hidden="true" /> Sign and seal
       </button>
@@ -151,19 +167,36 @@ export function Sign(props: {
       {current && (
         <div className="sealed" role="status">
           <p>
-            <b>Sealed.</b> Seal code <code>{current.code}</code>. It is printed on the review sheet, so the paper and the file can be compared. The seal shows that nothing was changed. It does not prove who typed a name.
+            <b>Sealed.</b> Seal code <code>{current.code}</code>. It shows that nothing was changed since. It does not prove who typed a name.
           </p>
-          <div className="tools">
-            <button type="button" onClick={() => save(`${base}.sealed.json`, current.sealed, "application/json")}>
-              <FileCheck2 size={16} aria-hidden="true" /> Save the sealed file
-            </button>
-            <button type="button" onClick={() => save(`${base} review sheet.html`, current.sheet, "text/html")}>
-              <FileText size={16} aria-hidden="true" /> Save the review sheet
-            </button>
-            <button type="button" aria-expanded={wantsFiling} onClick={() => setWantsFiling(!wantsFiling)}>
-              <Landmark size={16} aria-hidden="true" /> Make a FinCEN filing file
-            </button>
-          </div>
+          <ul className="keep">
+            <li>
+              <button type="button" onClick={() => save(`${base} review sheet.html`, current.sheet, "text/html")}>
+                <FileText size={16} aria-hidden="true" /> Save the review sheet
+              </button>
+              <span>Print it, sign it, and hand it in with the report. It carries the seal code.</span>
+            </li>
+            <li>
+              <button type="button" onClick={() => save(`${base}.sealed.json`, current.sealed, "application/json")}>
+                <FileCheck2 size={16} aria-hidden="true" /> Save the sealed file
+              </button>
+              <span>Keep it with the case. This page can show later that it is unchanged.</span>
+            </li>
+            {changed > 0 && (
+              <li>
+                <button type="button" onClick={() => save(`${base} corrected.txt`, text, "text/plain")}>
+                  <FileText size={16} aria-hidden="true" /> Save the report as signed
+                </button>
+                <span>You changed it here in {changed} {changed === 1 ? "place" : "places"}. The file you opened still has the old words.</span>
+              </li>
+            )}
+            <li>
+              <button type="button" aria-expanded={wantsFiling} onClick={() => setWantsFiling(!wantsFiling)}>
+                <Landmark size={16} aria-hidden="true" /> Make a FinCEN filing file
+              </button>
+              <span>Only if you file with FinCEN yourself. It asks for the bank’s and the customer’s details.</span>
+            </li>
+          </ul>
           {wantsFiling && (
             <form
               className="filing"

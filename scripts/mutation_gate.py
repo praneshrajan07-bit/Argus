@@ -4336,6 +4336,22 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
         replacement='        return False',
         fast_tests=("tests/test_report_context.py::test_the_ten_days_from_and_to_must_be_ten",),
     ),
+    ComplianceMutant(
+        mutant_id="M449",
+        module="argus_verify.signed_review",
+        description="Take nothing for the place of evidence",
+        target='    return len(said) >= _LEAST["evidence"] and said not in _NO_ANSWER and len(set(said)) > 2',
+        replacement='    return len(said) >= _LEAST["evidence"]',
+        fast_tests=("tests/test_signed_review.py::test_no_place_is_no_evidence",),
+    ),
+    ComplianceMutant(
+        mutant_id="M450",
+        module="argus_verify.report_session",
+        description="Seal a corrected report without saying what was corrected",
+        target='            changes=what_was_changed(opened, text) if',
+        replacement='            changes=() if',
+        fast_tests=("tests/test_signed_review.py::test_the_changes_are_sealed_and_printed",),
+    ),
 )
 
 _WORKER_SCRIPT = r"""

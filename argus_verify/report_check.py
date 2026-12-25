@@ -63,6 +63,7 @@ from .report_text import (
     GLUE,
     HEADING_WORDS,
     JUDGEMENT_RE,
+    Fact,
     Piece,
     Problem,
     StatementReader,
@@ -2361,9 +2362,9 @@ def _judge_parts(judge: _Judge, tokens: Sequence[Token], parser: Parser, start: 
     if problems:
         return _Verdict("CONTRADICTS", problems[0].found, evidence, tuple(problems), tuple(confirmed), strange_words)
     if strange_words:
-        words = ", ".join(f'"{judge.flat[a:b]}"' for a, b in strange_words[:4]) + ("." if len(strange_words) <= 4 else ", and more.")
+        words = ", ".join(f'"{judge.flat[a:b]}"' for a, b in strange_words[:10]) + ("." if len(strange_words) <= 10 else f", and {len(strange_words) - 10} more.")
         lead = "Part of it agrees with your records. They" if confirmed or evidence else "Your records"
-        return _Verdict("NEEDS_A_PERSON", f"{lead} do not show: {words}", evidence, (), tuple(confirmed), strange_words)
+        return _Verdict("NEEDS_A_PERSON", f"{lead} say nothing about {words}", evidence, (), tuple(confirmed), strange_words)
     return _Verdict("NEEDS_A_PERSON", "I could not work out what this sentence claims. Please compare it by hand.", evidence, (), tuple(confirmed), ((start, end),))
 
 
@@ -2805,7 +2806,7 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
         if problems and verdict.status == "MATCHES":
             borne_out[len(results)] = _conclude(reading, body, verdict, [], hidden, one_account)
         told.append(_what_was_said(judge, verdict, tokens, parser, reading, block, place_of))
-        results.append(replace(concluded, figures=_look_up(flat, tokens, records)) if concluded.status == "NEEDS_A_PERSON" else concluded)
+        results.append(replace(concluded, figures=_look_up(flat, tokens, records, reading.facts)) if concluded.status == "NEEDS_A_PERSON" else concluded)
         strangers.update(_names_not_on_file(flat, piece, tokens))
         mentioned.update(r.record_id for r in verdict.rows)
 
@@ -2835,14 +2836,21 @@ def _moved_by(verdict: _Verdict, by: int) -> _Verdict:
     )
 
 
-def _look_up(flat: str, tokens: Sequence[Token], records: Records) -> tuple[Figure, ...]:
-    """Where each amount of an open sentence stands in the records, so that a person can settle it quickly."""
+def _look_up(flat: str, tokens: Sequence[Token], records: Records, facts: Sequence[Fact]) -> tuple[Figure, ...]:
+    """Where each amount of an open sentence stands in the records, once each, so that a person can settle it quickly."""
     out: list[Figure] = []
+    nouns = [f.noun for f in facts if f.kind == "NOUN" and f.noun is not None]
+    spoken_of = {k for n in nouns if n.kinds for k in n.kinds} if nouns and all(n.kinds for n in nouns) else set()
+    told: set[tuple[Decimal, str]] = set()
     for token in tokens:
         fact = token.fact
         if token.kind != "M" or fact is None or fact.problem:
             continue
+        if (fact.amount, fact.currency) in told:
+            continue
+        told.add((fact.amount, fact.currency))
         rows = [r for r in records.rows if r.amount == fact.amount and _money_agrees(fact.currency, r)]
+        rows = [r for r in rows if r.kind in spoken_of] or rows  # a sentence about cash is not explained with checks
         if rows:
             shown = "; ".join(f"{KIND_LABELS[r.kind]} on {say_day(r.day)}" for r in rows[:3]) + (f"; and {len(rows) - 3} more" if len(rows) > 3 else "")
             found = f"{shown}{say_rows(rows)}"

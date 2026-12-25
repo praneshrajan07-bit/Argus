@@ -47,7 +47,7 @@ export function Findings(props: {
         ))}
       </div>
       {listed.length === 0 ? (
-        <p className="nothing">{filter === "CONTRADICTS" ? "Nothing in the report contradicts the records or itself." : filter === "MATCHES" ? "No statement was confirmed." : "Nothing is left for you to settle."}</p>
+        <p className="nothing">{filter === "CONTRADICTS" ? (check.compared_with_records ? "Nothing in the report contradicts the records or itself." : "The report does not contradict itself. Open the records to compare it with them.") : filter === "MATCHES" ? "No statement was confirmed." : "Nothing is left for you to settle."}</p>
       ) : (
         <ol>
           {listed.map((s) => (

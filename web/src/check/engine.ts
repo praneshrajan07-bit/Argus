@@ -26,6 +26,12 @@ export interface Statement {
   digest: string;
 }
 
+/** One place where the report no longer says what it said when it was opened. */
+export interface Change {
+  was: string;
+  now: string;
+}
+
 export interface Check {
   verdict: Status;
   counts: Record<Status, number>;
@@ -64,7 +70,7 @@ export type Told = Record<string, unknown>;
 
 export type Answer =
   | { ok: false; problem: string; why?: string }
-  | { ok: true; check?: Check | null; text?: string; notes?: string[]; records?: Records; question?: string; answers?: { means: string; told: Told }[]; sealed?: string; sheet?: string; code?: string; review?: SealedReview; xml?: string; ready?: boolean; missing?: string[] };
+  | { ok: true; check?: Check | null; changes?: Change[]; text?: string; notes?: string[]; records?: Records; question?: string; answers?: { means: string; told: Told }[]; sealed?: string; sheet?: string; code?: string; review?: SealedReview; xml?: string; ready?: boolean; missing?: string[] };
 
 export interface SealedReview {
   sealed_at: string;

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FileCheck2, FileText, FolderOpen, RotateCcw, Table2, Trash2 } from "lucide-react";
 import exampleFile from "./example.json";
-import { asBase64, Engine, type Answer, type Check, type Readiness, type Records, type Told } from "./engine";
+import { asBase64, Engine, type Answer, type Change, type Check, type Readiness, type Records, type Told } from "./engine";
 import { Findings, KINDS, type Shown } from "./Findings";
 import { Paper } from "./Paper";
 import { RecordsTable } from "./RecordsTable";
-import { nothingSigned, Sign, type Signing } from "./Sign";
-import { forgetWork, keepWork, readWork, save } from "./store";
+import { enough, nothingSigned, Sign, type Signing } from "./Sign";
+import { forgetWork, holdWork, keepWork, readWork, save } from "./store";
 import "./check.css";
 
 const example = exampleFile as unknown as { text: string; statement: string; records: Records; check: Check };
@@ -31,6 +31,8 @@ interface Question {
 /** What is kept on this device between visits. */
 interface Work {
   text: string;
+  /** The text as it was opened, to show what was changed since. */
+  opened?: string;
   reportName: string;
   records: OpenRecords | null;
   signing: Signing;
@@ -40,29 +42,36 @@ interface Result {
   text: string;
   recordsKey: string;
   check: Check | null;
+  changes: Change[];
 }
 
 const exampleRecords: OpenRecords = { key: "example", name: "Invented statement", file: "", told: {}, shown: example.records, notes: [] };
+const correctedName = (name: string | null) => `${(name || "report").replace(/\.[a-z]+$/i, "")} corrected.txt`;
 const isTable = (name: string) => /\.(csv|tsv|xlsx|xls|json)$/i.test(name);
 
 /** One sentence that says where the report stands. It is the first thing to read, so it never says more than was checked. */
-function standing(check: Check | null, withRecords: boolean): { tone: Shown | "none"; line: string; more: string } {
+function standing(check: Check | null, withRecords: boolean, sample: boolean, signing: Signing, sealed: boolean): { tone: Shown | "none"; line: string; more: string } {
   if (!check) return { tone: "none", line: "Nothing to check yet.", more: "Type or paste a report, or open a file." };
   const wrong = check.counts.CONTRADICTS;
   const open = check.counts.NEEDS_A_PERSON;
   const agree = check.counts.MATCHES;
   const statements = (n: number) => `${n} ${n === 1 ? "statement" : "statements"}`;
+  const matching = `${statements(agree)} ${agree === 1 ? "agrees" : "agree"} with the records.`;
+  const answered = check.statements.filter((s) => (s.status === "NEEDS_A_PERSON" || s.status === "CONTRADICTS") && enough(signing.settled[s.text], signing.name)).length;
+  const settled = withRecords && answered > 0 && answered === wrong + open;
   if (wrong > 0) {
+    if (settled) return { tone: "CONTRADICTS", line: `${statements(wrong)} ${wrong === 1 ? "does" : "do"} not match the records${sealed ? ", and the report is sealed all the same" : ""}.`, more: `${matching} The rest rests on the people named below, and the review sheet says so.` };
     return {
       tone: "CONTRADICTS",
-      line: `Do not sign yet. ${statements(wrong)} ${wrong === 1 ? "is" : "are"} wrong.`,
-      more: withRecords ? `${agree} ${agree === 1 ? "agrees" : "agree"} with the records. ${open} ${open === 1 ? "is" : "are"} for you to settle, because the records cannot show ${open === 1 ? "it" : "them"}.` : "The report contradicts itself. Open the records to compare the rest.",
+      line: `${sample ? "This sample is not ready to sign." : "Do not sign yet."} ${statements(wrong)} ${wrong === 1 ? "is" : "are"} wrong.`,
+      more: withRecords ? `${matching} ${open} ${open === 1 ? "is" : "are"} for you to settle, because the records cannot settle ${open === 1 ? "it" : "them"}.` : "The report contradicts itself. Open the records to compare the rest.",
     };
   }
   if (!withRecords) return { tone: "NEEDS_A_PERSON", line: "The report does not contradict itself.", more: "Nothing was compared with any records yet. Open the bank's statement to do that." };
-  if (open > 0) return { tone: "NEEDS_A_PERSON", line: `Nothing is wrong. ${statements(open)} ${open === 1 ? "is" : "are"} for you to settle.`, more: `${agree} ${agree === 1 ? "agrees" : "agree"} with the records. The records cannot show the rest.` };
+  if (settled) return { tone: "NEEDS_A_PERSON", line: `${sealed ? "Sealed. " : ""}Nothing contradicts the records. ${statements(open)} ${open === 1 ? "rests" : "rest"} on the ${open === 1 ? "person" : "people"} named below.`, more: `${matching}${sealed ? "" : " Sign it at the end of this page."}` };
+  if (open > 0) return { tone: "NEEDS_A_PERSON", line: `Nothing contradicts the records, but ${statements(open)} ${open === 1 ? "is" : "are"} not confirmed.`, more: `${matching} The other ${open === 1 ? "one is" : `${open} are`} for you to settle${answered > 0 ? `, and ${answered} of them ${answered === 1 ? "has" : "have"} an answer already` : ""}.` };
   if (agree === 0) return { tone: "none", line: "No statement about the customer or the money was found.", more: "" };
-  return { tone: "MATCHES", line: `All ${statements(agree)} agree with the records.`, more: "The records cannot say whether anything is missing from the report, or whether it should be filed." };
+  return { tone: "MATCHES", line: `${sealed ? "Sealed. " : ""}All ${statements(agree)} agree with the records.`, more: "The records cannot say whether anything is missing from the report, or whether it should be filed." };
 }
 
 export function CheckPage() {
@@ -70,20 +79,25 @@ export function CheckPage() {
   const [text, setText] = useState(example.text);
   const [reportName, setReportName] = useState<string | null>(null);
   const [records, setRecords] = useState<OpenRecords | null>(exampleRecords);
-  const [result, setResult] = useState<Result>({ text: example.text, recordsKey: "example", check: example.check });
+  const [result, setResult] = useState<Result>({ text: example.text, recordsKey: "example", check: example.check, changes: [] });
+  const [opened, setOpened] = useState(example.text); // the report as it came, before anybody corrected it
+  const [sealed, setSealed] = useState(false);
   const [selected, setSelected] = useState<number | null>(example.check.statements.find((s) => s.status === "CONTRADICTS")?.number ?? null);
   const [filter, setFilter] = useState<Shown>("CONTRADICTS");
   const [question, setQuestion] = useState<Question | null>(null);
   const [notCustomer, setNotCustomer] = useState<string[]>([]);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [dropping, setDropping] = useState(false);
+  const [leftOut, setLeftOut] = useState(false); // light the transactions the report never mentions
   const [signing, setSigning] = useState<Signing>(nothingSigned);
   const [kept, setKept] = useState<Work | null>(null); // the person's own work, while the example is on the screen
   const [keeps, setKeeps] = useState<boolean | null>(null);
+  const [keeper, setKeeper] = useState<boolean | null>(null); // whether this tab is the one that keeps work on the device
   const [sealedFile, setSealedFile] = useState<{ name: string; answer: Answer } | null>(null);
   const engine = useRef<Engine | null>(null);
   const held = useRef("nothing"); // the key of the records the worker has open
   const counted = useRef(0);
+  const wrongBefore = useRef(example.check.counts.CONTRADICTS);
   const reportInput = useRef<HTMLInputElement>(null);
   const recordsInput = useRef<HTMLInputElement>(null);
   const sealedInput = useRef<HTMLInputElement>(null);
@@ -103,6 +117,7 @@ export function CheckPage() {
   // Open where the person left off, and write down every change of their own work.
   const show = useCallback((work: Work) => {
     setText(work.text);
+    setOpened(work.opened ?? work.text);
     setReportName(work.reportName);
     setRecords(work.records);
     setSigning(work.signing);
@@ -111,19 +126,21 @@ export function CheckPage() {
   }, []);
   const looked = useRef(false);
   useEffect(() => {
-    void readWork<Work>().then((work) => {
+    void holdWork().then(async (isMine) => {
+      setKeeper(isMine);
+      const work = isMine ? await readWork<Work>() : undefined;
       if (work && !looked.current) show(work);
       looked.current = true;
     });
   }, [show]);
   useEffect(() => {
-    if (!looked.current || isExample) return;
+    if (!looked.current || !keeper || isExample) return;
     const timer = setTimeout(() => {
       const empty = text === "" && (records === null || records === exampleRecords);
-      if (!empty) void keepWork({ text, reportName: reportName ?? "", records: records === exampleRecords ? null : records, signing } satisfies Work).then(setKeeps);
+      if (!empty) void keepWork({ text, opened, reportName: reportName ?? "", records: records === exampleRecords ? null : records, signing } satisfies Work).then(setKeeps);
     }, 250);
     return () => clearTimeout(timer);
-  }, [text, reportName, records, signing, isExample]);
+  }, [text, opened, reportName, records, signing, isExample, keeper]);
 
   /** See to it that the worker compares with the records on the screen, and no others. */
   const agreeOnRecords = useCallback(async () => {
@@ -139,18 +156,22 @@ export function CheckPage() {
     let current = true;
     const timer = setTimeout(async () => {
       await agreeOnRecords();
-      const answer = await engine.current?.ask({ do: "check", text });
+      const answer = await engine.current?.ask({ do: "check", text, opened });
       if (!current || !answer) return;
       if (answer.ok) {
         setTrouble(null);
-        setResult({ text, recordsKey, check: answer.check ?? null });
+        setResult({ text, recordsKey, check: answer.check ?? null, changes: answer.changes ?? [] });
+        const wrong = answer.check?.counts.CONTRADICTS ?? 0;
+        if (wrong === 0 && (answer.check?.counts.NEEDS_A_PERSON ?? 0) > 0) setFilter((now) => (now === "CONTRADICTS" ? "NEEDS_A_PERSON" : now)); // what is left to do
+        if (wrong > 0 && wrongBefore.current === 0) setFilter("CONTRADICTS");
+        wrongBefore.current = wrong;
       } else setTrouble(answer.problem);
     }, 160);
     return () => {
       current = false;
       clearTimeout(timer);
     };
-  }, [ready, stale, text, recordsKey, agreeOnRecords]);
+  }, [ready, stale, text, opened, recordsKey, agreeOnRecords]);
 
   const openRecords = useCallback(async (name: string, file: string, told: Told) => {
     const answer = await engine.current?.ask({ do: "open_records", file, told });
@@ -172,6 +193,7 @@ export function CheckPage() {
     if (!answer.ok) setTrouble(`${name}: ${answer.problem}`);
     else {
       setText(answer.text ?? "");
+      setOpened(answer.text ?? "");
       setReportName(name);
       setSelected(null);
       setFilter("CONTRADICTS");
@@ -209,6 +231,7 @@ export function CheckPage() {
       if (wasExample && gotReport && !gotRecords) setRecords(null);
       if (wasExample && gotRecords && !gotReport) {
         setText("");
+        setOpened("");
         setReportName("");
       }
     },
@@ -216,9 +239,10 @@ export function CheckPage() {
   );
 
   const backToExample = () => {
-    if (reportName !== null && (text !== "" || records !== null)) setKept({ text, reportName, records: records === exampleRecords ? null : records, signing });
+    if (reportName !== null && (text !== "" || records !== null)) setKept({ text, opened, reportName, records: records === exampleRecords ? null : records, signing });
     setSigning(nothingSigned);
     setText(example.text);
+    setOpened(example.text);
     setReportName(null);
     setRecords(exampleRecords);
     setQuestion(null);
@@ -230,12 +254,13 @@ export function CheckPage() {
 
   const empty = () => {
     const own = kept !== null || (!isExample && (text !== "" || records !== null));
-    if (own && !window.confirm("Delete the report, the records and your answers from this device?")) return;
-    void forgetWork();
+    if (own && !window.confirm(keeper ? "Delete the report, the records and your answers from this device?" : "Take the report, the records and your answers off this page?")) return;
+    if (keeper) void forgetWork();
     setKept(null);
     setKeeps(null);
     setSigning(nothingSigned);
     setText("");
+    setOpened("");
     setReportName("");
     setRecords(null);
     setSelected(null);
@@ -245,11 +270,14 @@ export function CheckPage() {
   };
 
   const chosen = check?.statements.find((s) => s.number === selected) ?? null;
-  const lit = useMemo(() => (chosen ? [...new Set([...chosen.problems.flatMap((p) => p.record_ids), ...chosen.record_ids])] : []), [chosen]);
-  const where = standing(check, records !== null);
+  const unmentioned = check?.unmentioned_record_ids ?? [];
+  const lit = useMemo(() => (leftOut && unmentioned.length > 0 ? unmentioned : chosen ? [...new Set([...chosen.problems.flatMap((p) => p.record_ids), ...chosen.record_ids])] : []), [chosen, leftOut, unmentioned]);
+  const where = standing(check, records !== null, isExample, signing, sealed);
+  const changes = !stale && opened !== "" ? result.changes : [];
   const asks = check && records && records !== exampleRecords && !records.shown.holder && !records.told.holder ? check.unknown_names.find((n) => !notCustomer.includes(n)) : undefined;
 
   const select = (number: number | null) => {
+    setLeftOut(false);
     setSelected(number);
     const status = check?.statements.find((s) => s.number === number)?.status;
     if (status && status !== "NO_CLAIM") setFilter(status);
@@ -282,7 +310,7 @@ export function CheckPage() {
       <section className={`standing ${where.tone}`} aria-live="polite">
         {stale && text.trim() ? (
           <>
-            <p className="line">{ready ? "Checking..." : readiness.state === "failed" ? "Not checked." : "Your change is checked as soon as the checker is ready."}</p>
+            <p className="line">{ready ? "Checking..." : readiness.state === "failed" ? "Not checked." : isExample ? "Your change is checked as soon as the checker is ready." : "Your report is checked as soon as the checker is ready."}</p>
             <p className="more">Marks show only what was checked, so there are none right now.</p>
           </>
         ) : (
@@ -293,7 +321,7 @@ export function CheckPage() {
         )}
       </section>
 
-      <Loading readiness={readiness} />
+      <Loading readiness={readiness} example={isExample} />
 
       <div className="tools">
         <button type="button" className="main" disabled={!ready} onClick={() => reportInput.current?.click()}>
@@ -322,6 +350,7 @@ export function CheckPage() {
         <input ref={recordsInput} type="file" accept=".csv,.tsv,.xlsx,.json,text/csv" hidden onChange={(event) => { void take(event.target.files ?? [], "records"); event.target.value = ""; }} />
       </div>
 
+      {keeper === false && <p className="kinds other-tab">This page is open in another tab, and that one keeps your work. What you do in this tab is not kept: save it before you close the tab.</p>}
       {trouble && (
         <p className="trouble" role="alert">
           {trouble}
@@ -342,7 +371,7 @@ export function CheckPage() {
       {asks && records && (
         <section className="question" aria-label="Whose records these are">
           <p>
-            The records do not say whose account it is. Is <b>{asks}</b> the customer?
+            The records do not say whose account it is. Is <b>{asks}</b> the customer? If so, statements that use this name can be checked too.
           </p>
           <button type="button" onClick={() => void openRecords(records.name, records.file, { ...records.told, holder: asks })}>
             Yes
@@ -363,11 +392,32 @@ export function CheckPage() {
                 <a href={SAMPLE_AT} target="_blank" rel="noreferrer">
                   FinCEN’s own teaching sample
                 </a>
-                , shortened, words unchanged. Change any number in it.
+                , shortened, words unchanged. Click into it and change any number.
               </small>
             )}
+            {!isExample && text !== "" && <small>Click into the text to correct it. Every change is checked again.</small>}
           </h2>
           <Paper text={text} check={check} stale={stale} selected={selected} onChange={setText} onSelect={select} />
+          {changes.length > 0 && (
+            <details className="changes">
+              <summary>
+                {changes.length} {changes.length === 1 ? "change" : "changes"} since it was opened
+              </summary>
+              <ul>
+                {changes.map((c, i) => (
+                  <li key={i}>
+                    {c.was ? <del>{c.was}</del> : "Added:"} {c.now ? <ins>{c.now}</ins> : "was taken out"}
+                  </li>
+                ))}
+              </ul>
+              <button type="button" onClick={() => save(correctedName(reportName), text, "text/plain")}>
+                <FileText size={16} aria-hidden="true" /> Save the corrected text
+              </button>
+              <button type="button" onClick={() => setText(opened)}>
+                <RotateCcw size={16} aria-hidden="true" /> Undo all changes
+              </button>
+            </details>
+          )}
           {chosen && chosen.status !== "NO_CLAIM" && (
             <p className={`answer-here ${chosen.status}`} aria-hidden="true">
               {chosen.problems.length > 0 ? chosen.problems.map((p) => p.found).join(" ") : chosen.reason}
@@ -394,10 +444,15 @@ export function CheckPage() {
               {records === exampleRecords && <small>Made up to go with the sample. No real account.</small>}
               {records && records !== exampleRecords && (
                 <small>
-                  {records.shown.count} transactions{records.shown.holder ? `, account of ${records.shown.holder}` : records.told.holder ? `, account of ${String(records.told.holder)}` : ""}
+                  {records.shown.count} transactions{records.shown.holder ? `, account of ${records.shown.holder}` : records.told.holder ? `, account of ${String(records.told.holder)}, as you said` : ""}
                 </small>
               )}
             </h2>
+            {records && check && unmentioned.length > 0 && (
+              <button type="button" className="left-out" aria-pressed={leftOut} onClick={() => setLeftOut(!leftOut)}>
+                {unmentioned.length} {unmentioned.length === 1 ? "transaction is" : "transactions are"} not mentioned in the report. {leftOut ? "Hide them" : "Show them"}
+              </button>
+            )}
             {records ? (
               <RecordsTable records={records.shown} lit={lit} />
             ) : (
@@ -417,8 +472,11 @@ export function CheckPage() {
           check={check}
           reportName={reportName ?? "FinCEN sample"}
           records={records ? { name: records.name, shown: records.shown } : null}
+          opened={opened === "" ? null : opened}
+          changed={changes.length}
           signing={signing}
           onChange={setSigning}
+          onSealed={setSealed}
           ask={async (message) => {
             await agreeOnRecords(); // the example was checked beforehand, so the worker may not have its records yet
             return (await engine.current?.ask(message)) ?? { ok: false, problem: "The checker is not ready yet." };
@@ -438,8 +496,8 @@ export function CheckPage() {
 
       <footer>
         <p>
-          ARGUS does not decide whether to file, and does not look for what a report leaves out. It uses no AI to check: the same text and records always give the same result. {keeps === false
-            ? "This browser keeps nothing between visits, so save the sealed file before you close the tab."
+          ARGUS does not decide whether to file, and does not look for what a report leaves out. It uses no AI to check: the same text and records always give the same result. {keeps === false || keeper === false
+            ? "This tab keeps nothing between visits, so save the sealed file before you close it."
             : "Your report, records and answers are kept in this browser on this device until you delete them, and go nowhere else. Anybody who can use this browser profile can read them."}
         </p>
       </footer>
@@ -470,24 +528,25 @@ function SealedFile({ name, answer }: { name: string; answer: Answer }) {
   );
 }
 
-function Loading({ readiness }: { readiness: Readiness }) {
+function Loading({ readiness, example }: { readiness: Readiness; example: boolean }) {
   if (readiness.state === "ready") return null;
   if (readiness.state === "failed") {
     return (
       <p className="loading failed" role="alert">
-        The checker could not start here: {readiness.why} The example below was checked beforehand. An up-to-date Chrome, Edge, Firefox or Safari runs it.
+        The checker could not start here: {readiness.why} {example ? "The example below was checked beforehand." : "Your report was not checked."} An up-to-date Chrome, Edge, Firefox or Safari runs it.
       </p>
     );
   }
-  const share = readiness.state === "loading" && readiness.total > 0 ? readiness.done / readiness.total : readiness.state === "starting" ? 1 : 0;
+  const fetched = readiness.state === "starting" || (readiness.total > 0 && readiness.done >= readiness.total);
+  const share = fetched ? 1 : readiness.total > 0 ? readiness.done / readiness.total : 0;
   return (
     <div className="loading">
       <progress max={1} value={share} aria-label="Getting the checker" />
       <span>
-        {readiness.state === "starting"
-          ? "Starting the checker..."
+        {fetched
+          ? "Starting the checker. This takes a few seconds."
           : `Getting the checker${readiness.total ? `: ${(readiness.done / 1e6).toFixed(1)} of ${(readiness.total / 1e6).toFixed(1)} MB` : "..."}. It is fetched once and then works without a network.`}{" "}
-        The example below is already checked.
+        {example ? "The example below is already checked." : ""}
       </span>
     </div>
   );

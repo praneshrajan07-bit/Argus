@@ -75,6 +75,23 @@ async function browser({ width = 1280, height = 900 } = {}) {
     if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
     return result.value;
   };
+  /** A second tab in the same browser. */
+  const another = async (url) => {
+    const made = await send("Target.createTarget", { url });
+    const { sessionId } = await send("Target.attachToTarget", { targetId: made.targetId, flatten: true });
+    const there = (method, params) => send(method, params, sessionId);
+    await there("Runtime.enable");
+    const runThere = async (code) => {
+      const { result, exceptionDetails } = await there("Runtime.evaluate", { expression: `(async () => { ${code} })()`, awaitPromise: true, returnByValue: true, userGesture: true });
+      if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+      return result.value;
+    };
+    const untilThere = async (what, code, ms = 30000) => {
+      for (const end = Date.now() + ms; Date.now() < end; await wait(50)) { const value = await runThere(`return (${code})`).catch(() => undefined); if (value) return value; }
+      throw new Error(`Waited ${ms / 1000} s and it never came: ${what}`);
+    };
+    return { run: runThere, until: untilThere, on: there };
+  };
   const until = async (what, code, ms = 60000) => {
     const end = Date.now() + ms;
     for (;;) {
@@ -85,7 +102,7 @@ async function browser({ width = 1280, height = 900 } = {}) {
     }
   };
   const it = {
-    seen, run, until, on, saved, tabs, send,
+    seen, run, until, on, saved, tabs, send, another,
     go: (url) => on("Page.navigate", { url }),
     ready: () => until("the checker is ready", "!document.querySelector('.loading') && !!document.querySelector('.standing')"),
     checked: async () => { await wait(230); await until("the check is done", "!/Checking|as soon as/.test(document.querySelector('.standing').innerText)"); return run("return document.querySelector('.standing').innerText"); },
@@ -111,7 +128,7 @@ const parts = {
     await b.go(site.url);
     const line = await b.until("the finished example", "document.querySelector('.standing .line')?.innerText", 15000);
     const after = Date.now() - start;
-    must("it shows the result", /^Do not sign yet\. 3 statements are wrong\./.test(line), line);
+    must("it shows the result", /^This sample is not ready to sign\. 3 statements are wrong\./.test(line), line);
     must("the engine is still on its way", await b.run("return !!document.querySelector('.loading')"));
     must("it says how far it is", /MB/.test(await b.until("the progress", "/MB/.test(document.querySelector('.loading')?.innerText) && document.querySelector('.loading').innerText")));
     // A change made now is not marked as checked, and is checked once the engine is there.
@@ -135,6 +152,13 @@ const parts = {
     const said = await b.checked();
     must("the changed number is found", /4 statements are wrong/.test(said), said);
     must("the number itself is marked", (await b.run("return [...document.querySelectorAll('.marks .exactly')].some((e) => e.innerText.includes('81,400'))")) === true);
+    must("it says what was changed", /^1 change since it was opened/.test(await b.run("return document.querySelector('.changes summary').innerText")));
+    await b.run("document.querySelector('.changes summary').click()");
+    must("the old and the new words", /\$81,300 \$81,400/.test((await b.run("return document.querySelector('.changes li').innerText")).replace(/\s+/g, " ")), await b.run("return document.querySelector('.changes').innerText"));
+    await b.download("Save the corrected text");
+    must("the corrected text is what is on the page", readFileSync(join(b.saved, b.files().find((f) => f.endsWith("corrected.txt"))), "utf8").includes("$81,400"));
+    await b.click("Undo all changes");
+    must("undone", /3 statements are wrong/.test(await b.checked()) && !(await b.run("return !!document.querySelector('.changes')")));
     await b.give(0, join(NEWCOMER, "report.txt"));
     await b.checked();
     await b.give(1, join(NEWCOMER, "statement.csv"));
@@ -180,6 +204,8 @@ const parts = {
     const code = await b.until("the seal", "document.querySelector('.sealed code')?.innerText");
     await b.download("Save the sealed file");
     await b.download("Save the review sheet");
+    must("each file says what it is for", /hand it in with the report/.test(await b.run("return document.querySelector('.keep').innerText")));
+    must("the headline follows", /^Sealed\.|sealed all the same/.test(await b.run("return document.querySelector('.standing .line').innerText")), await b.run("return document.querySelector('.standing').innerText"));
     const name = b.files().find((f) => f.endsWith(".sealed.json"));
     const sheet = readFileSync(join(b.saved, b.files().find((f) => f.endsWith("sheet.html"))), "utf8");
     must("the sheet carries the same code and the answers", sheet.includes(code) && sheet.includes("Account opening form, page 2") && sheet.includes("Ann Poe"));
@@ -214,6 +240,32 @@ const parts = {
     await b.close();
     await site.stop();
     return `seal code ${code}`;
+  },
+
+  async "keeps two tabs apart"() {
+    const site = await serve();
+    const b = await browser();
+    await b.go(site.url);
+    await b.ready();
+    await b.give(0, join(NEWCOMER, "report.txt"));
+    await b.checked();
+    await wait(500);
+    const second = await b.another(site.url);
+    must("the second tab says that it keeps nothing", /open in another tab/.test(await second.until("the note", "document.querySelector('.other-tab')?.innerText")));
+    must("the second tab begins with the example", (await second.run("return document.querySelector('#report').value")).startsWith("Between February 1"));
+    await second.until("the checker", "!document.querySelector('.loading')");
+    await second.run("[...document.querySelectorAll('button')].find((e) => e.innerText.trim() === 'Start empty').click(); const t = document.querySelector('#report'); t.focus();");
+    await second.on("Input.insertText", { text: "Six cash deposits were made in June 2003." });
+    await wait(700);
+    await b.on("Page.reload");
+    await wait(300);
+    await b.until("the first tab's work", "document.querySelector('#report')?.value.startsWith(\"Doe's Auto Sales\")");
+    must("the second tab still has its own", (await second.run("return document.querySelector('#report').value")).startsWith("Six cash deposits"));
+    must("the first tab still keeps", !(await b.run("return !!document.querySelector('.other-tab')")));
+    must("the browser had nothing to complain about", b.seen.errors.length === 0, b.seen.errors.join("\n      "));
+    await b.close();
+    await site.stop();
+    return "each has its own report, and only the first is kept";
   },
 
   async "works with the network cut"() {

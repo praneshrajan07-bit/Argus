@@ -29,6 +29,9 @@ __all__ = ["FORMAT", "ReviewError", "Settled", "file_with_fincen", "open_review"
 FORMAT = "argus-signed-review-v1"
 SIGNED_REVIEW_DOMAIN = b"argus.signed.review.v1"
 _LEAST = {"by": 3, "evidence": 5}
+_NO_ANSWER = frozenset({
+    "nothing", "none", "no evidence", "unknown", "not known", "not applicable", "not available", "no idea", "don't know", "dont know", "do not know", "i don't know", "nowhere", "no where", "later", "to do", "to follow", "pending", "missing",
+})
 
 
 class ReviewError(ValueError):
@@ -47,6 +50,12 @@ def _said(text: str) -> str:
     return " ".join(str(text or "").split())
 
 
+def _is_a_place(evidence: str) -> bool:
+    """Whether it can be the place of evidence. "nothing" and "?????" are not."""
+    said = _said(evidence).lower().strip(" .!?-")
+    return len(said) >= _LEAST["evidence"] and said not in _NO_ANSWER and len(set(said)) > 2
+
+
 def what_is_open(check: ReportCheck, settled: Mapping[int, Settled], signed_by: str = "x" * 8) -> list[str]:
     """Everything that stands between this report and a signature, one sentence each."""
     found = []
@@ -56,7 +65,7 @@ def what_is_open(check: ReportCheck, settled: Mapping[int, Settled], signed_by: 
         if s.status not in ("NEEDS_A_PERSON", "CONTRADICTS"):
             continue
         answer = settled.get(s.number)
-        if answer is None or len(_said(answer.by)) < _LEAST["by"] or len(_said(answer.evidence)) < _LEAST["evidence"]:
+        if answer is None or len(_said(answer.by)) < _LEAST["by"] or not _is_a_place(answer.evidence):
             what = "does not match the records. Correct it, or say who stands by it and where the evidence is" if s.status == "CONTRADICTS" else "needs a name and where the evidence is"
             found.append(f"Statement {s.number} {what}.")
     if len(_said(signed_by)) < _LEAST["by"]:
@@ -66,15 +75,15 @@ def what_is_open(check: ReportCheck, settled: Mapping[int, Settled], signed_by: 
 
 def seal_review(
     *, text: str, check: ReportCheck, settled: Mapping[int, Settled], signed_by: str, role: str, sealed_at: datetime,
-    report_name: str = "", records_name: str = "", records_sha256: str = "", holder: str = "",
+    report_name: str = "", records_name: str = "", records_sha256: str = "", holder: str = "", changes: Sequence[Mapping[str, str]] = (),
 ) -> bytes:
-    """The sealed file. Raises `ReviewError` while anything is open."""
+    """The sealed file. Raises `ReviewError` while anything is open. `changes`: what was corrected since the report was opened."""
     if still := what_is_open(check, settled, signed_by):
         raise ReviewError(" ".join(still[:3]) + (f" And {len(still) - 3} more." if len(still) > 3 else ""))
     numbers = {s.number: s.status for s in check.statements}
     review = {
         "format": FORMAT, "sealed_at": sealed_at.replace(microsecond=0).isoformat(), "signed_by": {"name": _said(signed_by), "role": _said(role)},
-        "report": {"name": report_name, "text": text},
+        "report": {"name": report_name, "text": text, "changes": [{"was": str(c["was"]), "now": str(c["now"])} for c in changes]},
         "records": {"name": records_name, "sha256": records_sha256, "holder": holder, "count": check.record_count, "from": check.records_from, "to": check.records_to, "not_in_the_report": len(check.unmentioned_record_ids)},
         "check": {
             "version": check.version, "counts": check.counts, "digest": check.to_dict()["digest"],
@@ -143,12 +152,14 @@ def review_sheet(raw: bytes) -> str:
     about = f"{records['name']}, {records['count']} transactions, {_day(records['from'])} to {_day(records['to'])}" + (f", account of {records['holder']}" if records["holder"] else "")
     left = f"<p>{records['not_in_the_report']} of these transactions are not mentioned in the report.</p>" if records["not_in_the_report"] else ""
     settled = f"<h2>Settled by a person</h2><table><tr><th>No.</th><th>Statement</th><th>Who answers for it</th><th>Where the evidence is</th></tr>{rows}</table>" if rows else "<p>No statement was left for a person to settle.</p>"
+    corrected = "".join(f"<tr><td>{escape(c['was']) or '(nothing)'}</td><td>{escape(c['now']) or '(taken out)'}</td></tr>" for c in review["report"].get("changes", ()))
+    corrected = f"<h2>Changed since the report was opened</h2><table><tr><th>It said</th><th>It says now</th></tr>{corrected}</table>" if corrected else ""
     return (
         f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Review sheet</title><style>{_STYLE}</style></head><body>'
         f"<h1>Review of a suspicious activity report</h1><p>{escape(review['report']['name'] or 'Report')}</p>"
         f"<p>Compared with: {escape(about)}</p>{left}"
         f"<h2>What the check found</h2><p>{counts['MATCHES']} statements agree with the records. {counts['NEEDS_A_PERSON']} cannot be shown by the records and were settled by a person."
-        f"{f' <b>{against} do not match the records and were signed for all the same.</b>' if against else ' None contradicts them.'}</p>{settled}"
+        f"{f' <b>{against} do not match the records and were signed for all the same.</b>' if against else ' None contradicts them.'}</p>{corrected}{settled}"
         f"<h2>Signed</h2><p>{escape(signed['name'])}{', ' + escape(signed['role']) if signed['role'] else ''}, {_day(review['sealed_at'][:10])}</p>"
         f'<p>Signature <span class="line"></span></p><p>Seal code <span class="code">{seal_code(raw)}</span></p>'
         '<p class="small">The sealed file belongs to this sheet when ARGUS shows the same code for it. The seal proves that nothing in the file was changed. It does not prove who typed a name. '

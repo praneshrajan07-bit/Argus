@@ -97,10 +97,11 @@ def build(beside: Path | None = None) -> dict[str, object]:
         listed.append({"name": name, "bytes": len(body), "sha256": _sha256(raw), "gzip": squeezed, "script": name in SCRIPTS})
     version = _sha256(json.dumps(listed, sort_keys=True).encode() + worker)[:16]
     manifest = {"version": version, "bytes": sum(len(body) for body in served.values()), "files": listed}
-    if OUT.exists():
-        shutil.rmtree(OUT)
+    for old in [p for p in OUT.rglob("*") if p.is_file()] if OUT.exists() else []:
+        old.unlink()
+    shutil.rmtree(OUT, ignore_errors=True)  # a folder that some other program holds open may stay, but it is empty
     folder = OUT / version
-    folder.mkdir(parents=True)
+    folder.mkdir(parents=True, exist_ok=True)
     for name, body in served.items():
         (folder / name).write_bytes(body)
     text = json.dumps(manifest, indent=1).encode() + b"\n"
