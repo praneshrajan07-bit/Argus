@@ -1,0 +1,11 @@
+Between February 1, 2024, and April 30, 2024, Mr. Smith made 27 cash deposits into Account #XXXX5678, totaling $263,450. Each deposit was structured to be just under $10,000, ranging from $8,500 to $9,900. The deposits occurred at various branch locations across the state. Following each series of cash deposits, Mr. Smith immediately wired funds to offshore accounts. Specifically, he initiated 9 wire transfers totaling $255,000 to accounts at XYZ Bank in the Cayman Islands, account holder ‘ABC Enterprises Ltd.’
+
+From February 1 through April 30, 2024 (a 13-week period), Mr. Smith made the following deposits:
+February 1-28: 9 cash deposits totaling $81,300
+March 1-31: 10 cash deposits totaling $93,750
+April 1-30: 8 cash deposits totaling $88,400
+
+Wire transfers were sent to:
+XYZ Bank, Georgetown, Cayman Islands (5 wires, $145,000)
+International Finance Bank, Nassau, Bahamas (3 wires, $75,000)
+Global Trust Company, Panama City, Panama (1 wire, $35,000)

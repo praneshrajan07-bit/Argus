@@ -542,6 +542,7 @@ _SAME_AS: tuple[tuple[str, str], ...] = (
     ("debited the account", "was paid"), ("each time for exactly M", "each for M"), ("each time for M", "each for M"), ("each time in the amount of M", "each for M"),
     *((f"against {word}{side} of M", f"and {side} totaled M") for word in ("", "total ") for side in ("debits", "credits", "withdrawals", "deposits")),
     ("and the related fee", "and its fee"), ("and the associated fee", "and its fee"), ("and the accompanying fee", "and its fee"), ("each paid in the amount of M", "each for M"), ("each paid for M", "each for M"),
+    *((f"to {what} {at}", "to") for what in ("accounts", "an account", "bank accounts", "a bank account") for at in ("at", "held at", "maintained at")), ("from an account at", "from"), ("from accounts at", "from"),
     ("originating from", "from"), ("coming from", "from"), ("sourced from", "from"), ("destined for", "to"), ("bound for", "to"), ("sent on to", "sent to"), ("made out in favor of", "payable to"), ("in favour of", "to"), ("drawn payable to", "payable to"),
 )
 _TOKEN_KINDS = frozenset("MDPRQ")
@@ -574,6 +575,10 @@ def _plainer(tokens: list[Token]) -> list[Token]:
             out.append(token)
             i += 1
     return out
+
+
+_LEADS_ON = frozenset({"to", "at", "from", "by", "as", "follows", "in", "on"})
+_TITLES = frozenset({"mr", "mrs", "ms", "mx", "miss", "dr", "prof", "messrs"})
 
 
 def tokenize(flat: str, start: int, end: int, facts: Sequence[Fact], records: Records) -> list[Token]:
@@ -620,7 +625,21 @@ def tokenize(flat: str, start: int, end: int, facts: Sequence[Fact], records: Re
             else:
                 out.append(Token("w" if word[0].isalnum() else word[0], word, position, stop, capitals=m.group(0).isupper()))
             position = stop
-    return _plainer(out)
+    return _plainer(_without_titles(out))
+
+
+def _without_titles(tokens: list[Token]) -> list[Token]:
+    """ "Mr. Smith" is Smith. How the report addresses somebody is not compared with anything."""
+    out: list[Token] = []
+    for token in tokens:
+        if token.kind == "N" and token.name is not None and not token.name.place and out:
+            dotted = len(out) > 1 and out[-1].text == "."
+            title = out[-2] if dotted else out[-1]
+            if title.kind == "w" and title.text.rstrip(".") in _TITLES:
+                del out[-2 if dotted else -1 :]
+                token = replace(token, start=title.start)
+        out.append(token)
+    return out
 
 
 def _name_at(flat: str, position: int, end: int, records: Records) -> tuple[int, Name] | None:
@@ -799,7 +818,10 @@ class Parser:
         return next((i for i, t in enumerate(self.t) if t.start >= start), 0)
 
     def is_end(self, i: int) -> bool:
-        return all(t.kind in ".;!," for t in self.t[i:])
+        rest = self.t[i:]
+        if rest and rest[-1].kind == ":":  # "Wire transfers were sent to:", with the list on the lines below
+            return all(t.kind in ".;!,:" or t.text in _LEADS_ON for t in rest)
+        return all(t.kind in ".;!," for t in rest)
 
     def words(self, i: int, j: int) -> str:
         return " ".join(t.text for t in self.t[i:j])
@@ -1201,6 +1223,14 @@ class Parser:
         start = self.at(i)
         if (j := self.w(i, "(")) and self.kind(j) == "N" and (event := self.t[j].name) is not None and event.key.startswith("tx:") and self.text(j + 1) == ")":
             yield Bits((Cond("party", event, start, self.to(j + 2)),)), j + 2
+        if j := self.w(i, ", account holder", ", account name", ", held by", ", held in the name of", ", in the name of", ", beneficiary", ", for the benefit of", ", with beneficiary"):
+            opened = self.w(j, '"', "'") or j  # ", account holder 'ABC Enterprises Ltd.'"
+            for name, k in self.party(opened):
+                closed = self.w(self.w(k, ".") or k, '"', "'") if opened > j else k
+                if closed and name.key != HOME:
+                    yield Bits((Cond("party", name, start, self.to(closed)),)), closed
+        if j := self.w(i, "to offshore accounts", "to foreign accounts", "to overseas accounts", "to accounts abroad", "to offshore bank accounts", "to foreign bank accounts", "to accounts overseas"):
+            yield Bits((Cond("cross", True, start, self.to(j)),)), j
         for words, role in _each(((("to", "into", "on to", "over to", "to the benefit of", "in favor of", "payable to", "made payable to", "made out to", "written to", "issued to"), "to"), (("from", "out of"), "from"), (("by",), "by"))):
             if j := self.p(i, words):
                 for several, k in self._party_list(j):
@@ -1828,6 +1858,8 @@ class Parser:
             yield {"quant": "another"}, j
         if j := self.w(i, "a", "an"):
             yield {"quant": "a"}, j
+        if (j := self.w(i, "the following")) and self.t[-1].kind == ":":
+            yield {"quant": "bare"}, j  # "made the following deposits:", which the lines below set out
         if j := self.p(i, _THE):
             yield from with_number("the", j)
             if (told := self.number(j)) is not None and self.text(i) in ("those", "these", "the"):
@@ -2756,6 +2788,8 @@ class Parser:
                 conds.append(Cond("way", doing == "deposit", start, self.to(k)))
             elif name.key != HOME:
                 conds.append(Cond("from", name, start, self.to(k)))
+            elif first < i and self.kind(i - 1) == "N":
+                conds.append(Cond("party", name, start, self.to(k)))  # "Mr. Smith made 28 cash deposits": his own
             if method:
                 conds.append(Cond("method", frozenset({method}), self.at(j), self.to(k)))
             conds += order
@@ -3706,8 +3740,39 @@ class Parser:
                 if group.quant in ("a", "any"):
                     yield from self._active(self._framed(replace(group, quant="no"), lead), k, done, lead)
 
+    def _party_line(self, i: int, lead: Bits) -> Iterator[tuple[Claim, int]]:
+        """A line of a list about one party or branch: "XYZ Bank, Georgetown, Cayman Islands (5 wires, $145,000)", "Downtown Branch: 8 deposits"."""
+        if self.kind(i) != "N" or (name := self.t[i].name) is None or name.key == HOME:
+            return
+        j = (self.p(i + 1, _PLACE_NOUNS) or i + 1) if name.place else i + 1
+        conds: list[Cond] = [Cond("at" if name.place else "party", name, self.at(i), self.to(j))]
+        while k := self.w(j, ","):
+            if self.kind(k) == "C" and (fact := self.t[k].fact) is not None:
+                conds.append(Cond("country", ((fact.word,), "party", False), self.at(j), self.to(k + 1)))
+                j = k + 1
+                continue
+            said = k
+            while self.kind(said) in ("w", "N") and set(name_words(self.text(said))) <= self.memo_words:
+                said += 1
+            if said == k:
+                return
+            conds.append(Cond("words", tuple(w for t in self.t[k:said] for w in name_words(t.text)), self.at(j), self.to(said)))
+            j = said
+        k = self.w(j, ":", "(", "-")
+        for group, m in self.group(k, ()) if k else ():
+            if group.quant not in ("count", "a", "bare", "no"):
+                continue
+            total: tuple[Measure, ...] = ()
+            for value, q in self.value(self.w(m, ",", "totaling", ", totaling", "for", ", for a total of") or self.n):
+                total, m = (Measure("total", value, value.start, self.to(q)),), q
+                break
+            m = self.w(m, ")") or m
+            if self.is_end(m):
+                yield Claim("rows", self.at(i), self.to(m), group, Bits((*lead.conds, *conds), total)), m
+
     def _fragment(self, i: int, lead: Bits) -> Iterator[tuple[Claim, int]]:
         """A line of a list: "June 6: $25,000 to Delmar Imports SA"."""
+        yield from self._party_line(i, lead)
         for entries, j in self.items(i):
             if self.is_end(j) and all(any(c.kind == "amount" for c in entry) for entry in entries) and (lead.conds or all(len(entry) > 1 for entry in entries)):
                 base = self.inherited or Group(self.at(i), self.to(j), "bare", head=(self.at(i), self.to(j)))

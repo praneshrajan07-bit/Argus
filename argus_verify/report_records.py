@@ -23,6 +23,7 @@ _KINDS = {
     "paypal": "p2p", "fee": "fee", "interest": "interest", "merchant": "merchant", "loan": "loan", "cash out": "cash_out", "cash in": "cash_in",
     "cash or transfer": "unclear",
 }
+_NAMES_BEGIN_WITH = frozenset({"international", "domestic", "national", "direct", "express", "instant", "standard", "mobile", "online", "foreign"})
 KIND_LABELS = {
     "cash_deposit": "cash deposit", "cash_withdrawal": "cash withdrawal", "atm_withdrawal": "ATM withdrawal", "wire": "wire", "check": "check", "ach": "ACH payment",
     "card": "card payment", "crypto": "crypto transfer", "money_order": "money order", "book": "transfer between accounts", "p2p": "person-to-person payment",
@@ -248,6 +249,10 @@ class Records:
                 if name and name not in self._memo_names:
                     self._memo_names[name] = is_place
                     self._index(name, "memo")
+                at = next((i for i in range(1, len(row.words)) if row.words[i : i + len(name)] == name), 0) if name and not is_place else 0
+                if at and row.words[at - 1] in _NAMES_BEGIN_WITH and (longer := (row.words[at - 1], *name)) not in self._memo_names:
+                    self._memo_names[longer] = False  # "OUTGOING WIRE INTERNATIONAL FINANCE BANK": how it was sent, or how the bank is called
+                    self._starts.setdefault(longer[0], []).append((longer, 0, "memo"))  # found by its whole beginning only
         self.own = self._only_the_customers()  # set where the file holds other people's transactions too
 
     def _sum_up(self) -> None:
@@ -273,6 +278,9 @@ class Records:
     def _index(self, words: tuple[str, ...], key: str) -> None:
         for position, word in enumerate(words):
             self._starts.setdefault(word, []).append((words, position, key))
+        if len(words) == 3 and key != "memo" and not self.is_company(" ".join(words)):  # "John Smith" and "John M. Smith" are John Michael Smith
+            for shorter in ((words[0], words[2]), (words[0], words[1][0], words[2])):
+                self._starts.setdefault(words[0], []).append((shorter, 0, key))
 
     @staticmethod
     def _busiest(ledger: CanonicalLedger) -> frozenset[str]:

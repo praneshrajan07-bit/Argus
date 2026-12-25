@@ -400,3 +400,37 @@ def test_figures_without_a_sign_are_money_only_when_the_file_has_one_currency() 
         facts = [f for f in StatementReader(currency="GBP").read(signed, 0, len(signed)) if f.kind == "MONEY"]
         assert [(f.start, f.end, f.currency) for f in facts] == [(0, len(signed), "USD")]
     assert amounts("about 84.25 percent, 12.50%, at 10.30 a.m., 7,850", "GBP") == []
+
+
+EXAMPLE = Path(__file__).parents[1] / "web" / "example"  # what the public page opens with
+
+
+@pytest.mark.parametrize(("true", "twin"), [
+    ("Mr. Smith made 28 cash deposits totaling $263,450.", "Mr. Smith made 27 cash deposits totaling $263,450."),
+    ("Mr. Smith wired funds to offshore accounts.", "Mr. Smith wired $300,000 to offshore accounts."),
+    ("He initiated 5 wire transfers totaling $145,000 to accounts at XYZ Bank in the Cayman Islands, account holder 'ABC Enterprises Ltd.'",
+     "He initiated 5 wire transfers totaling $145,000 to accounts at XYZ Bank in the Cayman Islands, account holder 'Global Trust Company.'"),
+    ("International Finance Bank, Nassau, Bahamas (3 wires, $75,000)", "International Finance Bank, Nassau, Panama (3 wires, $75,000)"),
+    ("International Finance Bank, Nassau, Bahamas (3 wires, $75,000)", "International Finance Bank, Georgetown, Bahamas (3 wires, $75,000)"),
+    ("International Finance Bank, Nassau, Bahamas (3 wires, $75,000)", "International Finance Bank, Nassau, Bahamas (3 wires, $85,000)"),
+    ("Downtown Branch: 9 deposits", "Downtown Branch: 8 deposits"),
+    ("Wire transfers were sent to:", "Checks were sent to:"),
+])
+def test_forms_of_fincens_own_sample(true: str, twin: str) -> None:
+    records = Records(read_statement(EXAMPLE / "statement.csv").ledger)
+    assert check_text(true, records).verdict == "MATCHES"
+    assert check_text(twin, records).verdict != "MATCHES"
+
+
+def test_an_address_in_brackets_leaves_the_rest_to_be_compared() -> None:
+    records = Records(read_statement(EXAMPLE / "statement.csv").ledger)
+    right, wrong = (check_text(f"Westside Branch (456 Oak Ave, Westtown, ST): {n} deposits", records).statements[0] for n in (6, 7))
+    assert (right.status, wrong.status) == ("NEEDS_A_PERSON", "CONTRADICTS")  # nobody compared the address, so it is never green
+    assert "Oak Ave" in right.reason and right.confirmed
+
+
+def test_the_example_on_the_public_page_shows_each_mistake_once() -> None:
+    """FinCEN's sample miscounts April's deposits, and sends all nine wires to one bank. The list of wires itself is right."""
+    result = check_report((EXAMPLE / "report.txt").read_text(encoding="utf-8"), read_statement(EXAMPLE / "statement.csv").ledger)
+    assert [s.number for s in result.statements if s.status == "CONTRADICTS"] == [1, 5, 9]
+    assert [s.number for s in result.statements if s.status == "MATCHES"] == [7, 8, 10, 11, 12, 13]

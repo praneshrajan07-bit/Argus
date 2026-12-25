@@ -2309,7 +2309,13 @@ def _judge_parts(judge: _Judge, tokens: Sequence[Token], parser: Parser, start: 
                     words = ", ".join(f'"{judge.flat[t.start : t.end]}"' for t in opinions[:3])
                     return _Verdict("NEEDS_A_PERSON", f"The figures agree with your records. Whether {words} is the right word is for a person to say.", tuple(dict.fromkeys(rows)), (), ((start, end),),
                                     tuple((t.start, t.end) for t in opinions))
-            if not problems:
+            aside = _brackets_with(tokens, strange)
+            if not problems and aside:  # "Downtown Branch (123 Main St, Anytown): 8 deposits": the rest can still be compared
+                left = [t for t in tokens if not any(a <= t.start and t.end <= b for a, b in aside)]
+                truth, rows, problems = _judge_calmly(judge, left, parser)
+                if truth:
+                    confirmed = [(left[0].start, aside[0][0]), *([(aside[-1][1], left[-1].end)] if left[-1].start >= aside[-1][1] else [])]
+            if not problems and not rows:
                 rows, problems = _judge_a_list(judge, tokens, parser)
             if not problems and not rows:
                 rows, problems, confirmed = _judge_islands(judge, tokens, parser, strange)
@@ -2323,6 +2329,20 @@ def _judge_parts(judge: _Judge, tokens: Sequence[Token], parser: Parser, start: 
         lead = "Part of it agrees with your records. They" if confirmed or evidence else "Your records"
         return _Verdict("NEEDS_A_PERSON", f"{lead} do not show: {words}", evidence, (), tuple(confirmed), strange_words)
     return _Verdict("NEEDS_A_PERSON", "I could not work out what this sentence claims. Please compare it by hand.", evidence, (), tuple(confirmed), ((start, end),))
+
+
+def _brackets_with(tokens: Sequence[Token], strange: Sequence[tuple[int, int]]) -> list[tuple[int, int]]:
+    """The brackets that hold every word nobody knows, when there are such words and none stands outside them."""
+    spans: list[tuple[int, int]] = []
+    opened = -1
+    for token in tokens:
+        if token.kind == "(":
+            opened = token.start
+        elif token.kind == ")" and opened >= 0:
+            if any(opened <= a and b <= token.end for a, b in strange):
+                spans.append((opened, token.end))
+            opened = -1
+    return spans if spans and all(any(a <= x and y <= b for a, b in spans) for x, y in strange) else []
 
 
 def _again(parser: Parser, tokens: Sequence[Token]) -> Parser:
@@ -2506,6 +2526,7 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
     strangers: Counter[str] = Counter()
     lead: tuple[int, Group | None, Cond | None] | None = None
     listed: dict[int, list[Row]] = {}
+    borne_out: dict[int, Statement] = {}  # statements that contradict an earlier one and agree with the records
     pronoun_safe = True
     for reading, facts in zip(readings, values, strict=True):
         piece = reading.piece
@@ -2539,13 +2560,15 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
         if flat[piece.start : piece.end].rstrip().endswith(":"):
             lead = (reading.index, *_lead_of(parser, reading))
         concluded = _conclude(reading, body, verdict, problems, hidden, one_account)
+        if problems and verdict.status == "MATCHES":
+            borne_out[len(results)] = _conclude(reading, body, verdict, [], hidden, one_account)
         results.append(replace(concluded, figures=_look_up(flat, tokens, records)) if concluded.status == "NEEDS_A_PERSON" else concluded)
         strangers.update(_names_not_on_file(flat, piece, tokens))
         mentioned.update(r.record_id for r in verdict.rows)
 
     of_the_customer = records.own or records if records is not None else None
     if of_the_customer is not None:
-        results = _lists_left_out(results, readings, listed, of_the_customer)
+        results = _lists_left_out(_told_right_later(results, borne_out), readings, listed, of_the_customer)
     written = {f.amount for r in readings for f in r.facts if f.kind == "MONEY"}
     unmentioned = tuple(r.record_id for r in of_the_customer.rows if r.record_id not in mentioned and r.amount not in written) if of_the_customer is not None else ()
     return ReportCheck(
@@ -2628,6 +2651,16 @@ def _conclude(reading: Reading, body: str, verdict: _Verdict, problems: list[Pro
     return Statement(reading.index + 1, body, piece.start, piece.end, "NEEDS_A_PERSON", reason, (), verdict.confirmed, (*verdict.unconfirmed, *unseen), evidence)
 
 
+def _told_right_later(results: list[Statement], borne_out: Mapping[int, Statement]) -> list[Statement]:
+    """Two statements contradict each other, the records bear out the later one, and the earlier one is red already: one mistake."""
+    out = list(results)
+    for index, agreeing in borne_out.items():
+        figures = {f.rstrip(".,") for p in out[index].problems for f in re.findall(r"[$€£][\d,.]+", p.found)}
+        if figures and any(s.status == "CONTRADICTS" and s.record_ids + tuple(i for p in s.problems for i in p.record_ids) and all(f in s.text for f in figures) for s in results[:index]):
+            out[index] = agreeing
+    return out
+
+
 def _lists_left_out(results: list[Statement], readings: Sequence[Reading], listed: Mapping[int, list[Row]], records: Records) -> list[Statement]:
     """A list spread over several lines that claims to be complete, but leaves out a record."""
     out = list(results)
@@ -2642,6 +2675,9 @@ def _lists_left_out(results: list[Statement], readings: Sequence[Reading], liste
             continue
         first, last = reading.period or (min(r.day for r in rows), max(r.day for r in rows))
         ids = {r.record_id for r in rows}
+        # What a wrong entry of the list speaks of is reported there, and not a second time here.
+        told = [(f.first, f.last) for s, r in zip(out, readings, strict=True) if r.piece.lead == lead and s.status == "CONTRADICTS" for f in r.facts if f.first is not None and f.last is not None]
+        ids |= {r.record_id for r in records.rows if any(a <= r.day <= b for a, b in told)}
         missing = [
             r for r in records.rows
             if r.record_id not in ids and first <= r.day <= last and (noun.kinds is None or r.kind in noun.kinds) and (noun.inflow is None or r.inflow == noun.inflow)
