@@ -638,8 +638,9 @@ def test_btl_policy_diff_gate_signatures_and_swiss_ledger_workpaper(tmp_path: Pa
     js_sri = compute_sri_sha384(js_text)
     css_sri = compute_sri_sha384(load_inspector_asset_text("inspector.css"))
 
-    assert f'integrity="{js_sri}"' in html_text
-    assert f'integrity="{css_sri}"' in html_text
+    # Both are inside the page, and its policy admits those two and no other: a browser loads no pinned file from disk
+    assert f"script-src &#x27;{js_sri}&#x27;;" in html_text
+    assert f"style-src &#x27;{css_sri}&#x27;;" in html_text
     assert "trusted-types &#x27;none&#x27;" in html_text
     assert "linear-gradient" not in html_text
     assert "argus-btl-data" in html_text

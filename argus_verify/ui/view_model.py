@@ -597,10 +597,12 @@ class WebCryptoEnvelopeVM:
     agent_trace_digest: str | None = None
     agent_trace_signature: dict[str, str] | None = None
     witness_cosignatures: tuple[dict[str, Any], ...] = ()
+    signed_report: dict[str, str | None] | None = None  # the signed text and what else its digest is made of
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "protocol_prefix": "argus.ed25519.v1",
+            "signed_report": dict(self.signed_report) if self.signed_report else None,
             "hybrid_protocol_prefix": "argus.hybrid.ed25519_mldsa65.v1",
             "expected_payload_digest": self.expected_payload_digest,
             "compiler_public_key_pem": self.compiler_public_key_pem,
@@ -784,6 +786,21 @@ def _as_dict(val: Any) -> dict[str, Any]:
 
 def _as_list(val: Any) -> list[Any]:
     return list(val) if isinstance(val, list) else []
+
+
+def _signed_report(artifact: SealedInspectorArtifact) -> dict[str, str | None] | None:
+    """What a browser needs to work out the signed digest from the report text itself."""
+    try:
+        narrative = artifact.narrative_bytes.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    if artifact.archive_security_error is not None:
+        return None
+    return {
+        "narrative": narrative,
+        "manifest_sha256": sha256_hex(artifact.manifest_bytes),
+        "fincen_xml_sha256": sha256_hex(artifact.fincen_xml_bytes) if artifact.fincen_xml_bytes is not None else None,
+    }
 
 
 def _extract_public_sig_dict(raw: Any) -> dict[str, str] | None:
@@ -1045,8 +1062,10 @@ def _format_verdict_guidance(
     epistemic_scope_notices: tuple[str, ...],
 ) -> str:
     """Construct truthful verdict guidance citing strictly the actually pinned morphisms and bounded scope."""
-    pinned_ids = ", ".join(step.morphism_id for step in morphism_chain)
-    m_count = len(morphism_chain)
+    made = [step for step in morphism_chain if not step.status.startswith("NOT_")]
+    pinned_ids = ", ".join(step.morphism_id for step in made)
+    m_count = len(made)
+    not_made = ", ".join(step.morphism_id for step in morphism_chain if step.status.startswith("NOT_"))
     if verdict == "TAMPERED_OR_FAILED":
         root_prefix = (
             f"First causal break at {first_failing_morphism}. "
@@ -1062,8 +1081,9 @@ def _format_verdict_guidance(
             f"{m_count} pinned proof morphism(s) ({pinned_ids}) passed machine checks, but "
             f"{unresolved_count} Cyrus Omar TypedHole(s) (MLRO) remain unresolved. "
             "FinCEN SAR XML 2.0 is withheld pending independent MLRO judgment."
+            + (f" Not supplied, so not checked: {not_made}." if not_made else "")
         )
-    scope_clause = (
+    scope_clause = (f" Not supplied, so not checked: {not_made}." if not_made else "") + (
         f" Bounded scope notices: {', '.join(epistemic_scope_notices)}."
         if epistemic_scope_notices
         else ""
@@ -1845,6 +1865,7 @@ def _build_crypto_and_webcrypto_panels(
         agent_trace_digest=agent_trace_digest_raw,
         agent_trace_signature=agent_trace_sig_raw,
         witness_cosignatures=tuple(witness_wc_entries),
+        signed_report=_signed_report(artifact),
     )
     return panel_crypto_cose, webcrypto_envelope
 

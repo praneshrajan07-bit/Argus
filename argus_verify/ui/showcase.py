@@ -34,6 +34,7 @@ from .markdown_renderer import (
     render_llms_txt,
     render_replay_workpaper_markdown,
 )
+from .offline_page import as_one_file
 from .security import SIDECAR_STRICT_CSP
 from .view_model import (
     build_inspector_view_model,
@@ -317,20 +318,11 @@ def export_replay_workpaper_bundle(
     """Export an air-gapped self-verifying Cohort Replay or BTL Governance Workpaper directory."""
     out_root = Path(out_dir)
     out_root.mkdir(parents=True, exist_ok=True)
-    assets_dir = out_root / "assets"
-    assets_dir.mkdir(parents=True, exist_ok=True)
 
-    css_text = load_inspector_asset_text("inspector.css")
-    js_text = load_inspector_asset_text("inspector.js")
-    _write_lf_text(assets_dir / "inspector.css", css_text)
-    _write_lf_text(assets_dir / "inspector.js", js_text)
-
-    html_doc = render_replay_workpaper_html(
-        report,
-        signer_public_key_pem=signer_public_key_pem,
-        asset_prefix="./assets",
-        md_href="./index.md",
-        home_href="./index.html",
+    html_doc = as_one_file(
+        render_replay_workpaper_html(
+            report, signer_public_key_pem=signer_public_key_pem, asset_prefix="./assets", md_href="./index.md", home_href="./index.html"
+        )
     )
     md_doc = render_replay_workpaper_markdown(report)
     rep_json = json.dumps(report.to_dict(), indent=2, sort_keys=True) + "\n"
@@ -339,7 +331,7 @@ def export_replay_workpaper_bundle(
     _write_lf_text(out_root / "index.md", md_doc)
     _write_lf_text(out_root / "report.json", rep_json)
 
-    written = ("assets/inspector.css", "assets/inspector.js", "index.html", "index.md", "report.json")
+    written = ("index.html", "index.md", "report.json")
     return {
         "out_dir": str(out_root),
         "report_version": report.report_version,
@@ -380,12 +372,7 @@ def export_bundle_workpaper(
         require_scitt=require_scitt,
         require_witness_quorum=require_witness_quorum,
     )
-    html_doc = render_inspector_html(
-        vm,
-        asset_prefix="./assets",
-        md_href="./index.md",
-        home_href="./index.html",
-    )
+    html_doc = as_one_file(render_inspector_html(vm, asset_prefix="./assets", case_links=(), md_href="./index.md", home_href="./index.html"))
     md_doc = render_inspector_markdown(vm)
     audit_payload = {
         "verdict": vm.verdict,
@@ -403,16 +390,11 @@ def export_bundle_workpaper(
 
     out_root = Path(out_dir)
     out_root.mkdir(parents=True, exist_ok=True)
-    assets_dir = out_root / "assets"
-    assets_dir.mkdir(parents=True, exist_ok=True)
-
-    _write_lf_text(assets_dir / "inspector.css", load_inspector_asset_text("inspector.css"))
-    _write_lf_text(assets_dir / "inspector.js", load_inspector_asset_text("inspector.js"))
     _write_lf_text(out_root / "index.html", html_doc)
     _write_lf_text(out_root / "index.md", md_doc)
     _write_lf_text(out_root / "audit_report.json", audit_json)
 
-    written = ("assets/inspector.css", "assets/inspector.js", "index.html", "index.md", "audit_report.json")
+    written = ("index.html", "index.md", "audit_report.json")
     return {
         "out_dir": str(out_root),
         "bundle_id": vm.panel_crypto_cose.bundle_id,

@@ -393,6 +393,26 @@ dd {
   border-inline-start: 4px solid var(--verdict-approved-ink);
 }
 
+.page-check {
+  margin: 0.5rem 0 0;
+  font-size: var(--font-base);
+  font-weight: var(--weight-medium);
+}
+
+.page-changed .morphism-card,
+.page-changed .state-ok {
+  color: var(--ink-secondary);
+  background: var(--bg-surface);
+  border-color: var(--ink-secondary);
+  border-style: dotted;
+}
+
+.changed-after-export {
+  outline: 3px solid var(--verdict-tampered-ink);
+  outline-offset: 2px;
+  background: var(--verdict-tampered-bg);
+}
+
 .verdict-header {
   display: flex;
   flex-wrap: wrap;

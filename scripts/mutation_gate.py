@@ -3856,6 +3856,38 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
         replacement='                cited = records.chosen\n',
         fast_tests=("tests/test_report_check.py::test_a_draft_speaks_of_the_transactions_it_lists",),
     ),
+    ComplianceMutant(
+        mutant_id="M389",
+        module="argus_verify.ui.offline_page",
+        description="Show an exported page as approved before it was checked",
+        target='    if banner.group(1) == "verdict-approved":',
+        replacement='    if False:',
+        fast_tests=("tests/test_exported_page.py::test_a_page_is_never_green_before_it_was_checked",),
+    ),
+    ComplianceMutant(
+        mutant_id="M390",
+        module="argus_verify.ui.offline_page",
+        description="Leave what is hidden or coloured out of the page's fingerprint",
+        target='for pair in sorted(f"{name}={value}" for name, value in named.items())',
+        replacement='for pair in ()',
+        fast_tests=("tests/test_exported_page.py::test_any_edit_changes_the_fingerprint",),
+    ),
+    ComplianceMutant(
+        mutant_id="M391",
+        module="argus_verify.ui.offline_page",
+        description="Let an exported page load a script from elsewhere",
+        target="script-src '{compute_sri_sha384(script)}';",
+        replacement="script-src 'self';",
+        fast_tests=("tests/test_exported_page.py::test_the_page_is_one_file_and_can_reach_nothing",),
+    ),
+    ComplianceMutant(
+        mutant_id="M392",
+        module="argus_verify.ui.view_model",
+        description="Count checks that were never made as passed",
+        target='made = [step for step in morphism_chain if not step.status.startswith("NOT_")]',
+        replacement='made = list(morphism_chain)',
+        fast_tests=("tests/test_exported_page.py::test_the_verdict_names_only_the_checks_that_were_made",),
+    ),
 )
 
 _WORKER_SCRIPT = r"""

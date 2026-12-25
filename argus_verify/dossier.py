@@ -999,6 +999,7 @@ def export_mrm_examination_dossier(
 ) -> dict[str, Any]:
     """Export an air-gapped self-verifying MRM Examination Dossier directory (strict LF)."""
     from .ui.html_renderer import load_inspector_asset_text
+    from .ui.offline_page import as_one_file
 
     out_root = Path(output_dir)
     out_root.mkdir(parents=True, exist_ok=True)
@@ -1031,7 +1032,7 @@ def export_mrm_examination_dossier(
         js_sri=js_sri,
     )
     md_doc = render_dossier_index_markdown(dossier)
-    atomic_write_bytes(out_root / "index.html", html_doc.replace("\r\n", "\n").encode("utf-8"), mode=0o644, fsync=True)
+    atomic_write_bytes(out_root / "index.html", as_one_file(html_doc).encode("utf-8"), mode=0o644, fsync=True)
     atomic_write_bytes(out_root / "index.md", md_doc.replace("\r\n", "\n").encode("utf-8"), mode=0o644, fsync=True)
 
     # Commit dossier_manifest.json LAST so a mid-export crash never exposes a manifest referencing missing files.

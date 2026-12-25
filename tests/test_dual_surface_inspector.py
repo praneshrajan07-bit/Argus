@@ -1865,10 +1865,7 @@ def test_v31_content_negotiated_browser_error_workpapers_and_api_json_parity() -
 
 def test_v31_mrm_dossier_12col_layout_zero_tipping_off_and_9th_domain_webcrypto(tmp_path: Path) -> None:
     """Prove MRM Dossier renders full 12-col layout, zero tipping-off leak, and live 9th-domain V8 WebCrypto."""
-    import functools
-    import http.server
     import shutil
-    import threading
 
     from argus_verify.confidentiality import FORBIDDEN_RESTRICTED_SAR_TOKENS
     from argus_verify.dossier import (
@@ -1918,7 +1915,11 @@ def test_v31_mrm_dossier_12col_layout_zero_tipping_off_and_9th_domain_webcrypto(
     assert parser.inline_event_attrs == []
     assert parser.inline_style_attrs == []
     assert parser.external_urls == []
-    assert len(parser.scripts) == 2
+    assert [(s.get("id"), s.get("type"), s.get("src")) for s in parser.scripts] == [
+        ("argus-dossier-data", "application/json", None),
+        ("argus-page-fingerprint", "application/json", None),
+        (None, None, None),  # the page's own script, inside it and pinned by its policy
+    ]
 
     # 2. Restricted PUBLIC_SCITT_VERIFIER dossier HTML/MD carries ZERO tipping-off tokens
     pub_dossier = compile_mrm_examination_dossier(
@@ -1960,55 +1961,41 @@ def test_v31_mrm_dossier_12col_layout_zero_tipping_off_and_9th_domain_webcrypto(
     forged_html = sov_html.replace(sov_dossier.dossier_digest, "0" * 64)
     (sov_dir / "forged.html").write_bytes(forged_html.encode("utf-8"))
 
-    class _QuietHandler(http.server.SimpleHTTPRequestHandler):
-        def end_headers(self) -> None:
-            self.send_header("Content-Security-Policy", SIDECAR_STRICT_CSP)
-            self.send_header("X-Content-Type-Options", "nosniff")
-            super().end_headers()
-
-        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
-            return
-
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(_QuietHandler, directory=str(sov_dir)))
-    port = httpd.server_address[1]
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    # An exported dossier is a folder on somebody's disk, so it is opened from there.
     profile_dir = tmp_path / "chrome-dos-profile"
     profile_dir.mkdir(parents=True, exist_ok=True)
-    try:
-        def _dump(rel: str) -> str:
-            proc = subprocess.run(
-                [
-                    browser_bin,
-                    "--headless=new",
-                    "--disable-gpu",
-                    "--no-sandbox",
-                    "--disable-dev-shm-usage",
-                    "--no-first-run",
-                    "--mute-audio",
-                    f"--user-data-dir={profile_dir}",
-                    "--virtual-time-budget=5000",
-                    "--dump-dom",
-                    f"http://127.0.0.1:{port}{rel}",
-                ],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=60,
-                check=True,
-            )
-            return proc.stdout
 
-        dom_ok = _dump("/index.html")
-        assert 'data-webcrypto-state="VERIFIED"' in dom_ok
-        assert "argus.mrm.dossier.sig.v1" in dom_ok
+    def _dump(name: str) -> str:
+        proc = subprocess.run(
+            [
+                browser_bin,
+                "--headless=new",
+                "--disable-gpu",
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                "--no-first-run",
+                "--mute-audio",
+                f"--user-data-dir={profile_dir}",
+                "--virtual-time-budget=5000",
+                "--dump-dom",
+                (sov_dir / name).as_uri(),
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=True,
+        )
+        return proc.stdout
 
-        dom_forged = _dump("/forged.html")
-        assert 'data-webcrypto-state="TAMPER_CAUGHT"' in dom_forged
-        assert "[CRITICAL BREAK // CLIENT_WEBCRYPTO_DOSSIER_TAMPER_CAUGHT]" in dom_forged
-    finally:
-        httpd.shutdown()
-        httpd.server_close()
+    dom_ok = _dump("index.html")
+    assert 'data-webcrypto-state="VERIFIED"' in dom_ok
+    assert "argus.mrm.dossier.sig.v1" in dom_ok
+
+    dom_forged = _dump("forged.html")
+    assert 'data-webcrypto-state="TAMPER_CAUGHT"' in dom_forged
+    assert "[CRITICAL BREAK // CLIENT_WEBCRYPTO_DOSSIER_TAMPER_CAUGHT]" in dom_forged
 
 
 def test_v31_wcag22_contrast_target_sizes_zero_broken_classes_and_grouped_docs() -> None:

@@ -1768,7 +1768,7 @@ def _journey_j15_btl_counterfactual_policy_governance(
     md_txt = (wp_dir / "index.md").read_text(encoding="utf-8")
     assert "trusted-types &#x27;none&#x27;" in html_txt
     assert "argus-btl-data" in html_txt
-    assert "integrity=\"sha384-" in html_txt
+    assert "script-src &#x27;sha384-" in html_txt and "style-src &#x27;sha384-" in html_txt  # inside the page, pinned by its policy
     assert "| <<<UNTRUSTED_LEDGER_TEXT_NONCE_" in md_txt
     assert "PRIVATE KEY" not in html_txt and '"salts"' not in html_txt
 
