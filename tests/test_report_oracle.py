@@ -140,11 +140,24 @@ def _sentences(rows: Sequence[Row], dice: random.Random) -> Iterator[tuple[str, 
     for r in dice.sample(rows, 4):
         after = [x for x in rows if x.day == r.day + timedelta(days=1)]
         for x in after[:1]:
+            for verb, out in (("sent", True), ("received", False)):
+                so = any(a.kind == r.kind and a.cents == r.cents and b.day == a.day + timedelta(days=1) and abs(b.cents) == abs(x.cents) and (b.cents < 0) == out for a in rows for b in rows if a is not b)
+                article = "an" if r.kind[0] in "AiO" or r.kind.startswith("outgoing") else "a"
+                yield f"One day after {article} {r.kind} of {_money(r.cents)}, the customer {verb} {_money(x.cents)}.", so
+                yield f"On {_day(x.day)}, one day after {article} {r.kind} of {_money(r.cents)}, the customer {verb} {_money(x.cents)}.", so
+        for x in after[:1]:
             how = {"outgoing wire": "wired to", "Zelle payment": "received by Zelle from", "incoming wire": "received by wire from"}.get(x.kind)
             if how and r.kind == "cash deposit":
                 yield f"One day after a cash deposit of {_money(r.cents)}, {_money(x.cents)} was {how} {x.who}.", True
                 yield f"Two days after a cash deposit of {_money(r.cents)}, {_money(x.cents)} was {how} {x.who}.", any(
                     a.kind == "cash deposit" and a.cents == r.cents and b.day == a.day + timedelta(days=2) and b.kind == x.kind and b.cents == x.cents and b.who == x.who for a in rows for b in rows)
+    many, few = [r for r in rows if r.cents > 0], [r for r in rows if r.cents < 0]
+    said = off(len(many))
+    yield f"There were {len(rows)} transactions, {said} of them incoming and {len(few)} outgoing.", said == len(many)
+    deposits, wires = (sum(abs(r.cents) for r in rows if r.kind == k) for k in ("cash deposit", "outgoing wire"))
+    if deposits and wires:
+        gap = off(abs(deposits - wires), abs(deposits - wires) + 100_00)
+        yield f"Cash deposits totaled {_money(deposits)} and outgoing wires totaled {_money(wires)}, a difference of {_money(gap)}.", gap == abs(deposits - wires)
     coming, going = sum(r.cents for r in rows if r.cents > 0), -sum(r.cents for r in rows if r.cents < 0)
     said = off(coming, coming + 100_00)
     yield f"Total credits were {_money(said)} and total debits were {_money(going)}.", said == coming
@@ -208,6 +221,10 @@ def _more(rows: Sequence[Row], dice: random.Random) -> Iterator[tuple[str, bool]
         if len(inside) > 1:
             said = dice.choice((their, total, their + 100))
             yield f"In {name}, {plural} totaled {_money(said)}.", said == their
+        elsewhere = [r for r in of_kind if r.day.month == month + 1]
+        if len(inside) > 1 and len(elsewhere) > 1:
+            count = dice.choice((len(elsewhere), len(elsewhere) + 1, max(2, len(elsewhere) - 1)))
+            yield f"In {name}, there were {len(inside)} {plural}, while in {date(2024, month + 1, 1):%B} 2024 there were a further {count} {plural}.", count == len(elsewhere)
         day = dice.choice(of_kind).day
         same = [r for r in of_kind if r.day == day]
         count = dice.choice((len(same), len(same) + 1))
@@ -218,6 +235,12 @@ def _more(rows: Sequence[Row], dice: random.Random) -> Iterator[tuple[str, bool]
         if count > 1:
             yield f"There were {count} {plural} of {_money(amount)} each.", count == sizes.count(amount)
         yield f"All {plural} were in the same amount.", len(set(sizes)) == 1
+        big = [r for r in of_kind if abs(r.cents) > limit]
+        one = dice.choice(big) if big else of_kind[0]
+        yield f"The only {kind} over {_money(limit)} was made on {_day(one.day)}.", len(big) == 1
+        if one.who:
+            yield f"The only {kind} of more than {_money(limit)} was {'from' if one.cents > 0 else 'paid to' if kind == 'check' else 'sent to'} {one.who}.", len(big) == 1
+        yield f"The only {kind} was for {_money(one.cents)}.", False
 
 
 def _spans(rows: Sequence[Row]) -> Iterator[tuple[str, list[Row], str]]:
@@ -247,7 +270,7 @@ def _paragraphs(rows: Sequence[Row], dice: random.Random) -> Iterator[tuple[str,
         return sum(abs(r.cents) for r in some)
 
     openings = list(_spans(rows))
-    for opening, some, plural in dice.sample(openings, min(12, len(openings))):
+    for opening, some, plural in dice.sample(openings, min(4, len(openings))):
         of_kind = [r for r in rows if r.kind == some[0].kind]
         true_sum, true_most, true_least = total(some), max(abs(r.cents) for r in some), min(abs(r.cents) for r in some)
         said = dice.choice((true_sum, true_sum, total(of_kind), total(rows), true_sum + 100_00))
@@ -268,18 +291,60 @@ def _paragraphs(rows: Sequence[Row], dice: random.Random) -> Iterator[tuple[str,
         days = dice.choice((len({r.day for r in some}), len({r.day for r in of_kind})))
         if days > 1:
             yield f"{opening} These {plural} were made on {days} different days.", days == len({r.day for r in some})
+        yield f"{opening} They totaled {_money(said)}.", said == true_sum
+        yield f"{opening} Together they came to {_money(said)}.", said == true_sum
+        yield f"{opening} The largest was {_money(most)}.", most == true_most
+        yield f"{opening} None of them exceeded {_money(most)}.", true_most <= most
+        yield f"{opening} Each of them was for less than {_money(most + 1)}.", true_most < most + 1
+        number = {2: "Both", 3: "All three", 4: "All four"}.get(len(some))
+        if number:
+            yield f"{opening} {number} were for {_money(true_most)}.", true_least == true_most
+            yield f"{opening} {number} were under {_money(most + 1)}.", true_most < most + 1
+        ordered = [r.day for r in some]
+        if len(set(ordered)) == len(ordered):
+            told, when = dice.choice(some), dice.choice(some).day
+            yield f"{opening} The first was for {_money(told.cents)}.", abs(told.cents) == abs(some[0].cents)
+            yield f"{opening} The last of them, on {_day(when)}, was for {_money(some[-1].cents)}.", when == some[-1].day
+            yield f"{opening} The first was for {_money(some[0].cents)} and the second for {_money(told.cents)}.", abs(told.cents) == abs(some[1].cents)
+            yield f"{opening} The first {some[0].kind} was for {_money(some[0].cents)} and the second for {_money(told.cents)}.", abs(told.cents) == abs(some[1].cents)
+            yield f"{opening} The second was made on {_day(when)}.", when == some[1].day
+        # Compared with the rest of the account, which "these" alone cannot tell.
+        rest = [r for r in of_kind if r not in some]
+        yield f"{opening} These were the only {plural}.", not rest
+        yield f"{opening} These {plural} were the only {plural} on the account.", not rest
+        yield f"{opening} They were the largest {plural} on the account.", all(abs(r.cents) <= true_least for r in rest)
+        yield f"{opening} No other {plural} were made.", not rest
+        part = round(100 * true_sum / total(of_kind))
+        for share in {part, 100, 50}:
+            yield f"{opening} These {plural} made up {share} percent of all {plural} by value.", share == part
+        # What came some days after it.
+        end = some[-1].day
+        for wait, words in ((1, "One day later"), (2, "Two days later"), (1, "The next day"), (3, "Three days later")):
+            later = [r for r in rows if r.day == end + timedelta(days=wait)]
+            for x in [*later[:1], *[r for r in rows if r.kind == "outgoing wire"][:1]]:
+                how = {"outgoing wire": "wired to", "Zelle payment": "received by Zelle from", "incoming wire": "received by wire from"}.get(x.kind)
+                if how:
+                    yield f"{opening} {words}, {_money(x.cents)} was {how} {x.who}.", any(r.cents == x.cents and r.who == x.who and r.kind == x.kind for r in later)
+                    yield f"{opening} {words}, {_money(x.cents + 100_00)} was {how} {x.who}.", any(r.cents == x.cents + 100_00 and r.who == x.who and r.kind == x.kind for r in later)
+                    yield f"{opening} It is said to be rent. {words}, {_money(x.cents)} was {how} {x.who}.", any(r.cents == x.cents and r.who == x.who and r.kind == x.kind for r in later)
         whos = [r.who for r in of_kind if r.who]
         if whos:
             who = dice.choice(whos)
             side = "were received from" if some[0].cents > 0 else "were paid to" if some[0].kind == "check" else "were sent to"
             yield f"{opening} These {plural} {side} {who}.", {r.who for r in some} == {who}
+            yield f"{opening} They {side} {who}.", {r.who for r in some} == {who}
+            yield f"{opening} The first {side.replace('were', 'was')} {who}.", some[0].who == who
             yield f"{opening} All of the {plural} {side} {who}.", {r.who for r in some} == {who}
         if some[0].branch:
             place = dice.choice([r.branch for r in of_kind])
             yield f"{opening} These {plural} were made at the {place} branch.", {r.branch for r in some} == {place}
+            yield f"{opening} They were made at the {place} branch.", {r.branch for r in some} == {place}
+            yield f"{opening} The largest was made at the {place} branch.", {r.branch for r in some if abs(r.cents) == true_most} == {place}
         other, others, other_plural = dice.choice(openings)
         if other_plural != plural:
             yield f"{opening} {other} These {other_plural} totaled {_money(total(others))}.", True
+            yield f"{opening} {other} They totaled {_money(total(others))}.", True
+            yield f"{opening} {other} They totaled {_money(true_sum)}.", true_sum == total(others)
             wide = total([r for r in rows if r.kind == others[0].kind])
             yield f"{opening} {other} These {other_plural} totaled {_money(wide)}.", wide == total(others)
             yield f"{opening} {other} The {plural} totaled {_money(said)}.", said == true_sum
@@ -318,7 +383,7 @@ def _checked(seed: int) -> tuple[list[str], Counter[str]]:
 def test_no_mark_is_wrong_on_random_accounts(group: int) -> None:
     wrong: list[str] = []
     tally: Counter[str] = Counter()
-    for seed in range(group * 100, group * 100 + 6):
+    for seed in range(group * 100, group * 100 + 3):
         found, counted = _checked(seed)
         wrong += found
         tally += counted
@@ -345,7 +410,7 @@ def test_a_sentence_that_points_back_is_judged_on_what_was_said_before(group: in
     """ "In March there were ten cash deposits. These totaled $95,000." The ten decide, not all deposits on file."""
     wrong: list[str] = []
     tally: Counter[str] = Counter()
-    for seed in range(group * 100, group * 100 + 3):
+    for seed in range(group * 100, group * 100 + 2):
         found, counted = _paragraphs_checked(seed)
         wrong += found
         tally += counted

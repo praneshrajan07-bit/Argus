@@ -466,5 +466,5 @@ def test_an_edit_costs_one_sentence() -> None:
 
 def test_the_same_words_in_another_year_are_judged_anew() -> None:
     records = Records(read_statement("Date,Description,Amount\n2023-06-03,CASH DEPOSIT,500\n2024-06-03,CASH DEPOSIT,700\n").ledger)
-    first, second = (check_text(f"The review covers {year}. On June 3, $500 in cash was deposited.", records).statements[1].status for year in ("January 2, 2023", "January 2, 2024"))
+    first, second = (check_text(f"The review covers {year}.\n\nOn June 3, $500 in cash was deposited.", records).statements[1].status for year in ("January 2, 2023", "January 2, 2024"))
     assert (first, second) == ("MATCHES", "CONTRADICTS")

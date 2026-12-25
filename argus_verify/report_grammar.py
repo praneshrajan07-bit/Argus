@@ -522,6 +522,21 @@ _SAME_AS: tuple[tuple[str, str], ...] = (
     ("prior to the start of the period", "before the period"), ("a day later", "one day later"), ("the day after that", "one day later"), ("exactly one day", "one day"), ("just one day", "one day"), ("only one day", "one day"), ("just two days", "two days"), ("only two days", "two days"),
     ("one week later", "seven days later"), ("a week later", "seven days later"), ("two weeks later", "14 days later"), ("exactly one week later", "seven days later"), ("one week after", "seven days after"), ("a week after", "seven days after"), ("one week apart", "seven days apart"),
     ("within one day of each other", "within one day"), ("within two days of each other", "within two days"),
+    *((f"{lead} {same} amount , M", f"{lead} M") for lead in ("for", "of", "in") for same in ("the same", "an identical", "the identical", "the exact same", "an equal")),
+    *((f"{was} each {limit} M", f"{was} {limit} M") for was in ("were", "are") for limit in ("below", "under", "less than", "for less than", "over", "above", "more than", "for more than", "for under", "for over")),
+    ("each one", "each"),
+    *((f"{noun} {over} M", f"{noun} of {meant} M") for noun in ("wire", "wires", "deposit", "deposits", "withdrawal", "withdrawals", "transfer", "transfers", "payment", "payments", "check", "checks", "transaction", "transactions", "purchase", "purchases")
+      for over, meant in (("over", "more than"), ("above", "more than"), ("exceeding", "more than"), ("in excess of", "more than"), ("greater than", "more than"), ("larger than", "more than"), ("that exceeded", "more than"), ("that was over", "more than"),
+                          ("under", "less than"), ("below", "less than"), ("smaller than", "less than"), ("less than", "less than"))),
+    ("all told ,", "in total ,"), ("all told", "in total"), ("P alone", "P"), ("D alone", "D"), ("exactly two weeks later", "two weeks later"), ("exactly one week later", "one week later"), ("exactly one day later", "one day later"),
+    ("took M in cash out of the account", "totaled M"), ("took M out of the account", "totaled M"),
+    ("was the beneficiary of", "received"), ("was the recipient of", "received"), ("was the source of", "sent"), ("was the originator of", "sent"), ("was the sender of", "sent"),
+    ("with a combined value of", "totaling"), ("with an aggregate value of", "totaling"), ("with a total value of", "totaling"), ("worth M in total", "totaling M"),
+    ("percent of the value of", "percent of"), ("percent of the total value of", "percent of"), ("of the value of all", "of all"), ("twice the sum of the", "twice the"), ("twice the total of the", "twice the"),
+    ("was assessed on each", "was charged for each"), ("was assessed for each", "was charged for each"), ("was charged on each", "was charged for each"), ("were assessed on each", "were charged for each"), ("M in wire fees", "M"),
+    ("cash of M was", "M in cash was"), ("cash of M were", "M in cash were"),
+    ("the larger of the two", "the largest of the two"), ("the smaller of the two", "the smallest of the two"), ("the bigger of the two", "the largest of the two"),
+    ("on the day after the", "the day after the"), ("on the day following the", "the day after the"), ("on the day before the", "the day before the"), ("on the day after a", "the day after a"),
     ("the identical amount", "the same amount"), ("identical in amount", "in the same amount"), ("of equal size", "of equal amounts"), ("equal in amount", "in equal amounts"), ("of the same size", "of equal amounts"),
     ("pair of", "two"), ("a pair of", "two"), ("withdrawals and debits", "debits"), ("debits and withdrawals", "debits"), ("withdrawals and other debits", "debits"), ("deposits and credits", "credits"), ("credits and deposits", "credits"), ("deposits and other credits", "credits"),
     ("money coming in", "credits"), ("money going out", "debits"), ("total outgoings", "total debits"), ("outgoings", "debits"), ("one or more", "at least one"), ("no fewer than", "at least"), ("not a single", "no"), ("a handful of", "several"),
@@ -680,7 +695,13 @@ def _name_at(flat: str, position: int, end: int, records: Records) -> tuple[int,
     stop = stops[size - 1]
     if flat[stop : stop + 1] == "." and re.search(r"\b(?:Inc|Ltd|Corp|Co)$", flat[position:stop]) and stop + 1 < end:
         stop += 1
+    if (form := _FOREIGN_FORM_RE.match(flat, stop, end)) is not None:
+        stop = form.end()
     return stop, name
+
+
+# How firms abroad are written after their name: "Ostrovia Metals Sp. z o.o.", "Delmar S.A."
+_FOREIGN_FORM_RE = re.compile(r"(?:(?<=[Ss]p)\.?\s+z\s*o\.?\s?o\.?|,?\s+(?:Sp\.?\s+z\s*o\.?\s?o\.?|S\.A\.|S\.r\.l\.|S\.p\.A\.|B\.V\.|N\.V\.|A\.S\.|S\.L\.|a\.s\.|s\.r\.o\.))(?=[\s,;:)]|$)")
 
 
 # ── The grammar ──────────────────────────────────────────────────────────────────────────────────
@@ -1652,6 +1673,13 @@ class Parser:
                 if amount is None:
                     return
             k = told[1] if told is not None else amount[1] if amount is not None else at
+            if told is not None and (which := self.w(k, "of them", "of which were", "of which was", "of which", "of these", "were", "was") or k):
+                for word, inflow in (("incoming", True), ("inbound", True), ("outgoing", False), ("outbound", False)):  # "nine of them incoming and ten outgoing"
+                    if (m := self.w(which, word)) and not next(self.nominal(which, ()), None):
+                        yield (told[0], None, (Cond("way", inflow, self.at(which), self.to(m)),), ()), (), m
+                if m := self.w(self.w(k, "of them", "of these", "of which were", "of which", "of those", "were") or k, "for", "of", "at"):  # "two of them for $950 and one for $1,100"
+                    for value, q in self.value(m):
+                        yield (told[0], None, (Cond("amount", value, self.at(m), self.to(q)),), ()), (), q
             for conds, meanings, _, _, _, m in (*(self.nominal(k, ()) if told is not None else ()), ((), ((),), True, "", (0, 0), self.w(k, "of them", "of these", "of which", "of those", "in cash", "of it", "of that") or k)):
                 named = (*conds, *meanings[0]) or noun
                 for bits, q in (*((b, x) for b, x in self.participle(m) if b.conds), *((b, x) for source in (self.who, self.how, self.when) for b, x in source(m))):
@@ -1759,10 +1787,13 @@ class Parser:
             ahead = "preced" in self.words(i, m) or "before" in self.words(i, m)
             for anchor, q in self._event(m):
                 yield Bits((Cond("rel", Rel(-36_500 if ahead else 0, 0 if ahead else 36_500, "order", anchor), self.at(i), self.to(q)),)), q
-        if not be:
+        # "the deposit the customer made", but in "one day after a deposit, the customer received a wire" the customer begins the main clause.
+        if not be and not (j == i and i and self.text(i - 1) == ","):
             for name, m in self.party(j):
                 m2, _ = self.in_turn(m, "had", "has")
                 for _, (acting, by), q in self.verb(m2, _ACTIVE):
+                    if j == i and (self.kind(q) in ("M", "Q") or self.text(q) in ("a", "an", "another", "the", "several", "$")):
+                        continue  # "after a deposit the customer received a wire": the verb has its own object, so it is no "deposit the customer received"
                     if acting in ("in", "out"):
                         side = (Cond("from" if acting == "out" else "to", name, self.at(j), self.to(q)), *((Cond("method", frozenset({by}), self.at(m), self.to(q)),) if by else ()))
                         for bits, r in self.adjuncts(q, left=2, participles=False):
@@ -2271,7 +2302,7 @@ class Parser:
             yield from self._first_or_last_of_all(i, done, lead)
             yield from self._are_of_a_kind(i, done, lead)
             yield from self._note_says(i, done, lead)
-            yield from self._net(i, lead)
+            yield from (found for found in self._net(i, lead) if found[0].form != "difference" or len(done) > 1)
             yield from self._of_the_sum(i, done, lead)
             for found, j in self.values(i):  # "$9,250.00 and $9,800.00 in cash were deposited on March 12 and March 14"
                 listed = Items(tuple((Cond("amount", v, v.start, v.end),) for v in found), self.at(i), self.to(j))
@@ -3379,7 +3410,14 @@ class Parser:
         return Claim("balance", self.at(i), self.to(j), None, lead + Bits((Cond("rel", rel, self.at(i), self.to(j)),)), value=value)
 
     def _net(self, i: int, lead: Bits) -> Iterator[tuple[Claim, int]]:
-        """ "a net decrease of $627.23", "for a net outflow of $1,200"."""
+        """ "a net decrease of $627.23", "for a net outflow of $1,200", "... and debits totaled $539,190, a difference of $260"."""
+        if not lead.conds and (j := self.w(i, "a difference of", "leaving a difference of", "for a difference of", "a gap of", "the difference being")):
+            for value, q in self.value(j):
+                yield Claim("difference", self.at(i), self.to(q), None, Bits(), value=value), q
+        # "The first was for $9,500 and the second for $6,400, a combined $15,900"
+        if not lead.conds and i and self.text(i - 1) == "," and (j := self.w(i, "a combined total of", "for a combined total of", "a combined", "for a combined", "or a combined")):
+            for value, q in self.value(j):
+                yield Claim("difference", self.at(i), self.to(q), None, Bits(), value=value, other="sum"), q
         j = self.w(i, "a net", "for a net", "resulting in a net", "representing a net", "the net", "an overall", "for an overall")
         if j and (k := self.w(j, "decrease", "increase", "outflow", "inflow", "loss", "gain", "reduction", "change", "decline", "drop", "rise", "difference")) and (m := self.w(k, "of", "was", "came to")):
             word = self.text(k - 1)

@@ -121,3 +121,75 @@ def test_at_least_one_need_not_be_all() -> None:
     assert last("More than one cash deposit was over $9,000.").status == "MATCHES"
     assert last("At least one cash deposit was over $9,900.").status == "CONTRADICTS"
     assert last("At least five cash deposits were over $9,800.").status == "CONTRADICTS"
+
+
+TWO = "On February 1, 2024, there was a cash deposit of $8,900. On February 5, 2024, there was a cash deposit of $9,200."
+
+
+@pytest.mark.parametrize(("follows", "right", "wrong"), [
+    ("They totaled {}.", "$18,100", "$18,200"), ("Together they came to {}.", "$18,100", "$263,450"), ("Combined, they came to {}.", "$18,100", "$18,200"), ("The largest was {}.", "$9,200", "$9,900"),
+    ("The first was for {}.", "$8,900", "$9,200"), ("The first was for $8,900 and the second for {}.", "$9,200", "$9,300"), ("The first cash deposit was for $8,900 and the second for {}.", "$9,200", "$9,300"),
+    ("The last of them, on February 5, 2024, was for {}.", "$9,200", "$9,300"), ("Both were under {}.", "$9,300", "$9,000"), ("Each of them was for less than {}.", "$9,300", "$9,000"),
+    ("The larger of the two was for {}.", "$9,200", "$8,900"), ("Seven days later, {} was deposited in cash.", "$9,100", "$9,900"), ("On the day after the first deposit, {} was withdrawn.", "", "$9,900"),
+])
+def test_words_that_stand_for_what_was_said_before(follows: str, right: str, wrong: str) -> None:
+    if right:
+        assert last(f"{TWO} {follows.format(right)}").status == "MATCHES"
+    assert last(f"{TWO} {follows.format(wrong)}").status != "MATCHES"
+
+
+def test_a_wrong_sentence_about_the_right_deposits_still_names_them() -> None:
+    assert [s.status for s in check_text(f"{TWO} They totaled $18,200. The largest was $9,800. The largest was $9,200.", RECORDS).statements[2:]] == ["CONTRADICTS", "CONTRADICTS", "MATCHES"]
+
+
+@pytest.mark.parametrize("compares", ["These were the only cash deposits.", "They were the largest cash deposits on the account.", "These cash deposits made up 7 percent of all cash deposits.", "They were the first cash deposits on the account."])
+def test_what_is_compared_with_the_rest_is_never_judged_on_itself(compares: str) -> None:
+    assert last(f"{TWO} {compares}").status == "NEEDS_A_PERSON"
+
+
+def test_the_company_may_be_the_one_just_named() -> None:
+    assert last("Nine wires were sent, three of them to International Finance Bank. The company received $75,000 from the account.").status == "NEEDS_A_PERSON"
+
+
+def test_a_tie_for_the_largest_at_two_branches_is_open() -> None:
+    """Three deposits of $9,900, two of them at Downtown."""
+    tied = {r.place for r in RECORDS.rows if r.kind == "cash_deposit" and r.amount == 9900}
+    assert len(tied) > 1
+    assert last("The largest cash deposit was made at the Downtown branch.").status == "NEEDS_A_PERSON"
+
+
+def test_the_only_one_is_the_only_one() -> None:
+    """Two wires were over $30,000. "The only wire over $30,000 was sent to Global Trust Company." was green."""
+    assert last("The only wire over $31,000 was sent to Global Trust Company.").status == "MATCHES"
+    assert last("The only wire of more than $30,000 was sent to Global Trust Company.").status == "CONTRADICTS"
+    assert last("The only wire over $30,000 was sent on April 5, 2024.").status == "CONTRADICTS"
+    assert last("The only wire was sent to Global Trust Company.").status == "CONTRADICTS"
+    assert last("From April 1 to April 10, 2024, the only wire was sent to Global Trust Company.").status == "MATCHES"
+
+
+def test_a_combined_sum_is_that_of_both_clauses() -> None:
+    assert last(f"{TWO} The first was for $8,900 and the second for $9,200, a combined $18,100.").status == "MATCHES"
+    assert last(f"{TWO} The first was for $8,900 and the second for $9,200, a combined $18,200.").status == "CONTRADICTS"
+    assert last("Cash deposits totaled $263,450 and wires totaled $255,000, a combined $518,540.").status == "CONTRADICTS"
+
+
+def test_a_difference_is_that_of_the_two_sums() -> None:
+    sums = "Cash deposits totaled $263,450 and wires totaled $255,000, a difference of {}."
+    assert last(sums.format("$8,450")).status == "MATCHES"
+    assert last(sums.format("$8,540")).status == "CONTRADICTS"
+
+
+def test_a_further_four_are_four() -> None:
+    """ "While in April the customer made a further four cash deposits" was green with three. It only asked for one more."""
+    said = "In February 2024, Mr. Smith made 9 cash deposits, while in March 2024 he made a further {} cash deposits."
+    assert last(said.format("10")).status == "MATCHES"
+    assert last(said.format("eleven")).status == "CONTRADICTS"
+    assert last(said.format("four")).status == "CONTRADICTS"
+
+
+@pytest.mark.parametrize("opening", ["On February 13, 2024, one day after a $9,100 cash deposit,", "One day after a $9,100 cash deposit,", "One day after a cash deposit of $9,100,", "One day after a $9,100 cash deposit", "Following a $9,100 cash deposit on February 12, 2024,"])
+def test_the_verb_after_an_opening_is_not_swallowed(opening: str) -> None:
+    """$27,000 went out the day after. "..., the customer received a $27,000 wire" was green, as if it spoke of "a deposit the customer received"."""
+    assert last(f"{opening} the customer sent a $27,000 wire.").status == "MATCHES"
+    for wrong in ("received a $27,000 wire.", "received $27,000 by wire.", "received a $27,000 wire from XYZ Bank.", "received by wire $27,000."):
+        assert last(f"{opening} the customer {wrong}").status != "MATCHES"
