@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
+from .._version import __version__
 from .security import (
     generate_spotlighting_nonce,
     sanitize_inline_markdown_code,
@@ -309,7 +310,7 @@ def render_inspector_overview_markdown(
     close_tag = spotlight_close_fence(nonce)
 
     lines: list[str] = [
-        "# ARGUS-VERIFY v2.0–v3.0 — AGENT PROOF INSPECTOR INDEX",
+        f"# ARGUS-VERIFY {__version__} — AGENT PROOF INSPECTOR INDEX",
         "",
         f"- `spotlighting_nonce`: `{nonce}`",
         f"- `open_delimiter`: `{open_tag}`",
@@ -554,7 +555,7 @@ def render_replay_workpaper_markdown(
 def render_llms_txt() -> str:
     """Render a strictly static, poison-proof `/llms.txt` agent discovery manifest (zero untrusted inputs)."""
     return "\n".join([
-        "# argus-verify v2.9 — 7-Morphism Proof-Carrying Financial Compliance Verification Protocol",
+        f"# argus-verify {__version__} — 7-Morphism Proof-Carrying Financial Compliance Verification Protocol",
         "",
         "> Zero-LLM-runtime deterministic verification firewall enforcing the 7-Morphism proof chain:",
         "> `Alert Queue -> [pi_QUEUE] -> Vendor TMS -> [pi_INTAKE] -> External Rails -> [pi_SETTLE] -> Warehouse -> [pi_SQL] -> CanonicalLedger + Agent Trace [pi_TRACE] -> [pi_Z3] -> Bidirectional Disposition + FAQ-4 Zero-Token NO_SAR + MUS -> [pi_IR] -> ClaimIR + TypedHoles (MLRO) + FinCEN XML 2.0 (+ goAML draft) -> [pi_COSE] -> RFC 9942/9964 ML-DSA-65 COSE SCITT .zip`.",

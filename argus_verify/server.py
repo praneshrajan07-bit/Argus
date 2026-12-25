@@ -2772,6 +2772,8 @@ def _build_ui_posture_summary(rt: _SidecarRuntime) -> dict[str, Any]:
         "emergency_halt_id": halt_state.halt_id,
         "emergency_halt_reason": halt_state.reason,
         "safeguards_healthy": bool(health.get("safeguards_healthy", True)),
+        "safeguards_passed": rt.last_safeguard_report.passed_count if rt.last_safeguard_report is not None else 0,
+        "safeguards_total": rt.last_safeguard_report.total_count if rt.last_safeguard_report is not None else 0,  # 0: not tested yet
         "workbench_ui_available": bool(health.get("workbench_ui_available", False)),
         "durable_state_mounted": bool(health.get("durable_state_mounted", False)),
         "active_incident_count": int(health.get("active_incident_count") or 0),

@@ -23,7 +23,7 @@ Verifies:
        OWASP LLM01 `/inspector/demo/md` Spotlighting + 64-hex `CaMeL` commitment, and `/llms.txt`
        with `Content-Signal: ai-train=no, search=no, ai-input=yes`.
      - Sidecar active perimeter probes: `/health`, RFC 9110 `Accept` negotiation on `/` (`*/*` JSON
-       `version == "1.1.0"` vs `text/html` vs `text/markdown`), `/v1/public-key`, `401` bearer auth
+       the version in `pyproject.toml` vs `text/html` vs `text/markdown`), `/v1/public-key`, `401` bearer auth
        (when `api_token` is active), `403` `Sec-Fetch-Site: cross-origin`, `413` oversized
        `Content-Length`, and `31 U.S.C. 5318(g)(2)` zero-salt/zero-private-key leakage scan.
 """
@@ -40,6 +40,7 @@ import re
 import ssl
 import sys
 import time
+import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -49,6 +50,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+EXPECTED_VERSION = str(tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"])
 
 _BICEP_LINE_COMMENT_RE = re.compile(r"(?m)//.*$")
 _BICEP_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
@@ -1231,7 +1233,7 @@ def verify_live_or_local_target(
             _check_zero_secret_leaks(root_json, "/(json)", failures)
             try:
                 rj = json.loads(root_json.text())
-                if rj.get("version") != "1.1.0" or rj.get("health_url") != "/health":
+                if rj.get("version") != EXPECTED_VERSION or rj.get("health_url") != "/health":
                     failures.append(f"ROOT_JSON_CONTRACT_DRIFT: {rj!r}")
                 else:
                     checks_passed.append("sidecar:negotiate:json")

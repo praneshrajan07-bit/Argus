@@ -11,7 +11,6 @@ import type {
 
 interface InvestigationStudioProps {
   overview: WorkbenchOverviewResponse;
-  isLiveBackend: boolean;
   onCaseCreated: (bundleId: string, ws: WorkspaceId) => Promise<void>;
 }
 
@@ -135,7 +134,6 @@ const PRESETS = {
 
 export function InvestigationStudioWorkspace({
   overview,
-  isLiveBackend,
   onCaseCreated,
 }: InvestigationStudioProps) {
   const [presetKey, setPresetKey] = useState<keyof typeof PRESETS>("structuring");
@@ -243,10 +241,10 @@ export function InvestigationStudioWorkspace({
           </h2>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <span className="badge-neutral">
-              Nebius GLM-5.4: {overview.cloud_capabilities.nebius_glm54_configured ? "Ready" : "Standby"}
+              Nebius GLM-5.4: {overview.cloud_capabilities.nebius_glm54_configured ? "set up" : "not set up"}
             </span>
             <span className="badge-neutral">
-              Docker MicroVMs: {overview.cloud_capabilities.docker_cloud_sandbox_configured ? "Ready" : "Standby"}
+              Docker sandbox: {overview.cloud_capabilities.docker_cloud_sandbox_configured ? "set up" : "not set up"}
             </span>
           </div>
         </div>
@@ -347,7 +345,7 @@ export function InvestigationStudioWorkspace({
           )}
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" className="btn btn-primary" disabled={running || !isLiveBackend} onClick={handleRun}>
+            <button type="button" className="btn btn-primary" disabled={running} onClick={handleRun}>
               <Play size={14} /> {running ? "Running Surgical CaMeL + 7-Morphism Proof..." : "Execute Formal Investigation & Seal Bundle"}
             </button>
             {running && activeRunId && (
@@ -356,11 +354,6 @@ export function InvestigationStudioWorkspace({
               </button>
             )}
           </div>
-          {!isLiveBackend && (
-            <div style={{ fontSize: 12, color: "var(--warn-ink)" }}>
-              Start the live sidecar (`argus serve --host 127.0.0.1 --port 8000`) or deploy to Azure Container Apps to execute live investigations.
-            </div>
-          )}
         </div>
       </div>
 
@@ -452,7 +445,7 @@ export function InvestigationStudioWorkspace({
                   <div className="mono" style={{ fontSize: 11 }}>{result.run_id}</div>
                   {result.prompt_injection_detected && (
                     <div className="badge-neutral badge-fail" style={{ width: "fit-content" }}>
-                      CaMeL Indirect Prompt Injection Detected &amp; Isolated (Zero Control Leakage)
+                      An instruction hidden in a document was found and ignored
                     </div>
                   )}
                   {result.can_takeover && (

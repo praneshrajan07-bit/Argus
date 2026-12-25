@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from ._version import __version__
 from .adapters.iso20022 import parse_iso20022_camt053
 from .adapters.tms_intake import ingest_external_tms_export
 from .bundle import compile_signed_bundle, sign_approval_envelope, verify_bundle_zip, write_bundle_zip
@@ -111,7 +112,7 @@ class DemoReport:
         cose = self.cose_stage
         queue = self.queue_stage
         lines = [
-            f"argus-verify v2.8 Live 7-Morphism Proof Chain ({self.elapsed_ms:.0f} ms | 0 API keys | engine={self.policy_engine})",
+            f"argus-verify {__version__} Live 7-Morphism Proof Chain ({self.elapsed_ms:.0f} ms | 0 API keys | engine={self.policy_engine})",
             "-" * 88,
             (
                 f"[1/6] pi_INTAKE: VERIFIED auto-detected {intake.get('vendor', 'Unit21')} TMS CSV "
@@ -938,7 +939,7 @@ def materialize_starter_workspace(out_dir: Path) -> dict[str, Any]:
         raise DemoIntegrityError(f"Starter workspace self-verification failed: {audit.errors}")
 
     quickstart = "\n".join([
-        "argus-verify v2.9 — 60-Second BYO-Data 7-Morphism Starter Workspace",
+        f"argus-verify {__version__} — 60-Second BYO-Data 7-Morphism Starter Workspace",
         "====================================================================",
         "",
         "1. Dry-run TMS CSV intake conservation (auto-detects Unit21, Sardine, Hummingbird, Actimize, PPSI, Chainalysis, Stripe):",

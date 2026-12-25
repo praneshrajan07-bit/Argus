@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # =============================================================================
-# argus-verify v3.0 (Wire SemVer 1.1.0) — Hardened Multi-Stage FastAPI Sidecar
+# argus-verify — Hardened Multi-Stage FastAPI Sidecar
 # Digest-pinned node:24-slim (Stage 0 Workbench SPA) + python:3.12-slim
 # (Stages 1 & 2), lockfile-constrained runtime, non-root uid 1000:1000,
 # --read-only rootfs compatible (HOME=/tmp, TMPDIR=/tmp), fail-closed non-loopback
@@ -47,7 +47,7 @@ LABEL org.opencontainers.image.title="argus-verify" \
       org.opencontainers.image.source="https://github.com/praneshrajan07-bit/Argus" \
       org.opencontainers.image.url="https://github.com/praneshrajan07-bit/Argus" \
       org.opencontainers.image.licenses="Apache-2.0" \
-      org.opencontainers.image.version="1.1.0" \
+      org.opencontainers.image.version="3.0.0" \
       org.opencontainers.image.vendor="praneshrajan07-bit"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

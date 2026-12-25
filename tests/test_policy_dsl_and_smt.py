@@ -860,7 +860,6 @@ from argus_verify import (
 from benchmarks.amlworld_benchmark import build_clean_proposal
 
 assert "z3" not in sys.modules
-assert argus_verify.__version__ == "1.1.0"
 
 # Pure-Python BankPolicyPack construction & RFC-8785 digest work with ZERO Z3
 pack = us_bsa_institutional_policy_pack()

@@ -15,6 +15,7 @@ from collections.abc import Mapping, Sequence
 from importlib import resources
 from typing import TYPE_CHECKING, Any
 
+from .._version import __version__
 from ..confidentiality import assert_public_pem_has_no_private_key
 from .forensic_lens import render_forensic_topology_and_timeline_svg
 from .security import HTML_META_CSP, compute_sri_sha384, dumps_html_safe_json, escape_html_text
@@ -727,7 +728,7 @@ def render_inspector_html(
             ("demo [APPROVED]", "/inspector/demo", slug == "demo"),
             ("demo-hole-open [MLRO HOLE]", "/inspector/demo-hole-open", slug == "demo-hole-open"),
             ("demo-tampered [CAUGHT BREAK]", "/inspector/demo-tampered", slug == "demo-tampered"),
-            ("canary [FP=0 GATE]", "/inspector/canary", False),
+            ("canary", "/inspector/canary", False),
         )
     else:
         effective_links = case_links
@@ -946,8 +947,8 @@ def render_inspector_overview_html(
             '    <section class="panel panel-span-12" aria-labelledby="h-overview-posture">\n'
             '      <div class="panel-head">\n'
             '        <h2 id="h-overview-posture">Sovereign Sidecar Cryptographic &amp; SCITT Transparency Posture</h2>\n'
-            f'        <span>{_render_state_badge("VERIFIED" if posture.get("status") == "ok" else "DEGRADED", prefix="SIDECAR:")} '
-            f'{_render_state_badge("VERIFIED" if posture.get("smt_available") else "EXACT_4DEP", prefix="POLICY_ENGINE:")}</span>\n'
+            f'        <span>{_render_state_badge("RUNNING" if posture.get("status") == "ok" else "DEGRADED", prefix="SERVER:")} '
+            f'{_render_state_badge("Z3" if posture.get("smt_available") else "EXACT_4DEP", prefix="POLICY_ENGINE:")}</span>\n'
             "      </div>\n"
             '      <dl class="kv-grid">\n'
             f'        <div class="kv-item"><dt>Compiler SPKI Key / Algorithm</dt><dd>{esc(str(posture.get("compiler_key_id") or "N/A"))} ({esc(str(posture.get("compiler_algorithm") or "Ed25519"))})</dd></div>\n'
@@ -1010,7 +1011,7 @@ def render_inspector_overview_html(
         '  <meta charset="utf-8">\n'
         '  <meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f'  <meta http-equiv="Content-Security-Policy" content="{esc(HTML_META_CSP)}">\n'
-        "  <title>argus-verify v2.0–v3.0 — Glass Proof Inspector Index</title>\n"
+        f"  <title>argus-verify {__version__} — proof inspector</title>\n"
         f'  <link rel="stylesheet" href="{css_href}" integrity="{esc(css_sri)}">\n'
         "</head>\n"
         "<body>\n"
@@ -1020,7 +1021,7 @@ def render_inspector_overview_html(
         '  <header class="masthead">\n'
         '    <div class="masthead-top">\n'
         "      <div>\n"
-        "        <h1>ARGUS-VERIFY v2.0–v3.0 — HUMAN &amp; AGENT GLASS PROOF INSPECTOR</h1>\n"
+        f"        <h1>ARGUS-VERIFY {__version__} — PROOF INSPECTOR</h1>\n"
         '        <p class="masthead-subtitle mono">Zero-LLM Compositional 7-Morphism Verification Firewall (pi_QUEUE -&gt; pi_INTAKE -&gt; pi_SETTLE -&gt; pi_SQL -&gt; pi_TRACE + pi_Z3 -&gt; pi_IR -&gt; pi_COSE) | Zero CDNs | Zero Salts</p>\n'
         "      </div>\n"
         f'      <div class="mono panel-kicker">31 U.S.C. § 5318(g)(2) · SR 26-2 Fn. 3 · RFC 9942/9964 PQC COSE SCITT {_theme_toggle_button_html()}</div>\n'
@@ -1132,7 +1133,7 @@ def render_openapi_docs_html(
     raw_info = openapi_schema.get("info")
     info: dict[str, Any] = dict(raw_info) if isinstance(raw_info, Mapping) else {}
     title = str(info.get("title") or "argus-verify Verification Sidecar")
-    version = str(info.get("version") or "1.1.0")
+    version = str(info.get("version") or __version__)
     desc = str(info.get("description") or "")
     raw_paths = openapi_schema.get("paths")
     paths: dict[str, Any] = dict(raw_paths) if isinstance(raw_paths, Mapping) else {}
@@ -1374,7 +1375,7 @@ def render_canary_workpaper_html(
             ("demo [APPROVED]", "/inspector/demo", False),
             ("demo-hole-open [MLRO HOLE]", "/inspector/demo-hole-open", False),
             ("demo-tampered [CAUGHT BREAK]", "/inspector/demo-tampered", False),
-            ("canary [FP=0 GATE]", "/inspector/canary", True),
+            ("canary", "/inspector/canary", True),
         )
     else:
         effective_links = case_links

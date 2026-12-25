@@ -30,6 +30,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, BinaryIO, Literal
 
+from ._version import __version__
 from .adapters.tms_intake import (
     TMS_PRESET_NAMES,
     TMS_PRESETS,
@@ -108,7 +109,7 @@ from .verifier import VERIFIER_VERSION, VerificationPolicy, verify_investigation
 MCP_PROTOCOL_VERSION = "2025-06-18"
 SUPPORTED_MCP_PROTOCOL_VERSIONS: tuple[str, ...] = ("2025-06-18", "2024-11-05")
 MCP_SERVER_NAME = "argus-verify"
-MCP_SERVER_VERSION = "1.1.0"
+MCP_SERVER_VERSION = __version__
 MCP_TOOL_MANIFEST_VERSION = "argus-mcp-tool-manifest-v1"
 MCP_TOOL_MANIFEST_DOMAIN: bytes = b"argus.mcp.tools.manifest.v1"
 MCP_TOOL_MANIFEST_SIG_DOMAIN: bytes = b"argus.mcp.tools.manifest.sig.v1"

@@ -1,4 +1,4 @@
-"""argus-verify: Proof-Carrying Financial Compliance Verification Protocol (v2.0 Layer-4 SDK).
+"""argus-verify: Proof-Carrying Financial Compliance Verification Protocol.
 
 Primary 5-line Python SDK (PEP 562 lazy-loaded, <60 ms cold import):
     import argus_verify
@@ -23,7 +23,7 @@ _PRE_IMPORT_SUBMODULES: frozenset[str] = frozenset(
 
 # PEP 562 lazy module boundary: do NOT add eager submodule imports here.
 
-__version__ = "1.1.0"
+__version__ = "3.0.0"
 
 if TYPE_CHECKING:
     import sqlite3

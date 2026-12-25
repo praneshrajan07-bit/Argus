@@ -385,7 +385,7 @@ jobs:
           {
             echo "# argus-verify ${TAG_NAME}"
             echo ""
-            echo "Deterministic, zero-LLM formal compliance verification firewall release (wire-compatible package SemVer \`1.1.0\` per \`ADR-005\`)."
+            echo "Deterministic, zero-LLM formal compliance verification firewall release. Sealed files keep the format \`argus-pc-sar-v1.1\`."
             echo ""
             echo "## Verified Artifacts"
             echo "- **Reproducible Wheel:** \`${WHEEL_NAME}\` (\`SOURCE_DATE_EPOCH=1795996800\`, dual-build SHA-256 identical)"

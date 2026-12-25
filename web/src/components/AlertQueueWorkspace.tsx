@@ -15,7 +15,6 @@ import type { Faq4ClearResult, OverviewCaseEntry, WorkbenchOverviewResponse, Wor
 
 interface AlertQueueWorkspaceProps {
   overview: WorkbenchOverviewResponse;
-  isLiveBackend: boolean;
   onSelectCase: (targetId: string, ws: WorkspaceId) => void;
   onRefreshOverview: () => Promise<void>;
 }
@@ -72,7 +71,6 @@ const SAMPLE_STRUCTURING_LEDGER = {
 
 export function AlertQueueWorkspace({
   overview,
-  isLiveBackend,
   onSelectCase,
   onRefreshOverview,
 }: AlertQueueWorkspaceProps) {
@@ -116,7 +114,7 @@ export function AlertQueueWorkspace({
     } catch (err) {
       setFaq4Result({
         cleared: false,
-        detail: err instanceof Error ? err.message : "Sidecar API offline (start `argus serve` to execute live FAQ-4 clearance)",
+        detail: err instanceof Error ? err.message : "the server did not answer",
       });
     } finally {
       setFaq4Busy(false);
@@ -132,7 +130,7 @@ export function AlertQueueWorkspace({
             Queue Population (pi_QUEUE) <Clock size={14} />
           </div>
           <div className="kpi-value">{stats.total}</div>
-          <div className="kpi-sub">100% triple-bound to SCITT · 30d BSA SLA</div>
+          <div className="kpi-sub">Sealed cases this server holds</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">
@@ -153,14 +151,18 @@ export function AlertQueueWorkspace({
             Tamper / Break Caught <ShieldAlert size={14} color="var(--fail-border)" />
           </div>
           <div className="kpi-value" style={{ color: "var(--fail-ink)" }}>{stats.broken}</div>
-          <div className="kpi-sub">Fail-closed · 0.0% unverified leakage</div>
+          <div className="kpi-sub">Failed at least one check</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">
-            Canary Gate Precision <CheckCircle2 size={14} color="var(--ok-border)" />
+            Built-in test cases judged right <CheckCircle2 size={14} color={overview.canary.passed ? "var(--ok-border)" : "var(--fail-border)"} />
           </div>
-          <div className="kpi-value mono">{overview.canary.total_cases}/{overview.canary.total_cases}</div>
-          <div className="kpi-sub mono">FP={overview.canary.false_positives} · FN={overview.canary.false_negatives}</div>
+          <div className="kpi-value mono">
+            {overview.canary.true_positives + overview.canary.true_negatives}/{overview.canary.total_cases}
+          </div>
+          <div className="kpi-sub">
+            {overview.canary.false_positives} false alarms, {overview.canary.false_negatives} missed. ARGUS&apos;s own cases, run on this server.
+          </div>
         </div>
       </div>
 
@@ -274,21 +276,18 @@ export function AlertQueueWorkspace({
         <div className="panel-header">
           <h2 className="panel-title">
             <Zap size={15} color="var(--warn-border)" />
-            FinCEN Oct 9, 2025 FAQ-4 Zero-Token Deterministic Clearance Engine ($0.00 LLM Cost)
+            Close a harmless alert without an AI model
           </h2>
-          <span className={`badge-neutral ${isLiveBackend ? "badge-ok" : "badge-warn"}`}>
-            {isLiveBackend ? "LIVE SIDECAR KERNEL" : "STATIC PREVIEW MODE"}
-          </span>
         </div>
         <div className="panel-body" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <p style={{ margin: 0, color: "var(--ink-secondary)", fontSize: 13 }}>
-            Clear benign sub-threshold alerts mathematically in &lt; 3 ms with <strong>0 LLM tokens</strong>, while fail-closing immediately (HTTP 409) whenever Z3 / exact policy rules detect structuring or statutory triggers.
+            ARGUS closes an alert by itself only when none of the bank&apos;s rules fires. FinCEN asks for no written reason for that (FAQ 4 of October 9, 2025). When a rule fires, it refuses. Try both on invented records:
           </p>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <button type="button" className="btn btn-primary" disabled={faq4Busy || !isLiveBackend} onClick={() => triggerFaq4("benign")}>
-              Clear Benign $24.50 Retail Alert (0 Tokens)
+            <button type="button" className="btn btn-primary" disabled={faq4Busy} onClick={() => triggerFaq4("benign")}>
+              Close an alert on a $24.50 purchase
             </button>
-            <button type="button" className="btn" disabled={faq4Busy || !isLiveBackend} onClick={() => triggerFaq4("structuring")}>
+            <button type="button" className="btn" disabled={faq4Busy} onClick={() => triggerFaq4("structuring")}>
               Try to clear three cash deposits of $9,500 (must be refused)
             </button>
           </div>
@@ -299,8 +298,8 @@ export function AlertQueueWorkspace({
             >
               <span>
                 {faq4Result.cleared
-                  ? `CLEARED IN ${faq4Result.elapsed_ms} ms (0 LLM TOKENS) — Sealed bundle ${faq4Result.bundle_id}`
-                  : `REFUTED FAIL-CLOSED: ${faq4Result.detail}`}
+                  ? `Closed in ${faq4Result.elapsed_ms} ms, no AI model used. Sealed file ${faq4Result.bundle_id}`
+                  : `Refused: ${faq4Result.detail}`}
               </span>
               {faq4Result.cleared && faq4Result.bundle_id && (
                 <button

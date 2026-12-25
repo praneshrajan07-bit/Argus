@@ -5,6 +5,7 @@ NOTE: Keep top-level imports strictly stdlib + `import argus_verify` + `pytest` 
 """
 from __future__ import annotations
 
+import compileall
 import http.server
 import json
 import subprocess
@@ -214,7 +215,9 @@ def test_cli_help_strictly_5_mece_verbs_and_sub_150ms_latency(capsys: pytest.Cap
     for legacy in LEGACY_ALIASES:
         assert legacy not in parser_help, f"Legacy alias '{legacy}' leaked into build_parser() help"
 
-    # Subprocess --help wall-clock latency budget (<150 ms median across 5 runs)
+    # Subprocess --help wall-clock latency budget (<150 ms median across 5 runs), as installed: pip compiles every module.
+    # Without that, a source tree on a machine with PYTHONDONTWRITEBYTECODE compiles 4,000 lines at each start.
+    compileall.compile_dir(REPO_ROOT / "argus_verify", quiet=1, maxlevels=0)
     times_ms: list[float] = []
     for _ in range(5):
         t0 = time.perf_counter()

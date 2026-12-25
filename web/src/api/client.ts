@@ -1,4 +1,3 @@
-import { FALLBACK_CASES, FALLBACK_OVERVIEW } from "../data/showcaseFallback";
 import type {
   EmergencyHaltState,
   EvidenceDocumentInput,
@@ -14,9 +13,35 @@ import type {
   WorkbenchOverviewResponse,
 } from "../types/argus";
 
-export interface ApiResult<T> {
-  data: T;
-  isLiveBackend: boolean;
+/** Why nothing came from a server. The console shows this instead of a stand-in. */
+export class NoAnswer extends Error {
+  constructor(
+    readonly why: "no-server" | "needs-token" | "failed",
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function answerOf<T>(resp: Response): Promise<T> {
+  if (resp.status === 401 || resp.status === 403) {
+    throw new NoAnswer("needs-token", "This server asks for an access token.");
+  }
+  if (!(resp.headers.get("Content-Type") ?? "").includes("application/json")) {
+    throw new NoAnswer("no-server", "No ARGUS server answers at this address.");
+  }
+  if (!resp.ok) {
+    throw new NoAnswer("failed", extractApiError((await resp.json()) as Record<string, unknown>, resp.status));
+  }
+  return (await resp.json()) as T;
+}
+
+async function ask(path: string, headers: Record<string, string>): Promise<Response> {
+  try {
+    return await fetchWithJitteredBackoff(path, { headers });
+  } catch {
+    throw new NoAnswer("no-server", "No ARGUS server answers at this address.");
+  }
 }
 
 // Strict in-tab RAM-only operator credentials (NEVER persisted to localStorage, sessionStorage, or cookies — 31 U.S.C. § 5318(g)(2))
@@ -97,46 +122,28 @@ async function fetchWithJitteredBackoff(
   }
 }
 
-export async function fetchWorkbenchOverview(): Promise<ApiResult<WorkbenchOverviewResponse>> {
+export async function fetchWorkbenchOverview(): Promise<WorkbenchOverviewResponse> {
   const cacheKey = "overview";
   const cached = etagRamCache.get(cacheKey);
-  try {
-    const headers = withAuthHeaders({ Accept: "application/json" });
-    if (cached) headers["If-None-Match"] = cached.etag;
-    const resp = await fetchWithJitteredBackoff("/v1/workbench/overview", { headers });
-    if (resp.status === 304 && cached) {
-      return { data: cached.data as WorkbenchOverviewResponse, isLiveBackend: true };
-    }
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const data = (await resp.json()) as WorkbenchOverviewResponse;
-    rememberEtagEntry(cacheKey, resp.headers.get("ETag"), data);
-    return { data, isLiveBackend: true };
-  } catch {
-    return { data: FALLBACK_OVERVIEW, isLiveBackend: false };
-  }
+  const headers = withAuthHeaders({ Accept: "application/json" });
+  if (cached) headers["If-None-Match"] = cached.etag;
+  const resp = await ask("/v1/workbench/overview", headers);
+  if (resp.status === 304 && cached) return cached.data as WorkbenchOverviewResponse;
+  const data = await answerOf<WorkbenchOverviewResponse>(resp);
+  rememberEtagEntry(cacheKey, resp.headers.get("ETag"), data);
+  return data;
 }
 
-export async function fetchWorkbenchCase(targetId: string): Promise<ApiResult<WorkbenchCaseResponse>> {
+export async function fetchWorkbenchCase(targetId: string): Promise<WorkbenchCaseResponse> {
   const cacheKey = `case:${targetId}`;
   const cached = etagRamCache.get(cacheKey);
-  try {
-    const headers = withAuthHeaders({ Accept: "application/json" });
-    if (cached) headers["If-None-Match"] = cached.etag;
-    const resp = await fetchWithJitteredBackoff(
-      `/v1/workbench/case/${encodeURIComponent(targetId)}`,
-      { headers },
-    );
-    if (resp.status === 304 && cached) {
-      return { data: cached.data as WorkbenchCaseResponse, isLiveBackend: true };
-    }
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const data = (await resp.json()) as WorkbenchCaseResponse;
-    rememberEtagEntry(cacheKey, resp.headers.get("ETag"), data);
-    return { data, isLiveBackend: true };
-  } catch {
-    const fallback = FALLBACK_CASES[targetId] ?? FALLBACK_CASES.demo;
-    return { data: fallback, isLiveBackend: false };
-  }
+  const headers = withAuthHeaders({ Accept: "application/json" });
+  if (cached) headers["If-None-Match"] = cached.etag;
+  const resp = await ask(`/v1/workbench/case/${encodeURIComponent(targetId)}`, headers);
+  if (resp.status === 304 && cached) return cached.data as WorkbenchCaseResponse;
+  const data = await answerOf<WorkbenchCaseResponse>(resp);
+  rememberEtagEntry(cacheKey, resp.headers.get("ETag"), data);
+  return data;
 }
 
 export interface LiveInvestigationPayload {

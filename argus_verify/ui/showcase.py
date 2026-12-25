@@ -95,7 +95,7 @@ def export_static_inspector_bundle(out_dir: Path) -> dict[str, Any]:
             ("demo [APPROVED]", "../demo/index.html", slug == "demo"),
             ("demo-hole-open [MLRO HOLE]", "../demo-hole-open/index.html", slug == "demo-hole-open"),
             ("demo-tampered [CAUGHT BREAK]", "../demo-tampered/index.html", slug == "demo-tampered"),
-            ("canary [FP=0 GATE]", "../canary/index.html", False),
+            ("canary", "../canary/index.html", False),
         ]
         html_doc = render_inspector_html(
             vm,
@@ -117,7 +117,7 @@ def export_static_inspector_bundle(out_dir: Path) -> dict[str, Any]:
         ("demo [APPROVED]", "../demo/index.html", False),
         ("demo-hole-open [MLRO HOLE]", "../demo-hole-open/index.html", False),
         ("demo-tampered [CAUGHT BREAK]", "../demo-tampered/index.html", False),
-        ("canary [FP=0 GATE]", "../canary/index.html", True),
+        ("canary", "../canary/index.html", True),
     ]
     _write_lf_text(
         out_root / "inspector" / "canary" / "index.html",

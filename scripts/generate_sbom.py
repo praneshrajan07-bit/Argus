@@ -340,7 +340,7 @@ def generate_cyclonedx_sbom(
     data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
     project = data.get("project", {})
     pkg_name = str(project.get("name", "argus-verify"))
-    pkg_version = str(project.get("version", "1.1.0"))
+    pkg_version = str(project["version"])
     raw_deps = list(project.get("dependencies", []))
     optional_deps = dict(project.get("optional-dependencies", {}))
     resolved_root = repo_root if repo_root is not None else pyproject_path.resolve().parent
@@ -413,7 +413,6 @@ def generate_cyclonedx_sbom(
                 "purl": app_bom_ref,
                 "licenses": [{"license": {"id": "Apache-2.0"}}],
                 "properties": [
-                    {"name": "argus:architecture-release", "value": "v2.9"},
                     {"name": "argus:wire-protocol", "value": "argus-pc-sar-v1.1"},
                     {"name": "argus:core-dependency-count", "value": str(len(raw_deps))},
                     {"name": "argus:cbom-asset-count", "value": str(len(cbom_components))},

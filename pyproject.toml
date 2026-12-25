@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "argus-verify"
-version = "1.1.0"
+version = "3.0.0"
 description = "Proof-Carrying Financial Compliance Verification Protocol — deterministic AML claim & counterfactual auto-disposition verification, optional Z3 SMT bank policy formal verification, IETF SCITT / RFC 9162 Merkle transparency & selective disclosure, ISO 20022 / Proposed FDIC Part 375 custodial FBO & GENIUS Act 1:1 stablecoin reserve reconciliation, and FinCEN SAR XML 2.0 compilation."
 readme = "README.md"
 requires-python = ">=3.11"

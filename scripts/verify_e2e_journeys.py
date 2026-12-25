@@ -1,6 +1,6 @@
 """Repeatable 34-Journey End-to-End Verification Runner (`scripts/verify_e2e_journeys.py`).
 
-Exercises every promised actor journey across `argus-verify` v2.9 from realistic entry point
+Exercises every promised actor journey across `argus-verify` from realistic entry point
 to far-end observed effect (disk artifacts, signatures, zero-salt isolation, HTTP/TCP sockets,
 stdio MCP JSON-RPC subprocess, TMS intake certificates, signed BTL workpapers, longitudinal/CTR
 proofs, FedNow instant-rail finality, federated drift consensus, audience-safe MRM dossiers,
@@ -4774,7 +4774,7 @@ def run_all_journeys(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run all 34 ranked argus-verify v2.9 End-to-End actor journeys.")
+    parser = argparse.ArgumentParser(description="Run all 34 ranked argus-verify End-to-End actor journeys.")
     parser.add_argument("--prove-checks-can-fail", action="store_true", help="Inject a concrete fault per journey and confirm every check goes red.")
     parser.add_argument("--only", default=None, help="Comma-separated journey IDs to run (e.g. J34 or J33,J34).")
     parser.add_argument("--runs", type=int, default=1, help="Number of full consecutive runs to measure repeatability / flakiness (default: 1).")
@@ -4833,7 +4833,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(summary, indent=2))
     else:
         print(
-            f"argus-verify v2.9 E2E Journey Verification "
+            "argus-verify E2E Journey Verification "
             f"(runs={args.runs} | passed={total_passed}/{total_executions} | "
             f"flaky={len(flaky_journeys)} | fault-injection={args.prove_checks_can_fail} | {total_ms:.0f} ms)"
         )

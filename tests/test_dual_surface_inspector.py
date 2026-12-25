@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+import argus_verify
 from argus_verify.bundle import (
     OfflineAuditReport,
     compile_signed_bundle,
@@ -238,7 +239,7 @@ def _make_adversarial_structuring_case(
 
 
 def test_design_md_and_css_deslop_invariants() -> None:
-    """Machine-check DESIGN.md v3.0, inspector.css, and inspector.js against Forensic Honesty, CSP3 & A11y rules."""
+    """Machine-check DESIGN.md, inspector.css, and inspector.js against Forensic Honesty, CSP3 & A11y rules."""
     design_path = REPO_ROOT / "DESIGN.md"
     assert design_path.exists()
     raw_design = design_path.read_bytes()
@@ -254,7 +255,7 @@ def test_design_md_and_css_deslop_invariants() -> None:
     font_sizes = {m.group(1).strip() for m in re.finditer(r"font-size\s*:\s*([^;]+);", css_text)}
     assert {"var(--font-sm)", "var(--font-base)", "var(--font-lg)"}.issubset(font_sizes)
 
-    # Full semantic weight hierarchy (400..700 allowed per DESIGN.md v3.0)
+    # Full semantic weight hierarchy (400..700 allowed per DESIGN.md)
     font_weights = {m.group(1).strip() for m in re.finditer(r"font-weight\s*:\s*([^;]+);", css_text)}
     allowed_weights = {
         "400",
@@ -596,12 +597,12 @@ def test_sidecar_content_negotiation_routes_compile_indexing_and_ring_buffer() -
     app = create_sidecar_app(max_inspector_entries=2)
     client = TestClient(app)
 
-    # 1. GET / preserves locked 1.1.0 JSON on */* and missing Accept (kills M128)
+    # 1. GET / preserves JSON on */* and missing Accept (kills M128)
     r_star = client.get("/", headers={"Accept": "*/*"})
     assert r_star.status_code == 200
     assert r_star.headers["content-type"].startswith("application/json")
     assert r_star.headers.get("vary") == "Accept"
-    assert r_star.json()["version"] == "1.1.0"
+    assert r_star.json()["version"] == argus_verify.__version__
     assert r_star.json()["docs_url"] == "/docs"
     assert r_star.json()["health_url"] == "/health"
 
@@ -622,7 +623,7 @@ def test_sidecar_content_negotiation_routes_compile_indexing_and_ring_buffer() -
     r_html = client.get("/", headers={"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"})
     assert r_html.status_code == 200
     assert r_html.headers["content-type"].startswith("text/html")
-    assert "ARGUS-VERIFY v2.0" in r_html.text
+    assert f"ARGUS-VERIFY {argus_verify.__version__}" in r_html.text
 
     r_md_root = client.get("/", headers={"Accept": "text/markdown"})
     assert r_md_root.status_code == 200

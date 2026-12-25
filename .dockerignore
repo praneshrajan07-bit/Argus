@@ -1,5 +1,5 @@
 # =============================================================================
-# argus-verify v2.0 — Docker Build Context Exclusions
+# argus-verify — Docker Build Context Exclusions
 # Keeps build context minimal (<1 MB) while retaining package metadata & specs
 # =============================================================================
 

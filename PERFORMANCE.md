@@ -6,7 +6,7 @@
 
 ## 1. End-to-End Scorecard (Before vs. After)
 
-Measured on Windows 11, Python 3.14, Z3 `4.13+`, 14 GB RAM laptop (`argus-verify` v3.2, commits `886316a` through Stage 7).
+Measured on Windows 11, Python 3.14, Z3 `4.13+`, 14 GB RAM laptop (commits `886316a` through Stage 7).
 
 | Wait / Workload | Baseline (Start) | Target (Written Before Work) | Final Measured Spread | Speedup | Enforced Guard |
 |---|---:|---:|---:|---:|---|
@@ -82,6 +82,6 @@ Measured on Windows 11, Python 3.14, Z3 `4.13+`, 14 GB RAM laptop (`argus-verify
 .\.venv\Scripts\python.exe -B scripts/mutation_gate.py --workers 1 --only M337,M338,M339
 .\.venv\Scripts\python.exe -B scripts/mutation_gate.py --workers 1 --only M340,M341
 
-# 3. Full architectural, DAG, SBOM, doc-parity, and 341-mutant static competence check
+# 3. Full architectural, DAG, SBOM, doc-parity, and mutant static competence check
 .\.venv\Scripts\python.exe -B -m pytest tests/test_architecture_invariants.py -q
 ```

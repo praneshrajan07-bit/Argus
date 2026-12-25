@@ -3456,11 +3456,13 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
 
 
 def _format_top_level_help() -> str:
+    from ._version import __version__
+
     verb_list = ",".join(VISIBLE_VERBS)
     lines = [
         f"usage: argus [-h] [-V] [--schema [TOPIC]] {{{verb_list}}} ...",
         "",
-        "argus-verify v2.8 - 7-Morphism Proof-Carrying AML Verification, Queue Completeness,",
+        f"argus-verify {__version__} - 7-Morphism Proof-Carrying AML Verification, Queue Completeness,",
         "Anti-Rationalization Traces, OCC Form PS-01, goAML 5.0, Z3 Policy & RFC 9942 COSE SCITT CLI",
         "",
         "positional arguments:",
@@ -4364,7 +4366,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="argus",
         description=(
-            "argus-verify v2.9 - 7-Morphism Proof-Carrying AML Verification, Signed TMS Intake, "
+            "argus-verify - 7-Morphism Proof-Carrying AML Verification, Signed TMS Intake, "
             "Settlement Anchors, Anti-LIMIT SQL Proofs, Bidirectional Z3 Policy & RFC 9942 COSE SCITT CLI"
         ),
     )
