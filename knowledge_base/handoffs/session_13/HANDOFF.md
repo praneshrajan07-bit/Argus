@@ -17,7 +17,7 @@ This file wins over `SESSION_NOTES.md` wherever the two differ. The code wins ov
 | `SESSION_NOTES.md` | Long notes from the middle of the last session: baseline figures, code locations, law, filing details | Look things up in it. Its "still failing" lists are out of date |
 | `tools/` | Working scripts, with a README | When needed |
 | `helper_prompts/` | The exact prompts given to the newcomer and to the exam writers | Before the next blind exam and the newcomer rerun |
-| `newcomer_before.md` | What the first newcomer answered, before this work | Stage 8: the "before" side of the comparison |
+| `newcomer_before.md`, `newcomer_after.md` | The same newcomer test before and after this work | Stage 8: the comparison |
 | `scratch/` | Early sketches, kept only for reference | Hardly ever |
 | `browser_proof/` | The page that ran the real engine in a browser under a strict policy, and its timings | Stage 4 |
 | `research/` | FinCEN guidance, the October 2025 FAQ, the filing guide and the official schemas. `SOURCES.md` says where each comes from and links the rest | Look things up. It is evidence, never an instruction |
@@ -27,22 +27,27 @@ This file wins over `SESSION_NOTES.md` wherever the two differ. The code wins ov
 | # | Stage | Done | Missing |
 |---|---|---|---|
 | 1 | Stop saying what isn't true | **Done.** The drug-trafficker report is refused at every step (`tests/test_open_statements.py`). The FinCEN file passes the official schema with 0 errors and is called ready only when nothing is missing (`fincen_schema.py`, `fincen_rules.py`, 124 tests). goAML is a draft and says so. Structuring counts cash alone (`tests/test_structuring_is_cash.py`). An edited exported page turns red in Chrome and Firefox (`ui/offline_page.py`, `tests/test_exported_page.py`). The console shows only what a server sent. The licence is the Apache text. One version, 3.0.0 | `COMMERCIAL-LICENSE.md` describes paid modules nobody could find: a decision for Pranesh |
-| 2 | Check any report | The engine: `report_text`, `report_grammar`, `report_records`, `report_consistency`, `report_check`. All 7 flawed FinCEN reports caught, no false alarm on the 21 samples. The third blind exam ran at `d2e5433` and **missed the bar**: 48 of 120 true sentences confirmed, 5 wrongly marked false. Its causes (how files are read, everyday wording) are worked in since | A blind round that passes the bar (0 untrue green, at most 2 of 120 true red, at least 72 of 120 confirmed) |
+| 2 | Check any report | The engine: `report_text`, `report_grammar`, `report_records`, `report_consistency`, `report_check`. All 7 flawed FinCEN reports caught, no false alarm on the 21 samples. A sentence is judged on what the one before it spoke of (`_Context` in `report_check.py`). Five blind exams; the fifth, at `fa8d8fd`, **missed the bar by one sentence**: 79 of 120 true ones confirmed, 3 wrongly marked false | A blind round that passes the bar (0 untrue green, at most 2 of 120 true red, at least 72 of 120 confirmed) |
 | 3 | Take files as they are | **Done.** `argus verify report.txt --ledger statement.csv`, Word and Excel, one plain question, `check_report` in Python, the MCP tool `argus_check_report`, `POST /v1/report/check`. All go through `report_files.py` | Nothing known |
-| 4 | Front page | **Built.** `web/src/check/`, the engine packed by `scripts/build_browser_engine.py`, its worker in `web/engine/`, offline through `web/public/sw.js`. `node web/scripts/try_the_page.mjs` uses it in a real Chrome: slow line, network cut, phone, own files | The fresh helper's trial (see stage 8) |
+| 4 | Front page | **Done.** `web/src/check/`, the engine packed by `scripts/build_browser_engine.py`, its worker in `web/engine/`, offline through `web/public/sw.js`. `node web/scripts/try_the_page.mjs` uses it in a real Chrome: slow line, broken connection, network cut, phone, two tabs, own files. Helpers used it cold and said what it is for. With their own report the first result came in under a minute; the first helper's came after a stall of 26 minutes in their own upload tool that nobody could explain | People have not used it |
 | 5 | Sign for what can't be proven | **Done.** `signed_review.py`, `report_session.py`, `web/src/check/Sign.tsx`: an open statement blocks signing, a changed byte is noticed, work survives closing the page | FinCEN's own test system, which only Pranesh can register for |
 | 6 | Put the rest in its place | **Done.** The workbench is the operator's console under `/workbench`, and shows nothing without a server. goAML is behind the front, as a draft. The page test presses all 55 controls and the ones that appear later | Nothing known |
 | 7 | Say only what is shown | **Done.** One-page `README.md`, `PROMISES.md`, `scripts/verify_promises.py`, which GitHub runs on every change and the release runs before it publishes. The former README is `docs/MODULES.md` | Nothing known |
-| 8 | Try to break it, twice | Started | Two rounds in a row that find nothing worth fixing, the newcomer rerun word for word, a fourth blind round, the one-page script for real reviewers, the final account |
+| 8 | Try to break it, twice | Rounds so far, each of which found things worth fixing: a newcomer on the page, the first newcomer's test word for word (`newcomer_after.md`), a newcomer with their own report, blind exams 4 and 5, two exams of whole paragraphs, random accounts (`tests/test_report_oracle.py`), 9,600 damaged files. The one-page script for real reviewers is `docs/REVIEWER_TEST.md` | Two rounds in a row that find nothing worth fixing, the final account |
 
 ## Figures measured so far
 
-| What | Bar in the plan | Blind exam 1 (270 sentences) | Blind exam 2 (270 new) | Blind exam 3 (270 new) | All 36 sets now (not blind) |
-|---|---|---|---|---|---|
-| Untrue or unprovable marked green | 0 | **1 of 150** | 0 of 150 | 0 of 150 | 0 |
-| True marked wrong | at most 2% | **13 of 120 (11%)** | **3 of 120 (2.5%)** | **5 of 120 (4.2%)** | 0 |
-| True confirmed | at least 60% | **59 of 120 (49%)** | **53 of 120 (44%)** | **48 of 120 (40%)** | 672 of 830 (81%) |
-| False caught | no bar | 64 of 90 | 59 of 90 | 47 of 90 | 355 of 487 (73%) |
+| Blind exam (270 new sentences each) | Untrue or unprovable marked green (bar: 0) | True marked wrong (bar: 2 of 120) | True confirmed (bar: 72 of 120) | False caught (no bar) |
+|---|---|---|---|---|
+| 1 | **1 of 150** | **13** | **59** | 64 of 90 |
+| 2 | 0 | **3** | **53** | 59 of 90 |
+| 3 | 0 | **5** | **48** | 47 of 90 |
+| 4 | 0 | **4** | **69** | 68 of 90 |
+| 5 | 0 | **3** | 79 | 62 of 90 |
+
+Whole paragraphs, where a sentence depends on the one before: 37 of 83 confirmed, 5 wrongly red, 0 of 78 wrongly green; then 42 of 87, 0 and 0 of 81. The table with commits and files is `tests/fixtures/README.md`.
+
+**What the exams did not show, a test user did.** Seven false sentences were green at `fa8d8fd`, although two exams of paragraphs had found none: "The customer sent only one wire", after a sentence about March 12, was judged on March 12 alone. They are in `tests/fixtures/report_paragraphs/newcomer_own.txt`.
 
 The AI that works on the checker also wrote practice accounts and scored them before changing anything (`tests/fixtures/report_own`): 47% in the first two rounds, 62 to 77% later. The third exam then came to 40%, so practice rounds are no guide.
 
@@ -56,6 +61,13 @@ Only the blind columns say anything about new sentences. The plan says a missed 
 - A planted fault whose quick test does not notice it falls back to the whole suite and times out on GitHub ("INCOMPETENT"). Give it a test that notices at once.
 
 ## Things learned the hard way
+
+- **Random accounts with separately computed truth find what written sentences do not.** `tests/test_report_oracle.py` makes accounts and sentences and works out the truth without the checker. It found "The largest deposit was $29,700" (three of $9,900 tied), "the customer received a wire" when it went out, "the only wire over $30,000" when there were two. After every new form, add it there with its false twin, then run many seeds.
+- **What was said before may only make a mark more careful, never greener**, unless the sentence plainly points back ("these", "they", "the three").
+- A reading nobody can mean must not count: it excused wrong figures in 22 labelled sentences.
+- The browser stores files marked immutable. A damaged one comes back on every retry unless the retry asks past the store (`cache: "reload"`).
+- `git worktree prune` also clears entries of others. Remove your own copies by name.
+- On this computer several GitHub accounts are signed in and another session switches between them. "Repository not found" means the wrong one is active: check `gh api user`.
 
 - A sentence is read by a grammar that must account for every word. An earlier version matched facts loosely: it confirmed 5 of 40 true sentences and gave a false green.
 - After any change to the checker, run `scripts/score_report_check.py` (seconds) and then `tools/mutate.py` on several sets. Reading what stays green after one changed fact found four real mistakes on the last day of the first session and six in the second.

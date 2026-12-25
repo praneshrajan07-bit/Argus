@@ -55,10 +55,13 @@ def make_server(folder: Path, port: int, slow: int = 0, flaky: bool = False) -> 
                     return
                 body = body[:-1] + bytes([body[-1] ^ 1])
             step = 16_384
-            for at in range(0, len(body), step):
-                self.wfile.write(body[at : at + step])
-                if slow:
-                    time.sleep(step / 1024 / slow)
+            try:
+                for at in range(0, len(body), step):
+                    self.wfile.write(body[at : at + step])
+                    if slow:
+                        time.sleep(step / 1024 / slow)
+            except ConnectionError:  # the browser was closed, or went to another page
+                self.close_connection = True
 
         def log_message(self, format: str, *args: Any) -> None:
             pass

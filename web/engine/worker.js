@@ -100,6 +100,13 @@ async function start() {
   for (const name of ["argus.zip", "rfc8785-0.1.4-py3-none-any.whl"]) python.unpackArchive(await known.get(name), "zip", { extractDir: libraries });
   python.runPython("import importlib; importlib.invalidate_caches()\nfrom argus_verify.report_session import ReportSession\nsession = ReportSession()");
   known.clear();
+  // The scripts came by `import` and may have gone past the service worker on a first visit. Without them the next visit needs a network.
+  void kept(async (cache) => {
+    for (const name of ["files.json", "worker.js", ...manifest.files.filter((file) => file.script).map((file) => file.name)]) {
+      const address = new URL(name, here).href;
+      if (!(await cache.match(address))) await cache.add(address);
+    }
+  });
   return python.globals.get("session");
 }
 

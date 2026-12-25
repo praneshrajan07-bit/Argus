@@ -99,7 +99,9 @@ def main() -> int:
         print(f"{'HOLDS' if held else 'FAIL '} {name} ({time.perf_counter() - start:.0f} s) {what}", flush=True)
         if not held:
             failed.append(name)
-            print("      " + "\n      ".join(said.splitlines()[-12:]))
+            lines = said.splitlines()
+            told = [f"{line}\n{lines[i + 1]}" if i + 1 < len(lines) else line for i, line in enumerate(lines) if line.startswith(("FAIL", "WRONG", "E  "))]
+            print("      " + "\n".join([*told[:12], *lines[-12:]]).replace("\n", "\n      "))
     print("Every promise holds." if not failed else f"{len(failed)} not proven.")
     return 1 if failed else 0
 
