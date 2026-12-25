@@ -190,3 +190,36 @@ def test_untrue_sentences_about_named_parties(wires: Records, sentence: str, cod
 ])
 def test_what_records_cannot_show_goes_to_a_person(wires: Records, sentence: str) -> None:
     assert check_text(sentence, wires).verdict == "NEEDS_A_PERSON"
+
+
+@pytest.mark.parametrize(("sentence", "verdict"), [
+    ("The largest outgoing wire, in the amount of $23,500.00, left the account on February 14, 2019.", "MATCHES"),
+    ("The smallest outgoing wire, in the amount of $23,500.00, left the account on February 14, 2019.", "CONTRADICTS"),
+    ("The smallest outgoing wire of $23,500.00 left the account on February 14, 2019.", "CONTRADICTS"),
+    ("The first outgoing wire, in the amount of $23,500.00, left the account on February 14, 2019.", "NEEDS_A_PERSON"),
+])
+def test_an_amount_describes_the_largest_and_does_not_choose_it(sentence: str, verdict: str) -> None:
+    """The smallest of the $23,500 wires is always $23,500, so choosing by the amount would confirm anything."""
+    ledger, _ = _labelled("exam_c1")
+    assert check_text(sentence, Records(ledger)).verdict == verdict
+
+
+@pytest.mark.parametrize(("sentence", "verdict"), [
+    ("The smallest of the seven incoming Zelle transfers, $900.00, was sent by Gideon Pfaltz.", "MATCHES"),
+    ("The smallest of the eight incoming Zelle transfers, $900.00, was sent by Gideon Pfaltz.", "CONTRADICTS"),
+    ("The smallest of the three incoming Zelle transfers, $900.00, was sent by Gideon Pfaltz.", "CONTRADICTS"),
+])
+def test_the_count_beside_a_largest_or_smallest_is_checked(sentence: str, verdict: str) -> None:
+    ledger, _ = _labelled("exam_c2")
+    assert check_text(sentence, Records(ledger)).verdict == verdict
+
+
+@pytest.mark.parametrize(("name", "sentence", "confirmed"), [
+    ("case17", "Each of the four incoming wires was followed, on the very next day, by at least one outgoing wire.", True),
+    ("case17", "Each of the four incoming wires was followed, on the very next day, by at least two outgoing wires.", False),
+    ("exam_c2", "The first ATM withdrawal, for $800.00, took place on 06/03/2023, one day after the first two Zelle credits arrived.", True),
+    ("exam_c2", "The first ATM withdrawal, for $800.00, took place on 06/03/2023, one day after the first three Zelle credits arrived.", False),
+])
+def test_a_number_inside_a_time_or_a_sequence_counts(name: str, sentence: str, confirmed: bool) -> None:
+    ledger, _ = _labelled(name)
+    assert (check_text(sentence, Records(ledger)).verdict == "MATCHES") is confirmed

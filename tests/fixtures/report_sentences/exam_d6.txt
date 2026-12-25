@@ -1,0 +1,45 @@
+F|Bramble and Cove Markets sent the account three wire transfers totaling $19,331.40.
+T|Three checks of $3,200.00 each were paid to Kestrel Property Mgmt on January 3, February 1 and March 1, 2022.
+U|Tamsin Vale Consulting provided no services in exchange for the $79,000.00 it received in two wires.
+U|Nimbus Ridge Holdings LLC and Petrakis Oduya Ltd share a common beneficial owner.
+T|The last transaction in the export, on March 4, 2022, left a closing balance of $21,391.71.
+T|The highest closing balance shown in the export was $109,821.08, on February 9, 2022.
+U|The volume of incoming wires, $331,550.00 across five transfers, far exceeds the turnover the business projected when the account was opened.
+F|Selby Orchard Logistics Co received four wires totaling $237,750.00.
+T|Two staff payroll batches of $7,845.22 each were debited on January 14 and February 14, 2022.
+T|The average incoming wire was $66,310.00.
+T|On January 5, 2022, a $48,500.00 wire arrived from Halvard Trading FZE, and on January 6 the account wired $46,000.00 to Selby Orchard Logistics Co.
+F|The $46,000.00 wire to Selby Orchard Logistics Co on January 6, 2022, was sent before the $48,500.00 wire from Halvard Trading FZE arrived.
+T|The lowest closing balance shown in the export was $9,440.75, on January 3, 2022.
+U|The institution had previously filed a suspicious activity report concerning this business.
+F|In February 2022, the account received four incoming wires totaling $211,050.00.
+T|The account's closing balance fell to $12,918.93 on February 3, 2022, after a $52,000.00 wire to Selby Orchard Logistics Co.
+F|The average outgoing wire was $52,791.67.
+U|The business told its relationship manager that the $91,000.00 wire of February 9, 2022, was payment for imported goods.
+T|Nimbus Ridge Holdings LLC sent two wires totaling $136,800.00 to the account.
+F|The $91,000.00 wire received on February 9, 2022, came from Petrakis Oduya Ltd.
+T|The $64,800.00 wire from Nimbus Ridge Holdings LLC on February 22, 2022, was followed the next day by a $61,500.00 wire to Selby Orchard Logistics Co.
+F|Halvard Trading FZE sent three wires totaling $139,500.00.
+T|Tamsin Vale Consulting received two wires from the account, $35,000.00 on January 19 and $44,000.00 on February 10, 2022.
+F|Incoming wires to the account totaled $313,550.00.
+U|The owner of the business also controls Selby Orchard Logistics Co.
+F|Two monthly service charges of $54.00 each were assessed on January 31 and February 28, 2022.
+T|ACH credits from Bramble and Cove Markets totaled $19,331.40 across three transactions.
+F|Outgoing wires ranged from $35,000.00 to $61,500.00.
+U|The account appears to be used as a pass-through for trade-based money laundering.
+T|Outgoing wires ranged from $34,500.00 to $61,500.00.
+F|On January 19, 2022, the account wired $53,000.00 to Tamsin Vale Consulting.
+U|The funds received from Halvard Trading FZE originated from a sanctioned party.
+T|In January 2022, two incoming wires totaled $120,500.00 and three outgoing wires totaled $115,500.00.
+T|The account sent seven outgoing wires totaling $316,750.00 in January and February 2022.
+F|The account received seven incoming wires totaling $331,550.00.
+F|On January 18, 2022, the account sent a $72,000.00 wire to Nimbus Ridge Holdings LLC.
+F|The account's closing balance reached $190,821.08 after the February 9, 2022, wire from Halvard Trading FZE.
+U|The $237,750.00 wired to Selby Orchard Logistics Co in five transfers did not correspond to any shipment of goods.
+T|The only wire from Petrakis Oduya Ltd, for $55,250.00, was received on February 2, 2022.
+T|Between January 5 and February 22, 2022, the account received five incoming wires totaling $331,550.00.
+T|Five wires to Selby Orchard Logistics Co totaled $237,750.00.
+T|On February 10 and 11, 2022, the account wired out a combined $87,750.00.
+F|Payroll was paid from the account by check on January 14, 2022, in the amount of $7,845.22.
+T|The largest incoming wire was $91,000.00 from Halvard Trading FZE on February 9, 2022.
+U|Halvard Trading FZE is based in the United Arab Emirates and has no genuine commercial operations.

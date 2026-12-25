@@ -1516,7 +1516,8 @@ class Parser:
                 if pick and (q := self.w(k, "of")):
                     for inner, r in self.group(q, done):
                         if inner.quant in ("the", "bare", "every") and not inner.pick:
-                            yield replace(inner, start=self.at(i), quant="the", number=number, pick=pick, plural=bool(number and number > 1 and pick != "nth")), r
+                            # "the smallest of the seven transfers": the seven is a statement of its own.
+                            yield replace(inner, start=self.at(i), quant="the", number=number, whole=inner.number, pick=pick, plural=bool(number and number > 1 and pick != "nth")), r
                 for conds, meanings, plural, label, head, m in self.nominal(k, done):
                     if quant in ("a", "another") and plural and number is None:
                         continue

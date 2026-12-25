@@ -3,5 +3,18 @@
 | Folder | What it is | Where it comes from |
 |---|---|---|
 | `fincen_samples/` | The narratives FinCEN publishes to teach banks how to write one: 17 from its 2003 guidance, 4 from its current page. Text unchanged. | [2003 guidance](https://www.irs.gov/pub/irs-tege/itg_sarc_prep.pdf) and [current page](https://www.fincen.gov/resources/sar/sar-narratives-best-practices/), both read on 25 December 2026. Works of the United States Government, not under copyright there. |
-| `report_sentences/` | Bank exports, each with a list of sentences about it. `T` the export shows it, `F` the export shows something else, `U` the export cannot show it. | Written for this project by AI helpers who had not seen how the checker works. All people, firms and accounts are invented. They were used to build the checker, so passing them says nothing about new sentences. |
+| `report_sentences/` | Bank exports, each with a list of sentences about it. `T` the export shows it, `F` the export shows something else, `U` the export cannot show it. | Written for this project by AI helpers who had not seen how the checker works. All people, firms and accounts are invented. |
 | `newcomer/` | The report and statement a first-time user brought, with three planted mistakes. | Modelled on FinCEN's 2003 "Doe's Auto Sales" sample. |
+
+## Practice and exams
+
+The files `shop` and `case1` to `case17` were practice: the checker was built with them open, so passing them says nothing about new sentences.
+
+The files named `exam_` were blind. Each round was written by new helpers and scored once, before anyone changed the checker because of it. The first scores are the only ones that say something about sentences the checker has never met. Afterwards the causes of the mistakes were fixed, and the files became practice too.
+
+| Round | Files | Checker at commit | True sentences confirmed | True sentences wrongly marked false | False sentences caught | Untrue or unprovable sentences confirmed |
+|---|---|---|---|---|---|---|
+| 1 | `exam_a1` to `exam_b6` | `18539b2` | 59 of 120 | 13 of 120 | 64 of 90 | **1 of 150** |
+| 2 | `exam_c1` to `exam_d6` | `5144985` | 53 of 120 | 3 of 120 | 59 of 90 | 0 of 150 |
+
+What is not confirmed and not caught is handed to a person. To score any export and its sentences yourself: `python scripts/score_report_check.py <export.csv> <sentences.txt>`.

@@ -1,0 +1,45 @@
+F|Cash withdrawn at ATMs during the period totaled $3,200.00.
+T|Marlene Osterhout sent a total of $4,000.00 in two transfers that were ten days apart.
+F|On 06/09/2023 the account received $1,250.00 by Zelle from Hollis Brantingham.
+T|Payroll credits from Larkspur Staffing consisted of $742.18 on 05/26/2023 and $688.40 on 06/09/2023, or $1,430.58 in all.
+U|An internal alert was generated because $12,900.00 in person-to-person credits did not fit the income the member had stated on the membership application.
+T|No cash deposits were made to the account during the period under review.
+F|Gideon Pfaltz sent two Zelle transfers to the account.
+T|Outgoing Zelle transfers went to a single recipient, R. Thistlewood, and totaled $3,000.00.
+F|More money left the account through ATM withdrawals than through outgoing Zelle transfers.
+F|All of the incoming Zelle transfers were for $1,000.00 or more.
+U|The account had been open for only eleven days when the first Zelle transfer arrived.
+T|Four ACH debits to Norvane Digital Assets, in the amounts of $3,400.00, $2,000.00, $2,700.00 and $2,350.00, moved a total of $10,450.00 out of the account.
+U|The $4,850.00 check deposited by mobile device on 06/20/2023 was drawn on a closed account.
+F|The largest single payment to Norvane Digital Assets was $2,700.00.
+T|On 06/02/2023 the account was credited with $1,500.00 from Marlene Osterhout and $900.00 from Gideon Pfaltz, both by Zelle.
+U|The account held a balance of $1,204.66 immediately before the first Zelle credit was received on 06/02/2023.
+U|Marlene Osterhout reported to her own bank that the $4,000.00 had been sent to someone met on a dating site.
+F|The last Zelle transfer received during the period came from Hollis Brantingham.
+F|A payroll deposit of $688.40 from Larkspur Staffing was credited on 06/23/2023.
+T|The account received seven incoming Zelle transfers totaling $12,900.00 between 06/02/2023 and 07/05/2023.
+T|The first ATM withdrawal, for $800.00, took place on 06/03/2023, one day after the first two Zelle credits arrived.
+T|Incoming Zelle transfers averaged $1,842.86.
+U|The five Zelle senders do not appear to have any family or business relationship with the account holder.
+T|Payments to Norvane Digital Assets were equal to approximately 81 percent of the money received by Zelle.
+T|The largest single Zelle credit was $3,000.00, received from Hollis Brantingham on 06/30/2023.
+F|The $4,850.00 check had already been returned when the $1,900.00 Zelle transfer to R. Thistlewood was sent.
+F|The two transfers from Odette Kinsolver added up to $3,570.00.
+F|The four payments to Norvane Digital Assets averaged $2,812.50.
+T|A returned item fee of $15.00 was charged on 06/27/2023, the same day the deposited check came back.
+F|The $3,000.00 paid to R. Thistlewood was sent in three separate Zelle transfers.
+F|The $2,350.00 that went to Norvane Digital Assets on 07/06/2023 was paid by wire transfer.
+T|The smallest of the seven incoming Zelle transfers, $900.00, was sent by Gideon Pfaltz.
+T|ATM withdrawals of $800.00 and $600.00 were made on consecutive days, 06/12/2023 and 06/13/2023.
+U|Login records show that the $1,100.00 Zelle transfer of 07/03/2023 was initiated from an IP address in another state.
+F|The first ACH debit to Norvane Digital Assets, in the amount of $3,400.00, posted on 06/03/2023.
+U|The account holder is believed to be acting as a money mule for an online rental fraud ring.
+T|The incoming Zelle transfers came from five different senders, two of whom, Marlene Osterhout and Odette Kinsolver, each sent money twice.
+U|R. Thistlewood, who received $3,000.00 from the account, is the account holder's roommate.
+F|On 07/05/2023 the account sent $1,750.00 by Zelle to Odette Kinsolver.
+T|Debit card activity was limited to three purchases that together came to $116.54.
+T|On 06/05/2023, the same day that $2,000.00 arrived from Odette Kinsolver, $3,400.00 was debited by ACH to Norvane Digital Assets.
+T|In the two days after the $4,850.00 mobile deposit posted, $4,600.00 left the account through a $1,900.00 Zelle transfer to R. Thistlewood and a $2,700.00 ACH debit to Norvane Digital Assets.
+T|A check for $4,850.00 deposited by mobile device on 06/20/2023 was returned one week later, on 06/27/2023.
+T|ATM withdrawals were made on four separate dates in amounts ranging from $500.00 to $800.00.
+U|Funds sent to Norvane Digital Assets were converted to cryptocurrency and moved on to an unhosted wallet.

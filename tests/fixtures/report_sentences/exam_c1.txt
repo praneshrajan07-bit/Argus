@@ -1,0 +1,45 @@
+T|Cash deposits at the Oak Street branch amounted to $28,300.00, made up of $9,200.00, $9,500.00 and $9,600.00.
+T|The largest outgoing wire, in the amount of $23,500.00, left the account on February 14, 2019, one day after a cash deposit of $9,500.00.
+T|Eight of the nine cash deposits ranged from $8,750.00 to $9,900.00, while the remaining one was for $4,700.00.
+U|The bank filed a suspicious activity report on this customer in October 2018 covering $46,300.00 in earlier cash activity.
+T|On February 6, 2019, the sum of $18,000.00 was wired out of the account to Trenmoor Logistics SA in Panama.
+F|The three wires sent to Trenmoor Logistics SA averaged $21,166.67.
+F|Every cash deposit made at the Millbrook branch was for $9,400.00 or more.
+F|Over the review period, the money sent out by wire exceeded the cash deposited by $2,450.00.
+F|The wire of February 14, 2019 and its fee brought the account balance down to $1,874.66.
+T|Between February 4 and March 5, 2019, nine cash deposits totaling $80,150.00 were credited to the account of Calder Creek Auto Detailing LLC.
+T|A further $19,000.00 was wired to Trenmoor Logistics SA on March 7, 2019, two days after a cash deposit of $9,300.00 at the Millbrook branch.
+U|Trenmoor Logistics SA, which received $60,500.00 from the account, is believed to be a shell company with no physical office in Panama.
+U|The deposits appear to have been deliberately kept below $10,000.00 in an effort to avoid the filing of Currency Transaction Reports.
+U|A review of the owner's personal savings account at another institution identified a similar pattern of cash deposits.
+F|On February 5, 2019, a cash deposit of $9,200.00 was made at the Riverside branch.
+T|After the February 27, 2019 wire to Belltower Imports Ltd and its fee had posted, the balance stood at $2,231.08.
+F|On March 1, 2019, an ACH payment of $1,126.35 was debited from the account in favor of Paybridge Merchant Services.
+T|Other than cash, the only credit to the account was an ACH deposit of $1,126.35 from Paybridge Merchant Services on March 1, 2019.
+F|The $23,500.00 wire to Trenmoor Logistics SA was sent before the $9,500.00 cash deposit at the Oak Street branch was made.
+T|The balance reached its highest point, $26,419.66, on February 13, 2019 and had dropped below $3,000.00 by the end of the following day.
+T|Checks 1042 and 1043 were each paid in the amount of $1,350.00, on February 8 and February 26, 2019 respectively.
+F|A cash deposit of $9,900.00 was made at the Millbrook branch on February 21, 2019.
+T|The cash was brought to three branches, with four deposits made at Millbrook, three at Oak Street and two at Riverside.
+F|Only one of the cash deposits was made at the Riverside branch.
+T|On Monday, February 11, 2019, cash was deposited at two different branches, $9,800.00 at Millbrook and $4,700.00 at Riverside, for a combined $14,500.00 in a single day.
+F|The account was left overdrawn after the $19,000.00 wire of March 7, 2019 was paid.
+T|Apart from the wires and their fees, money left the account only through two checks, an ACH debit to Granite Hollow Insurance, a card purchase at Dunmore Auto Supply, an ATM withdrawal and a monthly service charge.
+F|Cash deposits credited to the account over the review period came to $84,150.00.
+F|A cash withdrawal of $900.00 was made at the Oak Street ATM on March 11, 2019.
+T|The first cash deposit of the period, $9,400.00, was made at the Millbrook branch on February 4, 2019, and was followed a day later by a cash deposit of $9,200.00 at the Oak Street branch.
+T|The nine cash deposits averaged $8,905.56 apiece.
+U|All nine cash deposits were made by the company's owner, Tobias Renwick, who showed a driver's license on each visit.
+U|When asked about the cash deposits of $9,800.00 and $4,700.00 made on February 11, 2019, the depositor told branch staff that the money came from weekend detailing jobs.
+T|Four outgoing wires totaling $77,700.00 were sent during the review period, three of them to Trenmoor Logistics SA and one to Belltower Imports Ltd.
+U|The $17,200.00 sent to Belltower Imports Ltd on February 27, 2019 was payment for car care products that were never delivered.
+U|An adverse media search linked the beneficiary of the Hong Kong wire to a customs fraud investigation.
+F|The February 27, 2019 wire of $17,200.00 was sent to Trenmoor Logistics SA.
+U|At account opening, the business stated that it expected no more than $5,000.00 a month in cash activity.
+T|Cash made up more than 98 percent of all funds credited to the account during the period.
+T|Each of the four outgoing wires carried a $45.00 fee posted on the same day, which brought total wire fees to $180.00.
+F|Five outgoing wires left the account between February 6 and March 7, 2019.
+F|The account received $9,600.00 by incoming wire on March 4, 2019.
+T|None of the cash deposits reached $10,000.00, although two of them were made on the same date.
+U|The $80,150.00 deposited in cash is suspected to be the proceeds of narcotics sales.
+T|The account opened the period with $3,214.66 and closed it on March 15, 2019 with $2,587.43, a net decrease of $627.23.

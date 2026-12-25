@@ -347,6 +347,9 @@ class _Judge:
         anchors = self.before if rel.anchor is None else self._event_rows(rel.anchor)
         if not anchors:
             return 0, self.everything
+        if rel.unit == "day" and rel.low == rel.high != 0 and len({a.day for a in anchors}) > 1 and getattr(rel.anchor.group if isinstance(rel.anchor, Claim) else rel.anchor, "number", None):
+            # "one day after the first three credits": counted from the last of them, not from any
+            anchors = ((max if rel.low > 0 else min)(anchors, key=lambda r: r.day),)
         yes = maybe = 0
         for index, row in enumerate(self.rows):
             for anchor in anchors:
@@ -508,14 +511,31 @@ class _Judge:
             return sorted(ordered[:size], key=rows.index)
         return [r for r in ordered if r.day == ordered[0].day and r.minute == ordered[0].minute] if ordered[0].minute is not None else ordered[:1]
 
+    @staticmethod
+    def _told_of_pick(group: Group, named: Sequence[Cond]) -> tuple[tuple[Cond, ...], tuple[Cond, ...]]:
+        """Split what chooses from what describes: "the smallest wire, in the amount of $23,500".
+
+        The amount there says how large the smallest one is. Were it used to choose, the smallest of the
+        $23,500 wires would always be $23,500, and the sentence could never be wrong.
+        """
+        if not group.pick:
+            return tuple(named), ()
+        told = tuple(c for c in named if c.kind == "amount" and not c.value.bound and (group.pick in ("largest", "smallest") or c.start >= group.head[1] >= 0))
+        return tuple(c for c in named if c not in told), told
+
     def _denoted(self, group: Group, meaning: Sequence[Cond]) -> list[Row] | None:
         """The rows a phrase such as "the $28,500 wire to Delmar" stands for. None when that is not certain."""
-        yes, maybe = self._select((*group.conds, *meaning))
+        choosing, told_of_it = self._told_of_pick(group, (*group.conds, *meaning))
+        yes, maybe = self._select(choosing)
         if maybe:
             return None
         rows = self._rows_of(yes)
+        if group.pick and group.whole is not None and len(rows) != group.whole:
+            return None
         if group.pick and rows:
             rows = self._picked(group, rows)
+            if not all(self._test(c, r) for c in told_of_it for r in rows):
+                return None
         if group.number is not None and group.pick != "nth" and len(rows) != group.number:
             return None
         if rows and (group.bits.measures or group.bits.lists):  # "two rent debits, $4,800.00 combined": what is said in passing must hold too
@@ -586,13 +606,21 @@ class _Judge:
                 return _UNKNOWN
             return self._describe(claim, group, again, every, measures, lists, label, universal=True)
         if group.pick:
+            choosing, told_of_it = self._told_of_pick(group, named)
+            chosen_yes, chosen_maybe = self._select(choosing)
             if chosen_maybe or not chosen_yes or self.narrowed:
                 return _UNKNOWN if chosen_maybe or chosen_yes else self._missing(named, label, group.head)
+            if group.whole is not None and chosen_yes.bit_count() != group.whole:
+                among = self._rows_of(chosen_yes)
+                return _Finding(False, (), (self._problem("COUNT_DIFFERS", group.start, group.head[1], f"Your records show {say_count(len(among), label)}{self._when(named)}{say_rows(among)}.", among),))
             chosen = self._picked(group, self._rows_of(chosen_yes))
             if group.pick == "nth":
                 number = None
             if (number is not None and len(chosen) < number) or not chosen:
                 return _UNKNOWN
+            differs = [r for r in chosen if not all(self._test(c, r) for c in told_of_it)]
+            if differs:  # "the first wire of $9,000" may also mean the first among those of $9,000
+                return self._disagree(differs, told_of_it, label, group) if group.pick in ("largest", "smallest") else _UNKNOWN
             inside = [r for r in chosen if all(self._mask(c)[0] >> self.rows.index(r) & 1 for c in scope)]
             if not inside and scope:
                 return self._disagree(chosen, scope, label, group)
@@ -1059,6 +1087,12 @@ class _Judge:
         yes, maybe = self._select((*claim.other.conds, *claim.other.meanings[0]))
         after = self._rows_of(yes)
         alone = [r for r in rows if not any(rel.low <= (a.day - r.day).days <= rel.high for a in after)]
+        wanted = claim.other.number
+        if not alone and wanted is not None:  # "each was followed by at least two wires"
+            bound = claim.other.bound
+            seen = [sum(rel.low <= (a.day - r.day).days <= rel.high for a in after) for r in rows]
+            if not all(_NumberBounds[bound](wanted, n) if bound in _NumberBounds else n == wanted for n in seen):
+                return _UNKNOWN
         if not alone:
             return _Finding(True, (*rows, *(a for a in after if any(rel.low <= (a.day - r.day).days <= rel.high for r in rows))), counted=True)
         if maybe or not all(self.records.covers(r.day + timedelta(days=rel.low), r.day + timedelta(days=max(rel.low, 0))) for r in alone):

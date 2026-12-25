@@ -1,0 +1,45 @@
+T|The largest single outgoing transaction was a $2,400.00 payment to Hollis Grant on August 22, 2023.
+F|Dmitri Vell sent four payments totaling $2,155.00.
+T|Jolene Abernathy sent $450.00 on each of three dates: August 1, August 12 and September 2, 2023.
+U|Tobias Nkemelu has never met Marcus Reyes in person, despite sending $2,300.00 in two payments.
+U|Marcus Reyes controls additional payment app profiles under other names.
+F|The $2,000.00 cash-out on August 16, 2023, was sent to Hollis Grant.
+F|The average incoming payment was $922.00.
+F|Incoming payments to the account totaled $21,910.00 between August 1 and September 5, 2023.
+U|When contacted by the payment app, Marcus Reyes stated that the incoming payments were for resold concert tickets.
+U|The payments received from seven different senders appear to be proceeds of an online fraud scheme.
+F|The first cash-out to the bank, on August 3, 2023, was in the amount of $2,500.00.
+T|Kofi Strand sent three payments to Marcus Reyes totaling $1,750.00 between August 1 and August 25, 2023.
+F|Payments to Hollis Grant totaled $8,400.00 across three transactions.
+F|Incoming payments ranged from $450.00 to $1,200.00.
+U|Marcus Reyes has no registered business that would explain receiving $12,910.00 in 18 payments.
+T|Dmitri Vell's payment of $990.00 on August 15, 2023, carried the note "loan back".
+T|Marcus Reyes made four cash-outs to Ridgeview Savings account x4471 totaling $7,150.00.
+T|Incoming payments ranged from $300.00 to $1,200.00.
+F|Over the period, Marcus Reyes received 22 incoming payments totaling $12,910.00.
+F|Marcus Reyes cashed out to the bank six times, moving a total of $7,150.00.
+T|Three payments to Hollis Grant, each noted "supplies", totaled $6,300.00.
+T|On August 9, 2023, at 10:47 p.m., Marcus Reyes sent $1,800.00 to Hollis Grant.
+T|Total outgoing transactions of $13,595.00 exceeded total incoming payments by $685.00 over the period covered by the export.
+T|Each of the three payments to Hollis Grant was sent after 10:00 p.m.
+U|The $990.00 received from Dmitri Vell on August 15, 2023, was in fact the repayment of an earlier loan from Marcus Reyes.
+T|Between August 1 and September 5, 2023, Marcus Reyes received 18 payments totaling $12,910.00 through the payment app.
+F|Wes Calloway's payment of $975.00 on August 7, 2023, was the largest incoming payment in the export.
+T|Payments to Hollis Grant and Oren Pikul together totaled $6,445.00.
+U|Hollis Grant is a supplier of controlled substances.
+T|Sunita Pell sent $800.00 with the note "invoice 7" on August 8 and $750.00 with the note "invoice 9" on August 24, 2023.
+T|In August 2023, the account received 16 payments totaling $11,530.00.
+U|The $6,300.00 sent to Hollis Grant in three payments was used to buy illegal goods.
+F|Nadia Ferro sent $720.00 on August 18, 2023, with the note "car parts".
+F|On August 9, 2023, Marcus Reyes received $1,800.00 from Hollis Grant.
+T|On August 3, 2023, $1,500.00 was cashed out to the bank, after three incoming payments on August 1 and 2 totaling $1,575.00.
+T|Tobias Nkemelu sent $1,200.00 on August 21 and $1,100.00 on August 29, 2023, both noted "deposit".
+T|Wes Calloway sent three payments totaling $2,785.00, more than any other sender.
+T|The account recorded two payments to Oren Pikul, $85.00 on August 14 and $60.00 on September 6, 2023.
+F|The $2,400.00 payment to Hollis Grant on August 22, 2023, was sent before Tobias Nkemelu's $1,200.00 payment was received on August 21.
+T|The incoming payments came from seven different senders.
+F|On September 1, 2023, a $2,100.00 cash-out was made to Ridgeview Savings account x4471.
+U|The funds cashed out to Ridgeview Savings account x4471 were later withdrawn in cash.
+F|Incoming payments were received from 12 different individuals.
+T|The final transaction in the export was a $1,900.00 cash-out to the bank on September 8, 2023.
+U|Jolene Abernathy is Marcus Reyes's roommate.
