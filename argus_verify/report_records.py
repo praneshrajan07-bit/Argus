@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
+from copy import copy
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -165,6 +166,7 @@ class Records:
 
     def __init__(self, ledger: CanonicalLedger, *, subject_id: str | None = None, holder: str | None = None, account_number: str | None = None, only: frozenset[str] | None = None) -> None:
         """`only`: the transactions a draft cites, when it is read as speaking of those and no others."""
+        self.chosen = only is not None
         printed_holder = ledger.reconciliation.get("statement_holder")
         holder = holder or (printed_holder if isinstance(printed_holder, str) else None)
         kept, table = ledger.reconciliation.get("statement_rows"), ledger.reconciliation.get("table_rows")
@@ -231,13 +233,7 @@ class Records:
             days = [r.day for r in sorted(rows, key=lambda r: r.row_number or 0)]
             if numbers and days[0] > days[-1]:  # newest first: later rows of one day come first in the file
                 self.rows = tuple(sorted(rows, key=lambda r: (r.day, r.minute or 0, -(r.row_number or 0))))
-        self.first = self.rows[0].day if self.rows else None
-        self.last = self.rows[-1].day if self.rows else None
-        self.printed_kinds = frozenset(r.kind for r in self.rows) - {"unknown"}  # methods this file puts a name to
-        self.memo_words = frozenset(w for r in self.rows for w in r.words)
-        self._phrases = frozenset(
-            tuple(singular(w) for w in r.words[i : i + size]) for r in self.rows for i in range(len(r.words)) for size in range(1, 7) if i + size <= len(r.words)
-        )
+        self._sum_up()
         for bank in {b for row in self.rows for b in row.banks if b}:
             self.display.setdefault(f"bank:{bank}", bank.title())
             self._index(tuple(bank.split()), f"bank:{bank}")
@@ -246,6 +242,27 @@ class Records:
                 if name and name not in self._memo_names:
                     self._memo_names[name] = is_place
                     self._index(name, "memo")
+        self.own = self._only_the_customers()  # set where the file holds other people's transactions too
+
+    def _sum_up(self) -> None:
+        """What follows from the rows: the days they cover, and the words that stand in them."""
+        self.first = self.rows[0].day if self.rows else None
+        self.last = self.rows[-1].day if self.rows else None
+        self.printed_kinds = frozenset(r.kind for r in self.rows) - {"unknown"}  # methods this file puts a name to
+        self.memo_words = frozenset(w for r in self.rows for w in r.words)
+        self._phrases = frozenset(
+            tuple(singular(w) for w in r.words[i : i + size]) for r in self.rows for i in range(len(r.words)) for size in range(1, 7) if i + size <= len(r.words)
+        )
+
+    def _only_the_customers(self) -> Records | None:
+        """The same records without the transactions of other people, where the file holds both. Otherwise None."""
+        own = tuple(r for r in self.rows if r.touches_home)
+        if not self.home_known or len(own) in (0, len(self.rows)):
+            return None
+        smaller = copy(self)
+        smaller.rows, smaller.own = own, None
+        smaller._sum_up()
+        return smaller
 
     def _index(self, words: tuple[str, ...], key: str) -> None:
         for position, word in enumerate(words):

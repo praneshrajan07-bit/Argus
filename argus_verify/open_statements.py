@@ -138,7 +138,7 @@ def _review(texts: Iterable[tuple[str, NarrativeSectionName, str]], subject_id: 
             continue
         if read_it and records is None:
             records = Records(ledger, subject_id=subject_id)
-            of_the_draft = Records(ledger, subject_id=subject_id, only=cited) if cited and len(cited) < len(records.rows) else None
+            of_the_draft = Records(ledger, subject_id=subject_id, only=cited) if cited and (len(cited) < len(records.rows) or records.own is not None) else None
         for statement in check_text(text, records if read_it else None).statements:
             if statement.status in ("MATCHES", "NO_CLAIM"):
                 continue

@@ -226,6 +226,72 @@ def test_untrue_sentences_about_named_parties(wires: Records, sentence: str, cod
     assert code in {p.code for s in result.statements for p in s.problems}
 
 
+# ── A file that holds other people's transactions too ──
+
+
+def _town(only: frozenset[str] | None = None) -> Records:
+    """The customer sent one wire of $450. In the same file nine wires of $1,500 went between two other companies."""
+    names = ["Harbor Lane Imports LLC", "Quill Trading Inc", "Osprey Metals Ltd", "Tarn Holdings LLC"]
+    sent = [("A0", "A1", "450.00", 1), *(("A2", "A3", "1500.00", day) for day in range(2, 11))]
+    ledger = CanonicalLedger.build(
+        namespace="town",
+        entities=[{"id": f"E{i}", "entity_type": "BUSINESS", "name": name} for i, name in enumerate(names)],
+        accounts=[{"id": f"A{i}", "account_type": "CHECKING", "currency": "USD"} for i in range(4)],
+        relationships=[{"id": f"R{i}", "entity_id": f"E{i}", "account_id": f"A{i}", "valid_from": "2020-01-01T00:00:00Z"} for i in range(4)],
+        transactions=[
+            {"id": f"T{day}", "event_type": "TRANSFER", "source_account_id": source, "target_account_id": target, "amount": amount, "currency": "USD",
+             "event_at": f"2025-02-{day:02d}T10:00:00Z", "posted_at": f"2025-02-{day:02d}T10:00:00Z", "payment_format": "Wire"}
+            for source, target, amount, day in sent
+        ],
+    )
+    return Records(ledger, subject_id="E0", only=only)
+
+
+@pytest.fixture(scope="module")
+def town() -> Records:
+    return _town()
+
+
+@pytest.mark.parametrize(("sentence", "status"), [
+    ("There was 1 transaction.", "MATCHES"),
+    ("The customer sent one wire of $450.00 to Quill Trading Inc.", "MATCHES"),
+    ("No cash was deposited.", "MATCHES"),
+    # True of everybody's transactions together. Under a report about one customer that must never be green.
+    ("There were 10 transactions.", "NEEDS_A_PERSON"),
+    ("The 10 transactions total $13,950.00.", "NEEDS_A_PERSON"),
+    ("The customer made 10 transactions.", "NEEDS_A_PERSON"),
+    ("The largest transaction was $1,500.00.", "NEEDS_A_PERSON"),
+    ("A wire of $1,500.00 was sent on February 2, 2025.", "NEEDS_A_PERSON"),
+    ("Nine wires of $1,500.00 each were sent.", "CONTRADICTS"),
+    ("Harbor Lane Imports LLC sent $13,950.00.", "CONTRADICTS"),
+    ("10 wires were sent, one of them to Quill Trading Inc.", "CONTRADICTS"),
+    # A sentence that names the others itself is judged on what they did.
+    ("Osprey Metals Ltd sent nine wires of $1,500.00 each to Tarn Holdings LLC.", "MATCHES"),
+    ("Osprey Metals Ltd sent eight wires of $1,500.00 each to Tarn Holdings LLC.", "CONTRADICTS"),
+])
+def test_other_peoples_transactions_are_not_the_customers(town: Records, sentence: str, status: str) -> None:
+    result = check_text(sentence, town)
+    assert [s.status for s in result.statements] == [status], result.statements[0].reason
+    assert result.record_count == 1
+
+
+@pytest.mark.parametrize(("sentence", "status"), [
+    # A draft lists the transactions it is about. A sentence that does not say whose they are speaks of those.
+    ("Three wires totaling $3,450.00.", "MATCHES"),
+    ("Transfers totaling USD 3450 across 3 transactions.", "MATCHES"),
+    ("Three wires totaling $3,900.00.", "CONTRADICTS"),
+    # One that says they are the customer's has to be true of the customer.
+    ("The customer sent three wires totaling $3,450.00.", "CONTRADICTS"),
+    ("Harbor Lane Imports LLC sent $3,450.00 in three wires.", "CONTRADICTS"),
+    ("He made 3 transactions totaling $3,450.00.", "NEEDS_A_PERSON"),
+    ("The account shows 3 wires totaling $3,450.00.", "NEEDS_A_PERSON"),
+    ("The customer's 3 wires total $3,450.00.", "NEEDS_A_PERSON"),
+])
+def test_a_draft_speaks_of_the_transactions_it_lists(sentence: str, status: str) -> None:
+    result = check_text(sentence, _town(frozenset({"T1", "T2", "T3"})), by_figures_only=True)
+    assert [s.status for s in result.statements] == [status], result.statements[0].reason
+
+
 @pytest.mark.parametrize("sentence", [
     "The customer is a convicted drug trafficker who launders cartel money through the bank.",
     "The wires were sent by Boreal Holdings, an unrelated company.",

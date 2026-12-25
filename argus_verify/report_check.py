@@ -2010,6 +2010,33 @@ class _Verdict:
     claims: tuple[Claim, ...] = ()
 
 
+_OF_ALL_TOGETHER = "Your file also holds other people's transactions. This is true of all of them together, not of the customer's own."
+
+
+_SAYS_WHOSE = frozenset({
+    "customer", "customers", "account", "accounts", "subject", "client", "member", "holder", "accountholder", "cardholder", "business", "company", "entity", "user", "owner",
+    "he", "she", "they", "it", "him", "her", "them", "his", "hers", "their", "theirs", "its", "who", "whom", "whose",
+})
+
+
+def _settle_whose(own: _Verdict, everybodys: _Verdict, others: frozenset[str], *, of_those_cited: bool) -> _Verdict:
+    """The file holds other people's transactions too. A report is about the customer, so their own decide.
+
+    "There were 10 transactions" may not turn green because ten people had one each. `others` are the people the sentence
+    names itself. When every transaction it rests on involves one of them, it is judged on those. `of_those_cited`: a draft
+    lists the transactions it is about, and this sentence of it does not say whose they are.
+    """
+    if own.status == "MATCHES":
+        return own
+    if everybodys.status == "MATCHES":
+        if of_those_cited or (everybodys.rows and all(others & (r.source | r.target) for r in everybodys.rows)):
+            return everybodys
+        return _Verdict("NEEDS_A_PERSON", _OF_ALL_TOGETHER, (), (), (), everybodys.confirmed)
+    if others:
+        return everybodys
+    return own if own.status == everybodys.status or own.status == "NEEDS_A_PERSON" else everybodys
+
+
 def _judge_sentence(judge: _Judge, tokens: Sequence[Token], parser: Parser, start: int, end: int) -> _Verdict:
     """Try every reading of a sentence. One reading that agrees is enough; a contradiction needs all of them to fail."""
     readings: list[tuple[bool | None, list[Row], list[Problem], list[bool | None], tuple[Claim, ...]]] = []
@@ -2255,8 +2282,10 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
     accounts = {re.sub(r"\D", "", f.word)[-6:] for r in readings for f in r.facts if f.kind == "ACCOUNT"}
     one_account = len(accounts) <= 1 or (records is not None and records.account_known)
     judge = _Judge(flat, records) if records is not None else None
-    if judge is not None:
-        judge.by_figures_only = by_figures_only
+    own_judge = _Judge(flat, records.own) if records is not None and records.own is not None else None
+    for each in (judge, own_judge):
+        if each is not None:
+            each.by_figures_only = by_figures_only
 
     results: list[Statement] = []
     mentioned: set[str] = set()
@@ -2280,6 +2309,10 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
                         account_words=records.account_words)
         try:
             verdict = _judge_sentence(judge, tokens, parser, piece.start, piece.end) if tokens else _Verdict("NEEDS_A_PERSON", "Your records do not show this either way.")
+            if own_judge is not None and tokens:
+                others = frozenset(t.name.key for t in tokens if t.name is not None and t.name.key.startswith(("party:", "account:")))
+                cited = records.chosen and not any(t.text in _SAYS_WHOSE or (t.name is not None and t.name.key == HOME) for t in tokens)
+                verdict = _settle_whose(_judge_sentence(own_judge, tokens, parser, piece.start, piece.end), verdict, others, of_those_cited=cited)
         except Exception:  # one sentence that trips the checker must not cost the user the rest of the report
             verdict = _Verdict("NEEDS_A_PERSON", TRIPPED, (), (), (), ((piece.start, piece.end),))
         if piece.item and piece.lead is not None:
@@ -2296,13 +2329,14 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
         strangers.update(_names_not_on_file(flat, piece, tokens))
         mentioned.update(r.record_id for r in verdict.rows)
 
-    if records is not None:
-        results = _lists_left_out(results, readings, listed, records)
-    unmentioned = tuple(r.record_id for r in records.rows if r.record_id not in mentioned) if records is not None else ()
+    of_the_customer = records.own or records if records is not None else None
+    if of_the_customer is not None:
+        results = _lists_left_out(results, readings, listed, of_the_customer)
+    unmentioned = tuple(r.record_id for r in of_the_customer.rows if r.record_id not in mentioned) if of_the_customer is not None else ()
     return ReportCheck(
-        tuple(results), len(records.rows) if records is not None else 0,
-        records.first.isoformat() if records is not None and records.first else None,
-        records.last.isoformat() if records is not None and records.last else None, unmentioned, records is not None,
+        tuple(results), len(of_the_customer.rows) if of_the_customer is not None else 0,
+        of_the_customer.first.isoformat() if of_the_customer is not None and of_the_customer.first else None,
+        of_the_customer.last.isoformat() if of_the_customer is not None and of_the_customer.last else None, unmentioned, records is not None,
         tuple(name for name, _ in strangers.most_common(5)),
     )
 
