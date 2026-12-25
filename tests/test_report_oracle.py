@@ -1,0 +1,180 @@
+"""Random accounts and sentences whose truth is worked out here, from the rows, without the checker.
+
+A sentence that is false must never be green, and one that is true must never be red. How many stay open is only counted.
+"""
+from __future__ import annotations
+
+import random
+from collections import Counter
+from collections.abc import Iterator, Sequence
+from datetime import date, timedelta
+from typing import NamedTuple
+
+import pytest
+
+from argus_verify.report_check import check_text
+from argus_verify.report_files import read_records
+from argus_verify.report_records import Records
+
+PEOPLE = ("Maren Holt", "Idris Vane", "Petra Lindqvist", "Tobias Webb", "Ines Marchetti", "Owen Radcliffe")
+FIRMS = ("Trevane Imports Ltd", "Kestrel Row LLC", "Solway Holdings Inc", "Orchid Bay Trading Co", "Brightwell Metals LLC")
+BRANCHES = ("Elmhurst", "Harbor Point", "Mill Road", "Eastgate")
+PLURAL = {"cash deposit": "cash deposits", "outgoing wire": "outgoing wires", "incoming wire": "incoming wires", "check": "checks", "Zelle payment": "Zelle payments", "ATM withdrawal": "ATM withdrawals"}
+
+
+class Row(NamedTuple):
+    day: date
+    kind: str
+    cents: int  # money out is negative
+    who: str
+    branch: str
+
+
+def _account(dice: random.Random) -> list[Row]:
+    day = date(2024, dice.randint(1, 6), dice.randint(1, 20))
+    rows: list[Row] = []
+    people, firms = dice.sample(PEOPLE, 3), dice.sample(FIRMS, 3)
+    for _ in range(dice.randint(12, 26)):
+        day += timedelta(days=dice.choice((0, 1, 1, 2, 3, 5)))
+        kind = dice.choice(("cash deposit", "cash deposit", "cash deposit", "outgoing wire", "outgoing wire", "incoming wire", "check", "Zelle payment", "Zelle payment", "ATM withdrawal"))
+        size = dice.randrange(2_000, 99_00) * 100 if kind != "ATM withdrawal" else dice.choice((200_00, 400_00, 500_00))
+        size += dice.choice((0, 0, 0, 25, 50))
+        rows.append(Row(day, kind, -size if kind in ("outgoing wire", "check", "ATM withdrawal") else size, dice.choice(firms) if "wire" in kind or kind == "check" else dice.choice(people) if kind == "Zelle payment" else "",
+                        dice.choice(BRANCHES[:3]) if kind in ("cash deposit", "ATM withdrawal") else ""))
+    return rows
+
+
+def _file(rows: Sequence[Row]) -> bytes:
+    words = {"cash deposit": "CASH DEPOSIT {b} BR", "outgoing wire": "OUTGOING WIRE {w}", "incoming wire": "INCOMING WIRE {w}", "check": "CHECK {n} {w}", "Zelle payment": "ZELLE FROM {w}", "ATM withdrawal": "ATM WITHDRAWAL {b}"}
+    lines = ["Date,Description,Withdrawals,Deposits,Balance"]
+    left = 50_000_000
+    for number, r in enumerate(rows):
+        left += r.cents
+        text = words[r.kind].format(b=r.branch.upper(), w=r.who.upper(), n=1041 + number)
+        lines.append(f"{r.day.isoformat()},{text},{abs(r.cents) / 100:.2f},,{left / 100:.2f}" if r.cents < 0 else f"{r.day.isoformat()},{text},,{r.cents / 100:.2f},{left / 100:.2f}")
+    return "\n".join(lines).encode()
+
+
+def _money(cents: int) -> str:
+    return f"${abs(cents) // 100:,}.{abs(cents) % 100:02d}"
+
+
+def _day(day: date) -> str:
+    return f"{day:%B} {day.day}, {day.year}"
+
+
+def _sentences(rows: Sequence[Row], dice: random.Random) -> Iterator[tuple[str, bool]]:
+    """Sentences and whether they are true. Every figure is as often right as it is wrong."""
+    def off(number: int, *others: int) -> int:
+        return number if dice.random() < 0.5 else dice.choice(others or (number + 1, max(1, number - 1)))
+
+    for kind, plural in PLURAL.items():
+        of_kind = [r for r in rows if r.kind == kind]
+        if not of_kind:
+            yield f"There were no {plural}.", True
+            continue
+        yield f"There were no {plural}.", False
+        n, total = len(of_kind), sum(abs(r.cents) for r in of_kind)
+        said, sum_said = off(n), off(total, total + 100_00, total - 100)
+        named = kind if said == 1 else plural
+        yield f"The account had {said} {named} totaling {_money(sum_said)}.", said == n and sum_said == total
+        yield f"{plural[0].upper()}{plural[1:]} totaled {_money(sum_said)}.", sum_said == total
+        biggest = max(abs(r.cents) for r in of_kind)
+        smallest = min(abs(r.cents) for r in of_kind)
+        said = off(biggest, smallest if smallest != biggest else biggest + 100, biggest + 100)
+        yield f"The largest {kind} was {_money(said)}.", said == biggest
+        yield f"No {kind} exceeded {_money(said)}.", biggest <= said
+        yield f"Every {kind} was under {_money(said + 1)}.", biggest < said + 1
+        if n > 1:
+            yield f"{plural[0].upper()}{plural[1:]} ranged from {_money(smallest)} to {_money(said)}.", said == biggest
+            yield f"The {plural} were made on {len({r.day for r in of_kind})} different days.", True
+            yield f"The {plural} were made on {len({r.day for r in of_kind}) + 1} different days.", False
+        one = dice.choice(of_kind)
+        when = dice.choice((one.day, one.day + timedelta(days=1)))
+        same = [r for r in of_kind if r.day == when]
+        yield f"On {_day(when)}, there was a {kind} of {_money(one.cents)}." if kind[0] not in "AiO" else f"On {_day(when)}, there was an {kind} of {_money(one.cents)}.", any(abs(r.cents) == abs(one.cents) for r in same)
+        yield f"There were no {plural} after {_day(when)}.", not any(r.day > when for r in of_kind)
+        first, last = of_kind[0].day, of_kind[-1].day
+        inside = [r for r in of_kind if first < r.day <= last]
+        yield f"Between {_day(first)} and {_day(last)}, there were {n} {plural if n != 1 else kind}.", True
+        yield f"Between {_day(first + timedelta(days=1))} and {_day(last + timedelta(days=1))}, there were {n} {plural if n != 1 else kind}.", len(inside) == n
+        whos = [r.who for r in of_kind if r.who]
+        if whos:
+            side = "from" if of_kind[0].cents > 0 else "to"
+            chosen = dice.choice((dice.choice(whos), dice.choice(PEOPLE if kind == "Zelle payment" else FIRMS)))
+            theirs = [r for r in of_kind if r.who == chosen]
+            verb = "were received from" if side == "from" else "were sent to" if kind != "check" else "were paid to"
+            m = off(len(theirs)) if theirs else 2
+            if m > 1:
+                yield f"{m} {plural} {verb} {chosen}.", m == len(theirs)
+            yield f"All {plural} {verb} {chosen}." if n > 1 else f"The only {kind} was {side} {chosen}.", set(whos) == {chosen}
+            other = dice.choice(PEOPLE if kind == "Zelle payment" else FIRMS)
+            if other != chosen:
+                yield f"{plural[0].upper()}{plural[1:]} {verb} {chosen} and {other}.", {chosen, other} <= set(whos)
+                yield f"No {kind} {'was received from' if side == 'from' else 'was sent to'} {other}.", other not in whos
+            count = len(set(whos))
+            told = off(count)
+            noun = ("person" if told == 1 else "people") if kind == "Zelle payment" else ("company" if told == 1 else "companies")
+            if n > 1:
+                yield f"The {plural} {verb} {told} different {noun}." if told > 1 else f"The {plural} {verb} one {noun}.", told == count
+            shares = Counter[str]()
+            for r in of_kind:
+                shares[r.who] += abs(r.cents)
+            their_sum = off(shares[chosen], shares[chosen] + 100_00) if shares[chosen] else 0
+            if their_sum and len(theirs) > 1:
+                yield f"{plural[0].upper()}{plural[1:]} {side} {chosen} totaled {_money(their_sum)}.", their_sum == shares[chosen]
+        places = [r.branch for r in of_kind if r.branch]
+        if places and kind == "cash deposit":
+            place = dice.choice(BRANCHES)
+            m = off(places.count(place)) if place in places else 1
+            yield f"{m} cash {'deposit was' if m == 1 else 'deposits were'} made at the {place} branch.", m == places.count(place)
+            yield f"All cash deposits were made at the {place} branch.", set(places) == {place}
+            yield f"No cash was deposited at the {place} branch.", place not in places
+            told = off(len(set(places)))
+            yield f"The cash deposits were made at {told} {'branch' if told == 1 else 'different branches'}.", told == len(set(places))
+    for r in dice.sample(rows, 4):
+        after = [x for x in rows if x.day == r.day + timedelta(days=1)]
+        for x in after[:1]:
+            how = {"outgoing wire": "wired to", "Zelle payment": "received by Zelle from", "incoming wire": "received by wire from"}.get(x.kind)
+            if how and r.kind == "cash deposit":
+                yield f"One day after a cash deposit of {_money(r.cents)}, {_money(x.cents)} was {how} {x.who}.", True
+                yield f"Two days after a cash deposit of {_money(r.cents)}, {_money(x.cents)} was {how} {x.who}.", any(
+                    a.kind == "cash deposit" and a.cents == r.cents and b.day == a.day + timedelta(days=2) and b.kind == x.kind and b.cents == x.cents and b.who == x.who for a in rows for b in rows)
+    coming, going = sum(r.cents for r in rows if r.cents > 0), -sum(r.cents for r in rows if r.cents < 0)
+    said = off(coming, coming + 100_00)
+    yield f"Total credits were {_money(said)} and total debits were {_money(going)}.", said == coming
+    yield f"The account had {off(len(rows))} transactions.", False
+    yield f"The account had {len(rows)} transactions.", True
+    yield ("More money came in than went out." if coming > going else "More money went out than came in."), True
+    yield ("More money came in than went out." if coming <= going else "More money went out than came in."), False
+
+
+def _checked(seed: int) -> tuple[list[str], Counter[str]]:
+    dice = random.Random(seed)
+    rows = _account(dice)
+    records = Records(read_records(_file(rows)).ledger)
+    wrong: list[str] = []
+    tally: Counter[str] = Counter()
+    for sentence, true in _sentences(rows, dice):
+        if sentence == f"The account had {len(rows)} transactions.":
+            true = True
+        checked = check_text(sentence, records)
+        verdict = checked.verdict
+        if any(s.status == "NO_CLAIM" for s in checked.statements):
+            wrong.append(f"seed {seed}, passed over in silence: {sentence}")
+        tally[f"{'true' if true else 'false'} {verdict}"] += 1
+        if verdict == ("CONTRADICTS" if true else "MATCHES"):
+            wrong.append(f"seed {seed}, {'true and red' if true else 'false and green'}: {sentence}")
+    return wrong, tally
+
+
+@pytest.mark.parametrize("group", range(4))
+def test_no_mark_is_wrong_on_random_accounts(group: int) -> None:
+    wrong: list[str] = []
+    tally: Counter[str] = Counter()
+    for seed in range(group * 100, group * 100 + 6):
+        found, counted = _checked(seed)
+        wrong += found
+        tally += counted
+    assert wrong == []
+    assert tally["true MATCHES"] > 0.85 * sum(v for k, v in tally.items() if k.startswith("true")), dict(tally)

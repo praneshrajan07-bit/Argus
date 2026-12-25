@@ -4216,6 +4216,46 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
         replacement='return "" if said is not None else',
         fast_tests=("tests/test_promises.py::test_a_better_figure_than_the_measured_one_is_noticed",),
     ),
+    ComplianceMutant(
+        mutant_id="M434",
+        module="argus_verify.report_grammar",
+        description="Let one recipient, X be true although there is a second",
+        target='yield Bits(called, (Measure("parties", (1, role, (whom[0],)), start, self.to(whom[1])),)), whom[1]',
+        replacement='yield Bits((*called, Cond(role, whom[0], start, self.to(whom[1]))), (Measure("parties", (1, role, ()), start, self.to(q)),)), whom[1]',
+        fast_tests=("tests/test_statement_layouts.py::test_the_layout_changes_no_answer",),
+    ),
+    ComplianceMutant(
+        mutant_id="M435",
+        module="argus_verify.report_check",
+        description="Let wires go to A and B when B got none",
+        target='        if finding.truth and claim.form in ("rows", "money") and (absent := self._named_in_vain(claim, finding.rows)) is not None:\n            finding = absent\n',
+        replacement='',
+        fast_tests=("tests/test_report_oracle.py::test_no_mark_is_wrong_on_random_accounts",),
+    ),
+    ComplianceMutant(
+        mutant_id="M436",
+        module="argus_verify.report_check",
+        description="Call a check wrong whose number the file does not print",
+        target='        return row.kind == "check" and row.check_number is None and (row.inflow is not True or not any(r.check_number for r in self.rows))',
+        replacement='        return False',
+        fast_tests=("tests/test_statement_layouts.py::test_the_layout_changes_no_answer",),
+    ),
+    ComplianceMutant(
+        mutant_id="M437",
+        module="argus_verify.report_check",
+        description="Pass over There were no checks in silence",
+        target='return any(part not in GLUE and part not in _EITHER for word in words',
+        replacement='return bool(words) or any(part not in GLUE and part not in _EITHER for word in words',
+        fast_tests=("tests/test_report_oracle.py::test_no_mark_is_wrong_on_random_accounts",),
+    ),
+    ComplianceMutant(
+        mutant_id="M438",
+        module="argus_verify.report_records",
+        description="Cut the name Webb after Darius",
+        target='|web|',
+        replacement='|webb?|',
+        fast_tests=("tests/test_statement_layouts.py::test_a_name_that_begins_like_an_abbreviation_is_still_a_name",),
+    ),
 )
 
 _WORKER_SCRIPT = r"""

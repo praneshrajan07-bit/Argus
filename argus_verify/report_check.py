@@ -178,10 +178,14 @@ _METHOD_WORDS = frozenset(
 )
 
 
+# Words about method that also name money or the customer's doings: "There were no checks" is about the account.
+_EITHER = frozenset("check checks no without second third path pattern further exported data source sources parity span holes hole window slice trace feedback calendar recorded primary internal partial".split())
+
+
 def is_method_note(text: str) -> bool:
     """True when every word is about how a check was made, so nothing about the customer can hide in it."""
     words = [w.lower() for w in re.findall(r"[A-Za-z][A-Za-z'-]*", plain(text))]
-    return bool(words) and not re.search(r"[$€£₹%]|\d{3,}", text) and all(
+    return any(part not in GLUE and part not in _EITHER for word in words for part in word.split("-") if part) and not re.search(r"[$€£₹%]|\d{3,}", text) and all(
         part in _METHOD_WORDS or part in GLUE for word in words for part in word.split("-") if part
     )
 
@@ -280,6 +284,10 @@ class _Judge:
             mask ^= low
         return out
 
+    def _without_number(self, row: Row) -> bool:
+        """A check that may be any number: one the account wrote, or any check in a file that numbers none. A deposited check is not one of its own."""
+        return row.kind == "check" and row.check_number is None and (row.inflow is not True or not any(r.check_number for r in self.rows))
+
     def _test(self, cond: Cond, row: Row) -> bool | None:
         kind, value = cond.kind, cond.value
         if kind == "way":
@@ -360,8 +368,8 @@ class _Judge:
         if kind == "both":
             answers = [self._test(c, row) for c in value]
             return False if False in answers else None if None in answers else True
-        if kind == "check":
-            return bool(row.check_number == value)
+        if kind == "check":  # a file that prints no numbers cannot say which check this was
+            return None if self._without_number(row) else bool(row.check_number == value)
         if kind == "one_of":
             return any(all(self._test(c, row) for c in item) for item in value)
         if kind == "at_branch":
@@ -750,12 +758,35 @@ class _Judge:
             "overdrawn": self._claim_overdrawn, "located": self._claim_located, "all": self._claim_all, "followed": self._claim_followed, "then": self._claim_then, "together": self._claim_together, "edge_is": self._claim_edge_is, "role_located": self._claim_role_located, "only_party": self._claim_only_party, "beyond": self._claim_beyond, "parts": self._claim_parts, "owns": self._claim_owns, "identity": self._claim_identity, "jurisdictions": self._claim_jurisdictions, "timeframe": self._claim_timeframe, "only_parties": self._claim_only_parties, "extreme_balance": self._claim_extreme_balance,
             "balance_move": self._claim_balance_move, "near": self._claim_near, "net": self._claim_net, "each_with": self._claim_each_with, "made_of": self._claim_made_of,
         }[claim.form](claim)
+        if finding.truth and claim.form in ("rows", "money") and (absent := self._named_in_vain(claim, finding.rows)) is not None:
+            finding = absent
         if claim.loose and finding.truth:
             finding = replace(finding, truth=None)  # true at some time, and the sentence opened with "In May 2025,"
         if finding.rows and claim.form not in _NOT_EVENTS:
             self.before = finding.rows
             self.used.update(r.record_id for r in finding.rows)
         return finding
+
+    def _named_in_vain(self, claim: Claim, rows: Sequence[Row]) -> _Finding | None:
+        """ "Wires went to Trevane and Solway": each of them has to have got one."""
+        said = [*claim.scope.conds, *(claim.group.conds if claim.group is not None else ())]
+        for cond in said:
+            if " or " in f" {self.flat[cond.start : cond.end].lower()} ":
+                continue
+            if cond.kind == "one_of" and all(c.kind in ("to", "from", "at", "party") for item in cond.value for c in item):
+                for item in cond.value:
+                    if any(isinstance(c.value, Name) and c.value.unclear for c in item):
+                        return _UNKNOWN
+                    if not any(self._holds(item, [r]) for r in rows):
+                        who = next((c.value.label for c in item if isinstance(c.value, Name)), "one of them")
+                        return _Finding(False, (), (self._problem("PARTY_DIFFERS", cond.start, cond.end, f"Your records show nothing of the kind with {who}{say_rows(rows)}.", rows),))
+            if cond.kind == "country" and not cond.value[2] and len(cond.value[0]) > 1:
+                for code in cond.value[0]:
+                    answers = [self._in_country(((code,), cond.value[1], False), r) for r in rows]
+                    if True not in answers:
+                        found = f"Your records show nothing of the kind with {country_name(code)}{say_rows(rows)}."
+                        return _UNKNOWN if None in answers else _Finding(False, (), (self._problem("PLACE_DIFFERS", cond.start, cond.end, found, rows),))
+        return None
 
     def _common_total(self, claim: Claim) -> tuple[Claim, Measure] | None:
         """The total at the end of a list of sets, and the list without it: "three payments and one wire, for a total of $12,800"."""
@@ -815,6 +846,10 @@ class _Judge:
         """ "The three wires were sent to Germany" means the ones that went out, though a fourth came in."""
         group = claim.group
         assert group is not None
+        if any(self._without_number(r) for r in self.rows):
+            entries = [item for c in group.conds if c.kind == "one_of" for item in c.value] + [item for x in (*group.bits.lists, *claim.scope.lists) for item in x.items]
+            if any(c.kind == "check" for c in (*group.conds, *(c for item in entries for c in item))):
+                return _UNKNOWN  # the file prints no number for some check, so it may be the one meant
         told_before, self.subject = self.subject, (group.start, group.whole)
         if group.whole is not None and told_before == self.subject and len(self.before) == group.number and not claim.scope.lists and not group.bits.measures and not group.bits.lists:
             again = list(self.before)  # "two of the three wires came from Ellsfield and totaled $56,050": those two

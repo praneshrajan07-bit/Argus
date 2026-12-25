@@ -1240,7 +1240,7 @@ class Parser:
                     called = self._party_noun(m, q, role)
                     yield Bits(called, (Measure("parties", (1, role, ()), start, self.to(q)),)), q
                     if whom is not None:
-                        yield Bits((*called, Cond(role, whom[0], start, self.to(whom[1]))), (Measure("parties", (1, role, ()), start, self.to(q)),)), whom[1]
+                        yield Bits(called, (Measure("parties", (1, role, (whom[0],)), start, self.to(whom[1])),)), whom[1]  # one, and it is that one: a second would make it false
                 if role != "by" and (m := self.w(j, "a different", "another")) and (q := self.p(m, _PERSON)):  # "each went to a different company"
                     yield Bits(self._party_noun(m, q, role), (Measure("parties", (0, "different", ()), start, self.to(q)),)), q
                 for name, k in self.party(j):
@@ -2381,8 +2381,9 @@ class Parser:
         for listed_items, m in self.items(j):
             for bits, q in self.adjuncts(m, plural=group.plural):
                 yield Claim("rows", group.start, self.to(q), floating, bits + Bits(lists=(Items(listed_items, self.at(j), self.to(m)),))), q
+        of_each = j > 0 and self.text(j - 1) == "each"  # "were each for $1,450": not what they add up to
         for bits, m in self.adjuncts(j, plural=group.plural):
-            if m > j:
+            if m > j and not (of_each and any(x.role == "total" for x in bits.measures)):
                 yield Claim("rows", group.start, self.to(m), floating, bits), m
         if m := self.w(j, "cash"):
             yield Claim("rows", group.start, self.to(m), floating, Bits((Cond("method", CASH_KINDS, self.at(j), self.to(m)),))), m
@@ -3818,6 +3819,7 @@ _CLAIMS_NOTHING = frozenset(
 ) | frozenset(w for phrase in (*_OBSERVERS, *_OBSERVED) for w in phrase.split())
 _CLAIMED_AS = {  # words that stand for a measure or a condition, which must then be there
     "average": "average", "averaged": "average", "averaging": "average", "mean": "average", "total": "total", "totals": "total", "combined": "total", "aggregate": "total", "followed": "rel",
+    "each": "each",
 }
 _ASIDE = tuple(tuple(p.replace(",", " ").split()) for p in (*_MANNER, *_WHOLE_PERIOD, *_ALSO_NOTED, *_SHOWS, *_THERE, *_HOME, "in the amount of", "in the amounts of", "in amounts of", "in amounts", "for the amount of"))
 
@@ -3849,12 +3851,16 @@ def _spans(part: Any) -> Iterator[tuple[int, int]]:
 
 def _roles(part: Any) -> Iterator[str]:
     if isinstance(part, (Claim, Group, Bits)):
+        if isinstance(part, Group) and part.quant == "every":
+            yield "each"  # "were each for $1,450": it was asked of every one
         if isinstance(part, Claim) and part.form == "money" and part.value[1]:
             yield "total"  # "a total of $16,500 was withdrawn": compared as the sum
         for inner in (part.group, part.scope, part.value, part.other) if isinstance(part, Claim) else (part.conds, part.meanings, part.bits) if isinstance(part, Group) else (part.conds, part.measures, part.lists, "average" if part.average else ()):
             yield from _roles(inner)
     elif isinstance(part, (Cond, Measure)):
         yield part.kind if isinstance(part, Cond) else part.role
+        if isinstance(part, Cond) and part.kind == "amount":
+            yield "each"  # an amount as a condition is asked of every transaction of the set
         yield from _roles(part.value)
     elif isinstance(part, (tuple, list)):
         for inner in part:

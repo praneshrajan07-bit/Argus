@@ -42,7 +42,8 @@ METHOD_WORDS = frozenset(
     "standard instant frm maker paid share draft drafts app payee sender receiver item purch crypto pmts out".split()
 )
 # Where the name ends and references begin: "BNF:ORVANTA IMPORT LTD OBI INV 2231", "WESTFIELD TLR07 REF 000482913"
-_STOP_RE = re.compile(r"(?:tlr|teller|ref|trn|obi|rfb|trace|auth|ppd|ccd|web|id|inv|invoice|memo|conf|term|seq|imad|omad|swf|txn)\w{0,3}|\w*\d\w*")
+# Where a name in a description ends: "REF 4490155", "TLR07". Whole words, or "Webb", "Idris" and "Tracey" would lose their names.
+_STOP_RE = re.compile(r"(?:tlr|teller|ref|reference|trn|obi|rfb|trace|auth|ppd|ccd|web|id|inv|invoice|memo|conf|confirmation|term|terminal|seq|sequence|imad|omad|swf|txn)|\w*\d\w*")
 _DESCRIPTOR_WORDS = frozenset("payroll salary rent loan mortgage fee fees charge monthly interest refund".split())
 _TAIL_WORDS = _DESCRIPTOR_WORDS | {"merchant", "settlement"}
 _GENERIC_WORDS = frozenset(

@@ -529,6 +529,8 @@ def read_statement(
         stated = _method(cell(row, "type")) or _method(cell(row, "kind"))
         # Beside named parties, the text says what the money was for, not how it was sent.
         method = stated or ("Wire" if wires_by_heading else None) or (None if {"type", "kind"} & set(columns) else _method(description)) if has_parties else _method(description) or stated
+        if method == "Cash" and stated == "ATM":  # "ATM Withdrawal" in the column, "CASH WITHDRAWAL" in the text
+            method = "ATM"
         if re.search(r"\bfees?\b", cell(row, "type"), re.IGNORECASE):
             method = "Fee"
         if has_parties and method is None and any(_OVER_A_COUNTER.fullmatch(cell(row, side)) for side in _SIDES):
