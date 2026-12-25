@@ -921,7 +921,7 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
         mutant_id="M88",
         module="argus_verify.cli",
         description="Layer-4 regression: return exit code 0 instead of fail-closed 1 on failed argus verify proposal",
-        target="        return 0 if passed_all else 1",
+        target="        return 1 if not passed_all else 3 if res.open_statements else 0",
         replacement="        return 0",
         fast_tests=("tests/test_layer4_cli_sdk_demo_adapter.py::test_cli_5_mece_verbs_json_and_fail_closed_exit_codes",),
     ),

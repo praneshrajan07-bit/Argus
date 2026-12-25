@@ -91,6 +91,8 @@ from argus_verify.verifier import (
     verify_investigation,
 )
 
+from .proven_text import with_proven_text
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Deterministic Real Fixtures (Zero unittest.mock)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -799,7 +801,7 @@ def test_operator_halt_partial_takeover_and_sidecar_flight_recorder_endpoints(tm
     from argus_verify.bundle import compile_signed_bundle
 
     takeover_bundle = compile_signed_bundle(
-        halted_rec.partial_takeover_proposal,
+        with_proven_text(halted_rec.partial_takeover_proposal, ledger),
         ledger,
         signer,
         policy=VerificationPolicy(

@@ -79,6 +79,8 @@ from scripts.ops_control import (
     main as ops_control_main,
 )
 
+from .proven_text import with_proven_text
+
 
 def _institution_cfg() -> FilingInstitutionConfig:
     return FilingInstitutionConfig(
@@ -394,7 +396,7 @@ def test_m367_m368_quarantine_blocks_fincen_goaml_mcp_cli_and_freezes_vault_shre
 
     salts_captured: dict[str, bytes] = {}
     b1 = compile_signed_bundle(
-        prop1,
+        with_proven_text(prop1, led1),
         led1,
         comp_signer,
         institution=inst,
@@ -412,7 +414,7 @@ def test_m367_m368_quarantine_blocks_fincen_goaml_mcp_cli_and_freezes_vault_shre
     )
 
     b2 = compile_signed_bundle(
-        prop2,
+        with_proven_text(prop2, led2),
         led2,
         comp_signer,
         institution=inst,

@@ -650,9 +650,7 @@ def run_demo(
         subject_id="ENT-APEX-TRADING",
         account_id="ACCT-SMURF-01",
         event_ids=all_demo_eids,
-        methodology_note=(
-            "Deterministic ClaimIR escalation of sub-CTR structuring wires under 31 U.S.C. 5324."
-        ),
+        methodology_note="Compiled from typed bindings over the pinned ledger.",
         typed_holes=(resolved_mlro_hole,),
     )
     clean_sar_prop, _ = compile_claim_ir_to_proposal(
@@ -976,7 +974,7 @@ def materialize_starter_workspace(out_dir: Path) -> dict[str, Any]:
                     "claim_id": "CLM-OWN-1",
                 }
             ],
-            "methodology_note": "Deterministic ClaimIR structuring proof over Unit21 wire export.",
+            "methodology_note": "Compiled from typed bindings over the pinned export.",
         },
     }
     _write_lf(root / "claim_ir.json", json.dumps(claim_ir_doc, indent=2) + "\n")

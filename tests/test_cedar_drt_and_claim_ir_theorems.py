@@ -90,6 +90,8 @@ from argus_verify.smt_policy import (
 )
 from argus_verify.verifier import VerificationPolicy, verify_investigation
 
+from .proven_text import with_proven_text
+
 requires_smt = pytest.mark.skipif(not is_smt_available(), reason="z3-solver not installed")
 
 
@@ -978,7 +980,7 @@ def test_probe_6_typed_hole_security_audit_and_canonical_narrative_visibility(tm
         update={"disposition": "ESCALATE_HUMAN_REVIEW", "typed_holes": [clean_hole]}
     )
     signer = Ed25519Signer.generate()
-    bundle_with_hole = compile_signed_bundle(esc_with_hole, ledger, signer, include_fincen_xml=False)
+    bundle_with_hole = compile_signed_bundle(with_proven_text(esc_with_hole, ledger), ledger, signer, include_fincen_xml=False)
     nar_text = bundle_with_hole.narrative_bytes.decode("utf-8")
     assert "TYPED VERIFICATION HOLES (MLRO Sign-Off Boundary" in nar_text
     assert "HOLE-MLRO-1" in nar_text
@@ -1011,7 +1013,7 @@ def test_probe_6_typed_hole_security_audit_and_canonical_narrative_visibility(tm
     assert audit_rep.verified
 
     # Backward compatibility: proposal with 0 TypedHoles omits the TYPED VERIFICATION HOLES header
-    bundle_no_hole = compile_signed_bundle(base_prop, ledger, signer, include_fincen_xml=False)
+    bundle_no_hole = compile_signed_bundle(with_proven_text(base_prop, ledger), ledger, signer, include_fincen_xml=False)
     assert "TYPED VERIFICATION HOLES" not in bundle_no_hole.narrative_bytes.decode("utf-8")
 
 

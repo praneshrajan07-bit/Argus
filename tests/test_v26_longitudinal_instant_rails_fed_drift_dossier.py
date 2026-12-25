@@ -93,6 +93,8 @@ from argus_verify.settlement_anchor import prove_upstream_settlement_completenes
 from argus_verify.transparency import TransparencyLog
 from argus_verify.verifier import verify_investigation
 
+from .proven_text import with_proven_text
+
 
 def _structuring_case(
     tx_prefix: str = "TX-V26",
@@ -172,7 +174,7 @@ def test_v26_fincen_continuing_sar_xml_and_longitudinal_ctr_prover(tmp_path: Pat
     led1, prop1 = _structuring_case("TX-SAR1", day="2026-07-01", count=3, amount="9500.00")
     ver1 = verify_investigation(prop1, led1)
     assert ver1.passed is True
-    bundle1 = compile_signed_bundle(prop1, led1, signer)
+    bundle1 = compile_signed_bundle(with_proven_text(prop1, led1), led1, signer)
     zip1 = write_bundle_zip(bundle1, tmp_path / "sar1.zip")
 
     led2, prop2 = _structuring_case("TX-SAR2", day="2026-07-15", count=3, amount="9500.00")
@@ -557,7 +559,7 @@ def test_v26_mrm_examination_dossier_audience_redaction_cli_sidecar_mcp_and_cana
 
     pack = us_bsa_institutional_policy_pack()
     led, prop = _structuring_case("TX-DOS", day="2026-07-15", count=3, amount="9500.00")
-    bundle = compile_signed_bundle(prop, led, signer)
+    bundle = compile_signed_bundle(with_proven_text(prop, led), led, signer)
     zip_path = write_bundle_zip(bundle, tmp_path / "case1.zip")
 
     btl = compare_cohort_policies_btl(

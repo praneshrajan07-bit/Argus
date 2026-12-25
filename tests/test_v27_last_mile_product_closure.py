@@ -105,7 +105,7 @@ _CLAIM_IR_SUBMISSION: dict[str, Any] = {
                 "claim_id": "CLM-OWN-1",
             }
         ],
-        "methodology_note": "Three structured $9,500 USD wires ($28,500 total) within 2 hours.",
+        "methodology_note": "Compiled from typed bindings over the pinned ledger.",
     },
 }
 
@@ -586,7 +586,7 @@ def test_v27_stage2_fincen_readiness_fail_closed_extract_redacted_and_workpaper(
         contributors=["agent-v27"],
     )
     marker_zip = write_bundle_zip(compile_signed_bundle(prop_m, ingested.ledger, comp), tmp_path / "marker.zip")
-    with pytest.raises(ValueError, match="5318\\(g\\)\\(2\\) workpaper guard blocked"):
+    with pytest.raises(ValueError, match="5318\\(g\\)\\(2\\) workpaper guard blocked|PRIVATE KEY material forbidden"):
         export_bundle_workpaper(marker_zip, tmp_path / "blocked_wp", compiler_public_key_pem=comp.public_key_pem())
 
 

@@ -212,7 +212,7 @@ def _e2e_claim_ir_submission(*, with_open_hole: bool = False) -> dict[str, Any]:
                 }
             ],
             "typed_holes": holes,
-            "methodology_note": "Deterministic ClaimIR structuring verification over 3 x $9,500.00 same-day wires.",
+            "methodology_note": "Compiled from typed bindings over the pinned ledger.",
         },
     }
 
@@ -4106,11 +4106,11 @@ def _journey_j31_decadal_multi_rotation_trust_root_cose_quorum(
         ],
         sections=NarrativeSections(
             who="ENT-APEX-E2E sent funds to ENT-SHELL-E2E.",
-            what="TX-E2E-01, TX-E2E-02, TX-E2E-03 totaled USD 28500.",
-            where="US and KY accounts ACCT-E2E-01 and ACCT-E2E-02.",
+            what="3 wires totaling USD 28500.",
+            where="Source-recorded jurisdictions: KY, US.",
             when="2026-06-15.",
-            why="Repeated sub-threshold USD wire transfers indicate structuring.",
-            how="Wire transfers.",
+            why="Each of the 3 wires was for USD 9500.",
+            how="Checked against the pinned ledger.",
         ),
     )
     bun = compile_signed_bundle(prop, led, comp_2026, compiled_at_utc="2026-06-15T12:00:00Z", transparency_log=tlog)
@@ -4246,12 +4246,12 @@ def _journey_j32_adversarial_typed_hole_forgery_and_window_truncation(
             )
         ],
         sections=NarrativeSections(
-            who="ENT-APEX-E2E transferred to ENT-SHELL-E2E.",
-            what="TX-E2E-01, TX-E2E-02, TX-E2E-03 totaled USD 28500.",
-            where="US and KY accounts ACCT-E2E-01 and ACCT-E2E-02.",
+            who="ENT-APEX-E2E controlled ACCT-E2E-01.",
+            what="3 wires totaling USD 28500.",
+            where="Source-recorded jurisdictions: KY, US.",
             when="2026-06-15.",
-            why="Repeated sub-threshold USD transfers.",
-            how="Wire transfers.",
+            why="Each of the 3 wires was for USD 9500.",
+            how="Checked against the pinned ledger.",
         ),
     )
     bun1 = compile_signed_bundle(prop, led, comp)
@@ -4339,12 +4339,12 @@ def _journey_j33_hybrid_pqc_sidecar_flight_recorder_and_queue_sla(
             )
         ],
         sections=NarrativeSections(
-            who="ENT-APEX-E2E transferred to ENT-SHELL-E2E.",
-            what="TX-E2E-01, TX-E2E-02, TX-E2E-03 totaled USD 28500.",
-            where="US and KY accounts ACCT-E2E-01 and ACCT-E2E-02.",
+            who="ENT-APEX-E2E controlled ACCT-E2E-01.",
+            what="3 wires totaling USD 28500.",
+            where="Source-recorded jurisdictions: KY, US.",
             when="2026-06-15.",
-            why="Repeated sub-threshold USD transfers.",
-            how="Wire transfers.",
+            why="Each of the 3 wires was for USD 9500.",
+            how="Checked against the pinned ledger.",
         ),
     )
     comp_ts = "2026-07-25T12:00:00Z" if inject_fault else "2026-06-15T12:00:00Z"

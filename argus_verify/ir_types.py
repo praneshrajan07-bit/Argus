@@ -42,6 +42,7 @@ TypedHoleKind = Literal[
     "QUALITATIVE_SUSPICION_OVERRIDE",
     "AMBIGUOUS_BENEFICIAL_OWNER",
     "EXTERNAL_LAW_ENFORCEMENT_REFERRAL",
+    "UNPROVEN_STATEMENT",  # a sentence the records do not show; never a reason to file (see below)
 ]
 
 QUALITATIVE_OVERRIDE_HOLE_KINDS: frozenset[str] = frozenset({

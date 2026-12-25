@@ -111,8 +111,8 @@ def _build_drill_case(
             what=f"Two wire transfers TX-{case_id}-01 and TX-{case_id}-02 totaling USD 18800.",
             where="Not provided in source records.",
             when=f"{compiled_at} UTC.",
-            why="Split wires below USD 10000 reporting threshold.",
-            how="Same-day sequential wire transfers.",
+            why="Each wire was below USD 10,000.",
+            how="Checked against the pinned ledger.",
         ),
     )
     return ledger, prop

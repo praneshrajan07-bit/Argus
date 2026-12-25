@@ -329,14 +329,15 @@ _CURRENCY = {
 }
 _CODES = r"USDC|PYUSD|USD|EUR|GBP|INR|CHF|JPY|CNY|CAD|AUD|MXN|BRL|BTC"
 _FIGURE = r"\d{1,3}(?:,\d{1,3})+(?:\.\d+)?|\d+(?:\.\d+)?"
+_THINGS = r"(?:transfers?|wires?|payments?|deposits?|withdrawals?|checks?|transactions?|credits?|debits?|activity)\b"  # "two USD transfers" is not two dollars
 _MULT = r"(?:\s?(?P<mult>thousand|million|billion|[kKmMbB])(?![A-Za-z]))?"
 _MONEY_RES = (
     re.compile(rf"(?<![\w$])(?P<cur>US\$|R\$|[$€£₹]|(?:{_CODES})(?=\s?\d))\s?(?P<num>{_FIGURE}){_MULT}(?![\w])"),
-    re.compile(rf"(?<![\w$.,/-])(?P<num>{_FIGURE}){_MULT}\s?(?P<cur>dollars|euros|pounds|{_CODES})\b", re.IGNORECASE),
+    re.compile(rf"(?<![\w$.,/-])(?P<num>{_FIGURE}){_MULT}\s?(?P<cur>dollars|euros|pounds|{_CODES})\b(?!\s+{_THINGS})", re.IGNORECASE),
 )
 _NUM_WORD = "|".join(sorted(set(ONES) | set(TENS) | set(SCALES), key=len, reverse=True))
 _NUM_PHRASE = rf"(?:{_NUM_WORD})(?:[\s-]+(?:and[\s-]+)?(?:{_NUM_WORD}))*"
-_SPELLED_MONEY_RE = re.compile(rf"\b(?P<num>{_NUM_PHRASE})\s+(?P<cur>dollars|euros|pounds|USD|EUR|GBP)\b", re.IGNORECASE)
+_SPELLED_MONEY_RE = re.compile(rf"\b(?P<num>{_NUM_PHRASE})\s+(?P<cur>dollars|euros|pounds|USD|EUR|GBP)\b(?!\s+{_THINGS})", re.IGNORECASE)
 _MULTIPLIER = {"k": 1_000, "thousand": 1_000, "m": 1_000_000, "million": 1_000_000, "b": 1_000_000_000, "billion": 1_000_000_000}
 _SMALL_UNIT = frozenset({"USD", "EUR", "GBP", "INR", "CAD", "AUD", "CHF", "MXN", "BRL", "CNY"})
 

@@ -221,7 +221,7 @@ def test_pi_trace_preserved_across_mlro_typed_hole_reseal_and_inspector_8th_doma
             ),
         ),
         typed_holes=(hole,),
-        methodology_note="Verified off-ledger 314(a) hole escalation with monotonic pi_TRACE.",
+        methodology_note="Compiled from typed bindings over the pinned ledger.",
     )
     prop, _ = compile_claim_ir_to_proposal(
         ir,

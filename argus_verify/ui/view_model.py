@@ -168,6 +168,9 @@ def derive_verdict_lattice(
     """Derive the strict 4-state anti-gaslighting verdict exclusively from verified `OfflineAuditReport`."""
     if unresolved_typed_hole_count < 0:
         return "TAMPERED_OR_FAILED"
+    # A file sealed before sentences were checked can be intact, even approved, and still say things nobody proved.
+    unresolved_typed_hole_count += audit.unproven_statement_count
+    awaiting_answer = audit.reviewer_signature_status == "MISSING" or audit.unproven_statement_count > 0
     hard_status_failure = (
         audit.compiler_signature_status != "VERIFIED"
         or audit.claim_verification_status != "VERIFIED"
@@ -188,13 +191,13 @@ def derive_verdict_lattice(
         for err in audit.errors
         if not (
             unresolved_typed_hole_count > 0
-            and audit.reviewer_signature_status == "MISSING"
+            and awaiting_answer
             and err.startswith(_UNRESOLVED_HOLE_APPROVAL_GATE_PREFIX)
         )
     ]
     hole_gate_only = (
         unresolved_typed_hole_count > 0
-        and audit.reviewer_signature_status == "MISSING"
+        and awaiting_answer
         and len(audit.errors) > 0
         and len(non_hole_errors) == 0
     )

@@ -91,6 +91,8 @@ from argus_verify.smt_policy import (
 from argus_verify.verifier import VerificationPolicy, verify_investigation
 from benchmarks.amlworld_benchmark import build_clean_proposal
 
+from .proven_text import with_proven_text
+
 requires_smt = pytest.mark.skipif(not is_smt_available(), reason="z3-solver not installed")
 
 
@@ -525,7 +527,7 @@ def test_typed_hole_mlro_workflow_and_bundle_approval_gate(tmp_path: Path) -> No
     # 5. Bundle with unresolved TypedHole omits fincen_sar.xml & enforces approval automatically
     compiler = Ed25519Signer.generate()
     mlro = Ed25519Signer.generate()
-    bundle_unres = compile_signed_bundle(sar_with_hole, ledger, compiler, policy=pol)
+    bundle_unres = compile_signed_bundle(with_proven_text(sar_with_hole, ledger), ledger, compiler, policy=pol)
     assert bundle_unres.fincen_xml_bytes is None
     assert bundle_unres.manifest["case"]["unresolved_typed_hole_count"] == 1
     zpath = write_bundle_zip(bundle_unres, tmp_path / "unresolved_hole.zip")
@@ -564,7 +566,7 @@ def test_typed_hole_mlro_workflow_and_bundle_approval_gate(tmp_path: Path) -> No
         typed_holes=[resolved_hole],
         contributors=["agent-proposer-1"],
     )
-    bundle_res = compile_signed_bundle(sar_resolved, ledger, compiler, policy=pol)
+    bundle_res = compile_signed_bundle(with_proven_text(sar_resolved, ledger), ledger, compiler, policy=pol)
     assert bundle_res.fincen_xml_bytes is not None
     assert bundle_res.manifest["case"]["unresolved_typed_hole_count"] == 0
 

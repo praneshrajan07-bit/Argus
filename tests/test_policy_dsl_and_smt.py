@@ -82,6 +82,8 @@ from argus_verify.transparency import TransparencyLog
 from argus_verify.verifier import VerificationPolicy, verify_investigation
 from benchmarks.amlworld_benchmark import build_clean_proposal
 
+from .proven_text import with_proven_text
+
 requires_smt = pytest.mark.skipif(not is_smt_available(), reason="z3-solver not installed")
 
 
@@ -655,7 +657,7 @@ def test_policy_digest_pinning_tamper_detection_cli_and_sidecar_roundtrip(tmp_pa
 
     # 1. Compile bundle with pinned BankPolicyPack
     pol = VerificationPolicy(bank_policy_pack=pack)
-    bundle = compile_signed_bundle(clean, case.ledger, compiler, policy=pol, transparency_log=tlog)
+    bundle = compile_signed_bundle(with_proven_text(clean, case.ledger), case.ledger, compiler, policy=pol, transparency_log=tlog)
     assert bundle.policy_digest == pack.policy_digest()
     assert bundle.manifest["verification"]["policy_digest"] == pack.policy_digest()
     assert bundle.audit_receipt["policy_digest"] == pack.policy_digest()

@@ -136,6 +136,8 @@ from scripts.verify_deployment import (
     verify_live_or_local_target,
 )
 
+from .proven_text import with_proven_text
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -983,7 +985,7 @@ def test_closure_cli_and_sidecar_uncovered_workflows(tmp_path: Path, capsys: pyt
     assert ws["workspace_dir"]
     draft_prop, _ = compile_claim_ir_to_proposal(_mini_claim_ir(), led)
     draft_zip = tmp_path / "unapproved_draft.zip"
-    write_bundle_zip(compile_signed_bundle(draft_prop, led, delegator), draft_zip)
+    write_bundle_zip(compile_signed_bundle(with_proven_text(draft_prop, led), led, delegator), draft_zip)
     assert cli_main([
         "verify", "--bundle", str(draft_zip),
         "--extract-goaml-xml", str(tmp_path / "str.xml"),

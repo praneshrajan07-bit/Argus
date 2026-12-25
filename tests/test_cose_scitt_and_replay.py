@@ -102,6 +102,8 @@ from argus_verify.transparency import (
 from argus_verify.verifier import VerificationPolicy
 from benchmarks.amlworld_benchmark import build_clean_proposal
 
+from .proven_text import with_proven_text
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 requires_smt = pytest.mark.skipif(not is_smt_available(), reason="z3-solver not installed")
@@ -212,7 +214,7 @@ def _compiled_policy_scitt_bundle(tmp_path: Path) -> tuple[Path, Any, Ed25519Sig
     tlog = TransparencyLog("layer3-test-log", log_signer)
     pack = amlworld_tuned_policy_pack()
     bundle = compile_signed_bundle(
-        prop,
+        with_proven_text(prop, case.ledger),
         case.ledger,
         compiler,
         policy=VerificationPolicy(bank_policy_pack=pack) if is_smt_available() else None,
@@ -237,7 +239,7 @@ def _build_policy_pinned_scitt_zip_for_4dep_offline(
     compiled_at = "2026-11-28T10:00:00Z"
 
     base = compile_signed_bundle(
-        prop,
+        with_proven_text(prop, case.ledger),
         case.ledger,
         compiler,
         policy=None,
@@ -886,7 +888,7 @@ def test_agent_delegation_synthetic_principal_attenuation_expiry_and_self_approv
         }
     )
     with pytest.raises(BundleError, match="Expired AgentDelegation|AGENT_DELEGATION_EXPIRED"):
-        compile_signed_bundle(expired, case.ledger, compiler, compiled_at_utc="2026-11-28T00:00:00Z")
+        compile_signed_bundle(with_proven_text(expired, case.ledger), case.ledger, compiler, compiled_at_utc="2026-11-28T00:00:00Z")
 
     active = prop.model_copy(
         update={
@@ -899,7 +901,7 @@ def test_agent_delegation_synthetic_principal_attenuation_expiry_and_self_approv
             )
         }
     )
-    bundle = compile_signed_bundle(active, case.ledger, compiler, compiled_at_utc="2026-11-28T00:00:00Z")
+    bundle = compile_signed_bundle(with_proven_text(active, case.ledger), case.ledger, compiler, compiled_at_utc="2026-11-28T00:00:00Z")
     assert bundle.manifest["case"]["agent_delegation"]["agent_id"] == "bretton-agent-07"
     assert "bretton-agent-07" in bundle.manifest["case"]["material_contributors"]
     with pytest.raises(BundleError):

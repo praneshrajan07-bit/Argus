@@ -379,7 +379,7 @@ def apply_deterministic_repair_directives(
             if target_dt is not None and clm.account_id in ledger.accounts:
                 owners = ledger.owners_at(clm.account_id, target_dt)
                 if owners:
-                    repaired_claims.append(clm.model_copy(update={"entity_id": owners[0]}))
+                    repaired_claims.append(clm.model_copy(update={"entity_id": owners[0], "statement": f"{owners[0]} owned {clm.account_id}."}))
                     continue
             repaired_claims.append(clm)
         elif isinstance(clm, FlowPathClaim):
@@ -472,6 +472,7 @@ def apply_deterministic_repair_directives(
         "MATERIAL_OMISSION_CHERRY_PICK",
         "WINDOW_TRUNCATION_OMISSION",
         "TEMPORAL_OWNERSHIP_VIOLATION",
+        "STATEMENT_CONTRADICTS_RECORDS",
         "NARRATIVE_UNVERIFIED_AMOUNT",
         "NARRATIVE_UNVERIFIED_SPELLED_AMOUNT",
         "NARRATIVE_COUNT_MISMATCH",
@@ -520,15 +521,12 @@ def apply_deterministic_repair_directives(
             else "Not provided in source records."
         )
         patched.sections = NarrativeSections(
-            who=f"Subject {patched.subject_id} reviewed under deterministic directive repair.",
+            who=f"Subject {patched.subject_id}.",
             what=f"Verified activity totaling {totals_txt} across {len(cited_txs)} eligible posted transactions." if cited_txs else "Reviewed zero eligible posted transactions.",
             where=where_txt,
             when=when_txt,
-            why=(
-                f"Disposition set to {patched.disposition} following deterministic verification feedback "
-                f"(MUS={feedback.smt_unsat_core[:3] or 'none'})."
-            ),
-            how=f"Deterministic directive repair over pinned ledger {ledger.namespace} (reconciliation {ledger.reconciliation.get('status', 'UNVERIFIED')}).",
+            why="Repaired from deterministic verification feedback.",
+            how=f"Deterministic repair over the pinned ledger; reconciliation status {ledger.reconciliation.get('status', 'UNVERIFIED')}.",
         )
 
     return patched

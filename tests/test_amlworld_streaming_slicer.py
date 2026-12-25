@@ -13,6 +13,7 @@ from argus_verify.bundle import compile_signed_bundle, verify_bundle_files
 from argus_verify.crypto import Ed25519Signer
 from argus_verify.verifier import verify_investigation
 from benchmarks.amlworld_benchmark import build_clean_proposal, run_real_kaggle_empirical_benchmark
+from tests.proven_text import with_proven_text
 
 
 def _write_synthetic_8_topology_csv_and_patterns(tmp_path: Path) -> tuple[Path, Path]:
@@ -172,7 +173,7 @@ def test_streaming_slicer_all_8_topologies_duplicates_btc_and_symmetric_benign_c
     # Every multi-currency / non-USD / noisy case passes clean verification & Ed25519 + FinCEN XML 2.0
     signer = Ed25519Signer.generate()
     for case in res_2hop.laundering_cases:
-        prop = build_clean_proposal(case)
+        prop = with_proven_text(build_clean_proposal(case), case.ledger)
         vres = verify_investigation(prop, case.ledger)
         assert vres.passed, f"{case.case_id} ({case.typology}) failed: {vres.violations}"
         bundle = compile_signed_bundle(prop, case.ledger, signer, include_fincen_xml=True)
@@ -183,7 +184,12 @@ def test_streaming_slicer_all_8_topologies_duplicates_btc_and_symmetric_benign_c
             fincen_xml_bytes=bundle.fincen_xml_bytes,
             compiler_public_key_pem=signer.public_key_pem(),
         )
-        assert audit.verified, f"{case.case_id} offline bundle failed: {audit.errors}"
+        # A reason for leaving a transaction out is a person's judgement: the file is sound, and waits for a reviewer.
+        left_out = bool(prop.structured_exclusions or prop.excluded_event_explanations)
+        gate = [e for e in audit.errors if e.startswith("Independent MLRO/BSA reviewer approval envelope is mandatory")]
+        assert audit.errors == gate, f"{case.case_id} offline bundle failed: {audit.errors}"
+        assert audit.claim_verification_status == "VERIFIED"
+        assert audit.verified is not left_out
 
     # Full real-Kaggle benchmark runner executes cleanly end-to-end on the 8-topology extraction
     bench = run_real_kaggle_empirical_benchmark(res_2hop, compare_smt_policy=True)

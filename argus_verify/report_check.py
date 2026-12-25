@@ -160,6 +160,8 @@ class ReportCheck:
 # ── Words about method ───────────────────────────────────────────────────────────────────────────
 
 _METHOD_WORDS = frozenset(
+    "morphism morphisms trace hole holes escalation monotonic flow path pattern is repair repaired feedback recommend recommends recommended second secondary further argus mlro sar no fincen joint faq without prose narrative grounded indicator indicators bindings automated typed kernel pipeline replay fixture engine model "
+    "over bsa analyst draft against surface scope calendar strictly guidance clearance under formal prepared dossier package bank's "
     "deterministic deterministically claimir ir ledger ledgers pinned canonical verified verify verifying verification verifier check checks checked checking audit audited "
     "auditing review reviewed reviewing analysis analyzed automated automatic automatically manual manually inspection inspected reconciliation reconciled status unverified "
     "matched primary ingestion intake export exported csv json sql sqlite query warehouse slice snapshot window utc timeframe source sources recorded data file files system "
@@ -237,6 +239,7 @@ class _Judge:
         self._masks: dict[Cond, tuple[int, int]] = {}
         self.before: tuple[Row, ...] = ()  # rows the clause before was about
         self.used: set[str] = set()  # rows this sentence has already spoken of
+        self.by_figures_only = False
         self.by_figures = True  # every claim of the last reading was borne out by a figure, not only by words
         self.narrowed = False  # the sentence has words that may narrow the set: it may speak of fewer rows than found
 
@@ -261,7 +264,7 @@ class _Judge:
                 return True
             return None if row.kind == "unknown" and (row.says_little or not value & self.records.printed_kinds) else False
         if kind == "transfer":
-            return row.kind in ("wire", "ach", "p2p", "book", "crypto") or (None if row.says_little else row.kind == "unknown")
+            return row.is_transfer or row.kind in ("wire", "ach", "p2p", "book", "crypto") or (None if row.says_little else row.kind == "unknown")
         if kind == "labelled":
             return row.kind == "cash_deposit" or value in row.words or not row.words
         if kind == "words":
@@ -525,7 +528,7 @@ class _Judge:
         """Compare one claim. Rows it was about are remembered for "the following day" and "it"."""
         finding = {
             "rows": self._claim_rows, "money": self._claim_money, "same": self._claim_same, "share": self._claim_share, "more": self._claim_more, "balance": self._claim_balance,
-            "overdrawn": self._claim_overdrawn, "located": self._claim_located, "all": self._claim_all, "followed": self._claim_followed, "role_located": self._claim_role_located, "only_party": self._claim_only_party, "beyond": self._claim_beyond, "parts": self._claim_parts, "only_parties": self._claim_only_parties, "extreme_balance": self._claim_extreme_balance,
+            "overdrawn": self._claim_overdrawn, "located": self._claim_located, "all": self._claim_all, "followed": self._claim_followed, "role_located": self._claim_role_located, "only_party": self._claim_only_party, "beyond": self._claim_beyond, "parts": self._claim_parts, "owns": self._claim_owns, "identity": self._claim_identity, "jurisdictions": self._claim_jurisdictions, "timeframe": self._claim_timeframe, "only_parties": self._claim_only_parties, "extreme_balance": self._claim_extreme_balance,
             "balance_move": self._claim_balance_move,
         }[claim.form](claim)
         if finding.rows:
@@ -680,10 +683,17 @@ class _Judge:
     def _counted(self, claim: Claim, group: Group, every: Sequence[Cond], rows: list[Row], maybe: int, measures: Sequence[Measure], lists: Sequence[Items], label: str) -> _Finding:
         number = group.number
         assert number is not None
-        each = [m for m in measures if m.role == "each"]
-        fitting = [r for r in rows if all(_money_agrees(m.value.currency, r) and _fits(m.value, r.amount) for m in each)]
+        each = [m for m in measures if m.role == "each" or (m.role in ("range", "within") and group.whole is not None)]
+
+        def described(row: Row, measure: Measure) -> bool:
+            if measure.role == "each":
+                return _money_agrees(measure.value.currency, row) and _fits(measure.value, row.amount)
+            low, high = measure.value
+            return bool(_money_agrees(low.currency, row) and low.amount <= row.amount <= high.amount)
+
+        fitting = [r for r in rows if all(described(r, m) for m in each)]
         if each and len(fitting) == number:
-            rows, measures = fitting, [m for m in measures if m.role != "each"]
+            rows, measures = fitting, [m for m in measures if m.role != "each"]  # the ends of a range are still checked
         agrees = _NumberBounds[group.bound](number, len(rows)) if group.bound in _NumberBounds else abs(len(rows) - number) <= number * 0.1 if group.bound == "about" else len(rows) == number
         if maybe:
             return _UNKNOWN if agrees or len(rows) < number <= len(rows) + maybe.bit_count() else _UNKNOWN
@@ -1257,6 +1267,50 @@ class _Judge:
             return _Finding(True, (same_day[-1],), counted=True)
         return _Finding(False, (), (self._problem("BALANCE_DIFFERS", value.start, value.end, f"Your records show a balance of {say_money(row.balance, row.currency)} after {say_day(row.day)}{say_rows([row])}.", [row]),))
 
+    def _claim_identity(self, claim: Claim) -> _Finding:
+        """ "Subject Apex Trading LLC (ENT-1)": the name and the number belong together, and the records know them."""
+        name: Name = claim.other
+        touched = tuple(r for r in self.rows if name.key in r.source | r.target)[:50]
+        return _Finding(True, touched or self.rows[:1], counted=True) if not name.unclear and self.rows else _UNKNOWN
+
+    def _claim_owns(self, claim: Claim) -> _Finding:
+        """ "Apex Trading LLC (ENT-1) controlled ACCT-1 at 2026-06-15T09:00:00Z"."""
+        holder, account = claim.other
+        links = [(e, first, last) for e, a, first, last in self.records.ownerships if a == account.ref]
+        if not holder.ref or not account.ref or holder.unclear or not links or claim.scope.measures or claim.scope.lists or len(claim.scope.conds) > 1:
+            return _UNKNOWN
+        day = next((c.value[0] for c in claim.scope.conds if c.kind == "day"), None)
+        event = next((c.value.key[3:] for c in claim.scope.conds if c.kind == "party"), None)
+        if event is not None:
+            day = next((r.day for r in self.rows if r.record_id == event), None)
+        if claim.scope.conds and day is None:
+            return _UNKNOWN
+        touched = tuple(r for r in self.rows if f"account:{account.ref}" in r.source | r.target or account.key in r.source | r.target)[:50]
+        if any(e == holder.ref and (day is None or (first <= day and (last is None or day <= last))) for e, first, last in links):
+            return _Finding(True, touched or self.rows[:1], counted=True)
+        owners = ", ".join(sorted({e for e, _, _ in links}))
+        return _Finding(False, (), (self._problem("OWNER_DIFFERS", claim.start, claim.end, f"Your records name {owners} as the owner of {account.ref}."),))
+
+    def _claim_jurisdictions(self, claim: Claim) -> _Finding:
+        """ "Source-recorded jurisdictions: KY, US"."""
+        named, recorded = set(claim.other), self.records.recorded_countries
+        if not recorded:
+            return _UNKNOWN
+        if named - recorded:
+            shown = ", ".join(sorted(recorded))
+            return _Finding(False, (), (self._problem("PLACE_DIFFERS", claim.start, claim.end, f"Your records give {shown}."),))
+        return _Finding(True, self.rows[:50], counted=True) if named == recorded else _UNKNOWN
+
+    def _claim_timeframe(self, claim: Claim) -> _Finding:
+        """ "2026-06-15T09:00:00Z to 2026-06-15T12:00:00Z": the stretch holds everything on file, or something at both ends."""
+        (first, opens), (last, closes) = claim.other
+        inside = [r for r in self.rows if first <= r.day <= last]
+        if not inside:
+            begin, end = (say_day(d) for d in (self.records.first or first, self.records.last or last))
+            return _Finding(False, (), (self._problem("PERIOD_DIFFERS", claim.start, claim.end, f"Your records have nothing then. They run from {begin} to {end}."),)) if self.rows else _UNKNOWN
+        ends = [[r for r in self.rows if r.day == day and (minute < 0 or r.minute == minute)] for day, minute in ((first, opens), (last, closes))]
+        return _Finding(True, tuple(inside), counted=True) if all(ends) or len(inside) == len(self.rows) else _UNKNOWN
+
     def _claim_extreme_balance(self, claim: Claim) -> _Finding:
         """ "The highest balance was $6,835.23, reached on September 2"."""
         value, highest = claim.value
@@ -1410,7 +1464,7 @@ def _judge_sentence(judge: _Judge, tokens: Sequence[Token], parser: Parser, star
         pass
     failed = [r for r in readings if r[0] is False]
     agreed = [r for r in readings if r[0]]
-    if agreed and not failed:
+    if agreed and not failed and not judge.by_figures_only:
         # "No wire came in", "every deposit was in cash": no figure tells which reading was meant, so none may fail.
         return _Verdict("MATCHES", "Agrees with your records.", tuple(dict.fromkeys(agreed[0][1])), (), ((start, end),), (), agreed[0][4])
     if readings and failed and len(failed) == len(readings):
@@ -1594,8 +1648,11 @@ def check_report(
     return check_text(text, records)
 
 
-def check_text(text: str, records: Records | None) -> ReportCheck:
-    """The same check with records that are already arranged, for callers with many texts and one ledger."""
+def check_text(text: str, records: Records | None, *, by_figures_only: bool = False) -> ReportCheck:
+    """The same check with records that are already arranged, for callers with many texts and one ledger.
+
+    `by_figures_only` accepts a sentence only when an exact figure in it settles which records are meant.
+    """
     if not text.strip():
         raise ValueError("The report is empty")
     if len(text) > MAX_REPORT_CHARACTERS:
@@ -1624,6 +1681,8 @@ def check_text(text: str, records: Records | None) -> ReportCheck:
     accounts = {re.sub(r"\D", "", f.word)[-6:] for r in readings for f in r.facts if f.kind == "ACCOUNT"}
     one_account = len(accounts) <= 1 or (records is not None and records.account_known)
     judge = _Judge(flat, records) if records is not None else None
+    if judge is not None:
+        judge.by_figures_only = by_figures_only
 
     results: list[Statement] = []
     mentioned: set[str] = set()

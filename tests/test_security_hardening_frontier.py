@@ -134,7 +134,7 @@ def _sar_ledger_and_proposal(case_id: str = "CASE-SEC-001") -> tuple[CanonicalLe
                 claim_id="CLM-OWN-1",
             ),
         ),
-        methodology_note="Repeated sub-CTR wires indicating structuring.",
+        methodology_note="Compiled from typed bindings over the pinned ledger.",
     )
     prop, _ = compile_claim_ir_to_proposal(
         ir,

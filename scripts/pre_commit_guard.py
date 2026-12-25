@@ -70,6 +70,7 @@ MODULE_STRATA: dict[str, int] = {
     "argus_verify.ir_types": 2,
     "argus_verify.ir_compiler": 2,
     "argus_verify.proposer": 2,
+    "argus_verify.open_statements": 2,
     "argus_verify.prose_ast": 2,
     "argus_verify.trajectory": 2,
     "argus_verify.completeness": 2,

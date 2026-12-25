@@ -207,7 +207,7 @@ def _make_grounded_sar_proposal(ledger: CanonicalLedger, *, case_id: str = "CASE
                 resolution_rationale="Independent MLRO verified structuring pattern with zero commercial invoice.",
             ),
         ),
-        methodology_note="Deterministic ClaimIR structuring proof across three same-day wires.",
+        methodology_note="Compiled from typed bindings over the pinned ledger.",
     )
     prop, _ = compile_claim_ir_to_proposal(
         ir,

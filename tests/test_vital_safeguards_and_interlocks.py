@@ -83,6 +83,8 @@ from argus_verify.safeguard_monitor import (
 from argus_verify.server import create_sidecar_app
 from argus_verify.transparency import TransparencyLog
 
+from .proven_text import with_proven_text
+
 
 @contextlib.contextmanager
 def _loopback_server(handler_cls: type[http.server.BaseHTTPRequestHandler]) -> Iterator[str]:
@@ -344,7 +346,7 @@ def test_sg03_typed_hole_anti_rubber_stamp_and_structured_readback_confirm_subje
         activity_institution_name="Main Branch",
     )
     hole_prop = prop.model_copy(update={"typed_holes": [hole]})
-    bundle_open = compile_signed_bundle(hole_prop, ledger, comp_signer, institution=inst)
+    bundle_open = compile_signed_bundle(with_proven_text(hole_prop, ledger), ledger, comp_signer, institution=inst)
     open_zip = write_bundle_zip(bundle_open, tmp_path / "open.zip")
 
     with pytest.raises(BundleError, match="STRUCTURED_READBACK_SUBJECT_MISMATCH"):
@@ -372,7 +374,7 @@ def test_sg03_typed_hole_anti_rubber_stamp_and_structured_readback_confirm_subje
     assert resealed.fincen_xml_bytes is not None
 
     # Plain add_approval_to_bundle_zip also rejects wrong confirmed_subject_id
-    clean_bundle = compile_signed_bundle(prop, ledger, comp_signer, institution=inst)
+    clean_bundle = compile_signed_bundle(with_proven_text(prop, ledger), ledger, comp_signer, institution=inst)
     clean_zip = write_bundle_zip(clean_bundle, tmp_path / "clean_unapproved.zip")
     with pytest.raises(BundleError, match="STRUCTURED_READBACK_SUBJECT_MISMATCH"):
         add_approval_to_bundle_zip(

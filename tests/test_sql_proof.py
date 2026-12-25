@@ -37,6 +37,8 @@ from argus_verify.sql_proof import (
 )
 from argus_verify.verifier import verify_investigation
 
+from .proven_text import with_proven_text
+
 
 def _create_aml_warehouse() -> sqlite3.Connection:
     """Create a realistic 55-transaction AML warehouse with multi-role UBOs, offshore unmapped wire & NULL status."""
@@ -954,7 +956,7 @@ def test_full_e2e_sql_proof_to_ledger_to_verifier_to_bundle_zip_roundtrip(tmp_pa
         ver = verify_investigation(proposal, ledger)
         assert ver.passed is True, ver.violations
 
-        bundle = compile_signed_bundle(proposal, ledger, compiler, compiled_at_utc="2026-05-02T12:05:00Z")
+        bundle = compile_signed_bundle(with_proven_text(proposal, ledger), ledger, compiler, compiled_at_utc="2026-05-02T12:05:00Z")
         # Tipping-off safety: audit_receipt carries ONLY sql_proof_digest & status (zero PII, zero SQL query text)
         receipt_str = bundle.audit_receipt_bytes.decode("utf-8")
         assert "Meridian Holdings" not in receipt_str
@@ -1015,7 +1017,7 @@ def test_full_e2e_sql_proof_to_ledger_to_verifier_to_bundle_zip_roundtrip(tmp_pa
         assert diff_cert_rep.verified is False and diff_cert_rep.sql_proof_status == "FAILED"
 
         # Supplying a sql_certificate against a bundle compiled WITHOUT sql_proof fails closed!
-        unbound_bundle = compile_signed_bundle(proposal, ledger_unbound, compiler, compiled_at_utc="2026-05-02T12:05:00Z")
+        unbound_bundle = compile_signed_bundle(with_proven_text(proposal, ledger_unbound), ledger_unbound, compiler, compiled_at_utc="2026-05-02T12:05:00Z")
         unbound_zip = write_bundle_zip(unbound_bundle, tmp_path / "unbound_bundle.zip")
         unpinned_rep = verify_bundle_zip(
             unbound_zip,
@@ -1631,7 +1633,7 @@ def test_self_contained_offline_zip_sql_certificate_verification_and_schema_exfi
             ),
             contributors=["analyst-1"],
         )
-        bundle = compile_signed_bundle(proposal, ledger, compiler, compiled_at_utc="2026-05-03T12:00:00Z")
+        bundle = compile_signed_bundle(with_proven_text(proposal, ledger), ledger, compiler, compiled_at_utc="2026-05-03T12:00:00Z")
         zip_path = write_bundle_zip(bundle, tmp_path / "self_contained.zip")
 
         # Self-contained offline verification passes with ONLY sql_public_key_pem (no sql_certificate arg!)

@@ -419,7 +419,7 @@ def _make_phase2_sar_proposal(
                 ),
             ),
         ),
-        methodology_note="Deterministic ClaimIR structuring proof across three split wires.",
+        methodology_note="Compiled from typed bindings over the pinned ledger.",
     )
     prop, _ = compile_claim_ir_to_proposal(
         ir,

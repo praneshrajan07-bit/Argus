@@ -1147,16 +1147,19 @@ class _VerifyModeHandlers:
             if ctr_cert.status != "VERIFIED":
                 passed_all = False
         res_out["passed"] = passed_all
-        _emit(
-            res_out,
-            fmt=fmt,
-            text_summary=(
-                f"VERIFIED (disposition={proposal.disposition}, claims={res.claims_checked})"
-                if passed_all
-                else f"FAILED ({len(res.violations)} violation(s): {[v.code for v in res.violations]})"
-            ),
-        )
-        return 0 if passed_all else 1
+        res_out["outcome"] = "FAILED" if not passed_all else res.outcome
+        if not passed_all:
+            summary = f"FAILED ({len(res.violations)} violation(s): {[v.code for v in res.violations]})"
+        elif res.open_statements:
+            shown = "".join(f"\n  - {s.text.strip()[:200]}\n    {s.reason}" for s in res.open_statements[:20])
+            summary = (
+                f"NEEDS A PERSON: nothing in this draft contradicts the records, but they do not show {len(res.open_statements)} "
+                f"sentence{'' if len(res.open_statements) == 1 else 's'} (disposition={proposal.disposition}, claims={res.claims_checked}){shown}"
+            )
+        else:
+            summary = f"VERIFIED (disposition={proposal.disposition}, claims={res.claims_checked})"
+        _emit(res_out, fmt=fmt, text_summary=summary)
+        return 1 if not passed_all else 3 if res.open_statements else 0
 
     @staticmethod
     def bundle(args: argparse.Namespace, fmt: str) -> int:

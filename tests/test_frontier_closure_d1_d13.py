@@ -75,6 +75,8 @@ from argus_verify.transparency import (
 from argus_verify.ui.view_model import SealedInspectorArtifact, build_inspector_view_model
 from argus_verify.verifier import VerificationPolicy, verify_investigation
 
+from .proven_text import with_proven_text
+
 # ── D1: Bi-Temporal knowledge_cutoff_utc Bundle Sealing & Anti-Leakage ────────
 
 
@@ -140,7 +142,7 @@ def test_d1_bitemporal_knowledge_cutoff_bundle_sealing_and_offline_audit(tmp_pat
     cutoff = "2026-06-15T23:59:59Z"
     signer = Ed25519Signer.generate()
     bundle = compile_signed_bundle(
-        prop,
+        with_proven_text(prop, ledger),
         ledger,
         signer,
         policy=VerificationPolicy(knowledge_cutoff_utc=cutoff),
@@ -819,7 +821,7 @@ def test_d6_fincen_xml_policy_pinned_usdc_and_eur_usd_conversion(tmp_path: Path)
     )
     signer = Ed25519Signer.generate()
     pol = VerificationPolicy(bank_policy_pack=pack) if is_smt_available() else VerificationPolicy()
-    bundle = compile_signed_bundle(prop, ledger, signer, policy=pol, include_fincen_xml=True)
+    bundle = compile_signed_bundle(with_proven_text(prop, ledger), ledger, signer, policy=pol, include_fincen_xml=True)
     if is_smt_available():
         assert bundle.fincen_xml_bytes is not None
         xml_str = bundle.fincen_xml_bytes.decode("utf-8")
@@ -900,7 +902,7 @@ def test_d9_hybrid_ed25519_mldsa65_bundle_approval_and_inspector_e2e(tmp_path: P
     log_signer = Ed25519Signer.generate()
     tlog = TransparencyLog("pqc-log", log_signer)
 
-    bundle = compile_signed_bundle(prop, ledger, comp_hybrid, include_fincen_xml=False, transparency_log=tlog)
+    bundle = compile_signed_bundle(with_proven_text(prop, ledger), ledger, comp_hybrid, include_fincen_xml=False, transparency_log=tlog)
     assert bundle.signatures["compiler_signature"]["algorithm"] == HYBRID_PQC_ALGORITHM
     approval = sign_approval_envelope(bundle, "mlro-independent", mlro_hybrid, review_note="Hybrid PQC approved")
 
@@ -1023,7 +1025,7 @@ def test_d12a_mlro_typed_hole_resolution_and_resealing_lifecycle(tmp_path: Path)
     comp_signer = Ed25519Signer.generate()
     mlro_signer = Ed25519Signer.generate()
 
-    b_open = compile_signed_bundle(prop_open, ledger, comp_signer, include_fincen_xml=True)
+    b_open = compile_signed_bundle(with_proven_text(prop_open, ledger), ledger, comp_signer, include_fincen_xml=True)
     assert b_open.fincen_xml_bytes is None  # Withheld while MLRO hole is open!
     open_zip = write_bundle_zip(b_open, tmp_path / "open.zip")
 
@@ -1295,7 +1297,7 @@ def test_d11_legacy_cli_hardened_zip_and_fail_closed_pre_commit_guard(tmp_path: 
         contributors=["analyst-1"],
     )
     signer = Ed25519Signer.generate()
-    bundle = compile_signed_bundle(prop, ledger, signer, include_fincen_xml=False)
+    bundle = compile_signed_bundle(with_proven_text(prop, ledger), ledger, signer, include_fincen_xml=False)
     smuggled_zip = write_bundle_zip(bundle, tmp_path / "smuggled.zip")
     with zipfile.ZipFile(smuggled_zip, "a") as zf:
         zf.writestr("unsigned_payload.exe", b"MZ-SMUGGLED")
@@ -1426,15 +1428,15 @@ def test_d12b_sidecar_4morphism_sql_audit_replay_and_cutoff_parity() -> None:
         cited_entity_ids=["E1", "E2"],
         cited_account_ids=["A1", "A2"],
         factual_claims=[
-            SumByCurrencyClaim(claim_id="C1", statement="Sum USD", currency="USD", cited_event_ids=["TX-T0"], claimed_total="500.00", claimed_count=1),
+            SumByCurrencyClaim(claim_id="C1", statement="1 transfer totaling 500 USD.", currency="USD", cited_event_ids=["TX-T0"], claimed_total="500.00", claimed_count=1),
         ],
         sections=NarrativeSections(
-            who="E1 owns A1 and transferred funds to E2 A2.",
+            who="E1 owns A1.",
             what="1 transfer totaling 500 USD.",
             where="US.",
             when="2026-06-15.",
-            why="Routine transfer before cutoff.",
-            how="Internal bank transfer.",
+            why="Checked against the pinned ledger.",
+            how="Checked against the pinned ledger.",
         ),
         contributors=["analyst-1"],
     )
@@ -1511,7 +1513,7 @@ def test_adversarial_c1_c2_m1_m4_self_approval_bypasses_and_policy_strip_downgra
     compiler = Ed25519Signer.generate()
     reviewer = Ed25519Signer.generate()
     pol_c1 = VerificationPolicy(bank_policy_pack=pack) if is_smt_available() else VerificationPolicy()
-    bundle = compile_signed_bundle(prop, ledger, compiler, policy=pol_c1)
+    bundle = compile_signed_bundle(with_proven_text(prop, ledger), ledger, compiler, policy=pol_c1)
 
     # C1a: Whitespace-padded contributor ID rejected at sign_approval_envelope
     with pytest.raises(ReviewerIndependenceError):
@@ -1559,7 +1561,7 @@ def test_adversarial_c1_c2_m1_m4_self_approval_bypasses_and_policy_strip_downgra
     if is_mldsa65_available():
         h_comp = HybridEd25519MLDSA65Signer.generate()
         h_rev_shared_ml = HybridEd25519MLDSA65Signer(Ed25519Signer.generate(), h_comp._mldsa65_private_key)
-        h_bundle = compile_signed_bundle(prop, ledger, h_comp, policy=pol_c1)
+        h_bundle = compile_signed_bundle(with_proven_text(prop, ledger), ledger, h_comp, policy=pol_c1)
         with pytest.raises(ReviewerIndependenceError):
             sign_approval_envelope(h_bundle, "mlro-independent", h_rev_shared_ml)
         # Even if sign_approval_envelope is bypassed via require_distinct_signing_key=False, offline audit catches SPKI reuse!
@@ -1893,7 +1895,7 @@ def test_adversarial_h2_h4_fx_residual_conservation_and_bitemporal_sql_proof_lea
         sections=NarrativeSections(who="E1 A1 transferred to A2.", what="1 transfer totaling 1000 USD.", where="US.", when="2026-01-01.", why="Routine.", how="Wire."),
         contributors=["analyst-1"],
     )
-    b_h4 = compile_signed_bundle(prop_h4, led_h4, compiler, policy=VerificationPolicy(knowledge_cutoff_utc="2026-01-05T00:00:00Z"), include_fincen_xml=False)
+    b_h4 = compile_signed_bundle(with_proven_text(prop_h4, led_h4), led_h4, compiler, policy=VerificationPolicy(knowledge_cutoff_utc="2026-01-05T00:00:00Z"), include_fincen_xml=False)
     aud_mismatch = verify_bundle_files(
         narrative_bytes=b_h4.narrative_bytes,
         manifest_bytes=b_h4.manifest_bytes,

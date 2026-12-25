@@ -87,6 +87,7 @@ from .ledger import (
     collapse_double_postings,
     verify_sql_certificate_ledger_parity,
 )
+from .open_statements import OpenStatement
 from .policy import (
     BankPolicyPack,
     evaluate_policy_pack_exact,
@@ -249,10 +250,12 @@ class OfflineAuditReport:
     witness_cosignature_count: int = 0
     supersession_status: str = "NOT_CHECKED"
     superseded_by_bundle_id: str | None = None
+    unproven_statement_count: int = 0  # sentences the records do not show, that no open item and no reviewer covers
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "verified": self.verified,
+            "unproven_statement_count": self.unproven_statement_count,
             "payload_digest": self.payload_digest,
             "ledger_digest": self.ledger_digest,
             "policy_digest": self.policy_digest,
@@ -377,6 +380,35 @@ def build_bundle_quorum_bytes(
     return canonical_json({**body, "quorum_digest": quorum_digest})
 
 
+def _with_open_statements(proposal: ProposedInvestigation, ledger: CanonicalLedger, open_statements: Sequence[OpenStatement]) -> ProposedInvestigation:
+    """Add each unproven sentence to the draft as an open item, unless it is there already."""
+    present = {h.hole_id for h in proposal.typed_holes if not h.is_resolved}
+    fresh = [s.as_hole() for s in open_statements if s.hole_id not in present]
+    if not fresh:
+        return proposal
+    replaced = {h.hole_id for h in fresh}
+    holes = [*(h for h in proposal.typed_holes if h.hole_id not in replaced), *fresh]
+    if proposal.claim_ir is None:
+        return proposal.model_copy(update={"typed_holes": holes})
+    recompiled, _ = compile_claim_ir_to_proposal(
+        proposal.claim_ir.model_copy(update={"typed_holes": tuple(holes)}),
+        ledger,
+        disposition=proposal.disposition,
+        classification=proposal.classification,
+        typologies=list(proposal.typologies),
+        proposer_model=proposal.proposer_model,
+        proposer_prompt_digest=proposal.proposer_prompt_digest,
+        contributors=list(proposal.contributors),
+        declared_window_start_utc=proposal.declared_window_start_utc,
+        declared_window_end_utc=proposal.declared_window_end_utc,
+        interpretations=list(proposal.interpretations),
+        agent_delegation=proposal.agent_delegation,
+        revision_number=proposal.revision_number,
+        parent_bundle_digest=proposal.parent_bundle_digest,
+    )
+    return recompiled
+
+
 def compile_signed_bundle(
     proposal: ProposedInvestigation,
     ledger: CanonicalLedger,
@@ -448,6 +480,12 @@ def compile_signed_bundle(
     assert ver is not None
     if not ver.passed:
         raise VerificationFailedError(ver)
+    if ver.open_statements:
+        # Sentences the records do not show travel with the draft as open items: no approval and no filing until answered.
+        proposal = _with_open_statements(proposal, ledger, ver.open_statements)
+        ver = verify_investigation(proposal, ledger, policy=eff_policy)
+        if not ver.passed:
+            raise VerificationFailedError(ver)
 
     compiled_at = compiled_at_utc or datetime.now(UTC).isoformat()
     narrative_text = _render_canonical_narrative(proposal, ver.ledger_digest)
@@ -1846,6 +1884,7 @@ class _BundleAuditState:
     reviewer_sig_status: str = "NOT_SUPPLIED"
     verified_reviewer_id: str | None = None
     claim_status: str = "FAILED"
+    unproven_statement_count: int = 0
     claims_checked: int = 0
     rechecked_totals: dict[str, str] | None = None
     settlement_anchor_digest: str | None = None
@@ -3262,6 +3301,14 @@ def _reverify_bundle_ledger_and_claims(
             trust_evaluation_time_utc=trust_evaluation_time_utc,
         )
 
+        covered = {h.hole_id for h in proposal.typed_holes if not h.is_resolved}
+        uncovered = [s for s in recheck.open_statements if s.hole_id not in covered]
+        state.unproven_statement_count = len(uncovered)
+        if uncovered:
+            errors.append(
+                f"{_UNRESOLVED_HOLE_GATE_PREFIX} {len(uncovered)} sentence(s) that the records do not show and no checked reviewer has answered for, "
+                f"such as {uncovered[0].field}: {uncovered[0].text.strip()[:160]!r}"
+            )
         if recheck.passed:
             if effective_policy_pack is not None and not use_smt_recheck:
                 snaps = extract_subject_policy_metrics(
@@ -3681,6 +3728,7 @@ def verify_bundle_files(
         witness_cosignature_count=state.witness_cosignature_count,
         supersession_status=state.supersession_status,
         superseded_by_bundle_id=state.superseded_by_bundle_id,
+        unproven_statement_count=state.unproven_statement_count,
     )
 
 

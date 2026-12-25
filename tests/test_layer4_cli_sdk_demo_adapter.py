@@ -97,7 +97,7 @@ def _build_structuring_ledger_and_proposal() -> tuple[Any, Any]:
                 claim_id="CLM-L4-OWN",
             ),
         ),
-        methodology_note="Deterministic ClaimIR structuring escalation fixture for Layer-4 tests.",
+        methodology_note="Compiled from typed bindings over the pinned ledger.",
     )
     proposal, _ = compile_claim_ir_to_proposal(
         ir,

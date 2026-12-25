@@ -191,7 +191,7 @@ _COMPACT_CLAIM_IR_SCHEMA_GUIDE: str = (
     '"reversal_clearances": [{"binding_id": "REV-1", "section": "WHY", "reversed_event_ids": ["<orig_tx_id>"], "claim_id": "CLM-REV-1"}], '
     '"exclusions": [{"event_id": "<tx_id>", "reason_code": "DUPLICATE_SETTLEMENT_TRACE|VERIFIED_PAYROLL_BATCH|RECONCILED_TREASURY_SWEEP|OUT_OF_SCOPE_PRODUCT|CONSOLIDATED_IN_PRIOR_SAR|NON_PATTERN_BACKGROUND_ACTIVITY", "rationale": "<>=12 chars, >=3 words>"}], '
     '"typed_holes": [{"hole_id": "HOLE-1", "hole_kind": "OFF_LEDGER_EVIDENCE|QUALITATIVE_SUSPICION_OVERRIDE|AMBIGUOUS_BENEFICIAL_OWNER|EXTERNAL_LAW_ENFORCEMENT_REFERRAL", "section": "WHY", "summary": "<>=16 chars, >=3 words>", "required_approver_role": "MLRO"}], '
-    '"methodology_note": "<short qualitative summary with ZERO dollar/currency numbers>"}, '
+    '"methodology_note": "<one sentence on how this draft was made, with ZERO dollar/currency numbers and nothing about the customer>"}, '
     '"disposition": "SAR_ESCALATION_DRAFT|AUTO_DISPOSITION_NO_SAR|ESCALATE_HUMAN_REVIEW", '
     '"typologies": ["STRUCTURING|LAYERING|SMURFING|..."], "declared_window_start_utc": "<iso>", "declared_window_end_utc": "<iso>"}'
 )

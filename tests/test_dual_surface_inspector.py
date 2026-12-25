@@ -66,6 +66,8 @@ from argus_verify.ui import (
 from argus_verify.ui.view_model import _assert_zero_salts_in_public_mapping, _resolve_safe_store_zip_path
 from argus_verify.verifier import VerificationPolicy
 
+from .proven_text import with_proven_text
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -365,7 +367,7 @@ def test_contrastive_three_case_showcase_and_four_state_verdict_lattice(tmp_path
     tlog = TransparencyLog("l6-pending-log", log_signer)
     pack = us_bsa_institutional_policy_pack()
     pol = VerificationPolicy(bank_policy_pack=pack) if is_smt_available() else None
-    bundle = compile_signed_bundle(proposal, ledger, comp_signer, policy=pol, transparency_log=tlog)
+    bundle = compile_signed_bundle(with_proven_text(proposal, ledger), ledger, comp_signer, policy=pol, transparency_log=tlog)
 
     pending_art = SealedInspectorArtifact.from_compiled_bundle(
         bundle,

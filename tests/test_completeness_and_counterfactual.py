@@ -19,6 +19,8 @@ from argus_verify.proposer import (
 from argus_verify.verifier import VerificationPolicy, verify_investigation
 from benchmarks.amlworld_benchmark import build_clean_proposal
 
+from .proven_text import with_proven_text
+
 
 def _benign_ledger_with_reversal() -> CanonicalLedger:
     return CanonicalLedger.build(
@@ -196,7 +198,7 @@ def test_legitimate_benign_auto_disposition_passes_and_compiles_without_fincen_x
 
     # Compile signed bundle: AUTO_DISPOSITION_NO_SAR omits FinCEN XML cleanly and verifies offline!
     signer = Ed25519Signer.generate()
-    bundle = compile_signed_bundle(proposal, ledger, signer, include_fincen_xml=True)
+    bundle = compile_signed_bundle(with_proven_text(proposal, ledger), ledger, signer, include_fincen_xml=True)
     assert bundle.fincen_xml_bytes is None
     assert bundle.disposition == "AUTO_DISPOSITION_NO_SAR"
 

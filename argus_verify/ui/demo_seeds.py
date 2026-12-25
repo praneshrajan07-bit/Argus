@@ -447,7 +447,7 @@ def build_raw_showcase_seeds() -> RawShowcaseSeedBundle:
             ),
         ),
         typed_holes=(open_314a_hole,),
-        methodology_note="Sub-threshold 6-decimal USDC transfer escalated strictly via off-ledger 314(a) TypedHole.",
+        methodology_note="Compiled from typed bindings over the pinned ledger.",
     )
     hole_prop, _ = compile_claim_ir_to_proposal(
         hole_ir,

@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Literal
 
 from .canonical import CanonicalError, decimal_string, exact_sum, parse_positive_money, parse_utc_timestamp
 from .completeness import (
@@ -28,6 +28,7 @@ from .completeness import (
 )
 from .ir_compiler import verify_claim_ir_compilation_proof
 from .ledger import CanonicalLedger, TransactionRecord
+from .open_statements import OpenStatement, review_free_text, still_open
 from .policy import (
     BankPolicyPack,
     evaluate_policy_pack_exact,
@@ -378,11 +379,19 @@ class VerificationResult:
     smt_triggered_rule_ids: list[str] = field(default_factory=list)
     ingestion_contract: str = "LEGACY_UNTRUSTED_PROSE_V1"
     claim_ir_digest: str | None = None
+    open_statements: list[OpenStatement] = field(default_factory=list)
+
+    @property
+    def outcome(self) -> Literal["VERIFIED", "NEEDS_A_PERSON", "FAILED"]:
+        """`passed` says that nothing was found wrong. Only VERIFIED says that nothing is left unproven."""
+        return "FAILED" if not self.passed else "NEEDS_A_PERSON" if self.open_statements else "VERIFIED"
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "passed": self.passed,
             "status": self.status,
+            "outcome": self.outcome,
+            "open_statements": [s.to_dict() for s in self.open_statements],
             "verifier_version": self.verifier_version,
             "ingestion_contract": self.ingestion_contract,
             "claim_ir_digest": self.claim_ir_digest,
@@ -1977,6 +1986,18 @@ def verify_investigation(
         violations,
     )
     narrative_amounts_checked = _verify_narrative_and_auxiliary_prose(proposal, prose_ctx, violations)
+    found_open, refuted = review_free_text(proposal, ledger, read_it=pol.strict_narrative_audit, ledger_digest=ledger_digest)
+    open_statements = still_open(found_open, proposal.typed_holes, answered_by=pol.authenticated_mlro_reviewer_id)
+    violations.extend(
+        Violation(
+            code="STATEMENT_CONTRADICTS_RECORDS",
+            field=item.field,
+            message=f"{item.problem.said!r}: {item.problem.found}",
+            expected=item.problem.found,
+            observed=item.problem.said,
+        )
+        for item in refuted
+    )
 
     duration_ms = (time.perf_counter() - t0) * 1000.0
     passed = len(violations) == 0
@@ -1998,4 +2019,5 @@ def verify_investigation(
         smt_triggered_rule_ids=smt_triggered_rule_ids,
         ingestion_contract=verified_ingestion_contract,
         claim_ir_digest=verified_claim_ir_digest,
+        open_statements=open_statements,
     )

@@ -30,6 +30,8 @@ from argus_verify.proposer import (
     SumByCurrencyClaim,
 )
 
+from .proven_text import with_proven_text
+
 
 def _csv_bytes(kind: str, rows: list[dict[str, str]], extra_cols: tuple[str, ...] = ()) -> bytes:
     cols = list(REQUIRED_HEADERS[kind]) + list(extra_cols)
@@ -129,7 +131,7 @@ def test_signed_bundle_forged_digest_rejected_and_tipping_off_receipt_redacted(t
     compiler = Ed25519Signer.generate()
     reviewer = Ed25519Signer.generate()
 
-    bundle = compile_signed_bundle(proposal, ledger, compiler, include_fincen_xml=True)
+    bundle = compile_signed_bundle(with_proven_text(proposal, ledger), ledger, compiler, include_fincen_xml=True)
 
     # Tipping-off audit receipt MUST NOT contain PII, subject names, amounts, or SAR existence confirmation
     receipt_json = bundle.audit_receipt_bytes.decode("utf-8")
@@ -251,8 +253,8 @@ def test_bundle_id_is_deterministic_rfc9562_uuid7_and_additive_csv_source_audit_
     _, _, proposal = _sample_csvs_and_proposal()
     compiler = Ed25519Signer.generate()
 
-    b1 = compile_signed_bundle(proposal, ledger, compiler, compiled_at_utc="2026-11-25T15:00:00Z")
-    b2 = compile_signed_bundle(proposal, ledger, compiler, compiled_at_utc="2026-11-25T15:00:00Z")
+    b1 = compile_signed_bundle(with_proven_text(proposal, ledger), ledger, compiler, compiled_at_utc="2026-11-25T15:00:00Z")
+    b2 = compile_signed_bundle(with_proven_text(proposal, ledger), ledger, compiler, compiled_at_utc="2026-11-25T15:00:00Z")
     assert b1.bundle_id == b2.bundle_id
     parsed_uuid = uuid.UUID(b1.bundle_id)
     assert parsed_uuid.version == 7
@@ -343,7 +345,7 @@ def test_dual_leg_cross_currency_fx_csv_bundle_and_source_dir_provenance(tmp_pat
         ),
     )
     compiler = Ed25519Signer.generate()
-    bundle = compile_signed_bundle(proposal, ledger, compiler, include_fincen_xml=True)
+    bundle = compile_signed_bundle(with_proven_text(proposal, ledger), ledger, compiler, include_fincen_xml=True)
     src_dir = tmp_path / "fx_csv_sources"
     src_dir.mkdir()
     for sf in ledger.source_files:

@@ -63,7 +63,7 @@ for _name, _code in COUNTRY_CODES.items():
 
 def name_words(text: str) -> tuple[str, ...]:
     """The words of a name or a bank description, with short forms written out."""
-    return tuple(_SHORT_FORMS.get(w, w) for w in re.findall(r"[a-z0-9]+(?:['&][a-z0-9]+)*", text.lower().replace("'s ", " ")))
+    return tuple(_SHORT_FORMS.get(w, w) for w in re.findall(r"[^\W_]+(?:['&][^\W_]+)*", text.lower().replace("'s ", " ")))
 
 
 @dataclass(frozen=True)
@@ -72,6 +72,7 @@ class Name:
 
     key: str  # HOME, or "party:<id>", "account:<id>", "tx:<id>", "memo:<words>"
     label: str
+    ref: str = ""  # the record's own identifier, where it has one
     place: bool = False  # a branch or a machine, rather than a person or a firm
     unclear: bool = False  # the words fit more than one name on file
 
@@ -92,6 +93,7 @@ class Row:
     memo: str
     row_number: int | None
     touches_home: bool = True
+    is_transfer: bool = False  # the ledger itself calls it a transfer
     words: tuple[str, ...] = ()
     other: tuple[str, ...] = ()  # the other side, as far as the description names it
     place: tuple[str, ...] = ()  # the branch or machine
@@ -152,7 +154,10 @@ def country_name(code: str) -> str:
 class Records:
     """A ledger, arranged so that a sentence can be compared with it."""
 
-    def __init__(self, ledger: CanonicalLedger, *, subject_id: str | None = None, holder: str | None = None, account_number: str | None = None) -> None:
+    def __init__(self, ledger: CanonicalLedger, *, subject_id: str | None = None, holder: str | None = None, account_number: str | None = None, only: frozenset[str] | None = None) -> None:
+        """`only`: the transactions a draft cites, when it is read as speaking of those and no others."""
+        printed_holder = ledger.reconciliation.get("statement_holder")
+        holder = holder or (printed_holder if isinstance(printed_holder, str) else None)
         kept, table = ledger.reconciliation.get("statement_rows"), ledger.reconciliation.get("table_rows")
         notes: Mapping[str, Any] = kept if isinstance(kept, Mapping) else {}
         printed: Mapping[str, Any] = table if isinstance(table, Mapping) else {}  # types and notes beside named parties
@@ -167,6 +172,9 @@ class Records:
         self.party_types: dict[str, str] = {}
         self.party_countries: dict[str, set[str]] = {}
         self._ids: dict[str, Name] = {}
+        self._refs: dict[tuple[str, ...], str] = {}
+        self.ownerships = tuple((r.entity_id, r.account_id, parse_utc_timestamp(r.valid_from).date(), parse_utc_timestamp(r.valid_to).date() if r.valid_to else None) for r in ledger.relationships)
+        self.recorded_countries = frozenset(e.country.strip().upper() for e in ledger.entities.values() if e.country and e.country.strip())
         self._numbered: dict[str, Name] = {}  # "Bank account ending 8092" -> found by its last digits
         self._starts: dict[str, list[tuple[tuple[str, ...], int, str]]] = {}  # first word -> (all words, position, key)
         self._memo_names: dict[tuple[str, ...], bool] = {}  # full name printed on a statement -> is it a branch
@@ -179,13 +187,14 @@ class Records:
                 self.party_types[key] = entity.entity_type
                 if entity.country:
                     self.party_countries.setdefault(key, set()).add(entity.country.strip().upper())
-                self._ids[entity.id.lower()] = Name(key, entity.name)
+                self._ids[entity.id.lower()] = Name(key, entity.name, entity.id)
+                self._refs[name_words(entity.name)] = entity.id
                 if key != HOME and (digits := re.search(r"(\d{4,})\D*$", entity.name)):
                     self._numbered[digits.group(1)[-4:]] = Name(key, entity.name)
                 self._index(name_words(entity.name), key)
             for account in ledger.accounts.values():
                 key = HOME if account.id in self.home_accounts else f"account:{account.id}"
-                self._ids.setdefault(account.id.lower(), Name(key, account.id))
+                self._ids.setdefault(account.id.lower(), Name(key, account.id, account.id))
                 self.display.setdefault(key, account.id)
                 if key == HOME:
                     self.account_numbers.add(account.id)
@@ -203,7 +212,7 @@ class Records:
         owners: dict[str, set[str]] = {}
         for rel in ledger.relationships:
             owners.setdefault(rel.account_id, set()).add(rel.entity_id)
-        rows = [self._row(ledger, tx, owners, notes.get(tx.id), printed.get(tx.id)) for tx in ledger.transactions.values() if ledger.eligibility(tx.id)[0]]
+        rows = [self._row(ledger, tx, owners, notes.get(tx.id), printed.get(tx.id)) for tx in ledger.transactions.values() if (only is None or tx.id in only) and ledger.eligibility(tx.id)[0]]
         self.rows: tuple[Row, ...] = tuple(sorted(rows, key=lambda r: (r.day, r.minute or 0, r.row_number or 0, r.record_id)))
         if notes and len(self.rows) > 1:
             numbers = [r.row_number or 0 for r in rows]
@@ -282,12 +291,12 @@ class Records:
             if number is None and kind == "check" and (m := re.search(r"\b0*(\d{2,10})\b", memo)):
                 number = m.group(1)
             return Row(tx.id, when.date(), None, ledger.net_amount(tx.id), tx.currency, kind, inflow, keys(tx.source_account_id), keys(tx.target_account_id),
-                       memo, int(note[0]), True, words, other, place, balance, number)
+                       memo, int(note[0]), True, False, words, other, place, balance, number)
         provenance = ledger.provenance.get(("transactions", tx.id))
         row_number = provenance.row_number if provenance is not None and provenance.row_number > 0 else None
         return Row(tx.id, when.date(), when.hour * 60 + when.minute, ledger.net_amount(tx.id), tx.currency, kind, inflow,
                    keys(tx.source_account_id), keys(tx.target_account_id), str(printed[1]) if printed else "", int(printed[0]) if printed else row_number,
-                   not self.home_accounts or out_of_home or into_home, name_words(str(printed[1])) if printed else ())
+                   not self.home_accounts or out_of_home or into_home, tx.event_type in ("TRANSFER", "FX_CONVERSION"), name_words(str(printed[1])) if printed else ())
 
     # ── names ──
 
@@ -331,9 +340,10 @@ class Records:
             places = {self._memo_names[full] for full, key in best if key == "memo"}
             # The same words may stand for a branch and its machine, or for one firm printed in two ways.
             unclear = len({core_name(full) for full, key in best if key == "memo"}) > 1 or len({k for _, k in best}) > 1
-            return longest, Name("memo:" + phrase, phrase.title(), places == {True}, unclear)
+            return longest, Name("memo:" + phrase, phrase.title(), "", places == {True}, unclear)
         key = next(iter(keys))
-        return longest, Name(key, self.display.get(key, phrase.title()), False, len(keys) > 1)
+        ref = next((self._refs[full] for full, _ in best if full in self._refs), "")
+        return longest, Name(key, self.display.get(key, phrase.title()), ref, False, len(keys) > 1)
 
     def owns_number(self, number: str, as_written: str) -> bool:
         """Whether an account number in the report is the one these records belong to."""
