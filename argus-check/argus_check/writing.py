@@ -164,7 +164,7 @@ def _first_words(table: Table, settled: list[str]) -> list[str]:
 
 def summary(r: Result) -> str:
     n, told = r.counts, r.rows - sum(len(g.rows) for g in r.left_out)
-    rows = f"All {r.rows:,} rows are accounted for, by {r.by}." if not r.left_out else f"{told:,} of {r.rows:,} rows are accounted for{f', by {r.by}' if r.by else ''}."
+    rows = f"All {r.rows:,} rows are accounted for." if not r.left_out else f"{told:,} of {r.rows:,} rows are accounted for."
     titles = sum(s.status == "HEADING" for s in r.sentences)
     return f"{n['PROVEN']} proven, {n['WRONG']} wrong, {n['PERSON']} for a person{f', {titles} title' + 's' * (titles > 1) + ' that nobody has checked' if titles else ''}. {rows}"
 

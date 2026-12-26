@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "argus-check": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/praneshrajan07-bit/Argus#subdirectory=argus-check", "argus-check", "mcp"]
+    }
+  }
+}

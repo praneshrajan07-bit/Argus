@@ -1285,19 +1285,18 @@ function nearMisses(w, word, rows) {
 }
 
 function whatIsMissing(table, sets) {
-  let best = null;
-  const silent = [], byLabel = (a, b) => b.rows.length - a.rows.length || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0);
-  for (const [i, name] of table.columns.entries()) {
-    const kinds = kindsOf(table, i), all = new Set(kinds.values()).size;
-    if (all < 2) continue;
-    const covered = new Set(sets.filter(([rows, about]) => about.has(i) && new Set(rows.map((r) => kinds.get(r.number))).size <= Math.min(3, all - 1)).flatMap(([rows]) => rows.map((r) => r.number)));
-    if (!covered.size) { silent.push(name); continue; }
-    const groups = new Map();
-    for (const r of table.rows) if (!covered.has(r.number)) { const kind = kinds.get(r.number); if (!groups.has(kind)) groups.set(kind, []); groups.get(kind).push(r.number); }
-    if (!best || covered.size > best.size) best = { size: covered.size, by: name, left: [...groups].map(([label, rows]) => ({ label, rows })).sort(byLabel) };
+  const kinds = table.columns.map((_, i) => kindsOf(table, i)), many = kinds.map((k) => new Set(k.values()).size);
+  const covered = new Set(), spoken = many.map(() => 0), mentioned = new Set(sets.flatMap(([, about]) => [...about]));
+  for (const [rows, about] of sets) for (const i of about) {
+    const few = kinds[i].size ? new Set(rows.map((r) => kinds[i].get(r.number))).size <= Math.min(3, many[i] - 1) : table.kinds[i] === "text" && 2 * rows.length <= table.rows.length;
+    if (few) { for (const r of rows) covered.add(r.number); spoken[i] += rows.length; }
   }
-  if (!best) return { by: "", left: table.rows.length ? [{ label: "all rows", rows: table.rows.map((r) => r.number) }] : [], silent };
-  return { by: best.by, left: best.left, silent };
+  let by = null;
+  many.forEach((n, i) => { if (n > 1 && (by === null || spoken[i] > spoken[by] || (spoken[i] === spoken[by] && n > many[by]))) by = i; });
+  const groups = new Map();
+  for (const r of table.rows) if (!covered.has(r.number)) { const kind = by === null ? "rows" : kinds[by].get(r.number); if (!groups.has(kind)) groups.set(kind, []); groups.get(kind).push(r.number); }
+  const left = [...groups].map(([label, rows]) => ({ label, rows })).sort((a, b) => b.rows.length - a.rows.length || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
+  return { by: by === null ? "" : table.columns[by], left, silent: table.columns.filter((_, i) => many[i] > 1 && !mentioned.has(i)) };
 }
 
 function kindsOf(table, column) {

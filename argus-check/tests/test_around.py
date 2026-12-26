@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
 from argus_check import judge, mcp, page, writing
 from argus_check.__main__ import main
 
@@ -26,7 +27,7 @@ def call(name: str, **arguments: Any) -> dict[str, Any]:
 
 def test_the_command_says_what_the_judge_says(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     assert main(["check", str(REPORT), str(TABLE)]) == 3
-    assert capsys.readouterr().out.startswith("18 proven, 0 wrong, 3 for a person, 1 title that nobody has checked. All 47 rows are accounted for, by Description.")
+    assert capsys.readouterr().out.startswith("18 proven, 0 wrong, 3 for a person, 1 title that nobody has checked. All 47 rows are accounted for.")
     wrong = tmp_path / "wrong.md"
     wrong.write_text(REPORT.read_text(encoding="utf-8").replace("20 cash deposits", "21 cash deposits"), encoding="utf-8")
     assert main(["check", str(wrong), str(TABLE)]) == 1

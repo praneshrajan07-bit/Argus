@@ -49,7 +49,7 @@ IN_PYTHON = [
     ("any currency will do", "if not sign or sign == unit or (", "if True or ("),
     ("a name may hold any word", "taken = [w for w in text.split() if w in RESERVED]", "taken = list[str]()"),
     ("any verb will do", "if not verbs <= _VERBS:", "if False:"),
-    ("one sentence about everything accounts for all rows", "<= min(3, len(set(kinds.values())) - 1)]", "<= 1000]"),
+    ("one sentence about everything accounts for all rows", "<= min(3, many[i] - 1) if kinds[i]", "<= 1000 if kinds[i]"),
     ("a month that is covered in part has the most", 'unsure = [a for a in others if not whole[a]] if pick == "most"', 'unsure = [] if pick == "most"'),
     ("CASH is found in CASHIERS", "return next((i for i in range(len(words) - len(run) + 1) if words[i : i + len(run)] == run), None)",
      "return next((i for i in range(len(words) - len(run) + 1) if all(w.startswith(r) for w, r in zip(words[i:], run))), None)"),
@@ -61,7 +61,7 @@ IN_JAVASCRIPT = [
     ("time that the table does not cover counts as covered", "if (!c || ((a === null", "if (true || ((a === null"),
     ("a tie has a leader", "ok = top ? own.cmp(rival) > 0 : own.cmp(rival) < 0", "ok = top ? own.cmp(rival) >= 0 : own.cmp(rival) <= 0"),
     ("Station means Station Plaza and Station Road", ".length === 1) yield [run, j];", ".length >= 1) yield [run, j];"),
-    ("one sentence about everything accounts for all rows", "<= Math.min(3, all - 1)", "<= 1000"),
+    ("one sentence about everything accounts for all rows", "<= Math.min(3, many[i] - 1)", "<= 1000"),
 ]
 
 

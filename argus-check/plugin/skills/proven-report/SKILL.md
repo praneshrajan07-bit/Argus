@@ -1,0 +1,20 @@
+---
+name: proven-report
+description: Write a report, summary or finding about a table (CSV, export, statement, log) in which every fact is proven against the rows and no kind of row is left out. Use when somebody will sign, send or act on what you write about data, or asks for a report they can check.
+---
+
+# A report that proves itself
+
+A small program without any AI, `argus-check`, reads each of your sentences and holds it against the table. You write until it agrees. What no table can show stays marked for the person who signs.
+
+1. Get the table as a CSV file. From a spreadsheet, export the sheet; do not retype it.
+2. Call `argus_guide` once and read all of it. The sentences have to be in its forms.
+3. Call `argus_look` with the full path of the file. Decide what the reader needs to know before you write a word.
+4. Write the report as Markdown and end it with `## Words`. Lead with what matters. Facts go into the forms, one subject in a sentence. Judgements, doubts, questions and advice go into sentences of their own, without figures.
+5. Call `argus_check` with the paths. Repair every sentence that is wrong. Rewrite every sentence "for a person" that states a fact. Give every kind of row that is left out its sentence.
+6. Repeat until nothing is wrong and nothing important is left out.
+7. Call `argus_page` and give the person that file. Tell them in two or three lines: how many sentences are proven, which are theirs to judge, and what the words mean if a definition could be disputed.
+
+Never say that a sentence was verified when it is listed as "for a person". Never change a definition so that a sentence comes out right: a definition has to mean what its name says. If a fact cannot be said in the forms, leave it to the person and say so.
+
+If the tools are missing, the same works on the command line: `argus-check guide`, `argus-check look table.csv`, `argus-check check report.md table.csv`, `argus-check page report.md table.csv -o proof.html`.

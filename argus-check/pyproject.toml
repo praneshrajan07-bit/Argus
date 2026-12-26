@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "argus-check"
+dynamic = ["version"]
+description = "Proves every sentence of a report against its table, without any AI, and says what the report leaves out."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Pranesh" }]
+keywords = ["report", "verification", "csv", "llm", "ai-agents", "mcp", "controlled-language", "audit", "aml"]
+classifiers = ["Development Status :: 3 - Alpha", "Intended Audience :: Developers", "Intended Audience :: Financial and Insurance Industry", "Programming Language :: Python :: 3", "Typing :: Typed"]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0", "mypy>=1.13.0", "ruff>=0.7.0"]
+
+[project.scripts]
+argus-check = "argus_check.__main__:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "argus_check.judge.VERSION" }
+
+[tool.setuptools.packages.find]
+include = ["argus_check*"]
+
+[tool.setuptools.package-data]
+argus_check = ["py.typed", "web/*"]
+
+[tool.mypy]
+strict = true
+files = ["argus_check", "tests"]
+
+[tool.ruff]
+line-length = 200
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501", "E741", "F811"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

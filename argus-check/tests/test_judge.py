@@ -4,8 +4,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from argus_check import judge
 
+from argus_check import judge
 from tests import oracle
 from tests.attacks import ATTACKS
 

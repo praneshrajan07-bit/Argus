@@ -1,0 +1,10 @@
+{
+  "name": "argus-check",
+  "version": "0.1.0",
+  "description": "Write reports about tables in which every sentence is proven and no record is left out. A small program without any AI does the proving.",
+  "author": { "name": "Pranesh" },
+  "homepage": "https://github.com/praneshrajan07-bit/Argus/tree/main/argus-check",
+  "repository": "https://github.com/praneshrajan07-bit/Argus",
+  "license": "Apache-2.0",
+  "keywords": ["report", "csv", "verification", "audit"]
+}

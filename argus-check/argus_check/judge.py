@@ -1687,7 +1687,7 @@ class LeftOut:
 class Result:
     sentences: tuple[Sentence, ...]
     words: tuple[Defined, ...]
-    by: str  # the column by which the report divides the table, or "" when it does not
+    by: str  # the column by whose kinds the rows left out are shown
     left_out: tuple[LeftOut, ...]
     silent: tuple[str, ...]  # columns with a few different values of which the report never speaks
     rows: int
@@ -1792,30 +1792,27 @@ def _defined(w: World, word: Word) -> Defined:
 def _what_is_missing(table: Table, told: Sequence[Told]) -> tuple[str, tuple[LeftOut, ...], tuple[str, ...]]:
     """The other direction. Every sentence was held against the rows. Now every row is held against the sentences.
 
-    The rows are sorted into kinds by a column with few of them. A sentence accounts for its rows only when it chose them
-    by that column, and they are of three kinds at most, and not of all kinds there are: "There were 47 transactions" says how many there are, and
-    nothing about any of them.
+    A sentence accounts for its rows only when it says which ones it means: chosen by a column, and of three kinds of
+    that column at most, and not of all kinds there are. "There were 47 transactions" says how many there are, and
+    nothing about any of them. What is left is shown by kinds, and so are the columns of which the report never speaks.
     """
-    best: tuple[int, str, tuple[LeftOut, ...]] | None = None
-    silent: list[str] = []
-    for i, name in enumerate(table.columns):
-        kinds = _kinds_of(table, i)
-        if len(set(kinds.values())) < 2:
-            continue
-        fine = [{r.number for r in rows} for rows, about in told if i in about and len({kinds[r.number] for r in rows}) <= min(3, len(set(kinds.values())) - 1)]
-        covered = set[int]().union(*fine)
-        groups: dict[str, list[int]] = {}
-        for r in table.rows:
-            if r.number not in covered:
-                groups.setdefault(kinds[r.number], []).append(r.number)
-        left = tuple(sorted((LeftOut(kind, tuple(rows)) for kind, rows in groups.items()), key=lambda g: (-len(g.rows), g.label)))
-        if not covered:
-            silent.append(name)
-        elif best is None or len(covered) > best[0]:
-            best = (len(covered), name, left)
-    if best is None:
-        return "", (LeftOut("all rows", tuple(r.number for r in table.rows)),) if table.rows else (), tuple(silent)
-    return best[1], best[2], tuple(silent)
+    kinds = [_kinds_of(table, i) for i in range(len(table.columns))]
+    many = [len(set(k.values())) for k in kinds]
+    covered, spoken = set[int](), Counter[int]()
+    for rows, about in told:
+        for i in about:
+            few = len({kinds[i][r.number] for r in rows}) <= min(3, many[i] - 1) if kinds[i] else table.kinds[i] == "text" and 2 * len(rows) <= len(table.rows)
+            if few:
+                covered |= {r.number for r in rows}
+                spoken[i] += len(rows)
+    by = max((i for i, n in enumerate(many) if n > 1), key=lambda i: (spoken[i], many[i]), default=None)
+    groups: dict[str, list[int]] = {}
+    for r in table.rows:
+        if r.number not in covered:
+            groups.setdefault(kinds[by][r.number] if by is not None else "rows", []).append(r.number)
+    left = tuple(sorted((LeftOut(kind, tuple(rows)) for kind, rows in groups.items()), key=lambda g: (-len(g.rows), g.label)))
+    mentioned = {i for _, about in told for i in about}
+    return table.columns[by] if by is not None else "", left, tuple(c for i, c in enumerate(table.columns) if many[i] > 1 and i not in mentioned)
 
 
 def _kinds_of(table: Table, column: int) -> dict[int, str]:
