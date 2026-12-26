@@ -1,0 +1,45 @@
+U|At account opening the company stated that it expected to send no more than $20,000.00 a month in international wires.
+T|After $88,000.00 arrived on September 24, 2019, wires of $50,000.00 and $36,000.00 left the account over the next two days.
+F|In total, the company sent eight international wires during the period.
+F|The $68,000.00 wire to Zenmark Textile Co Ltd was sent on September 9, 2019.
+T|Cash totaling $15,500.00 was withdrawn on two dates, 09/12/2019 and 09/16/2019.
+U|The rapid movement of funds through the account was intended to conceal where the money originated.
+T|The account of Brightloom Textile Trading LLC was opened with a counter deposit of $500.00 at the Cadwell Avenue office on August 5, 2019.
+T|Over the review period, total credits of $286,875.50 exceeded total debits of $282,270.00.
+T|On August 12, 2019, Fernwick Home Goods Inc wired $48,750.00 into the account, and on the following day $45,000.00 was wired out to Lustrell Fabrics Ltd.
+F|Oakhollow Interiors LLC sent two wires into the account for a total of $153,000.00.
+T|The larger of the two cash withdrawals, $9,500.00, took place at the Northgate office.
+T|The incoming wires grew steadily, from $48,750.00 on August 12, 2019 to $88,000.00 on September 24, 2019, each one larger than the one before it.
+T|Two official checks payable to Ronan T. Ashgrove, for $4,200.00 and $3,800.00, were issued from the account.
+T|Fernwick Home Goods Inc originated two of the incoming wires, and Oakhollow Interiors LLC originated the other two.
+F|The ACH credit from Pelham Street Drapery posted after the $9,500.00 cash withdrawal.
+F|The account had no debits in October 2019.
+U|The $9,500.00 in cash taken out on September 12, 2019 was used to pay workers off the books.
+T|Four incoming wires totaling $270,475.50 were credited between August 12 and September 24, 2019.
+F|The official check of October 15, 2019 was made payable to Pelham Street Drapery.
+F|The $15,900.00 credited on September 11, 2019 arrived by wire transfer.
+F|Lustrell Fabrics Ltd received $125,000.00 from the account, spread over five wires.
+U|Fernwick Home Goods Inc and Oakhollow Interiors LLC share a registered agent and a mailing address.
+F|The official checks issued from the account came to $8,400.00 altogether.
+T|Only one ACH credit posted during the period, a payment of $15,900.00 from Pelham Street Drapery on September 11, 2019.
+F|The $6,000.00 cash withdrawal of September 16, 2019 was made at the Northgate office.
+F|On August 21, 2019, the account received $59,500.00 in two incoming wires.
+U|The beneficiary bank in Shenzhen later advised that Zenmark Textile Co Ltd had closed its account there.
+F|The largest outgoing wire during the period was for $50,000.00.
+U|Ronan T. Ashgrove is the sole owner of Brightloom Textile Trading LLC and its only authorized signer.
+F|The average incoming wire was roughly $54,100.
+T|The largest single credit to the account was a wire of $88,000.00 from Oakhollow Interiors LLC on September 24, 2019.
+T|The bank assessed a fee of $45.00 on each international wire, or $270.00 in total.
+T|All of the outgoing wires were international and were sent to beneficiaries in Hong Kong and Shenzhen.
+U|Another bank had previously reported $310,000.00 in similar wires involving Zenmark Textile Co Ltd.
+F|On September 4, 2019, the account received an incoming wire of $71,425.50 from Oakhollow Interiors LLC.
+T|The six outgoing wires amounted to $258,500.00.
+T|Zenmark Textile Co Ltd received $133,500.00 in three wires, somewhat more than the $125,000.00 sent to Lustrell Fabrics Ltd.
+T|The outgoing wires averaged about $43,083 each.
+T|No outgoing wire was smaller than $29,500.00 or larger than $68,000.00.
+T|Incoming wires accounted for approximately 94 percent of all credits to the account.
+T|Two international wires, one for $30,000.00 and one for $29,500.00, were sent on the same day, August 21, 2019.
+U|The $125,000.00 sent to Lustrell Fabrics Ltd does not correspond to any actual purchase of fabric.
+U|When contacted by the relationship manager, the company explained that the $88,000.00 was an advance on a hotel furnishing contract.
+F|More than half of all money credited to the account came from Fernwick Home Goods Inc.
+U|The company has no website, no storefront and no record of importing goods into the United States.

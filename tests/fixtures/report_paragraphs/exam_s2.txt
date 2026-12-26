@@ -1,0 +1,65 @@
+T|The account was funded mainly with cash, which was deposited nine times between August 12 and October 11, 2019.
+T|The deposits totaled $29,700 and were made at branches in three different states.
+U|The account holder has no known family or business ties to any of those states.
+
+T|On August 12, 2019, cash was deposited in two cities on the same day, $3,000 in Tulsa and $2,800 in Wichita.
+T|On each of the following two days, $1,000 was withdrawn from an ATM in Nogales, Arizona.
+U|The two deposits appear to have been made by different people acting for the account holder.
+
+T|Cash deposits in September 2019 came to $15,300.
+F|There were nine of them, the largest being $4,500.
+T|On September 5 alone, $7,300 in cash was deposited at two branches.
+
+T|Three wires were sent to Marisela Fontblanc during the review period.
+F|Together they totaled $17,600.
+T|The largest, for $6,900, was sent on September 6, 2019, one day after cash deposits in Omaha and Wichita.
+U|Fontblanc is believed to be a cousin of the account holder living in Mexico.
+
+T|The only wire to Hollis Vantreight was for $3,500.
+T|The same amount had been deposited in cash at the Westgate branch in Tulsa one day earlier.
+U|Vantreight has been under investigation by another bank for similar activity.
+
+T|Seven ATM withdrawals were made from the account, five of them at Palo Verde Plaza in Nogales.
+F|The five withdrawals in Nogales were for $600 each.
+F|All seven ATM withdrawals together came to $5,000.
+
+T|The account also received wages from Saddleback Nursery Inc, in the form of four payroll deposits of $1,126.40 each.
+T|These came to $4,505.60.
+F|The last of them arrived on September 16, 2019.
+
+T|Tobias Quennell received three person-to-person transfers from the account, on August 16, September 18 and October 15, 2019.
+F|These three transfers totaled $3,550.
+T|The only payment in the other direction was $350, which Quennell sent to the account on October 8, 2019.
+
+T|The Westgate branch in Tulsa was used for four cash deposits.
+F|All four were for $3,000.
+T|The first was made on August 12, 2019 and the last on October 11, 2019.
+
+T|On September 24, 2019, $4,500 in cash was deposited at the Lakeside branch in Omaha.
+T|Over the next two days, a total of $2,000 was withdrawn at an ATM in Nogales.
+U|Camera footage shows that the withdrawals were made by a man who is not a signer on the account.
+
+T|Two checks, numbered 118 and 119, cleared the account, one in August and one in September 2019.
+F|Together they came to $640.
+U|They were made out to the account holder's landlord.
+
+T|In October 2019, cash deposits fell to $5,600.
+F|That was less than half of the cash deposited in August 2019.
+F|One of the two October deposits was made in Omaha.
+
+T|Everyday spending was slight and consisted of three card purchases worth $470.17.
+F|The largest of them, for $318.75, was made at Ocotillo Grocer.
+U|The account holder appears to pay household bills from an account at another bank.
+
+T|On October 3, 2019, $2,600 was deposited in cash at the Millbrook branch in Wichita.
+T|The next day, $4,800 was wired to Marisela Fontblanc.
+F|It was the largest wire that Fontblanc received from the account.
+U|The reason given for the wire was the medical bills of a relative.
+
+T|Four wires left the account, for a total of $17,600.
+F|The first was sent on September 6, 2019.
+U|All of them were ordered online from a device located outside the United States.
+
+U|When contacted by the branch, the account holder said that the cash came from friends who were repaying loans.
+T|The nine cash deposits ranged from $2,600 to $4,500.
+F|Four of them were made at the Millbrook branch in Wichita.

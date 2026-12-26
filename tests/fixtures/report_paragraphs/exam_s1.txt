@@ -1,0 +1,67 @@
+T|Between March 6, 2023 and May 16, 2023, nine cash deposits were made to the account.
+F|The deposits totaled $88,050.00, and none of them was larger than $10,000.00.
+U|Their size suggests that the customer knew of the currency reporting threshold and wished to avoid it.
+
+T|Four cash deposits were made during March 2023.
+F|They totaled $84,050.00.
+T|The largest was $9,750.00, deposited on March 24, 2023 at the Quarry Road branch.
+
+T|On April 4, 5 and 6, 2023, cash was deposited on three consecutive days at three different branches.
+T|The three deposits came to $27,300.00.
+T|One day after the last of them, $26,800.00 was wired to Ostravia Metals Ltd.
+U|Ostravia Metals Ltd is believed to be a shell company with no genuine commercial activity.
+
+T|The account sent three wires to Bristlecone Trading FZE, on March 10, March 27 and May 8, 2023.
+T|These wires totaled $58,000.00.
+F|The largest was $26,800.00.
+U|The customer described them as payments for floor polishing machines.
+
+T|The Elm Street branch received more cash deposits than any other branch, with four.
+T|Three of the four were for exactly $9,400.00.
+F|The four deposits at Elm Street together amounted to $27,700.00.
+
+T|Checks 2041, 2042 and 2043 were paid in March, April and May 2023 respectively.
+F|Each was for $1,850.00, which makes a total of $3,700.00.
+U|The checks are thought to be rent for a storage unit used by the business.
+
+T|On May 5, 2023 the account received an incoming wire of $14,000.00 from Corwen Abbott.
+F|Two days later, $21,500.00 was wired out to Bristlecone Trading FZE.
+U|Abbott is reportedly a relative of the account's signer.
+
+T|Cash was withdrawn from ATMs on three occasions between March and May 2023.
+T|The withdrawals totaled $1,300.00.
+F|All three were made at the Elm Street branch.
+U|According to the customer, the cash was used to pay day laborers.
+
+T|Ridgewell Property Mgmt paid the account $3,275.00 on March 20, 2023 and the same amount again on April 18, 2023.
+F|The first of these payments arrived as an ACH credit.
+U|Both are said to relate to a cleaning contract for two apartment buildings.
+
+T|Only three card purchases appear on the account.
+T|Two of them were at Tallow Hardware, for $212.48 and $143.90.
+F|In total, the three purchases came to $356.38.
+
+T|Outgoing wires from the account totaled $84,800.00.
+T|That is $750.00 more than the total of all cash deposits to the account.
+U|The money wired out is believed to be the proceeds of sales that were never reported.
+
+T|On March 17, 2023 a cash deposit of $9,400.00 was made at the Elm Street branch.
+T|One week later, a further $9,750.00 in cash was deposited.
+F|Three days after that, $17,500.00 was wired to Bristlecone Trading FZE.
+
+T|The account received only one cash deposit in May 2023, on May 16.
+F|It was made at the Quarry Road branch in the amount of $9,600.00.
+T|Two days later, $5,000.00 was moved by online transfer to a savings account ending in 4417.
+
+T|The bank charged a wire transfer fee of $30.00 on the day of each outgoing wire.
+F|Over the whole period these fees came to $90.00.
+
+T|Three cash deposits were made at the Harbor Point branch.
+F|Of these, the largest was $9,750.00.
+F|The most recent took place on May 19, 2023.
+U|Branch staff recall that the depositor was accompanied each time by a second person who waited outside.
+
+T|After the last transaction, on May 24, 2023, the balance stood at $11,601.84.
+T|It had been as high as $31,564.89 on April 6, 2023.
+F|By that date in April, seven cash deposits had been made, for a total of $84,050.00.
+U|The customer has not responded to the bank's request for an explanation.

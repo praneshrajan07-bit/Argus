@@ -1,0 +1,34 @@
+Date,Type,Details,Amount (USD)
+2019-10-17,ATM,"ATM withdrawal, Copper Basin Market, Rio Rico AZ",-600.00
+2019-10-15,P2P,P2P transfer to Tobias Quennell,"-1,500.00"
+2019-10-11,Deposit,"Cash deposit, Westgate branch, Tulsa OK","3,000.00"
+2019-10-08,P2P,P2P transfer from Tobias Quennell,350.00
+2019-10-04,Wire,Wire out to Marisela Fontblanc,"-4,800.00"
+2019-10-03,Deposit,"Cash deposit, Millbrook branch, Wichita KS","2,600.00"
+2019-10-01,Direct Dep,"Payroll, Saddleback Nursery Inc","1,126.40"
+2019-09-30,Check,Check 119,-640.00
+2019-09-26,ATM,"ATM withdrawal, Palo Verde Plaza, Nogales AZ","-1,000.00"
+2019-09-25,ATM,"ATM withdrawal, Palo Verde Plaza, Nogales AZ","-1,000.00"
+2019-09-24,Deposit,"Cash deposit, Lakeside branch, Omaha NE","4,500.00"
+2019-09-20,Card,"Card purchase, Ocotillo Grocer",-64.10
+2019-09-18,P2P,P2P transfer to Tobias Quennell,-900.00
+2019-09-16,Direct Dep,"Payroll, Saddleback Nursery Inc","1,126.40"
+2019-09-13,Wire,Wire out to Hollis Vantreight,"-3,500.00"
+2019-09-12,Deposit,"Cash deposit, Westgate branch, Tulsa OK","3,500.00"
+2019-09-10,Card,"Card purchase, Dunmore Tire & Lube",-318.75
+2019-09-09,ATM,"ATM withdrawal, Copper Basin Market, Rio Rico AZ",-600.00
+2019-09-06,Wire,Wire out to Marisela Fontblanc,"-6,900.00"
+2019-09-05,Deposit,"Cash deposit, Millbrook branch, Wichita KS","2,800.00"
+2019-09-05,Deposit,"Cash deposit, Lakeside branch, Omaha NE","4,500.00"
+2019-09-03,Direct Dep,"Payroll, Saddleback Nursery Inc","1,126.40"
+2019-08-30,Check,Check 118,-640.00
+2019-08-27,Wire,Wire out to Marisela Fontblanc,"-2,400.00"
+2019-08-26,ATM,"ATM withdrawal, Palo Verde Plaza, Nogales AZ","-1,000.00"
+2019-08-23,Deposit,"Cash deposit, Westgate branch, Tulsa OK","3,000.00"
+2019-08-21,Card,"Card purchase, Ocotillo Grocer",-87.32
+2019-08-19,Direct Dep,"Payroll, Saddleback Nursery Inc","1,126.40"
+2019-08-16,P2P,P2P transfer to Tobias Quennell,"-1,500.00"
+2019-08-14,ATM,"ATM withdrawal, Palo Verde Plaza, Nogales AZ","-1,000.00"
+2019-08-13,ATM,"ATM withdrawal, Palo Verde Plaza, Nogales AZ","-1,000.00"
+2019-08-12,Deposit,"Cash deposit, Millbrook branch, Wichita KS","2,800.00"
+2019-08-12,Deposit,"Cash deposit, Westgate branch, Tulsa OK","3,000.00"

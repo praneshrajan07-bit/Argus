@@ -1,0 +1,45 @@
+U|The $9,400.00 deposited on March 6, 2023 consisted mostly of $20 bills.
+U|A teller at the Elm Street branch noticed that another person waited in a parked car while the $9,500.00 deposit of March 28, 2023 was being counted.
+F|Tallow Bay Imports Inc received three wires from the account, totaling $24,250.00.
+F|Check number 1042, written for $1,350.00, posted to the account on March 31, 2023.
+U|The member also maintains an account at another institution that received similar cash deposits.
+U|The credit union filed an earlier suspicious activity report on the member in 2021, covering $41,000.00 in cash.
+F|The last wire of the period, $8,000.00 on April 27, 2023, went to Corvane Maritime Supply LLC.
+T|On March 8, 2023, one day after cash of $9,200.00 was deposited at Harbor Road, a wire of $17,500.00 was sent to Corvane Maritime Supply LLC.
+T|Individual cash deposits ranged from $7,300.00 to $9,900.00.
+F|Payroll credits from Halvorsen Landscape came to $6,815.66 for the period.
+F|The smallest cash deposit, $7,300.00, was made on April 4, 2023.
+F|Fees charged on the outgoing wires amounted to $150.00.
+U|Delphine Ostrander is a relative of the member and lives at the same address.
+F|On March 29, 2023, the account sent $2,500.00 by wire to Delphine Ostrander.
+T|Delphine Ostrander received two person-to-person transfers from the account, one for $2,500.00 and one for $1,200.00.
+F|The wire sent to Corvane Maritime Supply LLC on April 12, 2023 was in the amount of $18,600.00.
+F|Total withdrawals from the account during the period were greater than total deposits.
+T|Following a final payroll credit on April 28, 2023, the account stood at $7,288.62.
+T|The average cash deposit was approximately $9,156.
+T|Corvane Maritime Supply LLC was the beneficiary of three wires, amounting to $52,300.00 in all.
+T|Cash made up more than 90 percent of all funds credited to the account during the review period.
+T|The cash was deposited at three different branches, namely Elm Street, Harbor Road and Quarry Plaza.
+F|On 03/14/2023, cash of $8,900.00 was deposited at the Harbor Road branch.
+T|Cash deposits of $9,400.00 and $9,200.00 were made on consecutive days, March 6 and March 7, 2023, at two different branches.
+T|Every outgoing wire was sent no more than two days after a cash deposit.
+T|No cash was deposited from March 29 through April 9, 2023.
+U|The deposits were kept under $10,000 in order to avoid the filing of a currency transaction report.
+U|The member told branch staff that the cash came from the sale of a boat.
+T|Each of the nine cash deposits was for less than $10,000.
+F|One of the cash deposits exceeded $10,000 on its own.
+U|This volume of cash is out of line with the occupation and income stated on the membership application.
+F|The $9,800.00 cash deposit at Harbor Road was made the day after the $9,500.00 cash deposit at Elm Street.
+T|Between March 6 and April 26, 2023, nine cash deposits totaling $82,400.00 were credited to the account.
+F|A total of four cash deposits were made at the Quarry Plaza branch.
+T|Outgoing wires for the period came to $76,550.00 and were sent to two beneficiaries.
+U|The $16,250.00 wired to Tallow Bay Imports Inc on March 30, 2023 was payment for used outboard motors.
+T|The only ATM withdrawal in the review period was for $400.00, taken at Harbor Road on March 20, 2023.
+T|The credit union charged a $25.00 fee for each of the five outgoing wires.
+T|Payroll from Halvorsen Landscape was credited five times, first at $1,146.22 and, from April 14, 2023 onward, at $1,188.50.
+T|The Elm Street branch took in four of the cash deposits, for a combined $35,850.
+F|Cash deposits made in April 2023 totaled $27,950.00.
+T|The balance peaked at $23,990.40 on March 28, 2023, following a $9,500.00 cash deposit at Elm Street that day.
+T|The largest wire, in the amount of $18,000.00, left the account on March 15, 2023.
+U|Corvane Maritime Supply LLC appears to be a shell company with no physical place of business.
+F|The account balance fell below $2,000.00 in April 2023.

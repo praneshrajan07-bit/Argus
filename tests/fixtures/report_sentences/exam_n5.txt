@@ -1,0 +1,45 @@
+T|Between June 2, 2023 and July 21, 2023, Corwin Thale received 13 payments totaling $5,385.00 through the payment app.
+T|The incoming money was sent by 11 different people, two of whom, Imelda Varro and Tobin Askew, paid twice.
+U|The buyers who paid $180.00 for concert tickets never received them.
+F|Corwin Thale received 15 payments from 11 senders during the period.
+T|On June 2, 2023, Imelda Varro and Tobin Askew each sent $180.00 with the note "concert tix".
+F|Renske Oduya sent $380.00 on June 3, 2023 with the note "2 tickets".
+T|On June 3, 2023, $720.00 was moved out by instant transfer 28 minutes after a $360.00 payment from Renske Oduya arrived.
+U|Lucan Threlkeld recruited Thale through an advertisement on social media.
+T|Delphine Marsh and Orrin Castellane sent $240.00 each on June 9, 2023, 18 minutes apart, and both notes read "vip pass".
+F|Orrin Castellane's payment on June 9, 2023 arrived before the one from Delphine Marsh.
+T|Jarek Winslade and Nadia Fenwright paid $500.00 each on June 17, 2023, and $1,000.00 was sent on to a debit card later that morning.
+F|Thale sent $500.00 to Nadia Fenwright on June 17, 2023.
+U|Jarek Winslade told the app's support staff that the apartment did not exist.
+T|Five instant transfers totaling $3,850.00 went to the debit card ending in 4471.
+F|The $1,000.00 instant transfer to the debit card was made on June 18, 2023.
+T|The only standard transfer, for $800.00 on July 3, 2023, went to the checking account ending in 0926.
+U|The debit card ending in 4471 was issued to a relative of Thale.
+F|All six transfers from the app to the bank were instant transfers.
+T|Thale sent Lucan Threlkeld $400.00 on July 2, 2023 and $200.00 on July 21, 2023, for a total of $600.00.
+U|The $400.00 sent to Lucan Threlkeld on July 2, 2023 was a commission for finding people to pay rental deposits.
+F|Lucan Threlkeld received a total of $700.00 from Thale in two payments.
+T|The largest incoming payment was $900.00, sent by Anselm Brodeur on July 15, 2023 with the note "house deposit".
+F|Perpetua Lindqvist sent the largest single payment, $900.00, on July 15, 2023.
+U|Thale has no connection to the house for which Anselm Brodeur paid the $900.00 deposit.
+T|The smallest incoming payment was $85.00, received from Imelda Varro on July 12, 2023.
+F|The $900.00 instant transfer on July 15, 2023 was completed before the payment from Anselm Brodeur came in.
+T|Perpetua Lindqvist and Hollis Damaru each paid $650.00 on July 1, 2023, less than half an hour apart, and both wrote "rent deposit".
+F|The $750.00 payment from Sulien Brack carried the note "rent deposit".
+T|Thale sent $250.00 back to Jarek Winslade on July 8, 2023, three weeks after Winslade had paid $500.00.
+U|Thale opened the app account with a driver's license issued in another person's name.
+T|The $750.00 received from Sulien Brack on the evening of June 23, 2023 was followed the next morning by an instant transfer of the same amount.
+F|The $800.00 transfer on July 3, 2023 was sent to the debit card ending in 4471.
+T|Two payments to Maribel Quince, for $95.50 and $120.00, came to $215.50.
+U|Most of the $4,650.00 moved to the bank was withdrawn in cash within a day or two.
+F|Payments received through the app averaged $485.00.
+T|Transfers to the linked debit card and checking account came to $4,650.00, or about 86 percent of the money received.
+F|The two payments from Tobin Askew totaled $360.00.
+T|In June 2023 Thale received nine payments worth $3,100.00.
+T|Four payments came in during July 2023, bringing in $2,285.00.
+F|More money was received in July 2023 than in June 2023.
+U|Thale earned about $2,100 a month from a warehouse job at the time of these payments.
+T|The $95.50 payment to Maribel Quince and the $250.00 payment to Jarek Winslade were funded from the checking account ending in 0926 instead of the app balance.
+F|Every incoming payment was between $150.00 and $900.00.
+T|None of the incoming payments was larger than $900.00.
+U|The payment app had closed two earlier accounts tied to the same phone number in 2022.
