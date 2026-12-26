@@ -329,3 +329,53 @@ def test_no_paragraph_is_marked_wrongly(name: str) -> None:
 def test_never_more_than_is_said_of_every_one() -> None:
     for sentence, status in (("The customer never wired more than $35,000.", "MATCHES"), ("The customer never wired more than $31,000.", "CONTRADICTS"), ("The customer never deposited more than $9,900 in cash.", "MATCHES"), ("The customer never deposited more than $9,800 in cash.", "CONTRADICTS")):
         assert last(sentence).status == status, sentence
+
+
+BANK = Records(read_records(b"""Date,Description,Counterparty,Withdrawals,Deposits
+2024-01-02,WIRE IN,Castlebray Holdings Ltd,,48000.00
+2024-01-05,CASH DEPOSIT ELM BR,,,9000.00
+2024-01-09,WIRE IN,Ostrova Marine GmbH,,61000.00
+2024-01-11,WIRE OUT,Vespera Motors,30000.00,
+2024-01-12,WIRE OUT,Vespera Motors,20000.00,
+2024-01-19,WIRE OUT,Dellwood Imports Inc,17000.00,
+2024-01-23,WIRE IN,Castlebray Holdings Ltd,,41000.00
+""").ledger)
+
+
+@pytest.mark.parametrize(("sentence", "status"), [
+    ("The only credit that did not arrive by wire was for $9,000.", "MATCHES"), ("The only credit that was not a wire was a cash deposit of $9,000 on January 5, 2024.", "MATCHES"), ("The only credit that did not arrive by wire was for $9,100.", "CONTRADICTS"),
+    ("The only outgoing wire that did not go to Vespera Motors was sent to Dellwood Imports Inc.", "MATCHES"), ("The only outgoing wire that did not go to Vespera Motors was for $20,000.", "CONTRADICTS"), ("The only outgoing wire that did not go to Dellwood Imports Inc was for $30,000.", "CONTRADICTS"),
+    ("The incoming wires came from two companies: Castlebray Holdings Ltd and Ostrova Marine GmbH.", "MATCHES"), ("The incoming wires were sent by Castlebray Holdings Ltd and Ostrova Marine GmbH.", "MATCHES"), ("The incoming wires were sent by Castlebray Holdings Ltd.", "CONTRADICTS"),
+    ("The incoming wires came from three companies: Castlebray Holdings Ltd and Ostrova Marine GmbH.", "CONTRADICTS"),
+    ("Vespera Motors accounted for about 75 percent of all outgoing wires.", "MATCHES"), ("Vespera Motors accounted for about 60 percent of the dollar value of all outgoing wires.", "CONTRADICTS"),
+])
+def test_everyday_forms_that_came_up_in_several_exams(sentence: str, status: str) -> None:
+    assert check_text(sentence, BANK).verdict == status
+
+
+APP = Records(read_records(b"""ID,Datetime,Type,Status,Note,From,To,Amount (total),Amount (fee),Funding Source,Destination
+1,2023-06-03T09:14:22,Payment,Complete,room,Corinne Vance,Tobiah Renwick,+ $450.00,,,Pocketline balance
+2,2023-06-04T18:02:51,Standard Transfer,Complete,,Tobiah Renwick,,"- $1,050.00",,Pocketline balance,Fernhollow Credit Union *3306
+3,2023-06-05T10:21:33,Payment,Complete,month,Priya Lowe,Tobiah Renwick,+ $875.00,,,Pocketline balance
+4,2023-06-07T10:58:47,Instant Transfer,Complete,,Tobiah Renwick,,"- $1,700.00",$25.50,Pocketline balance,Saltmarsh Bank *7741
+5,2023-06-08T10:58:47,Payment,Complete,help,Tobiah Renwick,Marisela Quint,- $300.00,,Pocketline balance,
+""").ledger)
+
+
+@pytest.mark.parametrize(("sentence", "status"), [
+    ("Renwick made two bank transfers totaling $2,750.00.", "MATCHES"), ("Two bank transfers totaled $2,850.00.", "CONTRADICTS"), ("There were three bank transfers.", "CONTRADICTS"),
+    ("Debits were more than twice the credits.", "MATCHES"), ("Debits were more than three times the credits.", "CONTRADICTS"), ("Bank transfers came to more than twice the amount of the credits.", "MATCHES"),
+    ("Credits came to $1,325.00 and debits to $3,050.00.", "MATCHES"), ("Credits came to $1,325.00 and debits to $3,150.00.", "CONTRADICTS"),
+])
+def test_a_payment_app(sentence: str, status: str) -> None:
+    assert check_text(sentence, APP).verdict == status
+
+
+def test_the_bank_of_a_transfer_is_not_the_apps_own_balance() -> None:
+    receivers = {str(APP.party_of(r, "to")).removeprefix("party:P-") for r in APP.rows if r.inflow is False}
+    assert receivers == {"Fernhollow Credit Union *3306", "Saltmarsh Bank *7741", "Marisela Quint"}
+
+
+def test_nobody_is_a_source_of_outgoing_funds() -> None:
+    assert check_text("Castlebray Holdings Ltd was the largest source of incoming funds.", BANK).verdict == "MATCHES"
+    assert check_text("Castlebray Holdings Ltd was the largest source of outgoing funds.", BANK).verdict == "NEEDS_A_PERSON"

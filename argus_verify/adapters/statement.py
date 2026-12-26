@@ -83,6 +83,12 @@ _HEADER_WORDS: tuple[tuple[Role, str], ...] = (
     ("country_to", r"to country|(?:receiver|receiving|recipient|beneficiary|payee|counterparty|destination|creditor) country(?: code)?|country (?:to|of destination|of beneficiary|of recipient)|country(?: code)?"),
 )
 _HEADERS = tuple((role, re.compile(rf"^(?:{pattern})$")) for role, pattern in _HEADER_WORDS)
+# A description that only says what kind of transaction it was, and not with whom.
+_ONLY_A_KIND = re.compile(
+    r"\W*(?:(?:wires?|in|out|incoming|outgoing|checks?|cheques?|paid|card|debit|credit|purchase|pos|atm|cash|withdrawal|deposit|transfer|xfer|from|to|ach|payment|pmt|mobile|online|teller|counter|direct|international|domestic|intl|zelle|bill|"
+    r"pension|payroll|fee|book|internal|external|bank)\W*)+", re.IGNORECASE)
+_DETAIL_HEADER = re.compile(r"details?|further details?|additional (?:details?|info|information)|party location|party|particulars|info|information|reference details?")
+_OF_THE_APP = re.compile(r"\bbalance$", re.IGNORECASE)
 _ZONE_NAMES = r"utc|gmt|e[sd]?t|c[sd]?t|m[sd]?t|p[sd]?t"
 _TIME_ONLY = re.compile(rf"^(?:(?:transaction|posting|posted|event|sent|created|local|payment|transfer) )?time(?: (?:{_ZONE_NAMES}|local(?: time)?))?$")  # a clock time beside a date of its own
 _HEADER_SHORT = {
@@ -457,6 +463,9 @@ def read_statement(
     # A list of wires need not say "wire" on every line: its headings do.
     wires_by_heading = any(re.search(r"\b(?:wire|imad|omad|fedwire|swift|originator|beneficiary)\b", _clean_header(h)) for h in headers)
     used_columns = set(columns.values()) | ({whose[0]} if whose is not None else set()) | {i for i, h in enumerate(headers) if looks_like_date_or_id(h)}
+    detail = next((i for i, h in enumerate(headers) if i not in columns.values() and "description" in columns and _DETAIL_HEADER.fullmatch(_clean_header(h))), None)
+    if detail is not None:
+        used_columns.add(detail)
     entities: dict[str, dict[str, Any]] = {}
     accounts: dict[str, dict[str, Any]] = {ACCOUNT_ID: {"id": ACCOUNT_ID, "account_type": "CHECKING", "currency": currency}}
     relationships: dict[str, dict[str, Any]] = {}
@@ -481,6 +490,9 @@ def read_statement(
         description, other_side = cell(row, "description"), "" if has_parties else cell(row, "to") or cell(row, "from")
         if other_side:  # one account, with the other side in a column of its own
             description = f"{description} - {other_side}" if description else other_side
+        beside = row[detail].strip() if detail is not None and detail < len(row) else ""
+        if beside and not other_side and not has_parties and _ONLY_A_KIND.fullmatch(description):
+            description, beside = f"{description} {beside}", ""  # "WIRE OUT" in one column, and to whom in the next
         balance = _parse_amount(cell(row, "balance"), where) if cell(row, "balance") and re.search(r"\d", cell(row, "balance")) else None
         if _NO_MOVEMENT_RE.search(description):
             previous_balance = balance if balance is not None else previous_balance
@@ -550,9 +562,11 @@ def read_statement(
         }
         numbers.add(re.sub(r"[^0-9A-Za-z*]", "", cell(row, "account")))
         if has_parties:
-            other = cell(row, "side") or "Unknown"
+            other = next((text for text in (cell(row, "side"), "Unknown") if text and not _OF_THE_APP.search(text)), "Unknown")
+            # An app leaves "To" empty for a transfer to a bank and names the bank under "Destination". "Pocketline balance" is the app's own.
+            bank = next((row[i].strip() for i, h in enumerate(headers) if i < len(row) and i != columns.get("to") and _clean_header(h) == "destination" and row[i].strip() and not _OF_THE_APP.search(row[i])), "")
             record |= {"event_type": "TRANSFER", "source_account_id": party(cell(row, "from") or other, cell(row, "country_from")),
-                       "target_account_id": party(cell(row, "to") or other, cell(row, "country_to"))}
+                       "target_account_id": party(cell(row, "to") or bank or other, cell(row, "country_to"))}
         elif method in ("Cash", "ATM"):
             record |= {"event_type": "CASH_DEPOSIT", "target_account_id": ACCOUNT_ID} if inflow else {"event_type": "CASH_WITHDRAWAL", "source_account_id": ACCOUNT_ID}
         else:
@@ -563,6 +577,7 @@ def read_statement(
         kind = "" if _OUT_WORDS.match(cell(row, "kind")) or _IN_WORDS.match(cell(row, "kind")) else cell(row, "kind")
         kind = " ".join(filter(None, [cell(row, "type"), kind]))
         extra = [text for i, text in enumerate(row) if i not in used_columns and re.search(r"[A-Za-z]{3}", text)]  # columns with words of their own, such as "Speed: Instant"
+        extra += [beside] if re.search(r"[A-Za-z]{3}", beside) else []
         branch = cell(row, "branch") if not _NOT_A_PLACE.fullmatch(cell(row, "branch")) else ""
         branch = branch or next((t.strip() for t in (*extra, kind) if _A_BRANCH.fullmatch(t.strip()) and _method(t) is None), "")
         extra = [t for t in extra if t.strip() != branch]

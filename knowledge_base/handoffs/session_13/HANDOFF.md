@@ -46,7 +46,7 @@ This file wins over `SESSION_NOTES.md` wherever the two differ. The code wins ov
 | 5 | 0 | **3** | 79 | 62 of 90 |
 | 6 | 0 | 2 | **71** | 68 of 90 |
 
-Whole paragraphs, where a sentence depends on the one before: 37 of 83 confirmed, 5 wrongly red, 0 of 78 wrongly green; then 42 of 87, 0 and 0 of 81. The table with commits and files is `tests/fixtures/README.md`.
+Whole paragraphs, where a sentence depends on the one before: 37 of 83 confirmed, 5 wrongly red, 0 of 78 wrongly green; then 42 of 87, 0 and 0 of 81; then 54 of 90, 0 and 0 of 78. The table with commits and files is `tests/fixtures/README.md`.
 
 **What the exams did not show, a test user did.** Seven false sentences were green at `fa8d8fd`, although two exams of paragraphs had found none: "The customer sent only one wire", after a sentence about March 12, was judged on March 12 alone. They are in `tests/fixtures/report_paragraphs/newcomer_own.txt`.
 

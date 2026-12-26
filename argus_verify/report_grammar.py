@@ -410,7 +410,8 @@ def _nouns() -> dict[str, tuple[str, tuple[tuple[Cond, ...], ...]]]:
     add("check|cheque", "check", (Cond("method", frozenset({"check"})), _WAY_OUT), (Cond("method", frozenset({"check"})),))
     add("money order|cashier's check", "money order or cashier's check", (Cond("method", frozenset({"money_order"})),))
     add("payment", "payment", (Cond("not", Cond("method", CASH_KINDS | {"cash_out", "cash_in", "unclear", "fee"})),), (Cond("not", Cond("method", CASH_KINDS)),), ())
-    add("transfer|funds transfer|remittance", "transfer", (Cond("transfer", None),), (), (Cond("method", frozenset({"wire"})),))
+    add("transfer|funds transfer|remittance", "transfer", (Cond("transfer", None),), (), (Cond("method", frozenset({"wire"})),), (Cond("method", frozenset({"cash_out"})),))
+    add("bank-transfer|transfer to a bank|transfer to bank", "bank transfer", (Cond("method", frozenset({"cash_out"})),), (Cond("transfer", None),))
     add("transaction|entry|item|posting|movement|account transaction", "transaction", ())
     add("purchase", "purchase", (_WAY_OUT,), (_WAY_OUT, Cond("method", frozenset({"card"}))))
     add("fee|service fee|service charge|charge", "fee", (Cond("method", frozenset({"fee"})),))
@@ -528,6 +529,13 @@ _SAME_AS: tuple[tuple[str, str], ...] = (
     *((f"{the}fees {of} {the2}{way} wires", f"{way} wire fees") for the in ("the ", "") for of in ("for", "on", "of") for the2 in ("the ", "") for way in ("outgoing", "incoming")),
     *((f"{who} never {did} more than M", f"no {what} exceeded M") for who in ("the customer", "the account holder", "the subject", "the account") for did, what in (("wired", "outgoing wire"), ("wired out", "outgoing wire"))),
     *((f"{who} never {did} more than M in cash", f"no {what} exceeded M") for who in ("the customer", "the account holder", "the subject") for did, what in (("deposited", "cash deposit"), ("withdrew", "cash withdrawal"))),
+    ("of the dollar value of all", "of all"), ("percent of the dollar value of", "percent of"), ("percent of the dollar amount of", "percent of"), ("percent of the total amount of", "percent of"),
+    ("leaving a net", "a net"), ("leaving net", "a net"), ("with a net", "a net"), ("no cash deposits and no cash withdrawals", "no cash deposits or withdrawals"), ("no cash deposits or cash withdrawals", "no cash deposits or withdrawals"),
+    ("and the other Q", "and the remaining Q"), ("while the other Q", "while the remaining Q"), (", twice at", ", two at"), ("and twice at", "and two at"), (", once at", ", one at"), ("and once at", "and one at"),
+    *((f"the most recent {what} before it", f"the most recent {what}") for what in ("cash deposit", "deposit", "incoming wire", "wire", "credit")),
+    ("in the identical amount of", "in the amount of"), ("in the same amount of", "in the amount of"), *((f", each of which {had} the {memo}", f", each with the {memo}") for had in ("carried", "bore", "had", "included") for memo in ("memo", "note", "reference", "description")),
+    *((f"were all {how}", "were each for") for how in ("paid in the amount of", "in the amount of", "for the amount of", "written for", "made for", "paid for")),
+    ("transfers to bank accounts", "bank-transfers"), ("transfers to a bank account", "bank-transfers"), ("transfer to a bank account", "bank-transfer"), ("transfers to the bank", "bank-transfers"), ("transfers to external bank accounts", "bank-transfers"), ("bank transfers", "bank-transfers"), ("bank transfer", "bank-transfer"),
     ("each one", "each"), ("sent with the note", "with the note"), ("sent with the memo", "with the memo"), ("sent with a note of", "with a note of"), ("had an average value of M", "averaged M"), ("had an average of M", "averaged M"),
     *((f"{noun} {over} M", f"{noun} of {meant} M") for noun in ("wire", "wires", "deposit", "deposits", "withdrawal", "withdrawals", "transfer", "transfers", "payment", "payments", "check", "checks", "transaction", "transactions", "purchase", "purchases")
       for over, meant in (("over", "more than"), ("above", "more than"), ("exceeding", "more than"), ("in excess of", "more than"), ("greater than", "more than"), ("larger than", "more than"), ("that exceeded", "more than"), ("that was over", "more than"),
@@ -1780,6 +1788,19 @@ class Parser:
             yield Bits((Cond("not", Cond("method", CASH_KINDS), self.at(i), self.to(q)),)), q
         if be and (q := self.w(k, "cash", "in cash", "made in cash")):
             yield Bits((Cond("method", CASH_KINDS, self.at(i), self.to(q)),)), q
+        # "The only wire that did not go to Corvane", "the only credit that was not a cash deposit", "the wires not sent to Corvane"
+        if (m := self.w(j, "did not", "was not", "were not", "had not") if j != i else self.w(i, "not")):
+            if (q := self.w(m, "go to", "sent to", "paid to", "wired to", "going to", "made to", "come from", "received from", "sent by", "from", "to", "arrive from")):
+                whence = "from" if self.text(q - 1) in ("from", "by") else "to"
+                for name, r in self.party(q):
+                    yield Bits((Cond("none_of", (Cond(whence, name, self.at(q), self.to(r)),), self.at(i), self.to(r)),)), r
+            elif (q := self.w(m, "arrive by", "come by", "made by", "sent by", "come in by", "arrive in", "made in", "in", "by")) and (r := self.w(q, "wire", "cash", "check", "ach")):
+                how = {"wire": frozenset({"wire"}), "check": frozenset({"check"}), "ach": frozenset({"ach"})}.get(self.text(r - 1), CASH_KINDS)
+                yield Bits((Cond("none_of", (Cond("method", how, self.at(q), self.to(r)),), self.at(i), self.to(r)),)), r
+            elif j != i and (q := self.w(m, "a", "an")):
+                for of_a_kind, senses, _, _, _, r in self.nominal(q, ()):
+                    if r > q and len(senses) == 1 and not any(c.kind in ("amount", "day", "rel") for c in of_a_kind):
+                        yield Bits((Cond("none_of", (*of_a_kind, *senses[0]), self.at(i), self.to(r)),)), r
         if j != i and not be:
             for happened, way, m in self.verb(j, _HAPPENED):
                 for bits, q in self.adjuncts(m, left=3, participles=False):

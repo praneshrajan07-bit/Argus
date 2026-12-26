@@ -128,7 +128,15 @@ def _method_and_status() -> bytes:
     return _written([["Transaction ID", "Date Posted", "Credit/Debit", "Method", "Name", "Location", "Amount", "Status"], *([f"T{1000 + i}", d.isoformat(), "Debit" if a < 0 else "Credit", KIND[k], o, b.title(), f"{abs(a):.2f}", "Posted"] for i, (d, k, o, b, a, _, _) in enumerate(ROWS))])
 
 
+def _kind_and_detail() -> bytes:
+    """ "WIRE OUT" under Description, and to whom under Detail. A blind exam brought it: 8 of 29 true statements were confirmed."""
+    code = {"ach": "ACH", "cash": "CSH", "wire": "WIR", "wirein": "WIR", "check": "CHK", "p2p": "ZEL", "p2pout": "ZEL", "atm": "ATM", "card": "POS"}
+    return _written([["Tran Dt", "Tran Cd", "Description", "Detail", "D/C", "Tran Amt"],
+                     *([f"{d:%d-%b-%y}".upper(), code[k], KIND[k].upper(), f"{b} BRANCH" if b else f"NO. {n} {o}" if k == "check" else o, "C" if a > 0 else "D", _money(a)] for d, k, o, b, a, n, _ in reversed(ROWS))])
+
+
 LAYOUTS: tuple[Callable[[], bytes], ...] = (
+    _kind_and_detail,
     _two_money_columns, _newest_first, _dollar_signs, _parentheses, _bank_employees_extract, _type_and_channel, _product_and_country, _lines_above, _semicolons, _check_number_column, _payee_and_category, _tabs, _method_and_status,
 )
 

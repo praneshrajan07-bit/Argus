@@ -915,7 +915,11 @@ class _Judge:
         return finding
 
     def _rows_as_named(self, claim: Claim, group: Group) -> _Finding:
-        findings = [self._rows_with(claim, group, meaning) for meaning in group.meanings]
+        # "Transfers" may be money moved from an app to a bank. In a file without any, nobody can have meant that.
+        meant = [m for m in group.meanings if not (len(m) == 1 and m[0].kind == "method" and m[0].value == frozenset({"cash_out"})) or self._select(m)[0]] or list(group.meanings)
+        if group.label == "bank transfer" and len(meant) > 1:
+            meant = meant[:1]  # the file has transfers to a bank, so these are they
+        findings = [self._rows_with(claim, group, meaning) for meaning in meant]
         counted = next((f for f in findings if f.truth and f.counted), None)
         if counted is not None:
             return counted
@@ -1872,7 +1876,11 @@ class _Judge:
             else:
                 conds = [(*base, *claim.scope.conds)]
             for wanted in conds:
-                if self._impossible(wanted):  # "wires out came to 97% of wires in": two sets, not a part and its whole
+                if percent > 100:  # "more than twice the payroll deposits": more than all of them can be no part of them
+                    wanted = wanted[len(base) :]
+                    if not wanted:
+                        return _UNKNOWN
+                elif self._impossible(wanted):  # "wires out came to 97% of wires in": two sets, not a part and its whole
                     ways = [next((c.value if c.kind == "way" else c.kind == "from" for c in side if c.kind == "way" or (c.kind in ("to", "from") and c.value.key != HOME)), None) for side in (base, wanted[len(base) :])]
                     if beside != [True] and ways != [True, False]:  # of what came in, so much went out: that is how people say it
                         return _UNKNOWN
@@ -2820,6 +2828,8 @@ class _Context:
         return chosen, sure, [u for u in unions if u.bit_count() > 1 or not several]
 
 
+_PARTIES = frozenset("senders companies people individuals parties recipients beneficiaries payees counterparties entities firms persons customers businesses originators remitters".split())
+_AS_IN_THE_RECORDS = frozenset("namely identified listed shown named in the records export statement file as".split())
 _THRESHOLD_WORDS = frozenset("reporting ctr currency transaction report federal bsa cash".split())
 
 
@@ -2829,6 +2839,11 @@ def _without_what_is_known(tokens: Sequence[Token]) -> list[Token]:
     "Below the $9,000 reporting threshold" and "at three branches: Eastgate and Millbrook" are not left out, because they are not so.
     """
     out = list(tokens)
+    for i in range(2, len(out)):  # nobody is a source of outgoing funds, or a recipient of incoming ones
+        wrong_way = {"source": ("outgoing", "outbound"), "sender": ("outgoing", "outbound"), "recipient": ("incoming", "inbound"), "beneficiary": ("incoming", "inbound"), "receiver": ("incoming", "inbound")}.get(out[i - 2].text, ())
+        if out[i - 1].text == "of" and out[i].text in wrong_way:
+            out[i] = replace(out[i], text=f"{out[i].text} the wrong way")
+            return out
     for i, token in enumerate(out):
         if token.kind == "M" and token.fact is not None:
             end = next((j for j in range(i + 1, min(i + 7, len(out))) if out[j].text not in _THRESHOLD_WORDS), len(out))
@@ -2839,20 +2854,74 @@ def _without_what_is_known(tokens: Sequence[Token]) -> list[Token]:
                 first = i - 1 if i and out[i - 1].text in ("the", "a") else i
                 return [*out[:first], token, *out[end + 1 :]]
     for i, token in enumerate(out):
-        if token.kind != "Q" or token.fact is None or i == 0 or out[i - 1].text not in ("at", "in"):
+        if token.kind != "Q" or token.fact is None or i == 0 or out[i - 1].text not in ("at", "in", "from", "to", "by"):
             continue
-        noun = next((j for j in range(i + 1, min(i + 4, len(out))) if out[j].text in ("branches", "locations", "offices")), None)
-        if noun is None or any(t.text not in ("different", "separate", "distinct", "bank") for t in out[i + 1 : noun]):
+        whose = ("branches", "locations", "offices") if out[i - 1].text in ("at", "in") else _PARTIES
+        noun = next((j for j in range(i + 1, min(i + 4, len(out))) if out[j].text in whose), None)
+        if noun is None or any(t.text not in ("different", "separate", "distinct", "bank", "other", "unrelated") for t in out[i + 1 : noun]) or noun + 1 >= len(out):
             continue
-        named = noun + 2 if noun + 1 < len(out) and out[noun + 1].text in (":", ",") else 0
-        named += 1 if named and named < len(out) and out[named].text == "namely" else 0
-        if not named or out[noun + 1].text == "," and out[named - 1].text != "namely":
+        named = noun + 2 if out[noun + 1].text in (":", ",") else 0
+        told = next((k for k in range(named, min(named + 7, len(out))) if out[k].text in ("namely", "as") and all(t.text in _AS_IN_THE_RECORDS for t in out[named : k + 1])), None) if named else None
+        named = told + 1 if told is not None else named
+        if not named or (out[noun + 1].text == "," and told is None):
             continue
         rest = [t.text for t in out[named:] if t.text != "."]
         listed = sum(1 for k, w in enumerate(rest) if w == "," or (w == "and" and rest[k - 1] != ",")) + 1
         if listed == int(token.fact.amount) and all(t.kind in ("w", "N", ",") for t in out[named:-1]):
             return [*out[:i], *out[named:]]
     return out
+
+
+_TIMES_AS_MUCH = {"twice": 200, "double": 200, "three": 300, "four": 400, "five": 500}
+
+
+def _times_as_much(tokens: list[Token]) -> list[Token]:
+    """ "The credits were more than twice the payroll deposits": more than 200 percent of them. "Credits came to $9 and debits to $8": debits came to $8."""
+    text = [t.text for t in tokens]
+    for i in range(1, len(tokens) - 2):
+        if text[i] not in _TIMES_AS_MUCH or text[i - 1] not in ("than", "to", "were", "was", "about", "roughly"):
+            continue
+        end = i + 2 if text[i + 1] == "times" else i + 1
+        if text[i] in ("three", "four", "five") and end == i + 1:
+            continue
+        while end < len(tokens) and text[end] in ("the", "amount", "sum", "total", "value", "of", "as", "much"):
+            end += 1
+        verb = next((k for k in range(i - 1, max(-1, i - 6), -1) if text[k] in ("were", "was", "totaled", "came", "amounted", "equaled")), None)
+        if verb is None or end >= len(tokens) or tokens[end].kind not in ("w", "N"):
+            return tokens
+        limit = [t for t in tokens[verb + 1 : i] if t.text not in ("to", "for")]
+        rate = Token("R", f"{_TIMES_AS_MUCH[text[i]]} percent", tokens[i].start, tokens[end - 1].end, fact=Fact("PERCENT", tokens[i].start, tokens[end - 1].end, amount=Decimal(_TIMES_AS_MUCH[text[i]])))
+        return [*tokens[:verb], replace(tokens[verb], text="were"), *limit, rate, Token("w", "of", rate.end, rate.end), *tokens[end:]]
+    for i in range(3, len(tokens) - 3):  # "Credits came to $18,709 and debits to $16,463"
+        if text[i] == "and" and tokens[i - 1].kind == "M" and text[i - 2] == "to" and text[i - 3] in ("came", "amounted"):
+            to = next((k for k in range(i + 2, min(i + 5, len(tokens) - 1)) if text[k] == "to"), None)
+            if to is not None and text[to - 1] not in ("came", "amounted") and tokens[to + 1].kind == "M" and all(t.kind == "w" for t in tokens[i + 1 : to]):
+                return [*tokens[:to], replace(tokens[i - 3], start=tokens[to].start, end=tokens[to].start), *tokens[to:]]
+    return tokens
+
+
+def _came_from(tokens: list[Token]) -> list[Token]:
+    """ "The wires were sent by Castlebray, Ostrova and Thornquist": they came from them."""
+    for i in range(1, len(tokens) - 3):
+        if tokens[i].text in ("was", "were") and tokens[i + 1].text in ("sent", "wired", "originated") and tokens[i + 2].text == "by" and tokens[i + 3].kind == "N" and (name := tokens[i + 3].name) is not None and name.key != HOME and not name.place:
+            return [*tokens[:i], replace(tokens[i], text="came", end=tokens[i + 1].end), replace(tokens[i + 2], text="from"), *tokens[i + 3 :]]
+    return tokens
+
+
+def _share_in_full(tokens: list[Token]) -> list[Token]:
+    """ "Sable Reef accounted for 71 percent of all incoming wires": the wires from Sable Reef did."""
+    if len(tokens) < 7 or tokens[0].kind != "N" or tokens[0].name is None or tokens[0].name.key == HOME or [t.text for t in tokens[1:3]] != ["accounted", "for"]:
+        return tokens
+    share = next((k for k in range(3, 6) if tokens[k].kind == "R"), None)
+    if share is None or tokens[share + 1].text != "of":
+        return tokens
+    first = share + 3 if tokens[share + 2].text in ("all", "the") else share + 2
+    sets = [t for t in tokens[first:] if t.kind != "."]
+    if not 1 < len(sets) <= 4 or sets[0].text not in ("incoming", "inbound", "outgoing", "outbound") or any(t.kind != "w" for t in sets):
+        return tokens
+    at = tokens[0].start
+    lead = [replace(t, start=at, end=at) for t in sets]
+    return [*lead, Token("w", "from" if sets[0].text in ("incoming", "inbound") else "to", at, at), *tokens]
 
 
 def _in_full(tokens: Sequence[Token]) -> list[Token]:
@@ -3134,7 +3203,7 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
         if records is None or judge is None:
             results.append(_without_records(reading, body, problems))
             continue
-        tokens = _in_full(_without_what_is_known(tokenize(flat, piece.start, piece.end, facts, records)))
+        tokens = _in_full(_came_from(_times_as_much(_share_in_full(_without_what_is_known(tokenize(flat, piece.start, piece.end, facts, records))))))
         under = lead if piece.item and lead is not None and piece.lead == lead[0] else None
         parser = Parser(tokens, printed=records.printed, home_known=records.home_known, pronoun_safe=pronoun_safe, memo_words=records.memo_words, inherited=under[1] if under else None, period=under[2] if under else None,
                         account_words=records.account_words)
@@ -3155,6 +3224,8 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
                         verdict = _from_before(judge, own_judge, tokens, parser, piece, around, block) or verdict
                 elif _only_an_amount(judge, verdict):
                     verdict = _open(verdict, "The sentence does not say which transactions the amount is about.")
+                if verdict.status == "CONTRADICTS" and any(t.text in ("fees", "fee") for t in tokens) and not any(g.label.endswith("fee") for g in _groups_of(verdict.claims)) and "fee" not in {k for c in verdict.claims for x in _every_cond(c) if x.kind == "method" for k in x.value}:
+                    verdict = _open(verdict, "I could not work out which fees this means. Please compare it by hand.")  # "$155.40 in fees" was taken for a payment
                 if verdict.status == "CONTRADICTS" and not pronoun_safe and _SOME_FIRM.search(flat, piece.start, piece.end):
                     verdict = _open(verdict, "The company meant here may be the one named before, and not the customer.")
             if remembered is None:

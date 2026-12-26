@@ -4536,6 +4536,30 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
         replacement='                        if False and any(c.kind == "rel"',
         fast_tests=("tests/test_report_context.py::test_the_date_in_an_opening_belongs_to_what_the_opening_tells",),
     ),
+    ComplianceMutant(
+        mutant_id="M474",
+        module="argus_verify.adapters.statement",
+        description="Leave the name beside a bare description unread",
+        target='        if beside and not other_side and not has_parties and _ONLY_A_KIND.fullmatch(description):',
+        replacement='        if False:',
+        fast_tests=("tests/test_statement_layouts.py::test_the_layout_changes_no_answer",),
+    ),
+    ComplianceMutant(
+        mutant_id="M475",
+        module="argus_verify.adapters.statement",
+        description="Take the app's own balance for the receiver",
+        target='                       "target_account_id": party(cell(row, "to") or bank or other,',
+        replacement='                       "target_account_id": party(cell(row, "to") or cell(row, "side") or other,',
+        fast_tests=("tests/test_report_context.py::test_the_bank_of_a_transfer_is_not_the_apps_own_balance",),
+    ),
+    ComplianceMutant(
+        mutant_id="M476",
+        module="argus_verify.report_check",
+        description="Confirm a source of outgoing funds",
+        target='        if out[i - 1].text == "of" and out[i].text in wrong_way:',
+        replacement='        if False:',
+        fast_tests=("tests/test_report_context.py::test_nobody_is_a_source_of_outgoing_funds",),
+    ),
 )
 
 _WORKER_SCRIPT = r"""

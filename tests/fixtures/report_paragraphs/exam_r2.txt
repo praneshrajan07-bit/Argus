@@ -1,0 +1,72 @@
+T|Six incoming wires were credited to the account between August 3 and October 5, 2022.
+T|They totaled $101,000.00 and came from three different senders.
+F|The largest was a $22,000.00 wire from Dorian Paxwell.
+U|None of the senders has any apparent connection to the car detailing business.
+
+T|On August 3, 2022, the account received a wire of $15,000.00 from Marisol Tennant.
+T|Over the next two days, a total of $15,000.00 was withdrawn in cash at the Riverside and Eastgate branches.
+T|The larger of the two withdrawals was $9,000.00.
+F|Tennant sent only two wires to the account during the entire review period.
+
+T|Dorian Paxwell wired $22,000.00 to the company on August 12, 2022.
+T|Three days later, $9,000.00 was withdrawn in cash at the Riverside branch.
+F|On August 16, another $8,500.00 was taken out at the same branch.
+U|According to the teller, the customer was accompanied by an unidentified man on both occasions.
+
+T|Four teller cash withdrawals were made in August 2022.
+F|They totaled $78,500.00.
+T|Over the review period as a whole, there were nine teller cash withdrawals.
+
+T|Two wires arrived on September 2, 2022, one from Marisol Tennant and one from Dorian Paxwell.
+T|Together they came to $23,000.00.
+F|Teller withdrawals of $9,500.00 and $9,000.00 followed on September 6 and September 7, both at the Eastgate branch.
+
+T|Hollis Carraday sent $31,000.00 to the account by wire on September 27, 2022.
+T|The next day, $8,000.00 was withdrawn in cash at the Northfield branch.
+U|Carraday told the sending bank that the money was a loan to a friend.
+T|Carraday sent no other wires to the account during the review period.
+
+T|The company wired $12,000.00 to Larkmoor Holdings LLC on September 30, 2022.
+F|A second wire to the same firm, in the amount of $9,000.00, went out on October 25.
+T|The company sent only two outgoing wires during the review period.
+U|Larkmoor Holdings LLC is controlled by a business partner of the account owner.
+
+T|Three incoming wires were credited in September 2022.
+F|They amounted to $101,000.00.
+F|All of the wires received during the review period arrived in that month.
+
+T|On August 19, 2022, the customer deposited $2,000.00 in cash at the Eastgate branch.
+T|The customer made only three cash deposits during the whole review period.
+F|All three of them were made at Eastgate.
+U|The cash probably came from walk-in customers of the detailing shop.
+
+T|Check 2207, which was paid on August 24, 2022, was written for $1,875.00.
+T|Checks 2208 and 2209 were for the same amount.
+F|The three checks together came to $5,265.00.
+U|They were issued to the landlord of the company's garage.
+
+T|In October 2022, the only incoming wire was one of $10,000.00 from Marisol Tennant.
+T|One day after it was credited, $9,000.00 was withdrawn in cash at the Eastgate branch.
+F|In total, Tennant wired $30,000.00 into the account during the review period.
+
+T|The company's debit card was used at the Palisade Hotel on October 11, 2022, for a charge of $1,146.20.
+T|This was the largest card purchase of the entire review period.
+U|The stay served no business purpose.
+
+T|The account shows two ATM withdrawals during the review period, each for $500.00.
+F|Both of them were made in September 2022.
+U|Camera footage from the machine shows a person other than the account owner.
+
+T|Between September 28 and September 30, 2022, two teller cash withdrawals and one outgoing wire were posted.
+F|Together, these three debits totaled $17,500.00.
+F|The larger of the two withdrawals was made at the Northfield branch.
+T|No teller cash withdrawal during the review period was larger than $9,500.00.
+
+T|Two transfers were also made to a checking account ending in 8802.
+F|The first of these, on August 30, 2022, was for $2,250.00.
+U|The receiving account belongs to the owner's wife.
+
+T|Of the nine teller cash withdrawals made during the review period, four took place at the Riverside branch.
+F|Those four amounted to $24,500.00.
+T|The Northfield branch was used for two of the nine, on September 7 and September 28, 2022.
+U|When asked, the customer said that the cash was needed to pay day laborers.
