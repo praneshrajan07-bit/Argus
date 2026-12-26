@@ -21,7 +21,7 @@ from .ir_types import (
     ReversalClearanceBinding,
     compute_claim_ir_compilation_proof,
 )
-from .ledger import CanonicalLedger
+from .ledger import CanonicalLedger, TransactionRecord, is_cash
 from .proposer import (
     AgentDelegation,
     AnalystInterpretation,
@@ -135,6 +135,20 @@ def _validate_reversal_clearance_binding(
     return pairs
 
 
+def _transactions(count: int) -> str:
+    return "1 transaction" if count == 1 else f"{count} transactions"
+
+
+def _say_what_happened(tx: TransactionRecord, currency: str, amount: str) -> str:
+    """One transaction as a person would say it. Cash has no sender or no receiver, so nobody "transferred" it."""
+    how = " in cash" if is_cash(tx) else ""
+    if tx.source_account_id is None:
+        return f"{currency} {amount} was deposited{how} into {tx.target_account_id} ({tx.id})"
+    if tx.target_account_id is None:
+        return f"{currency} {amount} was withdrawn{how} from {tx.source_account_id} ({tx.id})"
+    return f"{tx.source_account_id} transferred {currency} {amount} to {tx.target_account_id} ({tx.id})"
+
+
 def compile_claim_ir_to_claims(ir: ClaimIR, ledger: CanonicalLedger) -> list[FactualClaim]:
     """Compile verified ClaimIR bindings into exact structured FactualClaim objects."""
     claims: list[FactualClaim] = []
@@ -151,7 +165,7 @@ def compile_claim_ir_to_claims(ir: ClaimIR, ledger: CanonicalLedger) -> list[Fac
                 SumByCurrencyClaim(
                     claim_id=cid,
                     section=agg.section,
-                    statement=f"Eligible {agg.currency} activity totals {tot_str} across {len(amts)} event(s).",
+                    statement=f"Activity totaling {agg.currency} {tot_str} across {_transactions(len(amts))}.",
                     cited_event_ids=list(agg.event_ids),
                     currency=agg.currency,
                     claimed_total=tot_str,
@@ -166,7 +180,7 @@ def compile_claim_ir_to_claims(ir: ClaimIR, ledger: CanonicalLedger) -> list[Fac
                 CountEventsClaim(
                     claim_id=cid,
                     section=agg.section,
-                    statement=f"Verified {len(agg.event_ids)} eligible posted ledger event(s).",
+                    statement=f"{_transactions(len(agg.event_ids))} {'was' if len(agg.event_ids) == 1 else 'were'} posted.",
                     cited_event_ids=list(agg.event_ids),
                     claimed_count=len(agg.event_ids),
                 )
@@ -373,9 +387,9 @@ def compile_claim_ir_to_sections(
                 "total": tot_str,
             })
             sec_chunks[agg.section].append((
-                "Verified net activity totaling ",
+                "Activity totaling ",
                 rendered,
-                f" across {len(amts)} eligible posted event(s).",
+                f" across {_transactions(len(amts))}.",
                 "claim_ir_sum",
                 agg.binding_id,
                 digest,
@@ -384,9 +398,9 @@ def compile_claim_ir_to_sections(
             rendered = str(len(agg.event_ids))
             digest = canonical_digest({"binding_id": agg.binding_id, "count": len(agg.event_ids)})
             sec_chunks[agg.section].append((
-                "Observed ",
+                "",
                 rendered,
-                " eligible posted transactions.",
+                " transaction was posted." if rendered == "1" else " transactions were posted.",
                 "claim_ir_count",
                 agg.binding_id,
                 digest,
@@ -412,9 +426,7 @@ def compile_claim_ir_to_sections(
         all_bound_eids.add(leg.event_id)
         cur, net_amt = _leg_currency_and_net_amount(ledger, leg.event_id, use_counter_leg=leg.use_counter_leg)
         tx = ledger.transactions[leg.event_id]
-        src_desc = tx.source_account_id or "EXTERNAL_CASH"
-        dst_desc = tx.target_account_id or "EXTERNAL_CASH"
-        rendered = f"{src_desc} transferred {cur} {decimal_string(net_amt)} to {dst_desc} ({tx.id})"
+        rendered = _say_what_happened(tx, cur, decimal_string(net_amt))
         digest = canonical_digest({
             "binding_id": leg.binding_id,
             "event_id": tx.id,

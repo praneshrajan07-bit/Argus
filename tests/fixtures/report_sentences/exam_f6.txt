@@ -1,0 +1,45 @@
+F|Gullhaven Charters Inc paid the company $4,125.75 by ACH on February 9, 2022.
+U|When the account was opened, the company stated that its annual sales were about $250,000.00.
+T|A cash withdrawal of $5,000.00 was made at the Wharf Road branch on March 8, 2022.
+F|The export lists Mirabeck Consulting Ltd, which sent two wires to the account, as located in the United Arab Emirates.
+F|No wires were sent to Belisar Shipping SA after February 3, 2022.
+T|Outgoing wires ranged in size from $14,500.00 to $63,800.00.
+T|Rent checks of $2,640.00 each were paid to Quarrington Properties on February 17 and March 17, 2022.
+U|The invoices cited in the wires from Solvane Trading FZE were fabricated.
+T|Vantreight Marine Supply Inc received four wires totaling $276,150.00 from Solvane Trading FZE in the United Arab Emirates between January 10 and March 14, 2022.
+U|The $30,000.00 sent to Belisar Shipping SA on February 16, 2022 was forwarded to a bank in Switzerland the following week.
+T|Mirabeck Consulting Ltd of Cyprus wired $15,000.00 to the account on February 2, 2022 and a further $28,300.00 on March 2, 2022.
+U|The $233,700.00 wired to Orrin Pacific Ltd was payment for marine engines that were never shipped.
+U|Orrin Pacific Ltd and Belisar Shipping SA share the same director.
+U|An earlier report covering $112,000.00 in similar wire activity by the company was filed in September 2021.
+F|On February 3, 2022, the company wired $14,500.00 to Orrin Pacific Ltd.
+T|Tidewell Payroll Services was paid $3,215.40 by ACH on six occasions, for a total of $19,292.40.
+T|The company sent eight outgoing wires totaling $314,700.00 over the period covered by the export.
+T|Two checks from Crestmoor Boatyard LLC were deposited, one for $6,780.00 on January 19, 2022 and one for $8,900.00 on March 22, 2022.
+F|Mirabeck Consulting Ltd sent three wires to the company between February 2 and March 2, 2022.
+T|Three checks deposited into the account together came to $19,805.75.
+F|The three wires to Belisar Shipping SA averaged $28,500.00.
+T|Belisar Shipping SA in Panama was sent three wires amounting to $81,000.00.
+U|The company's owner told the relationship manager that the $5,000.00 withdrawn on March 8, 2022 was for dock repairs.
+F|Solvane Trading FZE wired $72,250.00 to the company on January 27, 2022.
+T|All eight outgoing wires went to recipients in Hong Kong or Panama.
+U|The funds received from Mirabeck Consulting Ltd originated with a sanctioned individual.
+T|Within two days of the $91,000.00 credit on February 14, 2022, the company had wired out $90,000.00 in two transfers.
+T|Wire transfers made up roughly 94 percent of the money credited to the account.
+F|More than half of the money the company sent out by wire went to Belisar Shipping SA.
+T|The largest single credit to the account was a $91,000.00 wire from Solvane Trading FZE on February 14, 2022.
+F|The company received a $27,900.00 wire from Orrin Pacific Ltd on March 4, 2022.
+T|In January 2022, wires out of the account came to $118,500.00.
+F|The four wires from Solvane Trading FZE ranged from $48,500.00 to $72,250.00.
+F|The $5,000.00 cash withdrawal took place after the company received $64,400.00 from Solvane Trading FZE in March 2022.
+F|Six incoming wires brought a total of $329,450.00 into the account.
+F|The first payment to Tidewell Payroll Services was made on January 21, 2022.
+T|Total debits of $344,272.40 exceeded total credits of $339,255.75.
+T|On January 25, 2022, two wires left the account: $35,000.00 to Orrin Pacific Ltd and $36,500.00 to Belisar Shipping SA.
+T|The company sent $63,800.00 to Orrin Pacific Ltd on March 15, 2022, the day after Solvane Trading FZE wired in $64,400.00.
+T|Orrin Pacific Ltd was the largest recipient of funds, collecting $233,700.00 in five wires.
+U|The company employs only two people and runs no vessels of its own.
+F|The two checks paid to Quarrington Properties added up to $5,820.00.
+U|Solvane Trading FZE has no website and appears to be a shell company.
+T|On January 11, 2022, one day after receiving $48,500.00 from Solvane Trading FZE, the company wired $47,000.00 to Orrin Pacific Ltd in Hong Kong.
+F|In February 2022, the company sent outgoing wires worth $94,500.00.

@@ -1,0 +1,45 @@
+T| The export shows no transfers received from Hong Kong or the United Arab Emirates.
+T| From March 1, 2021 through April 20, 2021, Calloway Ridge Trading LLC sent five wires totaling $212,000 to Jade Meridian Ltd in Hong Kong.
+T| The largest transfer was the $90,000.00 received from Orchard Lane Capital LLC.
+T| Approximately $340,000 was sent to beneficiaries in Hong Kong and the UAE.
+F| Three ACH payments of $3,200 each were made to Samuel Okonjo.
+U| The activity is indicative of trade-based money laundering.
+F| The $90,000 received on March 22, 2021 was the only transfer that day.
+F| On April 12, 2021, Orchard Lane Capital LLC sent $55,000 to Calloway Ridge by ACH.
+T| Samuel Okonjo was the only payee of Calloway Ridge located in the United States.
+F| Over the period Calloway Ridge took in more U.S. dollars than it paid out.
+F| The Orchard Lane wires were all for the same amount.
+T| Every wire sent by Calloway Ridge went to a beneficiary outside the United States.
+F| On 6 April 2021, $10,500 was wired to Al Safwa General Trading FZE.
+F| Both of Tobias Renner's wires were sent in U.S. dollars.
+F| No funds were sent abroad in April 2021.
+T| The wires to Jade Meridian averaged $42,400 and ranged from $10,500 to $72,500.
+T| On 1 March 2021, less than six hours after $75,000 came in from Orchard Lane Capital, $72,500 was wired to Jade Meridian.
+F| Calloway Ridge Trading LLC sent six wires to Jade Meridian Ltd totaling $212,000.
+U| Calloway Ridge did not respond to three requests for information.
+U| The $90,000 received from Orchard Lane on March 22, 2021 was a loan from its owner.
+T| Incoming transfers in April 2021 consisted of EUR 9,850 from Tobias Renner, $55,000 from Orchard Lane Capital and $27,300 from Blue Quarry Supplies.
+U| Open source searches found no evidence that Al Safwa General Trading FZE has a physical office.
+F| $72,500 was wired to Jade Meridian two days after the $75,000 from Orchard Lane Capital was received.
+T| Blue Quarry Supplies Inc sent ACH payments of $41,250 on 03/15/2021 and $27,300 on 04/19/2021, or $68,550 in all.
+T| On 8 March 2021 sixty thousand dollars was received from Orchard Lane Capital LLC and $58,000 was sent on to Jade Meridian Ltd the same day.
+T| In April, Jade Meridian received just two wires, on 04/06/2021 and 04/20/2021, totaling $36,500.
+U| Al Safwa General Trading FZE was wired $128,400 for gold that was never shipped.
+F| Al Safwa General Trading FZE received $182,400 over the course of three wires.
+T| On March 22, 2021, Calloway Ridge received $90,000 from Orchard Lane and, within the hour, sent $45,000 to Jade Meridian and $43,500 to Al Safwa General Trading FZE.
+U| Orchard Lane Capital LLC and Calloway Ridge Trading LLC share the same registered agent.
+U| The invoices provided for the Jade Meridian payments describe LED lighting, which does not match the company's stated line of business.
+T| Calloway Ridge received four domestic wires from Orchard Lane Capital LLC (03/01/2021, 03/08/2021, 03/22/2021 and 04/12/2021) totaling $280,000.00.
+T| Of the 19 transfers, 11 were sent by Calloway Ridge Trading LLC and eight were received by it.
+T| A single payment of eight thousand seven hundred fifty dollars was wired to Marisol Etcheverry in Uruguay on April 12, 2021.
+T| Al Safwa General Trading FZE, located in the United Arab Emirates, was paid three times: $40,000, $43,500 and $44,900.
+F| The smallest payment made by Calloway Ridge was the $8,750 wire to Marisol Etcheverry.
+U| Jade Meridian forwarded most of the $212,000 to an account in Singapore.
+F| Jade Meridian Ltd wired $58,000 to Calloway Ridge on March 8, 2021.
+U| Tobias Renner told the company that the EUR 12,400 was for a vintage motorcycle.
+F| The three wires to Al Safwa General Trading FZE were sent to Hong Kong.
+T| Samuel Okonjo received $3,200 by ACH on March 10, 2021, and the same amount again on March 29.
+U| Samuel Okonjo, who was paid $3,200 on March 10 and March 29, 2021, is the nephew of the managing member.
+T| Tobias Renner sent two euro wires from Germany, EUR 12,400 on March 4 and EUR 9,850 on April 5, 2021.
+T| $40,000 was wired to Al Safwa on March 16, 2021, the day after $41,250 was received from Blue Quarry Supplies.
+F| Blue Quarry Supplies sent $27,300 in March 2021 and $41,250 in April 2021.

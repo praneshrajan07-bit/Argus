@@ -1,0 +1,29 @@
+F|All of the cash was withdrawn at Wexcombe.
+F|The cash was withdrawn from ATMs.
+F|Each check deposit was followed by a cash withdrawal the next day.
+F|Cash withdrawals of $15,000 and $12,000 were followed by a $28,400 check deposit.
+F|The balance rose to $4,854.75 on October 14, 2022.
+F|The first cash withdrawal, of $12,000, was made on September 8, 2022.
+F|Checks 2201 and 2202 were paid to Marisol Trevanion.
+F|Harrowgate Builders LLC deposited three checks, the largest first.
+F|Four checks were paid, each to a different person.
+F|The cash was withdrawn at three branches, with $110,000 taken out at Wexcombe, $23,000 at Pell Harbor and $69,000 at Dunmere Road.
+F|Four checks were paid from the account, two to Leopold Sandiford for $3,400 each and two to Marisol Trevanion for $2,150 each.
+T|Four checks were paid from the account, two to Leopold Sandiford for $2,150 each and two to Marisol Trevanion for $3,400 each.
+F|On October 24, 2022, an ACH debit of $1,875.50 to Tallowfield Equipment Rental left the account overdrawn by $455.75.
+F|On October 18, 2022, a check for $3,400.00 left the account overdrawn by $1,454.75.
+F|An overdraft fee of $35 posted on October 24, 2022 and took the balance to $455.75.
+F|The balance peaked at $57,354.75 on October 12, 2022, and one day later it had fallen to $4,854.75.
+F|The balance peaked at $57,354.75 on October 12, 2022, and two days later it had risen to $4,854.75.
+F|On October 13 and October 14, 2022, a total of $52,500 in cash was withdrawn at one branch.
+F|On October 12 and October 13, 2022, a total of $52,500 in cash was withdrawn.
+F|Credits to the account consisted of six check deposits and one incoming wire.
+F|Credits to the account consisted of five check deposits.
+F|The only check to clear during the period was check 2201.
+F|Each of the five check deposits was followed by a cash withdrawal within one day.
+F|Two ACH debits to Tallowfield Equipment Rental, each for $1,875.50, were posted on the same day.
+F|Eleven cash withdrawals, all of them made at an ATM, removed $202,000 from the account.
+F|Cash withdrawals were equal to approximately 85 percent of all money credited to the account.
+U|By June 14, 2024, the account was overdrawn.
+F|On October 26, 2022, the account was overdrawn.
+T|On October 24, 2022, the account was overdrawn.

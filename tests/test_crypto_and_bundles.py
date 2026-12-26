@@ -30,6 +30,8 @@ from argus_verify.proposer import (
     SumByCurrencyClaim,
 )
 
+from .proven_text import with_proven_text
+
 
 def _csv_bytes(kind: str, rows: list[dict[str, str]], extra_cols: tuple[str, ...] = ()) -> bytes:
     cols = list(REQUIRED_HEADERS[kind]) + list(extra_cols)
@@ -59,12 +61,12 @@ def _sample_csvs_and_proposal() -> tuple[dict[str, bytes], CanonicalLedger, Prop
         ]),
         "transactions": _csv_bytes("transactions", [
             {"id": "TX-001", "event_type": "TRANSFER", "source_account_id": "ACCT-1", "target_account_id": "ACCT-2",
-             "amount": "9500.25", "currency": "USD", "event_at": "2025-01-02T10:00:00Z",
+             "amount": "9500.25", "payment_format": "Cash", "currency": "USD", "event_at": "2025-01-02T10:00:00Z",
              "posted_at": "2025-01-02T10:00:00Z", "related_event_id": ""},
             {"id": "TX-002", "event_type": "TRANSFER", "source_account_id": "ACCT-1", "target_account_id": "ACCT-2",
-             "amount": "9500.00", "currency": "USD", "event_at": "2025-01-02T11:00:00Z",
+             "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2025-01-02T11:00:00Z",
              "posted_at": "2025-01-02T11:00:00Z", "related_event_id": ""},
-        ]),
+        ], extra_cols=("payment_format",)),
     }
     ledger = load_canonical_csv_bytes(raw_files, "bank_prod")
     proposal = ProposedInvestigation(
@@ -129,7 +131,7 @@ def test_signed_bundle_forged_digest_rejected_and_tipping_off_receipt_redacted(t
     compiler = Ed25519Signer.generate()
     reviewer = Ed25519Signer.generate()
 
-    bundle = compile_signed_bundle(proposal, ledger, compiler, include_fincen_xml=True)
+    bundle = compile_signed_bundle(with_proven_text(proposal, ledger), ledger, compiler, include_fincen_xml=True)
 
     # Tipping-off audit receipt MUST NOT contain PII, subject names, amounts, or SAR existence confirmation
     receipt_json = bundle.audit_receipt_bytes.decode("utf-8")
@@ -238,21 +240,21 @@ def test_bundle_id_is_deterministic_rfc9562_uuid7_and_additive_csv_source_audit_
             "transactions",
             [
                 {"id": "TX-001", "event_type": "TRANSFER", "source_account_id": "ACCT-1", "target_account_id": "ACCT-2",
-                 "amount": "9500.25", "currency": "USD", "event_at": "2025-01-02T10:00:00Z",
+                 "amount": "9500.25", "payment_format": "Cash", "currency": "USD", "event_at": "2025-01-02T10:00:00Z",
                  "posted_at": "2025-01-02T10:00:00Z", "related_event_id": "", "uetr_v2": "u-1"},
                 {"id": "TX-002", "event_type": "TRANSFER", "source_account_id": "ACCT-1", "target_account_id": "ACCT-2",
-                 "amount": "9500.00", "currency": "USD", "event_at": "2025-01-02T11:00:00Z",
+                 "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2025-01-02T11:00:00Z",
                  "posted_at": "2025-01-02T11:00:00Z", "related_event_id": "", "uetr_v2": "u-2"},
             ],
-            extra_cols=("uetr_v2",),
+            extra_cols=("uetr_v2", "payment_format"),
         ),
     }
     ledger = load_canonical_csv_bytes(raw_files, "bank_prod")
     _, _, proposal = _sample_csvs_and_proposal()
     compiler = Ed25519Signer.generate()
 
-    b1 = compile_signed_bundle(proposal, ledger, compiler, compiled_at_utc="2026-11-25T15:00:00Z")
-    b2 = compile_signed_bundle(proposal, ledger, compiler, compiled_at_utc="2026-11-25T15:00:00Z")
+    b1 = compile_signed_bundle(with_proven_text(proposal, ledger), ledger, compiler, compiled_at_utc="2026-11-25T15:00:00Z")
+    b2 = compile_signed_bundle(with_proven_text(proposal, ledger), ledger, compiler, compiled_at_utc="2026-11-25T15:00:00Z")
     assert b1.bundle_id == b2.bundle_id
     parsed_uuid = uuid.UUID(b1.bundle_id)
     assert parsed_uuid.version == 7
@@ -343,7 +345,7 @@ def test_dual_leg_cross_currency_fx_csv_bundle_and_source_dir_provenance(tmp_pat
         ),
     )
     compiler = Ed25519Signer.generate()
-    bundle = compile_signed_bundle(proposal, ledger, compiler, include_fincen_xml=True)
+    bundle = compile_signed_bundle(with_proven_text(proposal, ledger), ledger, compiler, include_fincen_xml=True)
     src_dir = tmp_path / "fx_csv_sources"
     src_dir.mkdir()
     for sf in ledger.source_files:

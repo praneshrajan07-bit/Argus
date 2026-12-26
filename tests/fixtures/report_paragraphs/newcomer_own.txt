@@ -1,0 +1,32 @@
+T|On March 12 the customer wired $27,500 to Corvane Trading.
+F|In total the customer wired $27,500 to Corvane Trading.
+
+T|On March 12 the customer wired $27,500 to Corvane Trading.
+F|This was the only wire to Corvane Trading.
+
+T|On April 21 the customer deposited $4,300 in cash.
+F|The customer made only one cash deposit.
+
+T|On April 21 the customer deposited $4,300 in cash.
+F|More than 90 percent of all deposits were cash.
+
+T|On March 16 Ostrander Kitchens paid $2,175.50 to Larkmoor.
+F|Ostrander Kitchens made only one payment to the customer.
+
+T|On April 9 the account received a wire of $41,000.
+F|There was only one deposit to the account in the whole period.
+
+T|Between March 9 and March 20 the customer deposited cash on six days.
+F|The total of all cash deposits was $56,800.
+
+T|In March 2026 the customer made six cash deposits.
+F|Every deposit was made in cash.
+
+T|On April 22 the customer wired $7,500 to Idris Maundrell.
+F|More than 90 percent of all outgoing wires went to Idris Maundrell.
+
+T|On March 23 the customer wired $28,000 to Corvane Trading.
+F|The customer never wired more than $28,000.
+
+T|On April 7 the customer deposited $9,150 in cash at the Quarry Road branch.
+F|All cash deposits were made at the Quarry Road branch.

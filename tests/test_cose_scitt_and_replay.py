@@ -102,6 +102,8 @@ from argus_verify.transparency import (
 from argus_verify.verifier import VerificationPolicy
 from benchmarks.amlworld_benchmark import build_clean_proposal
 
+from .proven_text import with_proven_text
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 requires_smt = pytest.mark.skipif(not is_smt_available(), reason="z3-solver not installed")
@@ -189,15 +191,15 @@ def _structuring_ledger() -> CanonicalLedger:
         transactions=[
             {
                 "id": "TX-STR-1", "event_type": "TRANSFER", "source_account_id": "ACCT-S1", "target_account_id": "ACCT-S2",
-                "amount": "9500.00", "currency": "USD", "event_at": "2026-05-01T10:00:00Z", "posted_at": "2026-05-01T10:00:00Z",
+                "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-05-01T10:00:00Z", "posted_at": "2026-05-01T10:00:00Z",
             },
             {
                 "id": "TX-STR-2", "event_type": "TRANSFER", "source_account_id": "ACCT-S1", "target_account_id": "ACCT-S2",
-                "amount": "9600.00", "currency": "USD", "event_at": "2026-05-01T12:00:00Z", "posted_at": "2026-05-01T12:00:00Z",
+                "amount": "9600.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-05-01T12:00:00Z", "posted_at": "2026-05-01T12:00:00Z",
             },
             {
                 "id": "TX-STR-3", "event_type": "TRANSFER", "source_account_id": "ACCT-S1", "target_account_id": "ACCT-S2",
-                "amount": "9400.00", "currency": "USD", "event_at": "2026-05-01T14:00:00Z", "posted_at": "2026-05-01T14:00:00Z",
+                "amount": "9400.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-05-01T14:00:00Z", "posted_at": "2026-05-01T14:00:00Z",
             },
         ],
     )
@@ -212,7 +214,7 @@ def _compiled_policy_scitt_bundle(tmp_path: Path) -> tuple[Path, Any, Ed25519Sig
     tlog = TransparencyLog("layer3-test-log", log_signer)
     pack = amlworld_tuned_policy_pack()
     bundle = compile_signed_bundle(
-        prop,
+        with_proven_text(prop, case.ledger),
         case.ledger,
         compiler,
         policy=VerificationPolicy(bank_policy_pack=pack) if is_smt_available() else None,
@@ -237,7 +239,7 @@ def _build_policy_pinned_scitt_zip_for_4dep_offline(
     compiled_at = "2026-11-28T10:00:00Z"
 
     base = compile_signed_bundle(
-        prop,
+        with_proven_text(prop, case.ledger),
         case.ledger,
         compiler,
         policy=None,
@@ -886,7 +888,7 @@ def test_agent_delegation_synthetic_principal_attenuation_expiry_and_self_approv
         }
     )
     with pytest.raises(BundleError, match="Expired AgentDelegation|AGENT_DELEGATION_EXPIRED"):
-        compile_signed_bundle(expired, case.ledger, compiler, compiled_at_utc="2026-11-28T00:00:00Z")
+        compile_signed_bundle(with_proven_text(expired, case.ledger), case.ledger, compiler, compiled_at_utc="2026-11-28T00:00:00Z")
 
     active = prop.model_copy(
         update={
@@ -899,7 +901,7 @@ def test_agent_delegation_synthetic_principal_attenuation_expiry_and_self_approv
             )
         }
     )
-    bundle = compile_signed_bundle(active, case.ledger, compiler, compiled_at_utc="2026-11-28T00:00:00Z")
+    bundle = compile_signed_bundle(with_proven_text(active, case.ledger), case.ledger, compiler, compiled_at_utc="2026-11-28T00:00:00Z")
     assert bundle.manifest["case"]["agent_delegation"]["agent_id"] == "bretton-agent-07"
     assert "bretton-agent-07" in bundle.manifest["case"]["material_contributors"]
     with pytest.raises(BundleError):
@@ -1766,7 +1768,7 @@ def test_exploit_l3_9_4dep_offline_rejects_6000_dollar_ungrounded_defensive_sar(
         subject_id="E1",
         disposition="SAR_ESCALATION_DRAFT",
         classification="BSA_PRIVILEGED_SAR_DRAFT",
-        typologies=["STRUCTURING"],
+        typologies=["OTHER_SUSPICIOUS"],
         cited_event_ids=["TX6K"],
         cited_entity_ids=["E1", "E2"],
         cited_account_ids=["A1", "A2"],

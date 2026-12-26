@@ -264,6 +264,10 @@ def _cmd_demo(args: argparse.Namespace) -> int:
     return 0 if report.all_morphisms_passed else 1
 
 
+# A written report, or a file somebody may take for one: the report reader says what to do with a PDF.
+_REPORT_SUFFIXES = frozenset({".txt", ".text", ".md", ".docx", ".doc", ".rtf", ".odt", ".pdf"})
+
+
 def _resolve_positional_verify_target(args: argparse.Namespace) -> None:
     """Auto-route positional `argus verify <target>` to bundle, FinCEN XML, certificates, disclosure, or policy."""
     import json
@@ -271,6 +275,11 @@ def _resolve_positional_verify_target(args: argparse.Namespace) -> None:
 
     target = getattr(args, "target", None)
     if not target:
+        return
+    if Path(target).suffix.lower() in _REPORT_SUFFIXES:
+        if args.report:
+            raise ValueError("Give the report once: either as the file to verify or with --report")
+        args.report = target
         return
 
     explicit_conflict = any(
@@ -457,7 +466,7 @@ def _resolve_positional_verify_target(args: argparse.Namespace) -> None:
             "--disclosure-proof, --sql-cert, --settlement-anchor, --fbo-attestation, --override-fixture, "
             "--travel-rule, --314b-exchange, --federated-proof, or --agent-mandate"
         )
-    raise ValueError(f"Unsupported positional target extension {sfx!r}; specify an explicit verification flag")
+    raise ValueError(f"I do not know what to do with a {sfx!r} file. A report has to be .txt, .md or .docx; its records follow --ledger")
 
 
 class _VerifyModeHandlers:
@@ -717,16 +726,16 @@ class _VerifyModeHandlers:
     def goaml_xml(args: argparse.Namespace, fmt: str) -> int:
         from pathlib import Path
 
-        from .goaml_xml import validate_goaml_str_xml
+        from .goaml_xml import GOAML_DRAFT_NOTICE, validate_goaml_str_xml
 
         res_ga = validate_goaml_str_xml(Path(args.goaml_xml).read_bytes())
         _emit(
             res_ga.to_dict(),
             fmt=fmt,
             text_summary=(
-                f"GOAML 5.0 STR XML VALID (readiness={res_ga.filing_readiness})"
+                f"goAML draft: complete and well formed. {GOAML_DRAFT_NOTICE}"
                 if res_ga.valid
-                else f"GOAML 5.0 STR XML INVALID: {res_ga.errors[:3]}"
+                else f"goAML draft: not usable: {res_ga.errors[:3]}"
             ),
         )
         return 0 if res_ga.valid else 1
@@ -1147,16 +1156,19 @@ class _VerifyModeHandlers:
             if ctr_cert.status != "VERIFIED":
                 passed_all = False
         res_out["passed"] = passed_all
-        _emit(
-            res_out,
-            fmt=fmt,
-            text_summary=(
-                f"VERIFIED (disposition={proposal.disposition}, claims={res.claims_checked})"
-                if passed_all
-                else f"FAILED ({len(res.violations)} violation(s): {[v.code for v in res.violations]})"
-            ),
-        )
-        return 0 if passed_all else 1
+        res_out["outcome"] = "FAILED" if not passed_all else res.outcome
+        if not passed_all:
+            summary = f"FAILED ({len(res.violations)} violation(s): {[v.code for v in res.violations]})"
+        elif res.open_statements:
+            shown = "".join(f"\n  - {s.text.strip()[:200]}\n    {s.reason}" for s in res.open_statements[:20])
+            summary = (
+                f"NEEDS A PERSON: nothing in this draft contradicts the records, but they do not show {len(res.open_statements)} "
+                f"sentence{'' if len(res.open_statements) == 1 else 's'} (disposition={proposal.disposition}, claims={res.claims_checked}){shown}"
+            )
+        else:
+            summary = f"VERIFIED (disposition={proposal.disposition}, claims={res.claims_checked})"
+        _emit(res_out, fmt=fmt, text_summary=summary)
+        return 1 if not passed_all else 3 if res.open_statements else 0
 
     @staticmethod
     def bundle(args: argparse.Namespace, fmt: str) -> int:
@@ -1282,8 +1294,8 @@ class _VerifyModeHandlers:
                 ext_ga,
                 fmt=fmt,
                 text_summary=(
-                    f"GOAML 5.0 STR XML EXTRACTED: {ext_ga['out_xml_path']} "
-                    f"(readiness={ext_ga['filing_readiness']}, {ext_ga['currency_code_local']} {ext_ga['total_suspicious_amount']})"
+                    f"goAML draft written: {ext_ga['out_xml_path']} "
+                    f"({ext_ga['currency_code_local']} {ext_ga['total_suspicious_amount']}). {ext_ga['notice']}"
                 ),
             )
             return 0
@@ -2216,10 +2228,26 @@ _VERIFY_MODE_DISPATCH: tuple[tuple[str, Callable[[argparse.Namespace, str], int]
 )
 
 
+def _cmd_check_written_report(args: argparse.Namespace) -> int:
+    from .report_command import run
+
+    others = [flag for flag, value in (("--proposal", args.proposal), ("--claim-ir", args.claim_ir), ("--bundle", args.bundle), ("--seal", args.seal), ("--policy-pack", args.policy_pack)) if value]
+    if others:
+        raise ValueError(f"{others[0]} cannot go with a written report. Leave it out to check the report")
+    return run(args, args.format or "text")
+
+
 def _cmd_verify(args: argparse.Namespace) -> int:
 
-    fmt: str = args.format
+    if str(args.target or "").lower().endswith(".sealed.json"):
+        from .report_command import run_sealed
+
+        return run_sealed(str(args.target), args.format or "text")
     _resolve_positional_verify_target(args)
+    if args.report:
+        return _cmd_check_written_report(args)
+    args.format = args.format or "json"
+    fmt: str = args.format
     prove_settlement_mode = bool(getattr(args, "prove_settlement", None))
     approve_bundle_mode = bool(getattr(args, "approve_out", None))
     agent_mandate_mode = bool(getattr(args, "agent_mandate", None))
@@ -3453,12 +3481,19 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
 
 
 def _format_top_level_help() -> str:
+    from ._version import __version__
+
     verb_list = ",".join(VISIBLE_VERBS)
     lines = [
         f"usage: argus [-h] [-V] [--schema [TOPIC]] {{{verb_list}}} ...",
         "",
-        "argus-verify v2.8 - 7-Morphism Proof-Carrying AML Verification, Queue Completeness,",
-        "Anti-Rationalization Traces, OCC Form PS-01, goAML 5.0, Z3 Policy & RFC 9942 COSE SCITT CLI",
+        f"argus-verify {__version__} - check a suspicious activity report against the bank's records before you sign it:",
+        "",
+        "  argus verify report.docx --ledger statement.csv",
+        "",
+        "Every statement of the report comes back as wrong, agreeing with the records, or for a person to settle.",
+        "Also: 7-Morphism Proof-Carrying AML Verification, Queue Completeness, Anti-Rationalization Traces,",
+        "OCC Form PS-01, goAML 5.0, Z3 Policy & RFC 9942 COSE SCITT CLI",
         "",
         "positional arguments:",
         f"  {{{verb_list}}}",
@@ -3474,6 +3509,8 @@ def _format_top_level_help() -> str:
         "  --schema [TOPIC]      emit JSON schema (topics: presets, claim-ir, policy, mcp, or any verb)",
         "",
         "quick start:",
+        "  argus verify report.docx --ledger statement.csv   # is the report right? (Word or text, CSV or Excel)",
+        "  argus verify report.sealed.json                   # was a signed report changed since?",
         "  argus demo --workspace ./pilot               # run 6-Morphism demo & write 9 editable starter files",
         "  argus verify --ledger raw.csv --intake-map auto   # deterministic TMS intake conservation audit",
         "  argus verify case.zip --export-workpaper ./wp     # offline 7-domain HTML/md proof inspector",
@@ -3481,7 +3518,7 @@ def _format_top_level_help() -> str:
     return "\n".join(lines)
 
 
-_SCHEMA_TOPICS: tuple[str, ...] = ("presets", "claim-ir", "policy", "mcp", "queue", "ps01", "goaml")
+_SCHEMA_TOPICS: tuple[str, ...] = ("presets", "claim-ir", "policy", "mcp", "queue", "ps01", "goaml", "filing")
 
 
 def _build_tms_preset_specs_dict() -> dict[str, Any]:
@@ -3608,6 +3645,32 @@ def _build_cli_schema(verb: str | None = None, *, topic: str | None = None) -> d
                 "amla_sectors": sorted(AMLA_OBLIGED_SECTORS),
                 "usage": "argus verify <approved.zip> --goaml-config <goaml_entity.json> --extract-goaml-xml <str.xml>",
             }
+        if topic == "filing":
+            from .fincen_xml import (
+                DOCUMENT_CODES,
+                INSTITUTION_TYPE_CODES,
+                REGULATOR_CODES,
+                TAXPAYER_NUMBER_CODES,
+                sample_filing_details,
+            )
+
+            return {
+                "cli_schema_version": "argus-cli-schema-v2.0",
+                "package": "argus-verify",
+                "version": __version__,
+                "topic": "filing",
+                "about": (
+                    "What a bank has to state for a SAR filing and the transaction records do not hold. 'example' is complete: "
+                    "copy it, put in your own details and leave nothing invented. 'subjects' uses the subject's id in the records. "
+                    "What the bank does not know goes into 'unknown'; what is neither given nor named there keeps the file a draft."
+                ),
+                "example": sample_filing_details("Example Bank N.A.", "SUBJECT-ID"),
+                "regulators": sorted(REGULATOR_CODES),
+                "institution_types": sorted(INSTITUTION_TYPE_CODES),
+                "taxpayer_number_types": sorted(TAXPAYER_NUMBER_CODES),
+                "document_types": sorted(DOCUMENT_CODES),
+                "usage": "argus verify --ledger <records.csv> --claim-ir <ir.json> --filing-config <details.json> --seal <case.zip> --key <key.pem>",
+            }
         raise ValueError(
             f"Unknown --schema topic {topic!r}; choose from {', '.join((*_SCHEMA_TOPICS, *VISIBLE_VERBS))}"
         )
@@ -3694,6 +3757,8 @@ def _register_verify_subparser(sub: Any, argparse_mod: Any) -> None:
         help=_VERB_HELP["verify"],
         formatter_class=argparse_mod.RawDescriptionHelpFormatter,
         epilog=(
+            "check a report before you sign it:\n"
+            "  argus verify report.docx --ledger statement.csv\n\n"
             "common workflows:\n"
             "  1. Audit raw TMS CSV intake:    argus verify --ledger raw.csv --intake-map auto\n"
             "  2. Verify & seal SAR bundle:    argus verify --ledger raw.csv --intake-map unit21 --claim-ir ir.json --filing-config inst.json --seal case.zip --key c.pem\n"
@@ -3708,9 +3773,18 @@ def _register_verify_subparser(sub: Any, argparse_mod: Any) -> None:
         "target",
         nargs="?",
         default=None,
-        help="Optional file to auto-detect (.zip bundle, .xml FinCEN SAR, .yaml/.yml/.csv policy SOP, or .json cert/disclosure/policy)",
+        help="File to verify: a written report (.txt, .md, .docx, with --ledger for the records), a .zip bundle, .xml FinCEN SAR, .yaml/.yml/.csv policy SOP, or .json cert/disclosure/policy",
     )
-    p_ver.add_argument("--format", choices=("json", "text"), default="json", help="Output format")
+    p_ver.add_argument("--format", choices=("json", "text"), default=None, help="Output format (text for a written report, json for everything else)")
+
+    g_report = p_ver.add_argument_group("0. Check a written report against the bank's records")
+    g_report.add_argument("--report", default=None, help="The report: text or Word, or '-' for stdin. The records follow --ledger: a statement as CSV or Excel, or a ledger")
+    g_report.add_argument("--holder", default=None, help="The customer's name as the report writes it, when the statement does not print it")
+    g_report.add_argument("--account-number", default=None, help="The number of the account the records belong to")
+    g_report.add_argument("--dates", choices=("month-first", "day-first"), default=None, help="How to read 04/05/2026 in the statement")
+    g_report.add_argument("--amounts", choices=("in", "out"), default=None, help="Which way the money went when every amount is positive")
+    g_report.add_argument("--column", action="append", metavar="HEADING=MEANING", default=None, help='What a column holds, such as "Received=in" (repeatable)')
+    g_report.add_argument("--currency", default="USD", help="The statement's currency when it does not say (default USD)")
 
     g_core = p_ver.add_argument_group("1. Core Investigation, ClaimIR & Bundle Sealing")
     g_core.add_argument("--ledger", default=None, help="Canonical ledger JSON, CSV directory, or external TMS export (with --intake-map)")
@@ -3748,7 +3822,7 @@ def _register_verify_subparser(sub: Any, argparse_mod: Any) -> None:
     g_core.add_argument(
         "--filing-config",
         default=None,
-        help="Optional FilingInstitutionConfig JSON (Party 35/37/30/34 names, 9-digit TINs, continuing-SAR & IP/cyber metadata) for --seal / --resolve-hole",
+        help="JSON with the bank's and the subjects' details for the SAR filing (example: argus --schema filing), for --seal / --resolve-hole",
     )
 
     g_bundle = p_ver.add_argument_group("2. Bundle Audit, MLRO Sign-Off & Fail-Closed Export")
@@ -3774,7 +3848,7 @@ def _register_verify_subparser(sub: Any, argparse_mod: Any) -> None:
     g_bundle.add_argument(
         "--extract-goaml-xml",
         default=None,
-        help="Fail-closed on-demand UNODC goAML 5.0 / EU AMLR Art. 69 STR XML compilation & extraction from a verified MLRO-approved .zip bundle",
+        help="Write a goAML draft from a verified, approved .zip bundle. No authority accepts it as it is: every country has its own version of the format",
     )
     g_bundle.add_argument(
         "--goaml-config",
@@ -3786,7 +3860,7 @@ def _register_verify_subparser(sub: Any, argparse_mod: Any) -> None:
         action="store_true",
         help="Allow --extract-goaml-xml with placeholder rentity_id (non-filing review only)",
     )
-    g_bundle.add_argument("--goaml-xml", default=None, help="UNODC goAML 5.0 / EU AMLR STR XML document to validate")
+    g_bundle.add_argument("--goaml-xml", default=None, help="goAML draft to check: is it complete and well formed? (not against any authority's own schema)")
     g_bundle.add_argument(
         "--allow-draft-tin",
         action="store_true",
@@ -4335,7 +4409,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="argus",
         description=(
-            "argus-verify v2.9 - 7-Morphism Proof-Carrying AML Verification, Signed TMS Intake, "
+            "argus-verify - 7-Morphism Proof-Carrying AML Verification, Signed TMS Intake, "
             "Settlement Anchors, Anti-LIMIT SQL Proofs, Bidirectional Z3 Policy & RFC 9942 COSE SCITT CLI"
         ),
     )

@@ -1,0 +1,67 @@
+T| Eight cash deposits were made to the account between September 9 and November 18, 2022.
+T| They totaled $36,800.
+F| The largest, $5,500, was made in Dayton on October 21.
+U| Branch staff noted that the customer was not the person making them.
+
+T| Three of the cash deposits to the account were made at the Union Square branch in Dayton.
+T| The first was made on October 7, 2022, and the last on November 4.
+F| Together they amounted to $19,300.
+
+F| In September 2022, $15,300 in cash was deposited to the account.
+T| The cash came in three deposits, all of them at branches in Toledo.
+T| Two were for $4,000 and one was for $3,500.
+
+T| On September 28, 2022, $4,000 in cash was deposited at the Fairmont Ave branch in Toledo.
+T| The next day, $3,800 was transferred to Ramiro Estevane.
+U| Estevane is understood to be a cousin of the customer.
+
+T| Four online transfers were sent to Ramiro Estevane, for a total of $12,000.
+F| The largest was $3,000.
+T| The last of them, for $2,200, was sent on November 15, 2022.
+
+T| A cash deposit of $6,000 was made in Dayton on October 7, 2022.
+T| Four days later, $3,000 was sent to Ramiro Estevane and $800 was withdrawn from an ATM in Laredo.
+F| Another $800 was withdrawn in Laredo on the following day.
+U| The withdrawals were made by someone other than the customer.
+
+T| Casa Verde Imports LLC was paid by wire on October 24, November 7 and November 21, 2022.
+F| Each payment was larger than the one before it.
+T| The three payments came to $16,500.
+U| The customer could not produce an invoice for any of them.
+
+T| The largest wire to Casa Verde Imports LLC, $7,500, was sent on November 7, 2022.
+F| Three days earlier, $6,000 in cash had been deposited at the Fairmont Ave branch.
+U| The company used the money to buy produce for resale.
+
+T| All six ATM withdrawals from the account were made in Laredo, Texas.
+F| They totaled $3,200.
+U| The customer has no family or work in that city.
+
+T| On October 14, 2022, the debit card was used at the Bluebonnet Motel in Laredo for $178.50.
+T| Two days earlier, $600 had been taken from an ATM in the same city.
+F| The motel charge was the only card purchase on the account.
+U| The room was shared with a second person.
+
+T| Stonebridge Linen Service paid $1,126.40 into the account every two weeks.
+F| Eight such payments were received between September 6 and November 15, 2022.
+
+T| Checks 218 and 219 were each for $950.
+F| Both cleared in October 2022.
+U| They were written for the rent on an apartment in Toledo.
+
+T| On November 14, 2022, Tamsin Okoro-Vale transferred $2,250 to the account.
+F| The same amount was sent on to Ramiro Estevane a day later.
+U| Okoro-Vale was repaying a personal loan.
+
+T| Only two cash deposits were made in November 2022.
+F| They totaled $11,500.
+T| In the same month, $11,500 was wired to Casa Verde Imports LLC.
+
+T| Two ATM withdrawals of $800 were made on consecutive days in September 2022.
+T| They were the only ATM withdrawals that month.
+F| In October, the total withdrawn from ATMs was higher.
+
+T| Of the $36,800 deposited in cash, $19,300 was deposited in Toledo and $17,500 in Dayton.
+T| The Toledo deposits were split between the Fairmont Ave and Lakeside branches.
+F| Lakeside took three of them, for a total of $11,800.
+U| The two cities were chosen because the depositors lived there.

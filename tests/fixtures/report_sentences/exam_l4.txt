@@ -1,0 +1,45 @@
+F|Credits to the account between March 1, 2021 and April 23, 2021 totaled $78,168.68.
+F|The smallest of the cash deposits was the $9,200.00 deposited at the Harbor Point branch on March 3, 2021.
+U|The savings account ending in 8820, which supplied $3,000.00 on April 6, 2021, was itself funded with cash at another bank.
+F|On April 23, 2021, the customer withdrew $2,000.00 from an ATM at the Elm St branch.
+T|The account ended April 23, 2021 with a balance of $3,475.12, after a $2,000.00 cash withdrawal at the counter of the Elm St branch.
+F|The three cash deposits made at the Harbor Point branch averaged $9,650.00.
+F|On April 8, 2021, the customer sent a wire of $12,600.00 to Lantern Ridge Holdings LLC.
+F|Eight cash deposits were made into the account between March 2, 2021 and April 5, 2021.
+T|The customer withdrew $600.00 from an ATM at the Quarry Rd branch on March 25, 2021 and $400.00 from an ATM at the Elm St branch on April 20, 2021.
+U|The bank filed an earlier suspicious activity report on the same customer in October 2020.
+F|Payroll credits of $1,842.17 from Bristlecone Dental reached the account once every week in March 2021.
+T|On March 4, 2021, one day after a $9,200.00 cash deposit at the Harbor Point branch, the customer wired $18,000.00 to Lantern Ridge Holdings LLC.
+F|The first wire to Osprey Trade Partners FZE went out before the second wire to Lantern Ridge Holdings LLC.
+T|On March 11, 2021, two cash deposits totaling $18,600.00 were made at two different branches, consisting of $9,700.00 at the Elm St branch and $8,900.00 at the Quarry Rd branch.
+F|A cash deposit of $9,300.00 was made at the Harbor Point branch on April 7, 2021.
+T|The export shows no cash deposits after April 5, 2021.
+U|Margit Solheim, who was sent $1,250.00 on March 18, 2021, is the landlord of the customer.
+F|The running balance was $15,398.45 immediately after the $19,250.00 wire of March 31, 2021.
+T|The largest single withdrawal was the $19,250.00 wire to Osprey Trade Partners FZE on March 31, 2021, which followed a $9,800.00 cash deposit made the day before at the Elm St branch.
+F|Check 1043, which posted on March 24, 2021, was written for $3,200.00.
+T|The wires to Osprey Trade Partners FZE in Dubai were sent on March 31, 2021 and April 8, 2021 and amounted to $31,850.00 in total.
+T|Each of the four wires was sent no more than three days after the most recent cash deposit before it.
+U|The customer kept the $9,400.00 cash deposit of March 2, 2021 below $10,000.00 in order to avoid the filing of a Currency Transaction Report.
+U|During the two cash deposits of March 11, 2021, a second person waited outside in a parked car.
+U|The $19,250.00 wired to Osprey Trade Partners FZE on March 31, 2021 was payment for a textile shipment that never arrived.
+T|Of the seven cash deposits, only one was made at the Quarry Rd branch, while the Elm St and Harbor Point branches took three each.
+U|The customer told branch staff that the cash came from the sale of a family restaurant.
+F|At least one of the four outgoing wires was for more than $20,000.00.
+U|Lantern Ridge Holdings LLC, which received $35,500.00 from the account, is a shell company controlled by the brother-in-law of the customer.
+F|On March 22, 2021, a cash deposit of $9,500.00 was made at the Elm St branch.
+T|The bank charged the account four wire fees totaling $150.00.
+U|The customer has worked as a dental hygienist since 2016 and is paid by the hour.
+T|The customer sent four outgoing wires totaling $67,350.00, two of them to Lantern Ridge Holdings LLC and two to Osprey Trade Partners FZE.
+T|The seven cash deposits averaged $9,400.00 each.
+T|Three of the cash deposits were made at the Elm St branch, and together they came to $28,900.00.
+T|The account received four payroll credits of $1,842.17 each from Bristlecone Dental, for a combined $7,368.68.
+T|Cash deposits made up more than 85 percent of all money credited to the account between March 1, 2021 and April 23, 2021.
+U|The customer appeared nervous and refused to answer when a teller asked where the cash had come from.
+T|After the $17,500.00 wire to Lantern Ridge Holdings LLC posted on March 12, 2021, the running balance stood at $5,844.11.
+T|Between March 2, 2021 and April 5, 2021, seven cash deposits totaling $65,800.00 were made into the account.
+F|The two wires to Lantern Ridge Holdings LLC, sent on March 4, 2021 and March 12, 2021, totaled $36,500.00.
+F|On March 18, 2021, the account received a person-to-person transfer of $1,250.00 from Margit Solheim.
+T|On April 6, 2021, the customer moved $3,000.00 into this account online from a savings account ending in 8820.
+T|Two checks posted to the account: check 1043 for $2,300.00 on March 24, 2021 and check 1044 for $975.50 on April 16, 2021.
+T|Each of the seven cash deposits was below $10,000.00, with individual amounts ranging from $8,900.00 to $9,800.00.

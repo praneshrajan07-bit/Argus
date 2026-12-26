@@ -1,0 +1,69 @@
+T| On May 13 and May 14, 2019, two cash deposits of $7,800.00 each were made, the first at the Fort Lane branch and the second at the Juniper Avenue branch.
+T| Together with a $14,250.00 wire that arrived two days after the second deposit, they brought $29,850.00 into the account.
+F| On May 17, a wire of $29,000.00 was sent to Castellane Auto Auction.
+
+T| Cash was deposited on three consecutive days, May 28, May 29 and May 30, 2019.
+T| The deposits were made at three different branches and totaled $29,200.00.
+T| On the day after the last of them, $29,000.00 was wired to Meridian Kade Holdings.
+U| The use of several branches was a deliberate attempt to keep bank staff from noticing the pattern.
+
+T| In June 2019, the account received three cash deposits.
+F| They totaled $44,800.00.
+F| The largest was made at the Fort Lane branch.
+U| The cash represents the takings of a second business that the owner has not disclosed to the bank.
+
+T| Pell & Rowntree Motors sent two wires to the account, one in May and one in June 2019.
+T| Both were for $14,250.00.
+F| The two wires together came to $50,100.00.
+U| They were payments for vehicles that were never delivered.
+
+F| Only two wires were sent to Meridian Kade Holdings during the review period.
+T| The first, for $29,000.00, went out on May 31, 2019.
+T| Altogether, the company received $57,000.00 from the account.
+
+T| Four checks were paid from the account during the review period.
+T| All but one of them were for $3,400.00.
+F| The exception, check 5512, was for $2,890.00.
+
+T| On July 2 and July 3, 2019, cash was deposited at the Fort Lane branch.
+T| The first deposit was for $9,700.00 and the second for $9,600.00.
+F| Two days after the second deposit, $20,000.00 was wired to Castellane Auto Auction.
+U| Both deposits were made by the same person.
+
+T| A wire of $21,600.00 from Orrin Vasko was received on July 11, 2019.
+T| It was the largest single credit to the account in the entire review period.
+T| The following day, $20,000.00 was wired to Castellane Auto Auction.
+U| Vasko is a silent partner in the business.
+
+T| Castellane Auto Auction was sent three wires from the account.
+F| These amounted to $57,000.00 in total.
+U| They paid for vehicles that the company resold abroad.
+
+T| In July 2019, three cash deposits were made into the account.
+F| The smallest was for $5,200.00.
+F| All three were made at the Fort Lane branch.
+
+T| Five of the eleven cash deposits in the review period were made at the Fort Lane branch.
+F| Those five added up to $44,800.00.
+T| Four others were made at the Juniper Avenue branch.
+
+T| ATM withdrawals were made on three occasions, each at a different branch.
+F| The total withdrawn was $2,000.00.
+U| The money was used to pay workers off the books.
+
+F| Two transfers of $3,000.00 each were made to an account ending in 3306.
+T| They took place on June 20 and July 16, 2019.
+U| The receiving account belongs to the spouse of the company's owner.
+
+T| On June 10 and June 11, 2019, a total of $13,800.00 in cash was deposited in two transactions.
+F| Both deposits were made at the Old Mill Road branch.
+T| Three days after the second deposit, $12,000.00 was wired to Castellane Auto Auction.
+
+T| Two card purchases were made at Tidewater Parts Depot in June 2019.
+T| The larger of the two was for $745.25.
+F| Together they came to $1,116.65.
+U| The parts were used to conceal damage to vehicles before resale.
+
+T| The account's only check deposit, for $6,250.00, was made at the Fort Lane branch on May 23, 2019.
+F| No cash was deposited during the seven days that followed.
+U| The check had been stolen from the mail.

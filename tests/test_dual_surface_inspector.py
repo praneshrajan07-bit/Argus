@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+import argus_verify
 from argus_verify.bundle import (
     OfflineAuditReport,
     compile_signed_bundle,
@@ -65,6 +66,8 @@ from argus_verify.ui import (
 )
 from argus_verify.ui.view_model import _assert_zero_salts_in_public_mapping, _resolve_safe_store_zip_path
 from argus_verify.verifier import VerificationPolicy
+
+from .proven_text import with_proven_text
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -129,7 +132,7 @@ def _make_adversarial_structuring_case(
             "currency": "USD",
             "event_at": f"2026-06-21T1{i}:00:00Z",
             "posted_at": f"2026-06-21T1{i}:00:05Z",
-            "payment_format": payment_format,
+            "payment_format": "Cash",
         }
         for i in (1, 2, 3)
     ]
@@ -236,7 +239,7 @@ def _make_adversarial_structuring_case(
 
 
 def test_design_md_and_css_deslop_invariants() -> None:
-    """Machine-check DESIGN.md v3.0, inspector.css, and inspector.js against Forensic Honesty, CSP3 & A11y rules."""
+    """Machine-check DESIGN.md, inspector.css, and inspector.js against Forensic Honesty, CSP3 & A11y rules."""
     design_path = REPO_ROOT / "DESIGN.md"
     assert design_path.exists()
     raw_design = design_path.read_bytes()
@@ -252,7 +255,7 @@ def test_design_md_and_css_deslop_invariants() -> None:
     font_sizes = {m.group(1).strip() for m in re.finditer(r"font-size\s*:\s*([^;]+);", css_text)}
     assert {"var(--font-sm)", "var(--font-base)", "var(--font-lg)"}.issubset(font_sizes)
 
-    # Full semantic weight hierarchy (400..700 allowed per DESIGN.md v3.0)
+    # Full semantic weight hierarchy (400..700 allowed per DESIGN.md)
     font_weights = {m.group(1).strip() for m in re.finditer(r"font-weight\s*:\s*([^;]+);", css_text)}
     allowed_weights = {
         "400",
@@ -365,7 +368,7 @@ def test_contrastive_three_case_showcase_and_four_state_verdict_lattice(tmp_path
     tlog = TransparencyLog("l6-pending-log", log_signer)
     pack = us_bsa_institutional_policy_pack()
     pol = VerificationPolicy(bank_policy_pack=pack) if is_smt_available() else None
-    bundle = compile_signed_bundle(proposal, ledger, comp_signer, policy=pol, transparency_log=tlog)
+    bundle = compile_signed_bundle(with_proven_text(proposal, ledger), ledger, comp_signer, policy=pol, transparency_log=tlog)
 
     pending_art = SealedInspectorArtifact.from_compiled_bundle(
         bundle,
@@ -594,12 +597,12 @@ def test_sidecar_content_negotiation_routes_compile_indexing_and_ring_buffer() -
     app = create_sidecar_app(max_inspector_entries=2)
     client = TestClient(app)
 
-    # 1. GET / preserves locked 1.1.0 JSON on */* and missing Accept (kills M128)
+    # 1. GET / preserves JSON on */* and missing Accept (kills M128)
     r_star = client.get("/", headers={"Accept": "*/*"})
     assert r_star.status_code == 200
     assert r_star.headers["content-type"].startswith("application/json")
     assert r_star.headers.get("vary") == "Accept"
-    assert r_star.json()["version"] == "1.1.0"
+    assert r_star.json()["version"] == argus_verify.__version__
     assert r_star.json()["docs_url"] == "/docs"
     assert r_star.json()["health_url"] == "/health"
 
@@ -620,7 +623,7 @@ def test_sidecar_content_negotiation_routes_compile_indexing_and_ring_buffer() -
     r_html = client.get("/", headers={"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"})
     assert r_html.status_code == 200
     assert r_html.headers["content-type"].startswith("text/html")
-    assert "ARGUS-VERIFY v2.0" in r_html.text
+    assert f"ARGUS-VERIFY {argus_verify.__version__}" in r_html.text
 
     r_md_root = client.get("/", headers={"Accept": "text/markdown"})
     assert r_md_root.status_code == 200
@@ -1863,10 +1866,7 @@ def test_v31_content_negotiated_browser_error_workpapers_and_api_json_parity() -
 
 def test_v31_mrm_dossier_12col_layout_zero_tipping_off_and_9th_domain_webcrypto(tmp_path: Path) -> None:
     """Prove MRM Dossier renders full 12-col layout, zero tipping-off leak, and live 9th-domain V8 WebCrypto."""
-    import functools
-    import http.server
     import shutil
-    import threading
 
     from argus_verify.confidentiality import FORBIDDEN_RESTRICTED_SAR_TOKENS
     from argus_verify.dossier import (
@@ -1916,7 +1916,11 @@ def test_v31_mrm_dossier_12col_layout_zero_tipping_off_and_9th_domain_webcrypto(
     assert parser.inline_event_attrs == []
     assert parser.inline_style_attrs == []
     assert parser.external_urls == []
-    assert len(parser.scripts) == 2
+    assert [(s.get("id"), s.get("type"), s.get("src")) for s in parser.scripts] == [
+        ("argus-dossier-data", "application/json", None),
+        ("argus-page-fingerprint", "application/json", None),
+        (None, None, None),  # the page's own script, inside it and pinned by its policy
+    ]
 
     # 2. Restricted PUBLIC_SCITT_VERIFIER dossier HTML/MD carries ZERO tipping-off tokens
     pub_dossier = compile_mrm_examination_dossier(
@@ -1958,55 +1962,41 @@ def test_v31_mrm_dossier_12col_layout_zero_tipping_off_and_9th_domain_webcrypto(
     forged_html = sov_html.replace(sov_dossier.dossier_digest, "0" * 64)
     (sov_dir / "forged.html").write_bytes(forged_html.encode("utf-8"))
 
-    class _QuietHandler(http.server.SimpleHTTPRequestHandler):
-        def end_headers(self) -> None:
-            self.send_header("Content-Security-Policy", SIDECAR_STRICT_CSP)
-            self.send_header("X-Content-Type-Options", "nosniff")
-            super().end_headers()
-
-        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
-            return
-
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(_QuietHandler, directory=str(sov_dir)))
-    port = httpd.server_address[1]
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    # An exported dossier is a folder on somebody's disk, so it is opened from there.
     profile_dir = tmp_path / "chrome-dos-profile"
     profile_dir.mkdir(parents=True, exist_ok=True)
-    try:
-        def _dump(rel: str) -> str:
-            proc = subprocess.run(
-                [
-                    browser_bin,
-                    "--headless=new",
-                    "--disable-gpu",
-                    "--no-sandbox",
-                    "--disable-dev-shm-usage",
-                    "--no-first-run",
-                    "--mute-audio",
-                    f"--user-data-dir={profile_dir}",
-                    "--virtual-time-budget=5000",
-                    "--dump-dom",
-                    f"http://127.0.0.1:{port}{rel}",
-                ],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=60,
-                check=True,
-            )
-            return proc.stdout
 
-        dom_ok = _dump("/index.html")
-        assert 'data-webcrypto-state="VERIFIED"' in dom_ok
-        assert "argus.mrm.dossier.sig.v1" in dom_ok
+    def _dump(name: str) -> str:
+        proc = subprocess.run(
+            [
+                browser_bin,
+                "--headless=new",
+                "--disable-gpu",
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                "--no-first-run",
+                "--mute-audio",
+                f"--user-data-dir={profile_dir}",
+                "--virtual-time-budget=5000",
+                "--dump-dom",
+                (sov_dir / name).as_uri(),
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=True,
+        )
+        return proc.stdout
 
-        dom_forged = _dump("/forged.html")
-        assert 'data-webcrypto-state="TAMPER_CAUGHT"' in dom_forged
-        assert "[CRITICAL BREAK // CLIENT_WEBCRYPTO_DOSSIER_TAMPER_CAUGHT]" in dom_forged
-    finally:
-        httpd.shutdown()
-        httpd.server_close()
+    dom_ok = _dump("index.html")
+    assert 'data-webcrypto-state="VERIFIED"' in dom_ok
+    assert "argus.mrm.dossier.sig.v1" in dom_ok
+
+    dom_forged = _dump("forged.html")
+    assert 'data-webcrypto-state="TAMPER_CAUGHT"' in dom_forged
+    assert "[CRITICAL BREAK // CLIENT_WEBCRYPTO_DOSSIER_TAMPER_CAUGHT]" in dom_forged
 
 
 def test_v31_wcag22_contrast_target_sizes_zero_broken_classes_and_grouped_docs() -> None:
@@ -2098,7 +2088,7 @@ def test_v32_tufte_svg_topology_timeline_zero_inline_style_and_4way_chromium_syn
 
     # Both deterministic Tufte canvases + statutory floor near-miss band + structured Proof-Goal card present
     assert "Directed Money-Flow Conservation Topology" in html_text
-    assert "Chronological Structuring &amp; Statutory-Floor Swimlane" in html_text
+    assert "Amounts over time, against the reporting threshold" in html_text
     assert 'class="svg-nearmiss-band"' in html_text
     assert 'class="svg-threshold-line"' in html_text
     assert 'id="defractor-proof-card"' in html_text

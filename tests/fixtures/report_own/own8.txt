@@ -1,0 +1,74 @@
+T|Between February 3 and February 24, 2025, the account received six Zelle payments from three individuals totaling $5,220.00.
+T|Priya Holm, Dario Wintle and Ivo Castellan each sent two Zelle payments.
+T|Dario Wintle sent $950.00 on February 3 and $975.00 on February 10, 2025.
+T|The incoming Zelle payments ranged from $480.00 to $990.00, and five of the six were for $900.00 or more.
+T|None of the incoming Zelle payments reached $1,000.00.
+T|Three Zelle payments totaling $8,300.00 were sent to Cora Messner.
+T|Cora Messner received $2,500.00, $3,000.00 and $2,800.00 on February 5, 12 and 25, respectively.
+T|Each payment to Cora Messner was made within two days of an incoming Zelle payment.
+T|The largest payment to Cora Messner was $3,000.00 on February 12, 2025.
+T|On February 11, 2025, the account received two Zelle payments totaling $1,890.00, and the following day $3,000.00 was sent to Cora Messner.
+T|The customer's payroll, from Brightfield Dental, was $1,904.77 every two weeks.
+T|The customer received two payroll deposits of $1,904.77 each from Brightfield Dental.
+T|Payroll deposits from Brightfield Dental totaled $3,809.54 for the month.
+T|Zelle payments received exceeded the customer's payroll.
+T|The only cash deposit, $3,200.00 at the Harmon St branch, was made on February 18, 2025.
+T|The day after the cash deposit, $4,500.00 was wired to Lirio Trading Ltd in Hong Kong.
+T|A $4,500.00 wire to Lirio Trading Ltd in Hong Kong was sent on February 19, 2025, one day after a $3,200.00 cash deposit.
+T|The wire left the account with a balance of $254.09.
+T|After the wire and its fee, the account balance was $209.09.
+T|The account never held more than $5,054.09.
+T|The highest balance during the period was $5,054.09 on February 11, 2025.
+T|The balance at the end of February 2025 was $185.56.
+U|Funds were withdrawn within one or two days of being received.
+T|The customer withdrew $500.00 in cash from an ATM on February 14.
+T|Only two card purchases were made, totaling $127.42.
+T|Card purchases totaled just $127.42.
+F|A total of $12,234.54 was credited to the account and $13,484.42 was debited from it during the period.
+T|Total credits were $12,229.54.
+T|Outgoing Zelle payments and one wire accounted for $12,800.00 of the $13,484.42 debited.
+T|The customer sent $8,300.00 to Cora Messner in three payments over three weeks.
+T|More than half of the money received by Zelle came from Dario Wintle and Priya Holm.
+T|Ivo Castellan sent a total of $1,825.00.
+T|Of the six incoming Zelle payments, two came from Ivo Castellan.
+T|No checks were written on the account.
+T|No wires were received.
+T|The account was charged a $45.00 wire fee and a $12.00 monthly service fee.
+T|There was one international wire, sent to Hong Kong.
+T|All of the outgoing Zelle payments went to one person, Cora Messner.
+T|In February 2025, the customer sent three Zelle payments and one wire, for a total of $12,800.00.
+T|The first Zelle payment to Cora Messner, $2,500.00, was sent two days after $1,430.00 was received from Priya Holm and Dario Wintle.
+T|On February 3, 2025, $1,430.00 was received from Priya Holm and Dario Wintle.
+T|Zelle payments from Priya Holm totaled $1,470.00.
+T|The customer made no other cash deposits.
+T|The account had 18 transactions during February 2025.
+T|Seven of the 18 transactions were deposits or incoming payments.
+F|Priya Holm, Dario Wintle and Ivo Castellan each sent three Zelle payments.
+F|Priya Holm and Cora Messner each sent two Zelle payments.
+F|Priya Holm, Dario Wintle and Cora Messner each received two Zelle payments.
+F|Cora Messner received $2,500.00, $3,000.00 and $2,800.00 on February 5, 13 and 25, respectively.
+F|Cora Messner received $2,500.00, $2,800.00 and $3,000.00 on February 5, 12 and 25, respectively.
+F|In February 2025, the customer sent three Zelle payments and one wire, for a total of $12,900.00.
+F|In February 2025, the customer sent two Zelle payments and one wire, for a total of $12,800.00.
+F|The customer sent three Zelle payments and one wire, for a total of $4,500.00.
+F|There were three outgoing Zelle payments and one wire, for a total of $4,500.00.
+F|The customer sent three Zelle payments totaling $8,300.00 and one wire totaling $4,600.00.
+F|Of the six incoming Zelle payments, three came from Ivo Castellan.
+F|Of the seven incoming Zelle payments, two came from Ivo Castellan.
+F|Of the six incoming Zelle payments, two came from Cora Messner.
+F|The account never held more than $4,054.09.
+F|The balance at the end of February 2025 was $197.56.
+F|Ivo Castellan sent a total of $1,925.00.
+F|Ivo Castellan sent a total of $900.00.
+F|A total of $2,500.00 was sent to Cora Messner.
+F|The customer received a total of $900.00 from Ivo Castellan.
+F|Payroll deposits from Brightfield Dental totaled $1,904.77 for the month.
+F|Card purchases totaled just $227.42.
+F|Incoming Zelle payments totaled just $900.00.
+F|The customer paid $45.00 in fees.
+F|The customer paid $57.00 in wire fees.
+F|The customer sent no other Zelle payments.
+F|There was one international wire, sent to Germany.
+U|Priya Holm, Dario Wintle and Ivo Castellan are members of the customer's family.
+U|The customer did not know Cora Messner personally.
+U|Lirio Trading Ltd sells electronics.

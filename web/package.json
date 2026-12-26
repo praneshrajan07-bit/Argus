@@ -3,7 +3,7 @@
   "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "ARGUS Enterprise Autonomous AML Graph Forensics & Proof-Carrying Compliance Workbench (DESIGN.md v3.0 / ADR-023)",
+  "description": "ARGUS Enterprise Autonomous AML Graph Forensics & Proof-Carrying Compliance Workbench (DESIGN.md / ADR-023)",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",

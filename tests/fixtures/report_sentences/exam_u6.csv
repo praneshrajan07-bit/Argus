@@ -1,0 +1,34 @@
+Account Name:,Kestrel Bay Imports Inc.
+Account Number:,XXXXXX7730
+Statement Period:,01-Jun-2019 to 31-Aug-2019
+Opening Balance:,12480.55
+
+Value Date,Transaction Type,DR/CR,Amount USD,Counterparty,Counterparty Country,Reference
+03-Jun-2019,INCOMING WIRE,CR,48250.00,Tavistock Grain Partners Ltd,Cyprus,INV 2201
+04-Jun-2019,OUTGOING WIRE,DR,46000.00,Golden Heron Electronics Ltd,Hong Kong,PO 5512
+07-Jun-2019,ACH DEBIT,DR,2145.60,Stateline Payroll Services,United States,PAYROLL
+11-Jun-2019,INCOMING WIRE,CR,61500.00,Orlova Shipping Agency OOD,Bulgaria,INV 2207
+12-Jun-2019,OUTGOING WIRE,DR,60000.00,Golden Heron Electronics Ltd,Hong Kong,PO 5519
+18-Jun-2019,CHECK DEPOSIT,CR,3875.25,Dunmore Hardware Inc,United States,CK 30418
+21-Jun-2019,ACH DEBIT,DR,2145.60,Stateline Payroll Services,United States,PAYROLL
+25-Jun-2019,INCOMING WIRE,CR,39900.00,Tavistock Grain Partners Ltd,Cyprus,INV 2213
+26-Jun-2019,OUTGOING WIRE,DR,39000.00,Sable Point Logistics FZE,United Arab Emirates,FREIGHT
+01-Jul-2019,ACH DEBIT,DR,4200.00,Crestmont Property Management,United States,UNIT 12
+05-Jul-2019,ACH DEBIT,DR,2145.60,Stateline Payroll Services,United States,PAYROLL
+09-Jul-2019,INCOMING WIRE,CR,75000.00,Orlova Shipping Agency OOD,Bulgaria,INV 2220
+09-Jul-2019,OUTGOING WIRE,DR,74500.00,Golden Heron Electronics Ltd,Hong Kong,PO 5533
+16-Jul-2019,CASH DEPOSIT,CR,6300.00,,United States,WHARF STREET BRANCH
+19-Jul-2019,ACH DEBIT,DR,2145.60,Stateline Payroll Services,United States,PAYROLL
+23-Jul-2019,INCOMING WIRE,CR,52750.00,Tavistock Grain Partners Ltd,Cyprus,INV 2226
+24-Jul-2019,OUTGOING WIRE,DR,27000.00,Golden Heron Electronics Ltd,Hong Kong,PO 5540
+24-Jul-2019,OUTGOING WIRE,DR,25000.00,Sable Point Logistics FZE,United Arab Emirates,FREIGHT
+31-Jul-2019,SERVICE CHARGE,DR,180.00,,,WIRE FEES JUL
+01-Aug-2019,ACH DEBIT,DR,4200.00,Crestmont Property Management,United States,UNIT 12
+02-Aug-2019,ACH DEBIT,DR,2145.60,Stateline Payroll Services,United States,PAYROLL
+06-Aug-2019,CHECK DEPOSIT,CR,2960.00,Dunmore Hardware Inc,United States,CK 30577
+13-Aug-2019,INCOMING WIRE,CR,88400.00,Orlova Shipping Agency OOD,Bulgaria,INV 2234
+14-Aug-2019,OUTGOING WIRE,DR,55000.00,Golden Heron Electronics Ltd,Hong Kong,PO 5551
+15-Aug-2019,OUTGOING WIRE,DR,32500.00,Sable Point Logistics FZE,United Arab Emirates,FREIGHT
+16-Aug-2019,ACH DEBIT,DR,2145.60,Stateline Payroll Services,United States,PAYROLL
+
+Closing Balance:,10962.20

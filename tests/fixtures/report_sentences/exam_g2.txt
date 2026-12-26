@@ -1,0 +1,45 @@
+T|Between September 3, 2021 and October 8, 2021, the account of Merrick T. Oxendale received eight PayLark transfers from four different senders.
+T|Taken together, the incoming PayLark transfers totaled $11,800.00.
+F|The PayLark credits averaged $1,375.00 each.
+U|When contacted by the credit union on October 18, 2021, the member stated that the $11,800 in PayLark transfers were repayments from friends.
+T|On September 3, Idris Falkenrath and Tova Grenholm together sent $2,150 to the account.
+F|Tova Grenholm made three PayLark transfers into the account during the review period.
+T|Idris Falkenrath was the source of three transfers, two of them for $950 and one for $1,100.
+U|Idris Falkenrath is 74 years old and lives alone in another state.
+F|In total, Idris Falkenrath sent $3,100 to the account.
+T|Wendeline Ostrava sent $1,500.00 on September 10, 2021 and $1,750.00 on October 1, 2021, the highest combined amount of any PayLark sender.
+F|On September 10, 2021, Merrick T. Oxendale sent $1,500.00 to Wendeline Ostrava by PayLark.
+T|The largest single PayLark credit was $2,500.00, received from Casimir Dunleavy on September 24, 2021.
+F|Casimir Dunleavy's transfer of $2,500 arrived on September 17.
+U|The $2,500.00 sent by Casimir Dunleavy was payment for a vehicle advertised online that did not exist.
+T|On September 25, 2021, one day after Casimir Dunleavy's $2,500 arrived, a $2,400 debit card purchase was made at Coinhollow Exchange.
+T|Six debit card purchases at Coinhollow Exchange added up to $8,550.00.
+U|The $8,550.00 spent at Coinhollow Exchange was converted to bitcoin and moved to a wallet controlled by a third party.
+F|The first purchase at Coinhollow Exchange, for $1,250.00, took place on September 3, 2021.
+T|Four of the Coinhollow Exchange purchases took place in September 2021 and the remaining two in October 2021.
+T|No purchase at Coinhollow Exchange was for less than $850.00.
+F|On September 11, 2021, $2,000.00 was withdrawn from an ATM.
+T|Four ATM withdrawals took $3,100 in cash out of the account.
+F|All four ATM withdrawals were made at the Depot Street location.
+T|On September 18, cash was withdrawn twice, $800 at Depot Street and $600 at Ferncliff Plaza.
+F|The ATM withdrawals ranged from $600.00 to $800.00.
+T|The largest cash withdrawal was $900.00, taken from the Ferncliff Plaza ATM on October 2, 2021.
+U|The $900 withdrawn at Ferncliff Plaza on October 2 was handed to an unidentified individual in the parking lot.
+F|More money left the account through ATM withdrawals than through purchases at Coinhollow Exchange.
+F|The $850 purchase at Coinhollow Exchange on October 4 came before the $900 withdrawal at Ferncliff Plaza.
+T|Payroll from Brannock Logistics was credited four times, for a total of $4,763.75.
+F|Brannock Logistics made five payroll deposits to the account during the review period.
+T|Three of the payroll deposits were for an identical amount, $1,184.22.
+F|The payroll deposit of October 1, 2021 was for $1,121.09.
+U|Brannock Logistics confirmed that the member has been employed there as a dock supervisor since March 2019.
+T|Taken as a whole, the PayLark credits came to more than twice the sum of the payroll deposits.
+F|PayLark credits in October 2021 amounted to $3,850.00.
+T|The only check deposited was a $640.00 item submitted by mobile deposit on October 15, 2021.
+F|The account shows no deposits of any kind after October 8, 2021.
+T|Two purchases at Pemberly Grocer came to $199.14.
+T|An ACH debit of $1,075.00 to Stonebriar Apartments posted on September 22, 2021.
+U|The member's sister, who lives at the same address, has a second account at the credit union with comparable PayLark activity.
+T|All told, $17,203.75 came into the account and $12,989.13 went out between September 1, 2021 and October 15, 2021.
+U|The people who sent money to the account are believed to be victims of an online romance scheme.
+U|Login records indicate that the account was accessed from a device outside the United States on September 25, 2021.
+U|The member was recruited through a social media advertisement promising easy income from home.

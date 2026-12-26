@@ -45,6 +45,7 @@ from argus_verify.emergency_halt import (
 from argus_verify.fincen_xml import (
     FINCEN_NS,
     FilingInstitutionConfig,
+    sample_filing_details,
     validate_fincen_sar_xml,
 )
 from argus_verify.goaml_xml import GoAMLReportingEntityConfig
@@ -79,15 +80,13 @@ from scripts.ops_control import (
     main as ops_control_main,
 )
 
+from .proven_text import with_proven_text
+
+_SUBJECTS = ("E-INNOCENT-1", "E-SUSPECT-2", "E-CP-CLEAN", "E-SUBJ-MEND", "E-HTTP-SUBJ", "E-NESTED-1")
+
 
 def _institution_cfg() -> FilingInstitutionConfig:
-    return FilingInstitutionConfig(
-        transmitter_name="First Frontier Trust Bank",
-        transmitter_tin="123456789",
-        filing_institution_name="First Frontier Trust Bank",
-        filing_institution_tin="123456789",
-        activity_institution_name="Main Compliance Desk",
-    )
+    return FilingInstitutionConfig.from_dict(sample_filing_details("First Frontier Trust Bank", *_SUBJECTS))
 
 
 def _make_case(
@@ -138,7 +137,6 @@ def _make_case(
                 "currency": "USD",
                 "event_at": event_at,
                 "posted_at": event_at,
-                "payment_format": "Wire",
             },
             {
                 "id": f"TX-{case_id}-02",
@@ -149,7 +147,6 @@ def _make_case(
                 "currency": "USD",
                 "event_at": event_at,
                 "posted_at": event_at,
-                "payment_format": "Wire",
             },
         ],
     )
@@ -160,7 +157,7 @@ def _make_case(
         classification=(
             "BSA_PRIVILEGED_SAR_DRAFT" if disposition == "SAR_ESCALATION_DRAFT" else "PRE_SAR_INVESTIGATION"
         ),
-        typologies=["STRUCTURING"],
+        typologies=["OTHER_SUSPICIOUS"],  # wires, and only cash can be structuring
         cited_event_ids=[f"TX-{case_id}-01", f"TX-{case_id}-02"],
         cited_entity_ids=[subject_id, counterparty_id],
         cited_account_ids=[f"A-{subject_id}", f"A-{counterparty_id}"],
@@ -394,7 +391,7 @@ def test_m367_m368_quarantine_blocks_fincen_goaml_mcp_cli_and_freezes_vault_shre
 
     salts_captured: dict[str, bytes] = {}
     b1 = compile_signed_bundle(
-        prop1,
+        with_proven_text(prop1, led1),
         led1,
         comp_signer,
         institution=inst,
@@ -412,7 +409,7 @@ def test_m367_m368_quarantine_blocks_fincen_goaml_mcp_cli_and_freezes_vault_shre
     )
 
     b2 = compile_signed_bundle(
-        prop2,
+        with_proven_text(prop2, led2),
         led2,
         comp_signer,
         institution=inst,

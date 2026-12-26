@@ -1,5 +1,5 @@
-/* ARGUS v3.0 Enterprise AML Graph Forensics & Proof-Carrying Compliance Workbench
- * Governed by DESIGN.md v3.0 & ADR-023:
+/* ARGUS Enterprise AML Graph Forensics & Proof-Carrying Compliance Workbench
+ * Governed by DESIGN.md & ADR-023:
  *   - Obsidian Forensic Slate (dark default) & Archival Paper (light toggle)
  *   - Full modular typography hierarchy (11px..28px, weights 400..700) + tabular-nums
  *   - Subtle layered elevation, crisp 1px structural grids, 4-state verdict geometry
@@ -837,4 +837,40 @@ body,
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
+}
+
+/* Shown instead of the console while no server answers. */
+.no-server {
+  max-width: 34rem;
+  margin: 12vh auto 0;
+  padding: 0 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  align-items: flex-start;
+  line-height: 1.55;
+}
+
+.no-server h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.no-server p {
+  margin: 0;
+}
+
+.no-server pre {
+  margin: 0;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--surface-elevated);
+}
+
+.no-server form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
 }

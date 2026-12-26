@@ -15,14 +15,18 @@ fail-closed tests that prevent architectural erosion:
 from __future__ import annotations
 
 import ast
+import hashlib
+import json
 import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 import pytest
 
+import argus_verify
 from scripts.pre_commit_guard import MODULE_STRATA, check_architecture_invariants
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -221,7 +225,7 @@ def test_pi_trace_preserved_across_mlro_typed_hole_reseal_and_inspector_8th_doma
             ),
         ),
         typed_holes=(hole,),
-        methodology_note="Verified off-ledger 314(a) hole escalation with monotonic pi_TRACE.",
+        methodology_note="Compiled from typed bindings over the pinned ledger.",
     )
     prop, _ = compile_claim_ir_to_proposal(
         ir,
@@ -527,89 +531,67 @@ def test_phase2_complexity_ceiling_kernel_adoption_and_single_owner_trace_codes(
     assert "_trace_viol_codes" not in bundle_src
 
 
-def test_governance_docs_and_ci_metric_parity() -> None:
-    """Prevent stale mutant/journey/member/ADR counts across docs and CI workflows."""
+def _documents() -> dict[str, str]:
+    """Everything a reader is told about the project, except the changelog, which tells what was true at the time."""
+    paths = [p for p in REPO_ROOT.glob("*.md") if p.name != "CHANGELOG.md"] + [REPO_ROOT / ".github" / "workflows" / "test.yml"]
+    return {p.name: p.read_text(encoding="utf-8") for p in paths}
+
+
+def test_every_place_names_the_same_version() -> None:
+    """One version: in the package, the web console, the image, the bill of materials and the documents."""
+    version = argus_verify.__version__
+    assert tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == version
+    assert json.loads((REPO_ROOT / "web" / "package.json").read_text(encoding="utf-8"))["version"] == version
+    assert json.loads((REPO_ROOT / "sbom.cdx.json").read_text(encoding="utf-8"))["metadata"]["component"]["version"] == version
+    assert f'org.opencontainers.image.version="{version}"' in (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split("\n## ")[1].startswith(f"[{version}")
+    named = re.compile(r"`?argus-verify`?\**\s+\(?v?(\d+\.\d+(?:\.\d+)?)\b|img\.shields\.io/badge/version-(\d+\.\d+\.\d+)")
+    for name, text in _documents().items():
+        others = {number for match in named.finditer(text) if (number := match.group(1) or match.group(2)) != version}
+        assert not others, f"{name} names version {others}, not {version}"
+    for source in (PKG_ROOT / "cli.py", PKG_ROOT / "demo.py", *(PKG_ROOT / "ui").glob("*.py")):
+        assert not re.search(r"argus-verify v\d", source.read_text(encoding="utf-8"), re.IGNORECASE), f"{source.name} writes a version of its own"
+
+
+def test_no_document_states_a_count_that_is_not_so() -> None:
+    """A document need not say how many mutants or journeys there are. If it does, it has to be right."""
     from scripts.mutation_gate import MUTANTS
 
-    n_mutants = len(MUTANTS)
-    e2e_path = REPO_ROOT / "scripts" / "verify_e2e_journeys.py"
-    e2e_src = e2e_path.read_text(encoding="utf-8")
-    e2e_tree = ast.parse(e2e_src, filename=str(e2e_path))
-    n_journeys = sum(
-        1
-        for node in e2e_tree.body
-        if isinstance(node, ast.FunctionDef) and re.match(r"^_journey_j\d+_", node.name)
-    )
+    e2e_src = (REPO_ROOT / "scripts" / "verify_e2e_journeys.py").read_text(encoding="utf-8")
+    n_journeys = sum(1 for node in ast.parse(e2e_src).body if isinstance(node, ast.FunctionDef) and re.match(r"^_journey_j\d+_", node.name))
+    for what, script, count in (("mutant|(?:compliance )?mutation gate", "mutation_gate", len(MUTANTS)), ("journey", "verify_e2e_journeys", n_journeys)):
+        said = re.compile(rf"(?<!M)\b(\d{{2,}})(?:\s?/\s?(\d{{2,}}))?`?[ -](?:[A-Za-z0-9-]+ ){{0,3}}(?:{what})|{script}[^\n|]{{0,40}}?`(\d{{2,}})\s?/\s?(\d{{2,}})`", re.IGNORECASE)
+        for name, text in {**_documents(), "verify_e2e_journeys.py": e2e_src}.items():
+            for match in said.finditer(text):
+                numbers = {int(n) for n in match.groups() if n}
+                assert numbers == {count}, f"{name} says {match.group(0)!r}; there are {count}"
 
-    arch_md = REPO_ROOT / "ARCHITECTURE.md"
-    assert arch_md.is_file(), "ARCHITECTURE.md ADR registry missing"
-    arch_text = arch_md.read_text(encoding="utf-8")
-    for adr in (
-        "ADR-001",
-        "ADR-002",
-        "ADR-003",
-        "ADR-004",
-        "ADR-005",
-        "ADR-006",
-        "ADR-007",
-        "ADR-008",
-        "ADR-009",
-        "ADR-010",
-        "ADR-011",
-        "ADR-012",
-        "ADR-013",
-        "ADR-014",
-        "ADR-015",
-        "ADR-016",
-        "ADR-017",
-        "ADR-018",
-        "ADR-019",
-        "ADR-020",
-        "ADR-021",
-        "ADR-022",
-        "ADR-023",
-    ):
-        assert adr in arch_text, f"{adr} missing from ARCHITECTURE.md"
 
-    charter_md = REPO_ROOT / "FRONTIER_CHARTER.md"
-    assert charter_md.is_file(), "FRONTIER_CHARTER.md missing"
-    charter_text = charter_md.read_text(encoding="utf-8")
+def test_the_console_has_nothing_to_show_without_a_server() -> None:
+    """The web console once showed an invented, "verified" case when no server answered. It may hold no case of its own."""
+    sources = {p.relative_to(REPO_ROOT).as_posix(): p.read_text(encoding="utf-8") for p in (REPO_ROOT / "web" / "src").rglob("*.ts*")}
+    assert len(sources) > 8
+    for name, text in sources.items():
+        assert not re.search(r"fallback_|payload_digest: \"|_status: \"VERIFIED|verdict: \"VERIFIED", text, re.IGNORECASE), f"{name} carries a result of its own"
+    assert 'throw new NoAnswer("no-server"' in sources["web/src/api/client.ts"]
+
+
+def test_the_licence_is_the_apache_text_word_for_word() -> None:
+    """A licence with a changed word is another licence. The digest is of https://www.apache.org/licenses/LICENSE-2.0.txt."""
+    assert hashlib.sha256((REPO_ROOT / "LICENSE").read_bytes()).hexdigest() == "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+
+
+def test_the_decision_records_are_complete() -> None:
+    """Every architecture decision up to the newest stands in ARCHITECTURE.md, and the charter names the ones it rests on."""
+    arch_text = (REPO_ROOT / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    for number in range(1, 29):
+        assert f"ADR-{number:03d}" in arch_text, f"ADR-{number:03d} missing from ARCHITECTURE.md"
+    charter_text = (REPO_ROOT / "FRONTIER_CHARTER.md").read_text(encoding="utf-8")
     assert "ADR-021" in charter_text and "ADR-022" in charter_text and "ADR-023" in charter_text
-
     claude_text = (REPO_ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    assert f"{n_mutants}/{n_mutants}" in claude_text
-    assert f"{n_journeys}/{n_journeys}" in claude_text
-    assert "v2.9" in claude_text
-    assert "FRONTIER_CHARTER.md" in claude_text
-    assert "ARCHITECTURE.md" in claude_text
-
-    readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    assert f"{n_mutants}/{n_mutants}" in readme_text
-    assert f"{n_journeys}/{n_journeys}" in readme_text
-    assert "v2.9" in readme_text
-
-    fmap_text = (REPO_ROOT / "FEATURE_MAP.md").read_text(encoding="utf-8")
-    assert f"{n_mutants}" in fmap_text
-    assert f"{n_journeys}/{n_journeys}" in fmap_text
-    assert "252/252" not in fmap_text
-    assert "270 / 270" not in fmap_text
-    assert "23/23" not in fmap_text
-
-    spec_text = (REPO_ROOT / "SPEC.md").read_text(encoding="utf-8")
-    assert "11-file allowlist" not in spec_text
-    assert f"{n_mutants}" in spec_text
-    assert "v2.9" in spec_text
-
-    sec_text = (REPO_ROOT / "SECURITY.md").read_text(encoding="utf-8")
-    assert "8-domain" in sec_text
-    assert "v2.9" in sec_text
-
-    ci_text = (REPO_ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
-    assert f"{n_mutants}-mutant" in ci_text
-    assert f"{n_journeys}-journey" in ci_text
-
-    e2e_first = (REPO_ROOT / "scripts" / "verify_e2e_journeys.py").read_text(encoding="utf-8").splitlines()[0]
-    assert f"{n_journeys}-Journey" in e2e_first
+    assert "FRONTIER_CHARTER.md" in claude_text and "ARCHITECTURE.md" in claude_text
+    assert "11-file allowlist" not in (REPO_ROOT / "SPEC.md").read_text(encoding="utf-8")
+    assert "8-domain" in (REPO_ROOT / "SECURITY.md").read_text(encoding="utf-8")
 
 
 def test_4dep_core_policy_fallback_across_cli_kernel_and_reseal_without_z3(tmp_path: Path) -> None:

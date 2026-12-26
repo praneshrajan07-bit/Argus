@@ -8,6 +8,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+import argus_verify
 from argus_verify.adapters.amlworld import generate_synthetic_amlworld_suite, load_amlworld_dataset
 from argus_verify.bundle import compile_signed_bundle
 from argus_verify.cli import main as cli_main
@@ -195,13 +196,13 @@ def test_stateless_fastapi_sidecar_v1_endpoints() -> None:
     root = client.get("/")
     assert root.status_code == 200
     root_body = root.json()
-    assert root_body["version"] == "1.1.0"
+    assert root_body["version"] == argus_verify.__version__
     assert root_body["docs_url"] == "/docs"
     assert root_body["health_url"] == "/health"
 
     health = client.get("/health")
     assert health.status_code == 200
-    assert health.json()["version"] == "1.1.0"
+    assert health.json()["version"] == argus_verify.__version__
     assert health.json()["status"] == "ok"
 
     api_health = client.get("/api/health")

@@ -1,0 +1,45 @@
+T|Outgoing wires from the company totaled $571,895.75 across ten transactions.
+U|Orvid Consulting FZE is controlled by an officer of Brindlemoor Supply Group LLC.
+U|The company's controller explained that the Kessary Marine Ltd payments were for two refrigeration units.
+T|First Calder Bank was the company's own bank on every wire in the export.
+F|Kessary Marine Ltd wired the company $40,000.00 on March 12, 2024, before the company had sent any money to Kessary Marine Ltd.
+T|On January 8, 2024, Brindlemoor Supply Group LLC received a $48,500.00 wire from Vantrell Imports Inc with the remittance text "INVOICE 7731".
+F|Every outgoing wire in the export was for less than $95,000.00.
+F|Mossgrove Textiles SA received the company's wires at Harbourline Bank.
+U|The $40,000.00 returned by Kessary Marine Ltd on March 12, 2024, was a partial refund for equipment that was never delivered.
+T|On February 14 and February 15, 2024, the company sent $99,000.00 to Kessary Marine Ltd and $98,500.00 to Orvid Consulting FZE, respectively.
+T|Two days after receiving $73,200.00 from Vantrell Imports Inc on January 31, 2024, the company wired $71,000.00 to Orvid Consulting FZE on February 2, 2024.
+T|Sable Ridge Partners LP sent two wires from Northgate Trust totaling $325,000.00.
+F|On February 15, 2024, the company received a $98,500.00 wire from Orvid Consulting FZE.
+F|The export lists 22 wires dated from January 8, 2024, through March 15, 2024.
+U|The funds that Vantrell Imports Inc sent to the company originated from a sanctioned party.
+T|On February 13, 2024, Sable Ridge Partners LP wired $200,000.00 to Brindlemoor Supply Group LLC with the remittance text "LOAN PROCEEDS".
+F|On January 17, 2024, the company received a $152,000.00 wire from Sable Ridge Partners LP.
+U|The wires were layered through the company in order to disguise the true source of the money.
+F|The company's two wires to Kessary Marine Ltd totaled $116,500.00.
+T|Juniper Flats Construction Co sent wires of $18,750.00 on January 24, 2024, and $31,400.00 on February 21, 2024.
+T|Incoming wires to the company totaled $593,650.00 across eight transactions.
+T|During January 2024, the company received $265,450.00 in incoming wires.
+F|The $56,800.00 wire received on February 28, 2024, came from Juniper Flats Construction Co.
+T|Over the period, incoming wires exceeded outgoing wires by $21,754.25.
+U|The $200,000.00 received from Sable Ridge Partners LP on February 13, 2024, was not supported by any signed loan agreement.
+T|All six wires to Orvid Consulting FZE carried the remittance text "CONSULTING FEES".
+T|Kessary Marine Ltd sent the company a $40,000.00 wire marked "REFUND" on March 12, 2024.
+U|Invoice 7802, paid by the $73,200.00 wire from Vantrell Imports Inc on January 31, 2024, was for goods that were never shipped.
+U|Law enforcement had previously made an inquiry about Sable Ridge Partners LP.
+U|Orvid Consulting FZE performed no actual consulting work for the $370,000.00 it received.
+T|The company's wires to Orvid Consulting FZE ranged from $39,500.00 to $98,500.00.
+F|The company wired $62,500.00 to Kessary Marine Ltd on January 28, 2024.
+T|Brindlemoor Supply Group LLC sent six wires totaling $370,000.00 to Orvid Consulting FZE between January 10, 2024, and March 15, 2024, inclusive.
+T|On March 6, 2024, the company sent $17,915.25 to Mossgrove Textiles SA, referencing "PO 5604".
+T|Vantrell Imports Inc sent three wires totaling $178,500.00 to the company from Seaboard Union Bank.
+T|The company wired $22,480.50 to Mossgrove Textiles SA at Banco Alveria on February 7, 2024.
+F|The average amount of the six wires to Orvid Consulting FZE was $71,666.67.
+F|Outgoing wires in February 2024 totaled $390,980.50.
+F|The company first wired money to Orvid Consulting FZE before it received any wire from Vantrell Imports Inc.
+T|The largest wire in the export was the $200,000.00 received from Sable Ridge Partners LP on February 13, 2024.
+F|The company sent eight wires to Orvid Consulting FZE totaling $370,000.00.
+F|The wire of $60,000.00 to Orvid Consulting FZE on January 19, 2024, carried the remittance text "EQUIPMENT DEPOSIT".
+U|Brindlemoor Supply Group LLC maintains additional accounts at other banks that also send funds to Orvid Consulting FZE.
+F|Wires from Vantrell Imports Inc to the company totaled $187,500.00.
+T|Orvid Consulting FZE received the wires at Gulf Meridian Bank.

@@ -1,0 +1,27 @@
+Date,Transaction Description,Check Number,Withdrawal,Deposit,Balance,Branch
+03/01/2022,ACH Deposit - Tollgate Unified Schools PAYROLL,,,"1,874.22","4,190.02",
+03/02/2022,Check,1041,950.00,,"3,240.02",
+03/04/2022,Cash Deposit - Teller,,,"9,400.00","12,640.02",Maple Street
+03/07/2022,Cash Deposit - Teller,,,"8,750.00","21,390.02",Eastgate
+03/08/2022,Outgoing Wire - Brightwater Holdings LLC,,"17,500.00",,"3,890.02",Maple Street
+03/10/2022,Debit Card - Fennimore Grocery,,142.67,,"3,747.35",
+03/14/2022,Cash Deposit - Teller,,,"9,800.00","13,547.35",Riverside
+03/15/2022,ACH Deposit - Tollgate Unified Schools PAYROLL,,,"1,874.22","15,421.57",
+03/15/2022,Cash Deposit - Teller,,,"9,200.00","24,621.57",Maple Street
+03/17/2022,Outgoing Wire - Brightwater Holdings LLC,,"18,600.00",,"6,021.57",Eastgate
+03/18/2022,ACH Payment - Larkspur Electric Cooperative,,188.40,,"5,833.17",
+03/21/2022,Cash Deposit - Teller,,,"7,600.00","13,433.17",Eastgate
+03/22/2022,Check,1042,"4,200.00",,"9,233.17",
+03/24/2022,Debit Card - Cobalt Fuel Stop,,61.15,,"9,172.02",
+03/28/2022,Cash Deposit - Teller,,,"9,900.00","19,072.02",Maple Street
+03/29/2022,Cash Deposit - Teller,,,"9,500.00","28,572.02",Riverside
+03/29/2022,ACH Deposit - Tollgate Unified Schools PAYROLL,,,"1,874.22","30,446.24",
+03/30/2022,Outgoing Wire - Sorrel Peak Trading Co,,"24,000.00",,"6,446.24",Maple Street
+04/01/2022,Check,1043,950.00,,"5,496.24",
+04/05/2022,Cash Deposit - Teller,,,"6,300.00","11,796.24",Riverside
+04/07/2022,ATM Withdrawal,,400.00,,"11,396.24",Eastgate
+04/11/2022,Cash Deposit - Teller,,,"9,700.00","21,096.24",Eastgate
+04/12/2022,Outgoing Wire - Brightwater Holdings LLC,,"15,250.00",,"5,846.24",Riverside
+04/12/2022,ACH Deposit - Tollgate Unified Schools PAYROLL,,,"1,874.22","7,720.46",
+04/18/2022,Check,1044,"2,750.00",,"4,970.46",
+04/20/2022,Cash Withdrawal - Teller,,"3,000.00",,"1,970.46",Maple Street

@@ -1,0 +1,45 @@
+U|The payment app account was opened with a stolen identity.
+F|Completed transfers from the app to Fennimore Credit Union *8802 amounted to $5,500.00.
+F|Odalys Brennick received money from 14 different people during the period covered by the export.
+F|Every payment that Brennick received was for $300.00 or more.
+F|The $250.00 transfer to Fennimore Credit Union *8802 on October 11, 2024 was sent as a standard transfer.
+T|The largest single payment received was $800.00, sent by Samuel Oakes on September 23, 2024.
+T|The only standard transfer was a $500.00 withdrawal to Fennimore Credit Union *8802 on October 2, 2024, for which no fee was charged.
+F|Keisha Rowntree sent Brennick $480.00 in a single payment on September 11, 2024.
+U|The same phone was used to operate a second app account that collected a further $3,150.00 in September 2024.
+T|Four senders, namely Marlon Teague, Keisha Rowntree, Devin Astor and Lorraine Pickett, each paid Brennick twice.
+F|Samuel Oakes sent $800.00 on September 23, 2024 with the note "golden retriever".
+F|Priya Holloway paid Brennick $275.00 on two occasions, once on September 4 and again on September 18, 2024.
+U|None of the people who paid a deposit ever received a puppy.
+F|The instant transfer that was declined on September 23, 2024 was for $2,500.00.
+U|Jessamy Colt lives at the same address as Brennick and knew where the money had come from.
+T|The 15 incoming payments came from 11 different senders.
+T|Hector Vayle paid Brennick $300.00 on September 14, 2024 and was sent the same amount back on October 4, 2024 under the note "refund".
+T|In September 2024 alone, 12 payments worth $4,690.00 in total arrived from other users.
+F|On October 4, 2024, Brennick returned $300.00 to Ruben Castellane.
+F|The first instant transfer to Fennimore Credit Union *8802 took place before any payment from another user had been received.
+T|Brennick paid Jessamy Colt three times, on September 9, September 21 and October 8, 2024, for a combined $600.00.
+T|Payments received by Brennick ranged from a low of $180.00 to a high of $800.00.
+T|The payments received averaged about $373 each.
+F|The last payment received in the export was the $450.00 that Gwen Stallard sent on September 30, 2024.
+U|The $4,600.00 that reached Fennimore Credit Union *8802 was later withdrawn in cash.
+T|The $300.00 payment that Nadia Fenwick sent on September 20, 2024 carried the note "Max deposit".
+T|An instant transfer of $2,000.00 to Fennimore Credit Union *8802 was attempted on September 23, 2024 and was declined.
+T|Marlon Teague sent Brennick a total of $725.00 in two payments, the first on August 30 and the second on September 5, 2024.
+T|Five of the payments Brennick received were for exactly $300.00.
+U|Samuel Oakes sent the $800.00 on September 23, 2024 after being told by telephone that another buyer was waiting.
+T|On the evening of September 1, 2024, Brennick moved $900.00 to Fennimore Credit Union *8802 by instant transfer, about nine hours after receiving $350.00 from Devin Astor.
+T|Six completed transfers, five instant and one standard, moved $4,600.00 from the app to Fennimore Credit Union *8802.
+F|Brennick sent more money to other users of the app than to Fennimore Credit Union *8802.
+U|Odalys Brennick does not hold a state kennel or breeder license.
+T|The fees charged on Brennick's completed instant transfers amounted to $71.76.
+T|The $4,600.00 successfully transferred to Fennimore Credit Union *8802 equals roughly 82 percent of the $5,590.00 received from other users.
+F|Tobias Wren paid $500.00 on September 9, 2024 with the note "golden retriever".
+U|Brennick advertised golden retriever puppies on an online marketplace for $1,200.00 each.
+F|Devin Astor's two payments to Brennick came to $670.00 altogether.
+T|Lorraine Pickett paid $650.00 on September 13, 2024 and a further $240.00 exactly two weeks later.
+T|Between August 30 and October 7, 2024, Odalys Brennick received 15 incoming payments totaling $5,590.00 through the payment app.
+T|Less than five minutes after a $2,000.00 transfer was declined on September 23, 2024, Brennick completed an instant transfer of $950.00.
+U|Brennick sent $300.00 to Hector Vayle on October 4, 2024 because Vayle had threatened to contact a lawyer.
+F|On September 21, 2024, Brennick received $200.00 from Jessamy Colt.
+U|Marlon Teague reported the loss of the $725.00 sent to Brennick to the local police on September 19, 2024.

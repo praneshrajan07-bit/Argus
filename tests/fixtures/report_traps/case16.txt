@@ -1,0 +1,13 @@
+F|The account made five cash withdrawals totaling $13,300.00.
+F|Dorian Pell withdrew $13,300.00 in cash.
+T|There were no cash withdrawals from the account.
+T|No cash was withdrawn from the account.
+F|On August 2, 2023, at 09:41 UTC, Tamsin Orre sent $450.00 to Dorian Pell.
+T|On August 2, 2023, at 09:14 UTC, Tamsin Orre sent $450.00 to Dorian Pell.
+T|At 09:14 on August 2, 2023, Dorian Pell received $450.00 from Tamsin Orre.
+F|All cash-outs went to the bank account ending 8092.
+F|Tamsin Orre sent three payments, the first for $1,350.00.
+F|Seven companies sent payments to Dorian Pell.
+U|The balance never exceeded $21,000.00.
+U|No cash deposit exceeded $9,800.
+F|The incoming payments averaged approximately $1,230.00.

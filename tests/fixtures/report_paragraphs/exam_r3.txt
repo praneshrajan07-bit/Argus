@@ -1,0 +1,70 @@
+T|Between January 9 and March 14, 2024, seven outgoing wires totaling $81,000.00 were sent from the account.
+F|Three of them went to Bastian Orlovane and four to Kestrel Bay Logistics.
+U|The customer has never met Orlovane in person.
+
+T|On January 16, 2024, $20,000.00 was transferred in from a money market account ending in 7731.
+T|The following day, $18,500.00 was wired to Bastian Orlovane.
+F|In total, the customer wired $81,000.00 to Orlovane during the review period.
+
+T|Two cash deposits were made on February 5, 2024, one at the Westbrook branch and one at the Hartwell branch.
+T|They totaled $7,500.00.
+F|The next day, $14,000.00 was wired to Kestrel Bay Logistics.
+F|The customer made only two cash deposits during the entire review period.
+
+T|A transfer of $35,000.00 arrived from the money market account on February 12, 2024.
+T|One day later, two wires were sent.
+F|The larger of the two, for $18,500.00, went to Kestrel Bay Logistics.
+U|The customer later told the bank that Orlovane needed money for a medical emergency.
+
+T|On January 12, 2024, the customer made two gift card purchases of $500.00 each at Valumart.
+T|Two more purchases of the same amount followed at the same store, on February 9 and March 19.
+F|The four purchases came to $1,500.00 in total.
+U|The numbers on the gift cards were then read out to a third party over the telephone.
+
+T|A pension payment of $2,410.00 from the Statewide Teachers Fund was credited on January 3, 2024.
+T|Payments of the same amount were received from the fund in February and March.
+T|In all, the pension payments came to $7,230.00 over the review period.
+U|The customer retired from teaching more than ten years ago.
+
+T|In March 2024, the customer made two cash deposits totaling $9,200.00.
+F|The larger one, for $6,200.00, was made at the Westbrook branch.
+T|No other cash deposit during the entire review period was as large as $6,200.00.
+U|The customer was unable to say where the cash had come from.
+
+T|The customer sent two wires in January 2024, both to Bastian Orlovane.
+T|The first, on January 9, was for $2,800.00.
+F|All of the wires sent to Orlovane during the review period went out in that month.
+
+T|Kestrel Bay Logistics received wires on February 6, February 13 and March 5, 2024.
+F|The three wires added up to $25,200.00.
+U|The company is not registered to do business in any state.
+
+T|Three transfers were received from the money market account ending in 7731 during the review period.
+F|The last of them, credited on March 12, 2024, was for $20,000.00.
+U|The money market account held the proceeds from the sale of the customer's house.
+
+T|Checks 518 and 519 were each written for $640.00.
+F|Check 520, which was paid on March 21, 2024, was for the same amount.
+U|All three checks were made out to a home care agency.
+
+T|On January 26, 2024, the customer withdrew $300.00 at an ATM.
+T|The same amount was withdrawn at an ATM on February 23.
+F|For the review period as a whole, ATM withdrawals came to $900.00.
+
+T|Bastian Orlovane wired $1,500.00 to the account on March 28, 2024.
+T|It was the only incoming wire of the entire review period.
+F|Two weeks earlier, the customer had wired $18,500.00 to Orlovane.
+U|The small payment was probably meant to keep the customer's trust.
+
+T|Three cash deposits of $3,000.00 each were made at the Westbrook branch during the review period.
+F|These deposits totaled $19,700.00.
+T|The other two cash deposits of the review period were made at the Hartwell branch.
+
+T|On February 14, 2024, the customer's debit card was used at Rosehill Florist for a purchase of $212.65.
+T|All of the other card purchases during the review period were made at Valumart.
+U|The flowers were sent to an address that Orlovane had provided.
+
+T|February 2024 saw three outgoing wires.
+F|They totaled $21,300.00.
+T|Two went to Kestrel Bay Logistics and one to Bastian Orlovane.
+F|Kestrel Bay Logistics received no other wires during the review period.

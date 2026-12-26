@@ -1,0 +1,25 @@
+Transfer ID,Sent (ET),Sender,Sender Location,Recipient,Recipient Location,Method,Amount USD,Memo,Status
+TR-90412,2023-08-07 09:14,Tobias Renquist,"Reno, NV",Dacian Volkmer,"Reno, NV",Instant,1900.00,rent,Completed
+TR-90433,2023-08-07 11:32,Marla Oyelaran,"Boise, ID",Dacian Volkmer,"Reno, NV",Instant,2000.00,loan,Completed
+TR-90518,2023-08-08 10:05,Jerrold Pask,"Sparks, NV",Dacian Volkmer,"Reno, NV",Instant,1850.00,,Completed
+TR-90577,2023-08-08 16:47,Dacian Volkmer,"Reno, NV",Quillfeather Imports LLC,"Oakland, CA",ACH,5500.00,inv 118,Completed
+TR-90861,2023-08-11 08:52,Ines Castellour,"Fresno, CA",Dacian Volkmer,"Reno, NV",Instant,2000.00,thx,Completed
+TR-90902,2023-08-11 13:20,Tobias Renquist,"Reno, NV",Dacian Volkmer,"Reno, NV",Instant,1950.00,,Completed
+TR-91044,2023-08-14 09:41,Dacian Volkmer,"Reno, NV",Quillfeather Imports LLC,"Oakland, CA",ACH,3800.00,inv 121,Completed
+TR-91190,2023-08-15 15:10,Quillfeather Imports LLC,"Oakland, CA",Brightwick Holdings Inc,"Cheyenne, WY",Wire,9000.00,consulting,Completed
+TR-91377,2023-08-17 12:26,Marla Oyelaran,"Boise, ID",Dacian Volkmer,"Reno, NV",Instant,1975.00,,Completed
+TR-91381,2023-08-17 12:58,Petra Lindqvale,"Reno, NV",Dacian Volkmer,"Reno, NV",Instant,1500.00,car,Completed
+TR-91460,2023-08-18 10:33,Jerrold Pask,"Sparks, NV",Petra Lindqvale,"Reno, NV",Instant,240.00,concert tix,Returned
+TR-91602,2023-08-21 09:07,Dacian Volkmer,"Reno, NV",Brightwick Holdings Inc,"Cheyenne, WY",Wire,3300.00,,Completed
+TR-91733,2023-08-22 14:45,Sunpetal Nail Studio,"Sacramento, CA",Quillfeather Imports LLC,"Oakland, CA",ACH,4275.50,supplies,Completed
+TR-91911,2023-08-24 11:11,Ines Castellour,"Fresno, CA",Dacian Volkmer,"Reno, NV",Instant,1980.00,,Completed
+TR-92038,2023-08-25 17:29,Tobias Renquist,"Reno, NV",Dacian Volkmer,"Reno, NV",Instant,2000.00,rent,Completed
+TR-92140,2023-08-28 10:02,Dacian Volkmer,"Reno, NV",Quillfeather Imports LLC,"Oakland, CA",ACH,3900.00,inv 130,Completed
+TR-92266,2023-08-29 13:37,Quillfeather Imports LLC,"Oakland, CA",Brightwick Holdings Inc,"Cheyenne, WY",Wire,8000.00,consulting,Completed
+TR-92319,2023-08-30 09:55,Brightwick Holdings Inc,"Cheyenne, WY",Tobias Renquist,"Reno, NV",Wire,6500.00,distribution,Completed
+TR-92704,2023-09-05 08:40,Sunpetal Nail Studio,"Sacramento, CA",Quillfeather Imports LLC,"Oakland, CA",ACH,3120.00,supplies,Completed
+TR-92811,2023-09-06 16:18,Marla Oyelaran,"Boise, ID",Dacian Volkmer,"Reno, NV",Instant,1890.00,,Completed
+TR-92877,2023-09-07 10:24,Jerrold Pask,"Sparks, NV",Dacian Volkmer,"Reno, NV",Instant,2000.00,,Completed
+TR-92960,2023-09-08 12:12,Dacian Volkmer,"Reno, NV",Brightwick Holdings Inc,"Cheyenne, WY",Wire,3850.00,,Completed
+TR-93215,2023-09-12 15:36,Quillfeather Imports LLC,"Oakland, CA",Brightwick Holdings Inc,"Cheyenne, WY",Wire,3000.00,consulting,Completed
+TR-93302,2023-09-13 11:48,Brightwick Holdings Inc,"Cheyenne, WY",Tobias Renquist,"Reno, NV",Wire,7200.00,distribution,Completed

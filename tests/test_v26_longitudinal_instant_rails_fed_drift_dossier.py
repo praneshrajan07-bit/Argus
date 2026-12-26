@@ -2,7 +2,7 @@
 
 Tests every v2.6 frontier capability end-to-end with zero `unittest.mock` (real Ed25519 / Hybrid PQC,
 real ISO 20022 XML, real `zoneinfo` + `tzdata` DST boundaries, real SQLite, real ASGI Sidecar,
-real 10-tool MCP server, and real disk `.zip` / MRM Examination Dossiers) — killing `M253`–`M264`:
+real MCP server, and real disk `.zip` / MRM Examination Dossiers) — killing `M253`–`M264`:
   1. FinCEN Continuing/Amended SAR XML 2.0 XSD rules (`EFilingPriorDocumentNumber`, alphabetical
      `ActivityAssociation`, mandatory `CumulativeTotalViolationAmountText` >= `TotalSuspiciousAmountText`,
      killing `M253`–`M254`).
@@ -93,6 +93,8 @@ from argus_verify.settlement_anchor import prove_upstream_settlement_completenes
 from argus_verify.transparency import TransparencyLog
 from argus_verify.verifier import verify_investigation
 
+from .proven_text import with_proven_text
+
 
 def _structuring_case(
     tx_prefix: str = "TX-V26",
@@ -110,6 +112,7 @@ def _structuring_case(
             "source_account_id": "ACCT-SUBJ-01",
             "target_account_id": "ACCT-CP-01",
             "amount": amount,
+            "payment_format": "Cash",
             "currency": "USD",
             "event_at": f"{day}T{9 + i:02d}:00:00Z",
             "posted_at": f"{day}T{9 + i:02d}:00:05Z",
@@ -172,7 +175,7 @@ def test_v26_fincen_continuing_sar_xml_and_longitudinal_ctr_prover(tmp_path: Pat
     led1, prop1 = _structuring_case("TX-SAR1", day="2026-07-01", count=3, amount="9500.00")
     ver1 = verify_investigation(prop1, led1)
     assert ver1.passed is True
-    bundle1 = compile_signed_bundle(prop1, led1, signer)
+    bundle1 = compile_signed_bundle(with_proven_text(prop1, led1), led1, signer)
     zip1 = write_bundle_zip(bundle1, tmp_path / "sar1.zip")
 
     led2, prop2 = _structuring_case("TX-SAR2", day="2026-07-15", count=3, amount="9500.00")
@@ -327,7 +330,7 @@ def test_v26_instant_rail_camt056_camt029_pacs002_and_new_tms_presets() -> None:
             {"id": "R2", "entity_id": "ENT-VICTIM", "account_id": "ACCT-VICTIM", "role": "OWNER", "valid_from": "2024-01-01T00:00:00Z"},
         ],
         transactions=[
-            {"id": "TX-FN-01", "event_type": "TRANSFER", "source_account_id": "ACCT-VICTIM", "target_account_id": "ACCT-MULE", "amount": "9500.00", "currency": "USD", "event_at": "2026-07-15T10:00:00Z", "posted_at": "2026-07-15T10:00:01Z"},
+            {"id": "TX-FN-01", "event_type": "TRANSFER", "source_account_id": "ACCT-VICTIM", "target_account_id": "ACCT-MULE", "amount": "9500.00", "payment_format": "Cash", "currency": "USD", "event_at": "2026-07-15T10:00:00Z", "posted_at": "2026-07-15T10:00:01Z"},
             {"id": "CXL-FN-01", "event_type": "REVERSAL", "source_account_id": "ACCT-MULE", "target_account_id": "ACCT-VICTIM", "amount": "9500.00", "currency": "USD", "event_at": "2026-07-15T10:05:00Z", "posted_at": "2026-07-15T10:05:01Z", "related_event_id": "TX-FN-01"},
         ],
     )
@@ -557,7 +560,7 @@ def test_v26_mrm_examination_dossier_audience_redaction_cli_sidecar_mcp_and_cana
 
     pack = us_bsa_institutional_policy_pack()
     led, prop = _structuring_case("TX-DOS", day="2026-07-15", count=3, amount="9500.00")
-    bundle = compile_signed_bundle(prop, led, signer)
+    bundle = compile_signed_bundle(with_proven_text(prop, led), led, signer)
     zip_path = write_bundle_zip(bundle, tmp_path / "case1.zip")
 
     btl = compare_cohort_policies_btl(
@@ -653,7 +656,7 @@ def test_v26_mrm_examination_dossier_audience_redaction_cli_sidecar_mcp_and_cana
 
     # 3. MCP 10-tool parity & longitudinal/CTR enrichment
     mcp = ArgusMCPServer(signer=signer)
-    assert len(mcp.list_tools()) == 10
+    assert len(mcp.list_tools()) == 11
     m_res, m_err = mcp.call_tool(
         "argus_verify_investigation",
         {

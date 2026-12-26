@@ -1,5 +1,5 @@
 // =============================================================================
-// argus-verify v3.0 — Frontier $100 Azure Credit IaC (+ $0.00 Always-Free Mode)
+// argus-verify — Frontier $100 Azure Credit IaC (+ $0.00 Always-Free Mode)
 //
 // Governed by FRONTIER_CHARTER.md (ADR-022) & audited by scripts/verify_deployment.py:
 //   Default Profile (`frontier-100usd`, hard-guarded <= $95 / $100 Azure Free Trial):

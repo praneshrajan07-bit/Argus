@@ -34,7 +34,8 @@ from .markdown_renderer import (
     render_llms_txt,
     render_replay_workpaper_markdown,
 )
-from .security import SIDECAR_STRICT_CSP
+from .offline_page import as_one_file
+from .security import ENGINE_CSP, PUBLIC_PAGE_CSP, SIDECAR_STRICT_CSP
 from .view_model import (
     build_inspector_view_model,
     build_inspector_view_model_from_zip,
@@ -50,116 +51,11 @@ def _write_lf_text(path: Path, text: str) -> None:
     path.write_bytes(normalized.encode("utf-8"))
 
 
-def export_static_inspector_bundle(out_dir: Path) -> dict[str, Any]:
-    """Export a zero-build, air-gapped static Glass Proof Inspector directory ready for Azure Static Web Apps."""
-    out_root = Path(out_dir)
-    out_root.mkdir(parents=True, exist_ok=True)
-
-    artifacts = build_showcase_artifacts()
-    slugs = ("demo", "demo-hole-open", "demo-tampered")
-    vms = {slug: build_inspector_view_model(artifacts[slug]) for slug in slugs}
-
-    if vms["demo"].verdict != "VERIFIED_MLRO_APPROVED":
-        raise RuntimeError(f"Expected demo=VERIFIED_MLRO_APPROVED, got {vms['demo'].verdict}")
-    if vms["demo-hole-open"].verdict != "MLRO_HOLE_OPEN":
-        raise RuntimeError(f"Expected demo-hole-open=MLRO_HOLE_OPEN, got {vms['demo-hole-open'].verdict}")
-    if vms["demo-tampered"].verdict != "TAMPERED_OR_FAILED":
-        raise RuntimeError(f"Expected demo-tampered=TAMPERED_OR_FAILED, got {vms['demo-tampered'].verdict}")
-
-    css_text = load_inspector_asset_text("inspector.css")
-    js_text = load_inspector_asset_text("inspector.js")
-    _write_lf_text(out_root / "inspector" / "assets" / "inspector.css", css_text)
-    _write_lf_text(out_root / "inspector" / "assets" / "inspector.js", js_text)
-
-    entries: list[dict[str, Any]] = []
-    files_written: list[str] = [
-        "inspector/assets/inspector.css",
-        "inspector/assets/inspector.js",
-    ]
-
-    for slug in slugs:
-        vm = vms[slug]
-        art = artifacts[slug]
-        entries.append({
-            "target_id": slug,
-            "bundle_id": vm.panel_crypto_cose.bundle_id,
-            "case_id": vm.panel_crypto_cose.case_id,
-            "label": art.showcase_label or slug,
-            "verdict": vm.verdict,
-            "verdict_token": vm.verdict_token,
-            "disposition": vm.panel_crypto_cose.disposition,
-            "is_showcase": True,
-        })
-        rel_links: list[tuple[str, str, bool]] = [
-            ("demo [APPROVED]", "../demo/index.html", slug == "demo"),
-            ("demo-hole-open [MLRO HOLE]", "../demo-hole-open/index.html", slug == "demo-hole-open"),
-            ("demo-tampered [CAUGHT BREAK]", "../demo-tampered/index.html", slug == "demo-tampered"),
-            ("canary [FP=0 GATE]", "../canary/index.html", False),
-        ]
-        html_doc = render_inspector_html(
-            vm,
-            asset_prefix="../assets",
-            case_links=rel_links,
-            md_href=f"../{slug}/index.md",
-            home_href="../../index.html",
-        )
-        md_doc = render_inspector_markdown(vm)
-        _write_lf_text(out_root / "inspector" / slug / "index.html", html_doc)
-        _write_lf_text(out_root / "inspector" / slug / "index.md", md_doc)
-        files_written.extend([
-            f"inspector/{slug}/index.html",
-            f"inspector/{slug}/index.md",
-        ])
-
-    canary_report = run_canary_evaluation()
-    canary_links: list[tuple[str, str, bool]] = [
-        ("demo [APPROVED]", "../demo/index.html", False),
-        ("demo-hole-open [MLRO HOLE]", "../demo-hole-open/index.html", False),
-        ("demo-tampered [CAUGHT BREAK]", "../demo-tampered/index.html", False),
-        ("canary [FP=0 GATE]", "../canary/index.html", True),
-    ]
-    _write_lf_text(
-        out_root / "inspector" / "canary" / "index.html",
-        render_canary_workpaper_html(
-            canary_report,
-            asset_prefix="../assets",
-            case_links=canary_links,
-            md_href="../canary/index.md",
-            home_href="../../index.html",
-        ),
-    )
-    _write_lf_text(
-        out_root / "inspector" / "canary" / "index.md",
-        render_canary_workpaper_markdown(canary_report),
-    )
-    files_written.extend([
-        "inspector/canary/index.html",
-        "inspector/canary/index.md",
-    ])
-
-    root_overview = render_inspector_overview_html(
-        entries,
-        asset_prefix="./inspector/assets",
-        inspector_base_path="./inspector",
-        static_mode=True,
-        canary_total_cases=canary_report.total_cases,
-        canary_slice_count=len(canary_report.slice_summaries),
-    )
-    nested_overview = render_inspector_overview_html(
-        entries,
-        asset_prefix="./assets",
-        inspector_base_path=".",
-        static_mode=True,
-        canary_total_cases=canary_report.total_cases,
-        canary_slice_count=len(canary_report.slice_summaries),
-    )
-    _write_lf_text(out_root / "index.html", root_overview)
-    _write_lf_text(out_root / "inspector" / "index.html", nested_overview)
-    _write_lf_text(out_root / "llms.txt", render_llms_txt())
-    files_written.extend(["index.html", "inspector/index.html", "llms.txt"])
-
-    # Azure Static Web Apps Free Tier configuration (globalHeaders + MIME + RFC 3986 /assets/* & /md rewrites)
-    swa_config: dict[str, Any] = {
+def public_site_config() -> dict[str, Any]:
+    """How the public site answers: security rules for every address, the public page's own, and what lies where."""
+    kept_for_good = "public, max-age=31536000, immutable"  # the address changes with the content
+    page = {"Content-Security-Policy": PUBLIC_PAGE_CSP}
+    return {
         "globalHeaders": {
             "Content-Security-Policy": SIDECAR_STRICT_CSP,
             "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
@@ -176,7 +72,7 @@ def export_static_inspector_bundle(out_dir: Path) -> dict[str, Any]:
         },
         "navigationFallback": {
             "rewrite": "/index.html",
-            "exclude": ["/assets/*", "/v1/*", "/inspector/*", "/llms.txt", "/health", "/api/*"],
+            "exclude": ["/assets/*", "/engine/*", "/sw.js", "/v1/*", "/inspector/*", "/llms.txt", "/health", "/api/*"],
         },
         "mimeTypes": {
             ".html": "text/html; charset=utf-8",
@@ -186,8 +82,17 @@ def export_static_inspector_bundle(out_dir: Path) -> dict[str, Any]:
             ".css": "text/css; charset=utf-8",
             ".js": "text/javascript; charset=utf-8",
             ".svg": "image/svg+xml",
+            ".mjs": "text/javascript; charset=utf-8",
+            ".wasm": "application/wasm",
+            ".whl": "application/octet-stream",
+            ".zip": "application/octet-stream",
+            ".gz": "application/octet-stream",
         },
         "routes": [
+            {"route": "/", "headers": page},
+            {"route": "/index.html", "headers": page},
+            {"route": "/engine/current.json", "headers": {"Content-Security-Policy": ENGINE_CSP}},
+            {"route": "/engine/*", "headers": {"Content-Security-Policy": ENGINE_CSP, "Cache-Control": kept_for_good}},
             {
                 "route": "/llms.txt",
                 "headers": {
@@ -280,6 +185,118 @@ def export_static_inspector_bundle(out_dir: Path) -> dict[str, Any]:
             {"route": "/inspector/demo-tampered", "rewrite": "/inspector/demo-tampered/index.html"},
         ],
     }
+
+
+def export_static_inspector_bundle(out_dir: Path) -> dict[str, Any]:
+    """Export a zero-build, air-gapped static Glass Proof Inspector directory ready for Azure Static Web Apps."""
+    out_root = Path(out_dir)
+    out_root.mkdir(parents=True, exist_ok=True)
+
+    artifacts = build_showcase_artifacts()
+    slugs = ("demo", "demo-hole-open", "demo-tampered")
+    vms = {slug: build_inspector_view_model(artifacts[slug]) for slug in slugs}
+
+    if vms["demo"].verdict != "VERIFIED_MLRO_APPROVED":
+        raise RuntimeError(f"Expected demo=VERIFIED_MLRO_APPROVED, got {vms['demo'].verdict}")
+    if vms["demo-hole-open"].verdict != "MLRO_HOLE_OPEN":
+        raise RuntimeError(f"Expected demo-hole-open=MLRO_HOLE_OPEN, got {vms['demo-hole-open'].verdict}")
+    if vms["demo-tampered"].verdict != "TAMPERED_OR_FAILED":
+        raise RuntimeError(f"Expected demo-tampered=TAMPERED_OR_FAILED, got {vms['demo-tampered'].verdict}")
+
+    css_text = load_inspector_asset_text("inspector.css")
+    js_text = load_inspector_asset_text("inspector.js")
+    _write_lf_text(out_root / "inspector" / "assets" / "inspector.css", css_text)
+    _write_lf_text(out_root / "inspector" / "assets" / "inspector.js", js_text)
+
+    entries: list[dict[str, Any]] = []
+    files_written: list[str] = [
+        "inspector/assets/inspector.css",
+        "inspector/assets/inspector.js",
+    ]
+
+    for slug in slugs:
+        vm = vms[slug]
+        art = artifacts[slug]
+        entries.append({
+            "target_id": slug,
+            "bundle_id": vm.panel_crypto_cose.bundle_id,
+            "case_id": vm.panel_crypto_cose.case_id,
+            "label": art.showcase_label or slug,
+            "verdict": vm.verdict,
+            "verdict_token": vm.verdict_token,
+            "disposition": vm.panel_crypto_cose.disposition,
+            "is_showcase": True,
+        })
+        rel_links: list[tuple[str, str, bool]] = [
+            ("demo [APPROVED]", "../demo/index.html", slug == "demo"),
+            ("demo-hole-open [MLRO HOLE]", "../demo-hole-open/index.html", slug == "demo-hole-open"),
+            ("demo-tampered [CAUGHT BREAK]", "../demo-tampered/index.html", slug == "demo-tampered"),
+            ("canary", "../canary/index.html", False),
+        ]
+        html_doc = render_inspector_html(
+            vm,
+            asset_prefix="../assets",
+            case_links=rel_links,
+            md_href=f"../{slug}/index.md",
+            home_href="../../index.html",
+        )
+        md_doc = render_inspector_markdown(vm)
+        _write_lf_text(out_root / "inspector" / slug / "index.html", html_doc)
+        _write_lf_text(out_root / "inspector" / slug / "index.md", md_doc)
+        files_written.extend([
+            f"inspector/{slug}/index.html",
+            f"inspector/{slug}/index.md",
+        ])
+
+    canary_report = run_canary_evaluation()
+    canary_links: list[tuple[str, str, bool]] = [
+        ("demo [APPROVED]", "../demo/index.html", False),
+        ("demo-hole-open [MLRO HOLE]", "../demo-hole-open/index.html", False),
+        ("demo-tampered [CAUGHT BREAK]", "../demo-tampered/index.html", False),
+        ("canary", "../canary/index.html", True),
+    ]
+    _write_lf_text(
+        out_root / "inspector" / "canary" / "index.html",
+        render_canary_workpaper_html(
+            canary_report,
+            asset_prefix="../assets",
+            case_links=canary_links,
+            md_href="../canary/index.md",
+            home_href="../../index.html",
+        ),
+    )
+    _write_lf_text(
+        out_root / "inspector" / "canary" / "index.md",
+        render_canary_workpaper_markdown(canary_report),
+    )
+    files_written.extend([
+        "inspector/canary/index.html",
+        "inspector/canary/index.md",
+    ])
+
+    root_overview = render_inspector_overview_html(
+        entries,
+        asset_prefix="./inspector/assets",
+        inspector_base_path="./inspector",
+        static_mode=True,
+        canary_total_cases=canary_report.total_cases,
+        canary_slice_count=len(canary_report.slice_summaries),
+    )
+    nested_overview = render_inspector_overview_html(
+        entries,
+        asset_prefix="./assets",
+        inspector_base_path=".",
+        static_mode=True,
+        canary_total_cases=canary_report.total_cases,
+        canary_slice_count=len(canary_report.slice_summaries),
+    )
+    _write_lf_text(out_root / "index.html", root_overview)
+    _write_lf_text(out_root / "inspector" / "index.html", nested_overview)
+    _write_lf_text(out_root / "llms.txt", render_llms_txt())
+    files_written.extend(["index.html", "inspector/index.html", "llms.txt"])
+
+    # Azure Static Web Apps Free Tier configuration (globalHeaders + MIME + RFC 3986 /assets/* & /md rewrites)
+    swa_config = public_site_config()
     swa_json = json.dumps(swa_config, indent=2, sort_keys=True) + "\n"
     _write_lf_text(out_root / "staticwebapp.config.json", swa_json)
     files_written.append("staticwebapp.config.json")
@@ -317,20 +334,11 @@ def export_replay_workpaper_bundle(
     """Export an air-gapped self-verifying Cohort Replay or BTL Governance Workpaper directory."""
     out_root = Path(out_dir)
     out_root.mkdir(parents=True, exist_ok=True)
-    assets_dir = out_root / "assets"
-    assets_dir.mkdir(parents=True, exist_ok=True)
 
-    css_text = load_inspector_asset_text("inspector.css")
-    js_text = load_inspector_asset_text("inspector.js")
-    _write_lf_text(assets_dir / "inspector.css", css_text)
-    _write_lf_text(assets_dir / "inspector.js", js_text)
-
-    html_doc = render_replay_workpaper_html(
-        report,
-        signer_public_key_pem=signer_public_key_pem,
-        asset_prefix="./assets",
-        md_href="./index.md",
-        home_href="./index.html",
+    html_doc = as_one_file(
+        render_replay_workpaper_html(
+            report, signer_public_key_pem=signer_public_key_pem, asset_prefix="./assets", md_href="./index.md", home_href="./index.html"
+        )
     )
     md_doc = render_replay_workpaper_markdown(report)
     rep_json = json.dumps(report.to_dict(), indent=2, sort_keys=True) + "\n"
@@ -339,7 +347,7 @@ def export_replay_workpaper_bundle(
     _write_lf_text(out_root / "index.md", md_doc)
     _write_lf_text(out_root / "report.json", rep_json)
 
-    written = ("assets/inspector.css", "assets/inspector.js", "index.html", "index.md", "report.json")
+    written = ("index.html", "index.md", "report.json")
     return {
         "out_dir": str(out_root),
         "report_version": report.report_version,
@@ -380,12 +388,7 @@ def export_bundle_workpaper(
         require_scitt=require_scitt,
         require_witness_quorum=require_witness_quorum,
     )
-    html_doc = render_inspector_html(
-        vm,
-        asset_prefix="./assets",
-        md_href="./index.md",
-        home_href="./index.html",
-    )
+    html_doc = as_one_file(render_inspector_html(vm, asset_prefix="./assets", case_links=(), md_href="./index.md", home_href="./index.html"))
     md_doc = render_inspector_markdown(vm)
     audit_payload = {
         "verdict": vm.verdict,
@@ -403,16 +406,11 @@ def export_bundle_workpaper(
 
     out_root = Path(out_dir)
     out_root.mkdir(parents=True, exist_ok=True)
-    assets_dir = out_root / "assets"
-    assets_dir.mkdir(parents=True, exist_ok=True)
-
-    _write_lf_text(assets_dir / "inspector.css", load_inspector_asset_text("inspector.css"))
-    _write_lf_text(assets_dir / "inspector.js", load_inspector_asset_text("inspector.js"))
     _write_lf_text(out_root / "index.html", html_doc)
     _write_lf_text(out_root / "index.md", md_doc)
     _write_lf_text(out_root / "audit_report.json", audit_json)
 
-    written = ("assets/inspector.css", "assets/inspector.js", "index.html", "index.md", "audit_report.json")
+    written = ("index.html", "index.md", "audit_report.json")
     return {
         "out_dir": str(out_root),
         "bundle_id": vm.panel_crypto_cose.bundle_id,

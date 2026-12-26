@@ -1,4 +1,4 @@
-/* argus-verify v3.0 Enterprise Forensic Workpaper Stylesheet (DESIGN.md v3.0)
+/* argus-verify Enterprise Forensic Workpaper Stylesheet (DESIGN.md)
  * Enforces Forensic Honesty, WCAG 2.2 AAA + APCA Contrast & Executive Visual Hierarchy:
  *   - Modular 6-step typography scale (--font-xs .. --font-xl) + semantic weights (400..700)
  *   - Subtle layered elevation (--shadow-sm / --shadow-md) & crisp radii (zero external CDNs)
@@ -391,6 +391,26 @@ dd {
   background: var(--verdict-approved-bg);
   border: 1px solid var(--verdict-approved-ink);
   border-inline-start: 4px solid var(--verdict-approved-ink);
+}
+
+.page-check {
+  margin: 0.5rem 0 0;
+  font-size: var(--font-base);
+  font-weight: var(--weight-medium);
+}
+
+.page-changed .morphism-card,
+.page-changed .state-ok {
+  color: var(--ink-secondary);
+  background: var(--bg-surface);
+  border-color: var(--ink-secondary);
+  border-style: dotted;
+}
+
+.changed-after-export {
+  outline: 3px solid var(--verdict-tampered-ink);
+  outline-offset: 2px;
+  background: var(--verdict-tampered-bg);
 }
 
 .verdict-header {

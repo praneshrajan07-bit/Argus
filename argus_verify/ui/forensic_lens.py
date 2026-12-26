@@ -5,7 +5,7 @@ Pure Stratum-`S4` module (zero web frameworks, zero SMT solver, zero third-party
      the verified `InspectorViewModel`:
        - Directed Entity -> Account -> Counterparty Money-Flow Conservation diagram (exact `Decimal` lane totals,
          non-color stroke geometry encoding Cited / Context / Ineligible legs);
-       - Chronological Structuring & Statutory-Floor Swimlane (`UTC` time x conserved net amount, marking the
+       - Amounts over time, against the reporting threshold (`UTC` time x conserved net amount, marking the
          statutory threshold floor and `SR 26-2 [80%, 100%)` adversarial near-miss band).
      Works 100% with JavaScript disabled, prints at vector resolution, honors `@media (forced-colors: active)`, and
      exposes `data-tx-id` / `data-tx-ids` bindings for 4-way bidirectional Defractor illumination in `inspector.js`.
@@ -299,7 +299,7 @@ def _render_temporal_threshold_svg(vm: InspectorViewModel) -> str:
         return (
             '<figure class="forensic-svg-card">'
             '<figcaption class="forensic-svg-head">'
-            '<span class="forensic-svg-title">Chronological Structuring &amp; Statutory-Floor Swimlane</span>'
+            '<span class="forensic-svg-title">Amounts over time, against the reporting threshold</span>'
             '<span class="panel-kicker">0 events</span>'
             "</figcaption>"
             '<svg class="forensic-svg" viewBox="0 0 560 120" role="img" aria-label="Empty chronological swimlane">'
@@ -370,7 +370,7 @@ def _render_temporal_threshold_svg(vm: InspectorViewModel) -> str:
     svg_parts: list[str] = [
         '<svg class="forensic-svg" viewBox="0 0 560 174" role="group" '
         'aria-labelledby="svg-time-title svg-time-desc">',
-        '<title id="svg-time-title">Chronological Structuring and Statutory-Floor Swimlane</title>',
+        '<title id="svg-time-title">Amounts over time, against the reporting threshold</title>',
         f'<desc id="svg-time-desc">Chronological plot of {len(plotted)} {esc(primary_ccy)} ledger event(s) '
         f"comparing conserved net amounts against statutory threshold boundaries.</desc>",
         '<rect class="svg-canvas-bg" x="1" y="1" width="558" height="172"/>',
@@ -467,7 +467,7 @@ def _render_temporal_threshold_svg(vm: InspectorViewModel) -> str:
         f"<summary>Tabular data equivalent ({len(plotted)} {esc(primary_ccy)} event(s)"
         f"{', ordinal fallback' if ordinal_fallback else ''})</summary>"
         '<div class="table-scroll">'
-        '<table class="forensic-table" aria-label="Chronological structuring and statutory floor tabular equivalent">'
+        '<table class="forensic-table" aria-label="Amounts over time, as a table">'
         '<thead><tr><th scope="col">TX ID</th><th scope="col">Event At (UTC)</th>'
         '<th scope="col" class="num">Conserved Net</th><th scope="col">Scope</th>'
         '<th scope="col">Threshold Band</th></tr></thead>'
@@ -481,7 +481,7 @@ def _render_temporal_threshold_svg(vm: InspectorViewModel) -> str:
     return (
         '<figure class="forensic-svg-card">'
         '<figcaption class="forensic-svg-head">'
-        '<span class="forensic-svg-title">Chronological Structuring &amp; Statutory-Floor Swimlane</span>'
+        '<span class="forensic-svg-title">Amounts over time, against the reporting threshold</span>'
         f'<span class="panel-kicker">{esc(window_badge)}{esc(nm_txt)}{esc(floor_meta)}{esc(extra_ccy_txt)}</span>'
         "</figcaption>"
         + "".join(svg_parts)

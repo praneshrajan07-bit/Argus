@@ -1,0 +1,40 @@
+T|Nine checks were paid from the account, numbered 311 through 319, for a total of $30,200.00.
+T|Desmond Pruitt was the payee on four checks totaling $16,200.00.
+T|Checks 311, 312, 316 and 318 were payable to Desmond Pruitt.
+T|Yolanda Ferris got three checks: $2,750.00, $1,900.00 and $2,350.00.
+T|The checks to Yolanda Ferris sum to $7,000.00.
+T|Two checks, number 314 for $4,000.00 and number 317 for $3,000.00, were written to cash.
+T|The largest check, #318 in the amount of $6,500.00, was paid to Pruitt on 6/14/24.
+T|The smallest check paid was for $1,900.00.
+T|Check 316 cleared on May 28, a day ahead of check 315.
+T|Check number 313 to Yolanda Ferris posted on May 13, 2024.
+T|On May 2, 2024, a $4,850.00 check from Larkspur Roofing LLC was deposited by mobile.
+T|A second mobile deposit from Larkspur Roofing, $5,300.00 on May 15, was returned on May 20.
+T|A $30.00 returned item fee was assessed.
+T|Only one deposited item came back unpaid.
+T|Three checks were deposited at the teller line, for $24,950.00 in all.
+T|The Oakdale branch handled two teller deposits, $7,200.00 on May 7 and $9,100.00 on June 12.
+T|One deposit of $8,650.00 was made by check at the Millbrook branch.
+T|The teller deposit on June 12, $9,100.00, was the largest credit to the account.
+T|Cedar Point Church was the maker of a $3,600.00 item deposited by mobile on June 6.
+T|An ACH deposit from SSA Treas 310 in the amount of $1,412.00 posted 6/3/2024.
+T|Gross deposits, counting the item later returned, were $40,112.00.
+T|Net of the $5,300.00 return, deposits came to $34,812.00.
+T|Mobile share draft deposits numbered three.
+T|The average check paid from the account, to the nearest cent, was $3,355.56.
+T|Following the $7,200.00 deposit on May 7, check 312 paid Desmond Pruitt $3,500.00 two days later.
+T|The account balance was $6,120.45 going into May 2.
+T|After the May 7 deposit the balance read $16,170.45.
+T|The return and its fee left the balance at $5,890.45 on May 20.
+T|The lowest balance shown in the export was $5,890.45.
+T|Its high point was $19,552.45, on June 12, 2024.
+T|The closing balance on June 21 was $10,702.45.
+T|Eighteen transactions appear from 5/2/24 to 6/21/24.
+T|In May, six checks were paid totaling $18,350.00.
+T|June saw three checks, $11,850.00 altogether.
+T|Checks payable to cash totaled $7,000.00.
+T|$2,000.00 went to Desmond Pruitt by check number 311 on May 3.
+T|Check 319, dated in the export June 21 and payable to Yolanda Ferris, was the last item.
+T|Pruitt's checks ranged from $2,000.00 up to $6,500.00.
+T|Total money out, including the returned item and fee, was $35,530.00.
+T|On June 7, check 317 for $3,000.00 was paid, leaving a balance of $10,452.45.

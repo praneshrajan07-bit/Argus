@@ -1,7 +1,28 @@
 # Changelog (`argus-verify`)
 
 All notable engineering milestones for `argus-verify` are documented here.
-The package and wire protocol maintain backward-compatible SemVer **`1.1.0`** (`argus-pc-sar-v1.1`) across the **v2.0 8-Layer Architecture Release** to honor the 400-day wire-compatibility guarantee.
+There is one version number since 3.0.0. Before that, the package said `1.1.0` while the documents and releases said v2.0 to v2.9. The format of sealed files is named apart from it (`argus-pc-sar-v1.1`): files sealed by older versions still open.
+
+---
+
+## [3.0.0 — Say only what is so] — not released yet
+
+### Now true
+- **No unchecked sentence stands under a green verdict.** Every sentence of a report is read. What the records prove is confirmed, what they contradict is refused, and everything else needs a named person before a report can be approved.
+- **A FinCEN SAR file that FinCEN's own schema accepts**, and that is called ready only when nothing is missing. Before, every file called ready failed it.
+- **A goAML file is a draft**, and says so inside. No authority accepts it as it is.
+- **Structuring means cash.** Wires, checks and ACH payments just under $10,000 go to a person under a rule of their own. A report that calls them structuring is refused.
+- **An exported page checks itself.** It is one file, opens from disk, and turns red and marks the place when anything on it was changed.
+- **The operator's console needs a running server** and shows only what that server sent. The invented case it showed without one is gone, and so are figures nobody had measured.
+- **Another customer's transactions** in the same file no longer turn a sentence green.
+
+### New
+- `argus --schema filing` prints a complete example of a bank's details for the filing.
+- Cash paid in or taken out can be imported from an export with one account per row.
+
+### Changed names
+- Rule `BSA-UBO-SPLIT-STRUCTURING` is `BSA-UBO-SPLIT-AMOUNTS`. New rules `BSA-`, `BAAS-` and `AMLW-REVIEW-TRANSFERS-UNDER-10000`. New refusal `STRUCTURING_WITHOUT_CASH`.
+- The goAML label `GOAML_SUBMISSION_READY` is gone. There are `DRAFT_NO_AUTHORITY_ACCEPTS` and `DRAFT_PLACEHOLDER_RENTITY`.
 
 ---
 

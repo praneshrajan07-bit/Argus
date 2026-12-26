@@ -1,0 +1,45 @@
+T|From January 8, 2024 to February 23, 2024, Vantrell Commodity Brokers Inc received nine wires totaling $1,080,550.00 and sent eleven wires totaling $921,700.00.
+U|Solvane Holdings Ltd is a shell company with no employees and no physical office in Cyprus.
+T|Solvane Holdings Ltd, paying through Aphrodite Trust Bank in Cyprus, sent four wires that added up to $755,000.00.
+F|Solvane Holdings Ltd sent five wires to the company during the review period.
+T|The day after $125,000.00 arrived from Solvane Holdings Ltd on January 8, 2024, the company wired $61,500.00 each to Pinnacle Reed Trading Co and Lotus Quay Export Ltd.
+U|The payments of January 9, 2024 were split into two wires of $61,500.00 to draw less attention.
+F|On January 17, 2024, the company wired $104,750.00 to Pinnacle Reed Trading Co.
+T|Two wires sent on January 17, 2024, one for $98,000.00 and one for $104,750.00, together came to $202,750.00.
+T|The largest wire in either direction was the $240,000.00 credit from Solvane Holdings Ltd on February 13, 2024.
+F|Vantrell Commodity Brokers Inc sent $140,000.00 to Ilmar Timber OU on February 7, 2024.
+T|Dunmere General Trading LLC was sent $175,000.00 on January 30, 2024, $138,500.00 on February 8, 2024 and $115,250.00 on February 14, 2024.
+U|Dunmere General Trading LLC passed the $175,000.00 it received on January 30, 2024 to an account in Turkey within two days.
+F|Wires to Dunmere General Trading LLC totaled $482,750.00.
+T|Six wires worth $485,750.00 in total were sent to beneficiaries in Hong Kong.
+F|The United Arab Emirates received more of the company's money than Hong Kong did.
+U|The president of the company told the relationship manager that the wires to Hong Kong paid for farm machinery.
+T|The $140,000.00 received from Ilmar Timber OU in Estonia on February 7, 2024 was followed the next day by a $138,500.00 wire to Dunmere General Trading LLC.
+F|The $140,000.00 wire from Ilmar Timber OU came from Latvia.
+T|Wires to and from counterparties in the United States moved over Fedwire, while all the others went through SWIFT.
+F|The $48,250.00 wire from Marrow Creek Farms LLC was received through SWIFT on January 12, 2024.
+U|The same person owns both Pinnacle Reed Trading Co and Lotus Quay Export Ltd.
+T|Marrow Creek Farms LLC paid the company three times, in the amounts of $48,250.00, $52,000.00 and $9,800.00.
+T|Ashgrove Legal PLLC was paid $3,600.00 on January 22, 2024 and the same amount again on February 21, 2024.
+F|The $180,000.00 wire from Solvane Holdings Ltd was credited on January 26, 2024.
+T|Solvane Holdings Ltd accounted for about 70 percent of all the money received.
+U|The $755,000.00 received from Solvane Holdings Ltd came from the sale of sanctioned crude oil.
+T|Over the whole period, incoming wires exceeded outgoing wires by $158,850.00.
+F|Outgoing wires ranged from $3,600.00 to $240,000.00.
+T|In January 2024 the company received $638,750.00 and sent out $504,350.00.
+F|In February 2024 the company received four wires totaling $541,800.00.
+U|The company reported expected annual revenue of $400,000 when it opened the account in 2019.
+T|Brevik Oil Services AS of Norway sent only one wire, for $75,500.00, on January 25, 2024.
+F|The $75,500.00 wire from Brevik Oil Services AS arrived after the $175,000.00 wire to Dunmere General Trading LLC had been sent.
+T|Neither Pinnacle Reed Trading Co nor Lotus Quay Export Ltd sent any wire to the company.
+F|There were four more outgoing wires than incoming wires.
+T|Pinnacle Reed Trading Co and Lotus Quay Export Ltd were both paid at Kowloon Harbour Bank in Hong Kong.
+U|No contracts or shipping documents exist for the goods named in the payment details.
+T|On February 14, 2024, two outgoing wires totaling $235,250.00 left the account, one to Hong Kong and one to the United Arab Emirates.
+F|The average incoming wire was $83,790.91.
+T|The smallest incoming wire was $9,800.00, received on February 23, 2024.
+F|The $40,000.00 wire of February 5, 2024 was sent to a beneficiary in the United Arab Emirates.
+U|Aphrodite Trust Bank had already questioned Solvane Holdings Ltd about its payments in the autumn of 2023.
+T|No outgoing wire was larger than $175,000.00.
+F|The $115,250.00 wire to Dunmere General Trading LLC left the account three days after the $240,000.00 credit from Solvane Holdings Ltd.
+U|The company keeps another account elsewhere, which received $92,000.00 from Solvane Holdings Ltd in December 2023.

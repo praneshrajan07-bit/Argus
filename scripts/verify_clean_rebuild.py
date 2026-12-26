@@ -153,6 +153,7 @@ def run_clean_rebuild_and_recovery_proofs() -> dict[str, Any]:
                 "source_account_id": "A-DR-1",
                 "target_account_id": "A-DR-2",
                 "amount": "9500.00",
+                "payment_format": "Cash",
                 "currency": "USD",
                 "event_at": "2026-10-01T12:00:00Z",
                 "posted_at": "2026-10-01T12:00:00Z",

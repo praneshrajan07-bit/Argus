@@ -1,0 +1,45 @@
+T|Between March 6, 2023 and April 11, 2023, eight cash deposits totaling $75,400.00 were credited to the account.
+T|None of the cash deposits reached $10,000; the smallest was $8,900.00 and the largest was $9,800.00.
+U|The deposits appear to have been deliberately kept below $10,000 so that no Currency Transaction Report would be filed.
+F|The Harlan Square branch took in three of the cash deposits.
+T|The cash was deposited at three different branches: Mill Road, Eastgate and Harlan Square.
+F|On March 14, $9,800 in cash was deposited at the Eastgate branch.
+T|On March 9, 2023, a wire of $17,500.00 was sent to Corvane Beauty Supply Inc., two days after a cash deposit of $9,200.00 at Eastgate.
+U|The owner told the Mill Road branch manager that the $9,400 deposited on March 6 represented weekend receipts.
+T|Cash made up roughly 96 percent of all money credited to the account.
+F|Total credits to the account during the review period came to $75,454.78.
+T|Four outgoing wires drew a combined $71,650.00 from the account, and a $30.00 fee was charged for each one.
+F|The largest of the four wires, in the amount of $18,900, was sent on March 28.
+U|Corvane Beauty Supply Inc. is registered at a residential address and has no visible retail presence.
+T|Corvane Beauty Supply Inc. was the beneficiary of three wires totaling $52,750.00.
+F|A wire of $16,000 was sent to Delmont Oakes Trading LLC on 03/17/2023.
+T|The only wire that did not go to Corvane Beauty Supply Inc. was the $18,900.00 sent to Delmont Oakes Trading LLC on March 28, 2023.
+F|The wire to Delmont Oakes Trading LLC left the account before the $9,500.00 cash deposit of March 27, 2023 was made.
+T|Every outgoing wire posted within two days of the most recent cash deposit.
+U|Two different individuals took turns bringing the cash to the branches.
+F|Cash deposits ranged from $9,200 to $9,800.
+T|On consecutive days, March 14 and March 15, cash deposits of $9,800 and $8,900 were made at two different branches.
+T|The Mill Road branch accepted three of the cash deposits, for a total of $28,700.
+U|The $17,500 wired out on March 9, 2023 was payment for salon equipment that was never delivered.
+F|The four outgoing wires totaled $72,650.00.
+T|By contrast, merchant deposits from Swipelane amounted to only $3,054.78 across five postings.
+F|No single Swipelane merchant deposit exceeded $700.00.
+T|At the close of business on March 31, 2023, the account balance stood at $7,673.20.
+U|According to the account opening file, the business expected monthly cash deposits of no more than $5,000.
+T|Six cash deposits were made in March 2023 and two in April 2023.
+F|The account received $9,700.00 in cash on April 10, 2023, followed on April 11, 2023 by an incoming wire of $9,300.00.
+T|The account balance peaked at $26,956.59 on April 11, 2023, one day before a $19,250 wire went out to Corvane Beauty Supply Inc.
+F|At no point during the review period did the account balance rise above $25,500.00.
+U|Delmont Oakes Trading LLC holds an account at another institution that received similar wires from three unrelated salons.
+T|No cash was deposited after April 11, 2023.
+F|On average, the outgoing wires were for $18,912.50 each.
+T|Check 1042 and check 1043 were each for $2,350.00, the first posting on March 16, 2023 and the second on April 14, 2023.
+U|Checks 1042 and 1043, each for $2,350.00, were written to the landlord of the salon's premises.
+F|Check 1043, in the amount of $2,350.00, posted on April 12, 2023.
+T|A $214.66 ACH debit to Tidewater Electric Coop posted on April 3, 2023.
+F|The account was overdrawn at least once in April 2023.
+T|The review found just one ATM withdrawal, $400 taken out at Mill Road on April 21.
+F|An ATM deposit of $400.00 was recorded at Mill Road on April 21, 2023.
+U|The bank had already filed a report on this customer in 2022 for similar conduct.
+T|After the $18.00 monthly service fee was assessed on April 28, 2023, the balance was $5,564.49.
+U|Cash deposits of $75,400 are far more than a two-chair nail salon in this area would ordinarily generate.

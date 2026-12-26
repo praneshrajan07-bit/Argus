@@ -13,7 +13,7 @@ frontier cloud-isolated workloads with ZERO overload on the local 14 GB RAM lapt
   2. `--mode verify-ci` — Cloud-Offloaded Full Heavy Verification Gate (`8 vCPU / 16 GB`):
      Uploads tracked repository files into an ephemeral `8 vCPU / 16 GB` (`$0.56/hr`) cloud microVM
      and runs full `pytest tests/ --cov=argus_verify --cov-fail-under=90.0`, per-module `>=90%` floor
-     check (`scripts/check_diff_coverage.py`), full `334/334` compliance `mutation_gate.py --workers 6`,
+     check (`scripts/check_diff_coverage.py`), full compliance `mutation_gate.py --workers 6`,
      `verify_e2e_journeys.py --prove-checks-can-fail --runs 1`, `argus verify --canary`,
      `generate_sbom.py --check`, and `verify_deployment.py --audit-iac`.
 

@@ -1,0 +1,2 @@
+# FinCEN's schema files stay byte for byte as FinCEN publishes them.
+*.xsd -text

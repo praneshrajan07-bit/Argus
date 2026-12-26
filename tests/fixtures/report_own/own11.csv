@@ -1,0 +1,17 @@
+Date,Type,Counterparty,Money In,Money Out,Reference,Balance
+2025-09-01,Faster Payment,Tessellate Design Ltd,4200.00,,INV 220,9120.00
+2025-09-02,Faster Payment,Kelda Moor Trading,7850.00,,INV 88,16970.00
+2025-09-02,Card Transfer,Bitvale Exchange,,7500.00,WALLET TOPUP,9470.00
+2025-09-05,Faster Payment,Kelda Moor Trading,9300.00,,INV 89,18770.00
+2025-09-05,Card Transfer,Bitvale Exchange,,9000.00,WALLET TOPUP,9770.00
+2025-09-09,Direct Debit,Northmere Energy,,164.30,ACC 5512,9605.70
+2025-09-11,Faster Payment,Sandrel Imports Ltd,12400.00,,INV 12,22005.70
+2025-09-12,Card Transfer,Bitvale Exchange,,12000.00,WALLET TOPUP,10005.70
+2025-09-15,Faster Payment,Oona Fairbrass,,1500.00,SALARY,8505.70
+2025-09-18,Faster Payment,Kelda Moor Trading,6700.00,,INV 90,15205.70
+2025-09-18,Card Transfer,Bitvale Exchange,,6500.00,WALLET TOPUP,8705.70
+2025-09-22,Faster Payment,Sandrel Imports Ltd,15100.00,,INV 13,23805.70
+2025-09-23,Card Transfer,Bitvale Exchange,,15000.00,WALLET TOPUP,8805.70
+2025-09-26,Faster Payment,Tessellate Design Ltd,3900.00,,INV 221,12705.70
+2025-09-29,Direct Debit,HMRC,,2210.00,VAT Q2,10495.70
+2025-09-30,Faster Payment,Oona Fairbrass,,1500.00,SALARY,8995.70

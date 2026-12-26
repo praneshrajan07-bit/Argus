@@ -108,6 +108,8 @@ from argus_verify.trust_root import (
 )
 from argus_verify.verifier import VerificationPolicy, verify_investigation
 
+from .proven_text import with_proven_text
+
 
 def _minimal_structuring_ledger(namespace: str = "ns_v29") -> CanonicalLedger:
     return CanonicalLedger.build(
@@ -147,7 +149,7 @@ def _minimal_structuring_ledger(namespace: str = "ns_v29") -> CanonicalLedger:
                 "currency": "USD",
                 "event_at": "2026-06-10T10:00:00Z",
                 "posted_at": "2026-06-10T10:01:00Z",
-                "payment_format": "Wire",
+                "payment_format": "Cash",
             },
             {
                 "id": "TX-2",
@@ -158,7 +160,7 @@ def _minimal_structuring_ledger(namespace: str = "ns_v29") -> CanonicalLedger:
                 "currency": "USD",
                 "event_at": "2026-06-10T11:00:00Z",
                 "posted_at": "2026-06-10T11:01:00Z",
-                "payment_format": "Wire",
+                "payment_format": "Cash",
             },
         ],
     )
@@ -480,7 +482,7 @@ def test_m301_two_tier_cryptographic_typed_hole_law(tmp_path: Path) -> None:
 
     # Even on SAR_ESCALATION_DRAFT, a bundle carrying a resolved TypedHole WITHOUT approval.json MUST fail closed!
     prop_sar_forged = _clean_proposal(case_id="CASE-M301-SAR", typed_holes=[forged_hole])
-    bun_forged = compile_signed_bundle(prop_sar_forged, led, comp)
+    bun_forged = compile_signed_bundle(with_proven_text(prop_sar_forged, led), led, comp)
     rep_no_app = verify_bundle_files(
         narrative_bytes=bun_forged.narrative_bytes,
         manifest_bytes=bun_forged.manifest_bytes,
@@ -501,7 +503,7 @@ def test_m301_two_tier_cryptographic_typed_hole_law(tmp_path: Path) -> None:
         summary="Verify off-ledger KYC invoice",
         required_approver_role="MLRO",
     )
-    bun1 = compile_signed_bundle(_clean_proposal(case_id="CASE-M301-OK", typed_holes=[open_hole]), led, comp)
+    bun1 = compile_signed_bundle(with_proven_text(_clean_proposal(case_id="CASE-M301-OK", typed_holes=[open_hole]), led), led, comp)
     z1 = tmp_path / "m301_r1.zip"
     z2 = tmp_path / "m301_r2.zip"
     write_bundle_zip(bun1, z1)
@@ -679,7 +681,7 @@ def test_m304_pi_queue_mandatory_compiled_at_and_sth_sla_ceiling() -> None:
     tlog = TransparencyLog("log-m304", log_s)
     led = _minimal_structuring_ledger("ns_m304")
     prop = _clean_proposal(case_id="CASE-M304")
-    bun = compile_signed_bundle(prop, led, comp, compiled_at_utc="2026-06-15T12:00:00Z", transparency_log=tlog)
+    bun = compile_signed_bundle(with_proven_text(prop, led), led, comp, compiled_at_utc="2026-06-15T12:00:00Z", transparency_log=tlog)
     assert bun.scitt_inclusion_proof is not None
     tree = SaltedClaimTree.from_salts_dict(loads_strict_json(bun.salts_bytes))
 
@@ -1404,7 +1406,7 @@ def test_ci39_witness_pre_revocation_archival_rescue_and_dossier_subartifact_gat
     tlog = TransparencyLog("log-rescue", log_s)
     led = _minimal_structuring_ledger("ns_rescue")
     prop = _clean_proposal(case_id="CASE-RESCUE")
-    bun = compile_signed_bundle(prop, led, comp, compiled_at_utc="2026-06-01T10:00:00Z", transparency_log=tlog)
+    bun = compile_signed_bundle(with_proven_text(prop, led), led, comp, compiled_at_utc="2026-06-01T10:00:00Z", transparency_log=tlog)
     assert bun.scitt_inclusion_proof is not None
     assert bun.scitt_inclusion_proof.cose_receipt_bytes is not None
     honest_sth = bun.scitt_inclusion_proof.sth

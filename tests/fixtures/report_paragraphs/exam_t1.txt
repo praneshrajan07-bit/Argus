@@ -1,0 +1,69 @@
+T| Between March 4 and May 17, 2019, the account received ten cash deposits totaling $94,100.
+T| The largest of these deposits was $9,800, an amount that was deposited twice.
+F| The smallest was $9,000.
+
+T| Cash was deposited to the account on March 4, March 5 and March 7, 2019.
+T| The three deposits came to $28,200.
+F| All of them were made at the Harbor St branch.
+T| The day after the last one, $27,000 was wired to Trident Motor Export Inc.
+
+T| Trident Motor Export Inc received four wires from the account.
+F| These wires totaled $117,000.
+T| The smallest of them, for $18,000, was sent on March 21, 2019.
+U| Trident is believed to be controlled by a relative of the account's signer.
+
+T| Cash deposits were spread over three branches: Harbor St, Elm Park and Quarry Rd.
+F| Harbor St received the most, with four deposits totaling $46,400.
+T| Elm Park received the least, $27,700 in three deposits.
+U| A teller there recalled being asked how much cash could be deposited without paperwork.
+
+T| On March 29, 2019, Della Quarles wired $15,000 to the account.
+T| Four days later, $14,500 was wired out to Brightwater Freight LLC.
+U| Quarles had agreed to finance the purchase of two vehicles.
+
+F| A second wire from Della Quarles, also for $15,000, was credited on April 19, 2019.
+T| Three days after that wire, the account sent $11,500 to Brightwater Freight LLC.
+U| The payment to Brightwater covered ocean freight on used vehicles.
+
+T| In April 2019 the customer's account took in three cash deposits.
+T| Each was made at a different branch.
+F| These deposits totaled $29,200.
+
+T| On April 10, 2019, $27,000 was wired to Trident Motor Export Inc.
+T| The same amount had been sent to the company on March 8.
+F| Together, the two wires made up less than half of the money wired to Trident.
+U| The customer was asked for invoices supporting both wires and did not provide any.
+
+T| Two cash deposits were made in May 2019, both at the Quarry Rd branch.
+F| The larger of the two was $9,600, deposited on May 6.
+F| The day after the second deposit, $27,000 was wired to Trident Motor Export Inc.
+
+T| Checks 1041, 1042 and 1043 were each written for $1,850.
+F| Check 1044, which posted on May 17, 2019, was for the same amount.
+U| All four checks were payable to the landlord of the sales lot.
+
+T| The debit card was used three times, for a total of $447.69.
+F| The largest of these purchases was $148.92.
+F| The first was made on April 12, 2019, at Southgate Fuel.
+
+T| There were three ATM withdrawals from the account, two of $500 and one of $300.
+T| Two of the three were made at Harbor St.
+U| The cash was used to pay a casual employee.
+
+T| March 2019 was the busiest month for cash deposits, with five totaling $46,400.
+T| Three of the five were made at the Harbor St branch.
+F| The other two, made at Elm Park, came to $27,700.
+U| The deposits were kept below $10,000 to avoid a currency transaction report.
+
+T| The only check deposited to the account was a $4,300 item from Hollis Brandt on May 10, 2019.
+F| Five days later, the same amount was moved to a savings account ending in 4471.
+U| Brandt was buying a used pickup truck.
+
+T| Apart from cash deposits, the account received three credits.
+F| They totaled $27,000.
+T| Two of them were wires from Della Quarles.
+
+T| In all, $117,000 left the account by wire between March 8 and May 7, 2019.
+T| The money went to two companies, Trident Motor Export Inc and Brightwater Freight LLC.
+F| Brightwater's share came to $27,000.
+U| Neither company keeps an office in the state.

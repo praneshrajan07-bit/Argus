@@ -52,6 +52,7 @@ from argus_verify.fincen_xml import (
     NON_FILING_DRAFT_WATERMARK_PREFIX,
     FilingInstitutionConfig,
     compile_fincen_sar_xml,
+    sample_filing_details,
     validate_fincen_sar_xml,
 )
 from argus_verify.goaml_xml import (
@@ -82,6 +83,8 @@ from argus_verify.safeguard_monitor import (
 )
 from argus_verify.server import create_sidecar_app
 from argus_verify.transparency import TransparencyLog
+
+from .proven_text import with_proven_text
 
 
 @contextlib.contextmanager
@@ -149,7 +152,6 @@ def _victim_counterparty_case() -> tuple[CanonicalLedger, ProposedInvestigation]
                 "currency": "USD",
                 "event_at": "2026-07-19T10:00:00Z",
                 "posted_at": "2026-07-19T10:00:05Z",
-                "payment_format": "Wire",
             },
             {
                 "id": "TX-SG-02",
@@ -160,7 +162,6 @@ def _victim_counterparty_case() -> tuple[CanonicalLedger, ProposedInvestigation]
                 "currency": "USD",
                 "event_at": "2026-07-19T11:00:00Z",
                 "posted_at": "2026-07-19T11:00:05Z",
-                "payment_format": "Wire",
             },
             {
                 "id": "TX-SG-03",
@@ -171,7 +172,6 @@ def _victim_counterparty_case() -> tuple[CanonicalLedger, ProposedInvestigation]
                 "currency": "USD",
                 "event_at": "2026-07-19T12:00:00Z",
                 "posted_at": "2026-07-19T12:00:05Z",
-                "payment_format": "Wire",
             },
         ],
     )
@@ -180,7 +180,7 @@ def _victim_counterparty_case() -> tuple[CanonicalLedger, ProposedInvestigation]
         subject_id="E-SUSPECT",
         disposition="SAR_ESCALATION_DRAFT",
         classification="BSA_PRIVILEGED_SAR_DRAFT",
-        typologies=["STRUCTURING"],
+        typologies=["OTHER_SUSPICIOUS"],  # wires, and only cash can be structuring
         cited_event_ids=["TX-SG-01", "TX-SG-02", "TX-SG-03"],
         cited_entity_ids=["E-SUSPECT", "E-ELDER-VICTIM", "E-COSUBJ"],
         cited_account_ids=["A-SUSPECT", "A-VICTIM", "A-COSUBJ"],
@@ -220,7 +220,8 @@ def test_sg01_fincen_party33_excludes_victims_and_counterparties_and_supports_ex
     )
     root = ET.fromstring(comp.xml_bytes)
     p33_names = [
-        (p.findtext(f"{{{FINCEN_NS}}}PartyName/{{{FINCEN_NS}}}RawPartyFullName") or "").strip()
+        # FinCEN's guide, section 4.6.1: a subject's legal name stands here, never in RawPartyFullName.
+        (p.findtext(f"{{{FINCEN_NS}}}PartyName/{{{FINCEN_NS}}}RawEntityIndividualLastName") or "").strip()
         for p in root.findall(f".//{{{FINCEN_NS}}}Party")
         if (p.findtext(f"{{{FINCEN_NS}}}ActivityPartyTypeCode") or "").strip() == "33"
     ]
@@ -252,7 +253,8 @@ def test_sg01_fincen_party33_excludes_victims_and_counterparties_and_supports_ex
     )
     root_co = ET.fromstring(comp_co.xml_bytes)
     p33_co = [
-        (p.findtext(f"{{{FINCEN_NS}}}PartyName/{{{FINCEN_NS}}}RawPartyFullName") or "").strip()
+        # FinCEN's guide, section 4.6.1: a subject's legal name stands here, never in RawPartyFullName.
+        (p.findtext(f"{{{FINCEN_NS}}}PartyName/{{{FINCEN_NS}}}RawEntityIndividualLastName") or "").strip()
         for p in root_co.findall(f".//{{{FINCEN_NS}}}Party")
         if (p.findtext(f"{{{FINCEN_NS}}}ActivityPartyTypeCode") or "").strip() == "33"
     ]
@@ -336,15 +338,9 @@ def test_sg03_typed_hole_anti_rubber_stamp_and_structured_readback_confirm_subje
     ledger, prop = _victim_counterparty_case()
     comp_signer = Ed25519Signer.generate()
     mlro_signer = Ed25519Signer.generate()
-    inst = FilingInstitutionConfig(
-        transmitter_name="First National Bank",
-        transmitter_tin="123456789",
-        filing_institution_name="First National Bank",
-        filing_institution_tin="123456789",
-        activity_institution_name="Main Branch",
-    )
+    inst = FilingInstitutionConfig.from_dict(sample_filing_details("First National Bank", "E-SUSPECT"))
     hole_prop = prop.model_copy(update={"typed_holes": [hole]})
-    bundle_open = compile_signed_bundle(hole_prop, ledger, comp_signer, institution=inst)
+    bundle_open = compile_signed_bundle(with_proven_text(hole_prop, ledger), ledger, comp_signer, institution=inst)
     open_zip = write_bundle_zip(bundle_open, tmp_path / "open.zip")
 
     with pytest.raises(BundleError, match="STRUCTURED_READBACK_SUBJECT_MISMATCH"):
@@ -372,7 +368,7 @@ def test_sg03_typed_hole_anti_rubber_stamp_and_structured_readback_confirm_subje
     assert resealed.fincen_xml_bytes is not None
 
     # Plain add_approval_to_bundle_zip also rejects wrong confirmed_subject_id
-    clean_bundle = compile_signed_bundle(prop, ledger, comp_signer, institution=inst)
+    clean_bundle = compile_signed_bundle(with_proven_text(prop, ledger), ledger, comp_signer, institution=inst)
     clean_zip = write_bundle_zip(clean_bundle, tmp_path / "clean_unapproved.zip")
     with pytest.raises(BundleError, match="STRUCTURED_READBACK_SUBJECT_MISMATCH"):
         add_approval_to_bundle_zip(
@@ -524,7 +520,6 @@ def test_sg05_azure_openai_unified_surgical_orchestrator_caml_and_midflight_halt
                 "currency": "USD",
                 "event_at": f"2026-07-19T1{i}:00:00Z",
                 "posted_at": f"2026-07-19T1{i}:00:05Z",
-                "payment_format": "Wire",
             }
             for i in (1, 2, 3)
         ],
@@ -557,7 +552,7 @@ def test_sg05_azure_openai_unified_surgical_orchestrator_caml_and_midflight_halt
         claim_ir=ir_live,
         disposition="SAR_ESCALATION_DRAFT",
         classification="BSA_PRIVILEGED_SAR_DRAFT",
-        typologies=("STRUCTURING",),
+        typologies=("OTHER_SUSPICIOUS",),
     )
     claim_json = json.dumps(sub_live.model_dump(mode="json"))
     quarantined_json = json.dumps({

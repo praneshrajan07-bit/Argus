@@ -1,0 +1,45 @@
+T|Incoming Zelle payments amounted to more than three times the payroll credited to the account.
+T|Between January 6 and February 10, 2025, the account received seven Zelle payments totaling $14,700.00 from three individuals.
+U|Cassius Thornbeck is believed to have directed the activity.
+T|Purchases at Coinharrow Exchange ranged from $2,000.00 to $3,900.00, with an average of roughly $2,833.
+U|The customer has never met Ignatius Perrow in person.
+T|Theodora Winslake sent three Zelle payments worth $6,000.00 altogether.
+F|Abel Quintrell sent two Zelle payments totaling $2,450.00.
+F|ATM withdrawals for the period totaled $2,400.00.
+U|The $4,875.00 check was counterfeit and had been drawn on the account of a business that no longer exists.
+F|Card purchases at Vellum & Pine Gift Cards came to $1,500.00 in total.
+F|The activity included a total of eight purchases at Coinharrow Exchange.
+F|Every one of the seven incoming Zelle payments was for more than $1,000.00.
+F|The account was charged an overdraft fee of $35.00 on January 14, 2025.
+T|Six purchases at Coinharrow Exchange, amounting to $17,000.00, posted between January 8 and February 11, 2025.
+T|The only Zelle payment sent from the account was $600.00 to Cassius Thornbeck on 02/13/2025.
+T|Debit card purchases of $500.00 at Vellum & Pine Gift Cards posted on January 29 and again on February 12, 2025.
+U|The numbers of the gift cards bought for $500.00 on January 29, 2025 were read out over the telephone to a third party.
+U|In December 2024 the customer opened two accounts at other banks, which received a further $9,300.00.
+F|More money was received by Zelle in February 2025 than in January 2025.
+T|Between the deposit of the check on January 13 and its return on January 21, 2025, two purchases totaling $5,900.00 were made at Coinharrow Exchange.
+T|The balance never rose above $8,637.73, the level it reached on January 13, 2025.
+T|Two ATM withdrawals of $800.00 each were made, one in January and one in February.
+T|Ignatius Perrow first appears in the account on January 27, 2025 and sent $6,500.00 in two payments.
+U|The virtual currency bought at Coinharrow Exchange was forwarded to a wallet controlled by someone overseas.
+F|The $700.00 credited on February 18, 2025 came in as a Zelle payment.
+U|In a telephone call on January 23, 2025, the customer said that the incoming payments were for a friend's medical bills.
+F|The account was not overdrawn at any point during the period.
+T|The returned check took the balance to negative $937.27, before the overdraft fee was charged.
+T|An overdraft fee of $35.00 was charged on the same day the check was returned.
+T|The most recent balance shown is $1,693.21, after a $700.00 cash deposit at a branch on February 18, 2025.
+T|On January 22, 2025, a $1,250.00 Zelle payment from Abel Quintrell brought the overdrawn account back above zero.
+U|The customer was recruited through an online job offer to receive and forward money for others.
+T|On February 3, 2025, $2,500.00 arrived from Theodora Winslake, and the same amount was spent at Coinharrow Exchange the next day.
+U|Theodora Winslake later reported to another bank that the $6,000.00 had been sent under false pretenses.
+F|On January 16, 2025, the account received $2,000.00 by Zelle from Abel Quintrell.
+F|The Bristlecone Care Home payroll deposit of February 7, 2025 was for $1,544.90.
+F|On February 11, 2025, Coinharrow Exchange paid $3,300.00 into the account.
+F|The check deposited by mobile device on January 13, 2025 was for $4,785.00.
+T|Purchases at Coinharrow Exchange represented more than two thirds of all debits to the account.
+F|The $3,000.00 payment from Ignatius Perrow arrived after the $2,900.00 purchase at Coinharrow Exchange had posted.
+T|A check for $4,875.00 was deposited by mobile device on January 13, 2025 and was returned on January 21, 2025.
+U|The $700.00 deposited in cash on February 18, 2025 came from the sale of household belongings.
+T|The largest purchase at Coinharrow Exchange was for $3,900.00 and posted on January 14, 2025.
+T|Payroll from Bristlecone Care Home was deposited on three dates and came to $4,260.26.
+F|The lowest balance recorded during the period was negative $872.27.

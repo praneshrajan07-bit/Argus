@@ -1,0 +1,68 @@
+T|Between August 1 and September 5, 2024, the account received three incoming wires totaling $485,000.00 and sent five outgoing wires totaling $473,000.00.
+T|Dunmore Holdings Ltd, located in Cyprus, sent two wires totaling $425,000.00.
+T|Of the $485,000.00 received by wire, $425,000.00 came from Dunmore Holdings Ltd.
+T|The outgoing wires went to two foreign companies, Pelagia Shipping SA in Panama and Orrin Commodities FZE in the United Arab Emirates.
+T|Pelagia Shipping SA received three wires totaling $269,500.00 and Orrin Commodities FZE received two wires totaling $203,500.00.
+U|Incoming wires were typically followed within one to four days by outgoing wires in similar amounts.
+T|On August 1, 2024, a wire of $185,000.00 was received from Dunmore Holdings Ltd; by August 5, $180,500.00 had been wired out.
+T|Within four days of the first incoming wire, $180,500.00 was wired out to Pelagia Shipping SA and Orrin Commodities FZE.
+T|The $240,000.00 wire received on August 20 was followed by two outgoing wires totaling $235,000.00 on August 21 and 22.
+T|Approximately 97.5% of the funds received by wire were wired out.
+T|The balance dropped to $888.88 on August 30, 2024.
+T|The account balance fell from $250,269.54 on August 20 to $15,199.54 on August 22.
+T|Each outgoing wire carried a $35.00 fee.
+T|The account paid $175.00 in wire fees.
+T|Two checks of $6,200.00 each, numbers 1207 and 1208, were paid to Harland Property Mgmt.
+T|Payroll of $14,310.66 was debited by ACH twice, on August 15 and August 30.
+T|A single cash deposit of $8,900.00 was made on September 10, 2024 at the Keswick branch.
+T|The wire with reference 40155 was for $120,000.00.
+T|The largest outgoing wire, $120,000.00, went to Pelagia Shipping SA on August 21, 2024.
+T|Wires to Panama totaled $269,500.00.
+T|Wires to the UAE totaled $203,500.00.
+T|All five outgoing wires were sent to foreign beneficiaries.
+T|Breckon Trade LLC sent one wire, for $60,000.00, on September 4, 2024.
+T|The day after receiving $60,000.00 from Breckon Trade LLC, the company wired $57,500.00 to Pelagia Shipping SA.
+T|The company received $60,000.00 from Breckon Trade LLC on September 4 and wired $57,500.00 to Pelagia Shipping SA the next day.
+T|The average outgoing wire was $94,600.00.
+T|Outgoing wires ranged from $57,500.00 to $120,000.00.
+T|In August 2024, incoming wires totaled $425,000.00 and outgoing wires totaled $415,500.00.
+T|August saw four outgoing wires and September saw one.
+T|Four of the five outgoing wires were sent in August 2024.
+T|The account's ending balance was $6,053.88.
+U|There was little activity other than the wires: two checks, two payroll debits and one cash deposit.
+T|Apart from wires and wire fees, the account shows two checks, two ACH payroll debits and one cash deposit.
+T|The three wires to Pelagia Shipping SA were sent on August 2, August 21 and September 5, 2024.
+T|Orrin Commodities FZE was paid $88,500.00 on August 5 and $115,000.00 on August 22.
+T|Total outflows of $514,196.32 exceeded total inflows of $493,900.00.
+U|Money received by wire was sent abroad by wire within a few days.
+T|The wires to Orrin Commodities FZE were each sent within four days of a wire from Dunmore Holdings Ltd.
+T|No wire was sent to a beneficiary in the United States.
+T|The account received no ACH credits.
+F|The $240,000.00 wire received on August 20 was followed by two outgoing wires totaling $245,000.00 on August 21 and 22.
+F|The $240,000.00 wire received on August 20 was followed by three outgoing wires on August 21 and 22.
+F|The $240,000.00 wire received on August 20 was followed by two outgoing wires totaling $235,000.00 on August 22 and 23.
+F|Three outgoing wires were sent on August 21 and 22, 2024.
+F|Two outgoing wires totaling $236,000.00 were sent on August 21 and 22, 2024.
+F|Wires to Cyprus totaled $425,000.00.
+F|Wires to Panama totaled $473,000.00.
+F|Wires to the UAE totaled $269,500.00.
+F|No wire was sent to Panama.
+F|Pelagia Shipping SA, located in Cyprus, received three wires.
+F|Dunmore Holdings Ltd is located in Panama.
+F|The wire with reference 40155 was for $92,000.00.
+F|The wire with reference 49999 was for $92,000.00.
+F|The wire dated August 21, reference 40155, went to Dunmore Holdings Ltd.
+F|Dunmore Holdings Ltd, located in Cyprus, sent three wires totaling $425,000.00.
+F|Of the $485,000.00 received by wire, $435,000.00 came from Dunmore Holdings Ltd.
+F|Pelagia Shipping SA received three wires totaling $269,500.00 and Orrin Commodities FZE received two wires totaling $204,500.00.
+F|Within four days of the first incoming wire, $185,000.00 was wired out to Pelagia Shipping SA and Orrin Commodities FZE.
+F|The account paid $140.00 in wire fees.
+F|Two checks of $6,200.00 each, numbers 1207 and 1209, were paid to Harland Property Mgmt.
+F|August saw three outgoing wires and September saw two.
+F|Orrin Commodities FZE was paid $88,500.00 on August 5 and $115,000.00 on August 21.
+F|The three wires to Pelagia Shipping SA were sent on August 2, August 22 and September 5, 2024.
+F|The company received $60,000.00 from Breckon Trade LLC on September 4 and wired $57,500.00 to Pelagia Shipping SA the same day.
+F|Apart from wires and wire fees, the account shows three checks, two ACH payroll debits and one cash deposit.
+U|Dunmore Holdings Ltd is a shell company.
+U|The wires had no apparent business purpose.
+U|Orrin Commodities FZE and Pelagia Shipping SA share a director.

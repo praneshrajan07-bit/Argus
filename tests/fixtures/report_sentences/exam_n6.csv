@@ -1,0 +1,21 @@
+Wire Ref,Value Date,Customer,Acct,DR/CR,Amount USD,Counterparty,Counterparty Bank,Country,Network,Payment Details
+W24-5103,08-Jan-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,CR,125000.00,Solvane Holdings Ltd,Aphrodite Trust Bank,Cyprus,SWIFT,INV 2231
+W24-5120,09-Jan-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,DR,61500.00,Pinnacle Reed Trading Co,Kowloon Harbour Bank,Hong Kong,SWIFT,PO 7710 GOODS
+W24-5137,09-Jan-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,DR,61500.00,Lotus Quay Export Ltd,Kowloon Harbour Bank,Hong Kong,SWIFT,PO 7711 GOODS
+W24-5154,12-Jan-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,CR,48250.00,Marrow Creek Farms LLC,Prairie Thistle Bank,United States,FEDWIRE,GRAIN CONTRACT 88
+W24-5171,16-Jan-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,CR,210000.00,Solvane Holdings Ltd,Aphrodite Trust Bank,Cyprus,SWIFT,INV 2238
+W24-5188,17-Jan-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,DR,98000.00,Pinnacle Reed Trading Co,Kowloon Harbour Bank,Hong Kong,SWIFT,PO 7716 GOODS
+W24-5205,17-Jan-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,DR,104750.00,Lotus Quay Export Ltd,Kowloon Harbour Bank,Hong Kong,SWIFT,PO 7717 GOODS
+W24-5222,22-Jan-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,DR,3600.00,Ashgrove Legal PLLC,Dominion Vale Bank,United States,FEDWIRE,RETAINER JAN
+W24-5239,25-Jan-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,CR,75500.00,Brevik Oil Services AS,Fjordane Handelsbank,Norway,SWIFT,SERVICE AGREEMENT
+W24-5256,29-Jan-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,CR,180000.00,Solvane Holdings Ltd,Aphrodite Trust Bank,Cyprus,SWIFT,INV 2246
+W24-5273,30-Jan-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,DR,175000.00,Dunmere General Trading LLC,Al Safwa Gulf Bank,United Arab Emirates,SWIFT,EQUIPMENT
+W24-5290,02-Feb-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,CR,52000.00,Marrow Creek Farms LLC,Prairie Thistle Bank,United States,FEDWIRE,GRAIN CONTRACT 91
+W24-5307,05-Feb-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,DR,40000.00,Pinnacle Reed Trading Co,Kowloon Harbour Bank,Hong Kong,SWIFT,PO 7725 GOODS
+W24-5324,07-Feb-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,CR,140000.00,Ilmar Timber OU,Baltvia Bank,Estonia,SWIFT,TIMBER ADVANCE
+W24-5341,08-Feb-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,DR,138500.00,Dunmere General Trading LLC,Al Safwa Gulf Bank,United Arab Emirates,SWIFT,EQUIPMENT
+W24-5358,13-Feb-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,CR,240000.00,Solvane Holdings Ltd,Aphrodite Trust Bank,Cyprus,SWIFT,INV 2259
+W24-5375,14-Feb-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,DR,120000.00,Lotus Quay Export Ltd,Kowloon Harbour Bank,Hong Kong,SWIFT,PO 7731 GOODS
+W24-5392,14-Feb-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,DR,115250.00,Dunmere General Trading LLC,Al Safwa Gulf Bank,United Arab Emirates,SWIFT,EQUIPMENT
+W24-5409,21-Feb-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,DR,3600.00,Ashgrove Legal PLLC,Dominion Vale Bank,United States,FEDWIRE,RETAINER FEB
+W24-5426,23-Feb-2024,Vantrell Commodity Brokers Inc,XXXXXX7715,CR,9800.00,Marrow Creek Farms LLC,Prairie Thistle Bank,United States,FEDWIRE,GRAIN CONTRACT 91 BAL

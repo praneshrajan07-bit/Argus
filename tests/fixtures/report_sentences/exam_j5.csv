@@ -1,0 +1,23 @@
+Account Title,Posting Date,Transaction Type,Counterparty,Country,Check No,DR/CR,Amount USD
+Tidewrack Auto Export LLC,06-Jul-2021,INCOMING WIRE,Drovane Motors GmbH,DE,,CR,48500.00
+Tidewrack Auto Export LLC,07-Jul-2021,OUTGOING WIRE,Lakeshore Auto Auction,US,,DR,31200.00
+Tidewrack Auto Export LLC,09-Jul-2021,ACH DEBIT,Cobalt Freight Lines,US,,DR,4275.50
+Tidewrack Auto Export LLC,12-Jul-2021,CHECK,Pemberly Property Management,US,2201,DR,3900.00
+Tidewrack Auto Export LLC,15-Jul-2021,INCOMING WIRE,Sable Crescent Trading FZE,AE,,CR,62000.00
+Tidewrack Auto Export LLC,16-Jul-2021,OUTGOING WIRE,Lakeshore Auto Auction,US,,DR,27850.00
+Tidewrack Auto Export LLC,16-Jul-2021,OUTGOING WIRE,Quillon Holdings Ltd,HK,,DR,30000.00
+Tidewrack Auto Export LLC,22-Jul-2021,ACH CREDIT,Merrow Street Dealers,US,,CR,8640.00
+Tidewrack Auto Export LLC,26-Jul-2021,INCOMING WIRE,Drovane Motors GmbH,DE,,CR,35750.00
+Tidewrack Auto Export LLC,28-Jul-2021,OUTGOING WIRE,Quillon Holdings Ltd,HK,,DR,34000.00
+Tidewrack Auto Export LLC,02-Aug-2021,ACH DEBIT,Cobalt Freight Lines,US,,DR,5118.75
+Tidewrack Auto Export LLC,05-Aug-2021,INCOMING WIRE,Sable Crescent Trading FZE,AE,,CR,71500.00
+Tidewrack Auto Export LLC,06-Aug-2021,OUTGOING WIRE,Quillon Holdings Ltd,HK,,DR,45000.00
+Tidewrack Auto Export LLC,09-Aug-2021,OUTGOING WIRE,Lakeshore Auto Auction,US,,DR,22400.00
+Tidewrack Auto Export LLC,11-Aug-2021,CHECK,Pemberly Property Management,US,2202,DR,3900.00
+Tidewrack Auto Export LLC,18-Aug-2021,ACH CREDIT,Merrow Street Dealers,US,,CR,11215.00
+Tidewrack Auto Export LLC,24-Aug-2021,INCOMING WIRE,Sable Crescent Trading FZE,AE,,CR,58250.00
+Tidewrack Auto Export LLC,25-Aug-2021,OUTGOING WIRE,Quillon Holdings Ltd,HK,,DR,52000.00
+Tidewrack Auto Export LLC,31-Aug-2021,ACH DEBIT,Cobalt Freight Lines,US,,DR,3960.25
+Tidewrack Auto Export LLC,03-Sep-2021,INCOMING WIRE,Drovane Motors GmbH,DE,,CR,29900.00
+Tidewrack Auto Export LLC,07-Sep-2021,OUTGOING WIRE,Ostrel Klee s.r.o.,CZ,,DR,26300.00
+Tidewrack Auto Export LLC,13-Sep-2021,CHECK,Pemberly Property Management,US,2203,DR,3900.00

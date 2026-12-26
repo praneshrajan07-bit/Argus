@@ -45,7 +45,7 @@ from .cohort_types import (
 from .cohort_types import (
     normalize_legacy_disposition as normalize_legacy_disposition,
 )
-from .completeness import check_material_completeness, resolve_subject_accounts
+from .completeness import check_material_completeness, resolve_subject_accounts, typology_in_the_records
 from .crypto import AnySigner, serialize_signature_envelope, verify_any_signature_envelope
 from .ir_compiler import compile_claim_ir_to_proposal
 from .ir_types import (
@@ -488,7 +488,11 @@ def _synthesize_proposal_from_ledger(
         case_ledger,
         disposition=prop_disp,
         classification=classification,
-        typologies=["STRUCTURING"] if case.legacy_disposition == "FILE_SAR" else ["HISTORICAL_REPLAY"],
+        typologies=[
+            typology_in_the_records([case_ledger.transactions[eid] for eid in selected_ids], case_ledger)
+            if case.legacy_disposition == "FILE_SAR"
+            else "HISTORICAL_REPLAY"
+        ],
         proposer_model="argus-historical-replay-v1",
         contributors=contributors,
         declared_window_start_utc=case.window_start_utc,

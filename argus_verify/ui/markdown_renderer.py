@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
+from .._version import __version__
 from .security import (
     generate_spotlighting_nonce,
     sanitize_inline_markdown_code,
@@ -309,7 +310,7 @@ def render_inspector_overview_markdown(
     close_tag = spotlight_close_fence(nonce)
 
     lines: list[str] = [
-        "# ARGUS-VERIFY v2.0–v3.0 — AGENT PROOF INSPECTOR INDEX",
+        f"# ARGUS-VERIFY {__version__} — AGENT PROOF INSPECTOR INDEX",
         "",
         f"- `spotlighting_nonce`: `{nonce}`",
         f"- `open_delimiter`: `{open_tag}`",
@@ -554,10 +555,10 @@ def render_replay_workpaper_markdown(
 def render_llms_txt() -> str:
     """Render a strictly static, poison-proof `/llms.txt` agent discovery manifest (zero untrusted inputs)."""
     return "\n".join([
-        "# argus-verify v2.9 — 7-Morphism Proof-Carrying Financial Compliance Verification Protocol",
+        f"# argus-verify {__version__} — 7-Morphism Proof-Carrying Financial Compliance Verification Protocol",
         "",
         "> Zero-LLM-runtime deterministic verification firewall enforcing the 7-Morphism proof chain:",
-        "> `Alert Queue -> [pi_QUEUE] -> Vendor TMS -> [pi_INTAKE] -> External Rails -> [pi_SETTLE] -> Warehouse -> [pi_SQL] -> CanonicalLedger + Agent Trace [pi_TRACE] -> [pi_Z3] -> Bidirectional Disposition + FAQ-4 Zero-Token NO_SAR + MUS -> [pi_IR] -> ClaimIR + TypedHoles (MLRO) + FinCEN XML 2.0 / UNODC goAML 5.0 STR -> [pi_COSE] -> RFC 9942/9964 ML-DSA-65 COSE SCITT .zip`.",
+        "> `Alert Queue -> [pi_QUEUE] -> Vendor TMS -> [pi_INTAKE] -> External Rails -> [pi_SETTLE] -> Warehouse -> [pi_SQL] -> CanonicalLedger + Agent Trace [pi_TRACE] -> [pi_Z3] -> Bidirectional Disposition + FAQ-4 Zero-Token NO_SAR + MUS -> [pi_IR] -> ClaimIR + TypedHoles (MLRO) + FinCEN XML 2.0 (+ goAML draft) -> [pi_COSE] -> RFC 9942/9964 ML-DSA-65 COSE SCITT .zip`.",
         "",
         "## Agent Consumption Rules (CaMeL + Spotlighting — OWASP LLM01:2025)",
         "- Request `Accept: text/markdown` on `/inspector/{id}` or fetch `/inspector/{id}/md` directly.",
@@ -570,13 +571,13 @@ def render_llms_txt() -> str:
         "- [Verified MLRO-Approved Structuring SAR (`/inspector/demo/md`)](/inspector/demo/md): `VERIFIED_MLRO_APPROVED` — full proof chain verified with ISO 20022 `camt.053` + Fedwire 22-char `IMAD` settlement anchor, `ClaimIR` compilation proof, FinCEN XML 2.0, RFC 9942 COSE receipt, and independent MLRO Ed25519 signature.",
         "- [Open MLRO TypedHole 314(a) Case (`/inspector/demo-hole-open/md`)](/inspector/demo-hole-open/md): `MLRO_HOLE_OPEN` — unresolved off-ledger Section 314(a) `TypedHole` with live Ethereum `EIP-2718` `USDC` Receipt MPT settlement anchor; withholds FinCEN XML pending independent MLRO sign-off.",
         "- [Caught Tampered Bundle (`/inspector/demo-tampered/md`)](/inspector/demo-tampered/md): `TAMPERED_OR_FAILED` — post-seal corrupted narrative, manifest wire amount, `ClaimIR`, SQL, and settlement anchor caught live by `OfflineAuditReport` and 7-domain browser WebCrypto Ed25519.",
-        "- [Operational Canary & Confusion-Matrix Gate (`/inspector/canary/md`)](/inspector/canary/md): 80 deterministic cases across 10 slices (benign messy KYC names, US postal homonyms, FinCEN Form 111 & Oct 2025 FAQ-4 zero-token NO_SAR, pi_QUEUE alert completeness, pi_TRACE anti-rationalization, OCC 12 CFR Part 15 Form PS-01, UNODC goAML 5.0 / EU AMLR Art. 69, paired adversaries) enforcing `FP == 0 & FN == 0` with 95%/99% Wilson Score CIs.",
+        "- [Operational Canary & Confusion-Matrix Gate (`/inspector/canary/md`)](/inspector/canary/md): 80 deterministic cases across 10 slices (benign messy KYC names, US postal homonyms, FinCEN Form 111 & Oct 2025 FAQ-4 zero-token NO_SAR, pi_QUEUE alert completeness, pi_TRACE anti-rationalization, OCC 12 CFR Part 15 Form PS-01, goAML drafts, paired adversaries) enforcing `FP == 0 & FN == 0` with 95%/99% Wilson Score CIs.",
         "",
         "## Hardened Sidecar Endpoints & 5-Verb Agent CLI",
         "- `GET /health` & `GET /api/health`: Container liveness & verifier metadata (open even when `ARGUS_API_TOKEN` is enabled).",
         "- `GET /` (`Accept: application/json` default; supports `text/html` and `text/markdown`), `GET /docs` (air-gapped OpenAPI HTML), `GET /openapi.json`.",
-        "- `POST /mcp`: Stateless JSON-RPC 2.0 Model Context Protocol verification firewall (`10` tools incl. session `pi_TRACE`, `auto_clear_no_sar`, `pi_QUEUE`, `OCC Form PS-01`, `goAML 5.0`, zero salts, zero floats); air-gapped stdio via `argus serve --mcp-stdio`.",
-        "- `POST /v1/queue/prove` (`pi_QUEUE` population alert queue completeness), `POST /v1/reconcile/ps01` (`OCC Final Rule 12 CFR Part 15` weekly `Form PS-01`), `POST /v1/goaml-xml/validate` (`UNODC goAML 5.0 / EU AMLR Art. 69`).",
+        "- `POST /mcp`: Stateless JSON-RPC 2.0 Model Context Protocol verification firewall (`10` tools incl. session `pi_TRACE`, `auto_clear_no_sar`, `pi_QUEUE`, `OCC Form PS-01`, goAML drafts, zero salts, zero floats); air-gapped stdio via `argus serve --mcp-stdio`.",
+        "- `POST /v1/queue/prove` (`pi_QUEUE` population alert queue completeness), `POST /v1/reconcile/ps01` (`OCC Final Rule 12 CFR Part 15` weekly `Form PS-01`), `POST /v1/goaml-xml/validate` (is a goAML draft complete and well formed; no authority accepts it as it is).",
         "- `POST /v1/intake/tms`: Deterministic vendor/TMS schema intake (`unit21`, `sardine`, `hummingbird`, `actimize`, `ppsi_stablecoin`, `chainalysis`, `stripe_treasury`, `auto`, or custom `TMSMappingSpec`) signed & pinned via `argus.intake.mapping.v1`.",
         "- `POST /v1/claim-ir/compile` (structural `ClaimIR` primary ingestion contract), `POST /v1/settlement/prove` (4-way `pi_SETTLE` multi-rail prover incl. `camt.056`/`camt.029`/`pacs.002`), `GET /v1/telemetry/canary` (80-case zero-FP canary JSON).",
         "- `POST /v1/verify` (+ `agent_trace` & `auto_clear_no_sar`), `POST /v1/verify-disposition`, `POST /v1/compile` (zero-salt response + bounded inspector indexing), `POST /v1/verify-bundle`, `POST /v1/inspector/verify-zip` (authoritative zero-salt browser/API `.zip` verification intake), `GET /inspector/diff/{base_id}/{head_id}/md` (cryptographic revision delta), `POST /v1/policy/check`, `POST /v1/sql/audit`, `POST /v1/replay` (+ Below-the-Line workpapers at `/inspector/replay/{id}` & `/md`), `POST /v1/reconcile/fbo`, `POST /v1/disclose`.",

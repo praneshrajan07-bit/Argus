@@ -91,6 +91,8 @@ from argus_verify.verifier import (
     verify_investigation,
 )
 
+from .proven_text import with_proven_text
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Deterministic Real Fixtures (Zero unittest.mock)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -163,7 +165,7 @@ def _build_structuring_ledger(
             currency="USD",
             event_at="2026-07-19T10:00:00Z",
             posted_at="2026-07-19T10:00:05Z",
-            payment_format="Wire",
+            payment_format="Cash",
         ),
         TransactionRecord(
             id="TX-S2",
@@ -174,7 +176,7 @@ def _build_structuring_ledger(
             currency="USD",
             event_at="2026-07-19T11:00:00Z",
             posted_at="2026-07-19T11:00:05Z",
-            payment_format="Wire",
+            payment_format="Cash",
         ),
         TransactionRecord(
             id="TX-S3",
@@ -185,7 +187,7 @@ def _build_structuring_ledger(
             currency="USD",
             event_at="2026-07-19T12:00:00Z",
             posted_at="2026-07-19T12:00:05Z",
-            payment_format="Wire",
+            payment_format="Cash",
         ),
     ]
     if include_noise:
@@ -799,7 +801,7 @@ def test_operator_halt_partial_takeover_and_sidecar_flight_recorder_endpoints(tm
     from argus_verify.bundle import compile_signed_bundle
 
     takeover_bundle = compile_signed_bundle(
-        halted_rec.partial_takeover_proposal,
+        with_proven_text(halted_rec.partial_takeover_proposal, ledger),
         ledger,
         signer,
         policy=VerificationPolicy(
@@ -1370,6 +1372,7 @@ def test_orchestrator_and_docker_sandbox_edge_branches_for_90pct_floor() -> None
                 source_account_id="A-S",
                 target_account_id="A-M",
                 amount="9500.00",
+                payment_format="Cash",
                 currency="USD",
                 event_at="2026-07-19T10:00:00Z",
                 posted_at="2026-07-19T10:00:02Z",
@@ -1380,6 +1383,7 @@ def test_orchestrator_and_docker_sandbox_edge_branches_for_90pct_floor() -> None
                 source_account_id="A-M",
                 target_account_id="A-D",
                 amount="9400.00",
+                payment_format="Cash",
                 currency="USD",
                 event_at="2026-07-19T11:00:00Z",
                 posted_at="2026-07-19T11:00:02Z",
@@ -1877,6 +1881,7 @@ def test_verifier_multihop_witness_and_repair_feedback_edges() -> None:
                     source_account_id=f"ACCT-{i}",
                     target_account_id=f"ACCT-{i + 1}",
                     amount="9500.00",
+                    payment_format="Cash",
                     currency="USD",
                     event_at=f"2026-04-01T1{i}:00:00Z",
                     posted_at=f"2026-04-01T1{i}:00:02Z",
@@ -2204,6 +2209,7 @@ def test_diff_coverage_closure_orchestrator_llm_adapter_and_docker_sandbox(
                 source_account_id="A-SUBJ",
                 target_account_id="A-MID",
                 amount="9000.00",
+                payment_format="Cash",
                 currency="USD",
                 event_at="2026-04-01T09:00:00Z",
                 posted_at="2026-04-01T09:00:02Z",
@@ -2214,6 +2220,7 @@ def test_diff_coverage_closure_orchestrator_llm_adapter_and_docker_sandbox(
                 source_account_id="A-MID",
                 target_account_id="A-DEST",
                 amount="8900.00",
+                payment_format="Cash",
                 currency="USD",
                 event_at="2026-04-01T10:00:00Z",
                 posted_at="2026-04-01T10:00:02Z",

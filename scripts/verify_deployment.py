@@ -23,7 +23,7 @@ Verifies:
        OWASP LLM01 `/inspector/demo/md` Spotlighting + 64-hex `CaMeL` commitment, and `/llms.txt`
        with `Content-Signal: ai-train=no, search=no, ai-input=yes`.
      - Sidecar active perimeter probes: `/health`, RFC 9110 `Accept` negotiation on `/` (`*/*` JSON
-       `version == "1.1.0"` vs `text/html` vs `text/markdown`), `/v1/public-key`, `401` bearer auth
+       the version in `pyproject.toml` vs `text/html` vs `text/markdown`), `/v1/public-key`, `401` bearer auth
        (when `api_token` is active), `403` `Sec-Fetch-Site: cross-origin`, `413` oversized
        `Content-Length`, and `31 U.S.C. 5318(g)(2)` zero-salt/zero-private-key leakage scan.
 """
@@ -40,6 +40,7 @@ import re
 import ssl
 import sys
 import time
+import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -49,6 +50,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+EXPECTED_VERSION = str(tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"])
 
 _BICEP_LINE_COMMENT_RE = re.compile(r"(?m)//.*$")
 _BICEP_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
@@ -746,8 +748,8 @@ def _probe_sidecar_mcp_manifest(
         )
         return
     tools = manifest_obj.get("tools")
-    if not isinstance(tools, list) or len(tools) != 10:
-        failures.append(f"MCP_MANIFEST_TOOL_COUNT_INVALID: expected 10, got {len(tools) if isinstance(tools, list) else type(tools).__name__}")
+    if not isinstance(tools, list) or len(tools) != 11:
+        failures.append(f"MCP_MANIFEST_TOOL_COUNT_INVALID: expected 11, got {len(tools) if isinstance(tools, list) else type(tools).__name__}")
         return
     for t in tools:
         schema = t.get("inputSchema") if isinstance(t, dict) else None
@@ -825,15 +827,17 @@ def _compute_sri_sha384(raw: bytes) -> str:
     return "sha384-" + base64.b64encode(hashlib.sha384(raw).digest()).decode("ascii")
 
 
-def _check_security_headers(resp: HttpProbeResponse, label: str, failures: list[str]) -> None:
+def _check_security_headers(resp: HttpProbeResponse, label: str, failures: list[str], *, public_page: bool = False) -> None:
+    """The public page runs the engine in the tab, so it may compile WebAssembly and name one script policy. Nothing else may."""
     csp = resp.header("content-security-policy")
     required_csp_tokens = (
         "default-src 'none'",
         "frame-ancestors 'none'",
         "require-trusted-types-for 'script'",
-        "trusted-types 'none'",
+        "trusted-types argus-engine" if public_page else "trusted-types 'none'",
     )
-    if any(tok not in csp for tok in required_csp_tokens) or "unsafe-inline" in csp:
+    allowed_script = "script-src 'self' 'wasm-unsafe-eval';" if public_page else "script-src 'self';"
+    if any(tok not in csp for tok in required_csp_tokens) or "unsafe-inline" in csp or "'unsafe-eval'" in csp or allowed_script not in csp:
         failures.append(f"CSP_VIOLATION({label}): observed={csp!r}")
 
     cache_ctrl = resp.header("cache-control").lower()
@@ -1094,7 +1098,7 @@ def verify_live_or_local_target(
         if swa_root.status != 200 or not swa_root.body.strip():
             failures.append(f"SWA_ROOT_STATUS: expected 200 non-empty HTML on /, got {swa_root.status}")
         else:
-            _check_security_headers(swa_root, "/(swa-root)", failures)
+            _check_security_headers(swa_root, "/(swa-root)", failures, public_page=True)
             _check_zero_secret_leaks(swa_root, "/(swa-root)", failures)
             if _verify_html_sri_assets(
                 f"{root}/",
@@ -1231,7 +1235,7 @@ def verify_live_or_local_target(
             _check_zero_secret_leaks(root_json, "/(json)", failures)
             try:
                 rj = json.loads(root_json.text())
-                if rj.get("version") != "1.1.0" or rj.get("health_url") != "/health":
+                if rj.get("version") != EXPECTED_VERSION or rj.get("health_url") != "/health":
                     failures.append(f"ROOT_JSON_CONTRACT_DRIFT: {rj!r}")
                 else:
                     checks_passed.append("sidecar:negotiate:json")

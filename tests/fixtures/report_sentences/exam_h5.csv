@@ -1,0 +1,27 @@
+ID,Datetime,Type,Status,Note,From,To,Amount (total),Amount (fee)
+407718,2024-08-30T09:14:52,Payment,Complete,puppy deposit,Marlon Teague,Odalys Brennick,+ $300.00,$0.00
+407855,2024-08-31T18:40:07,Payment,Complete,Luna deposit,Keisha Rowntree,Odalys Brennick,+ $300.00,$0.00
+407992,2024-09-01T11:05:33,Payment,Complete,deposit for pup,Devin Astor,Odalys Brennick,+ $350.00,$0.00
+408129,2024-09-01T20:17:45,Instant Transfer,Complete,,Odalys Brennick,Fennimore Credit Union *8802,- $900.00,$15.75
+408266,2024-09-04T13:22:19,Payment,Complete,shipping crate,Priya Holloway,Odalys Brennick,+ $275.00,$0.00
+408403,2024-09-05T10:48:03,Payment,Complete,shipping,Marlon Teague,Odalys Brennick,+ $425.00,$0.00
+408540,2024-09-06T12:31:40,Payment,Complete,golden retriever,Tobias Wren,Odalys Brennick,+ $500.00,$0.00
+408677,2024-09-06T21:09:26,Instant Transfer,Complete,,Odalys Brennick,Fennimore Credit Union *8802,"- $1,000.00",$17.50
+408814,2024-09-09T17:55:12,Payment,Complete,thx,Odalys Brennick,Jessamy Colt,- $150.00,$0.00
+408951,2024-09-11T08:36:58,Payment,Complete,vet papers,Keisha Rowntree,Odalys Brennick,+ $180.00,$0.00
+409088,2024-09-13T19:20:31,Payment,Complete,puppy balance,Lorraine Pickett,Odalys Brennick,+ $650.00,$0.00
+409225,2024-09-14T09:02:47,Payment,Complete,deposit,Hector Vayle,Odalys Brennick,+ $300.00,$0.00
+409362,2024-09-14T22:41:05,Instant Transfer,Complete,,Odalys Brennick,Fennimore Credit Union *8802,"- $1,000.00",$17.50
+409499,2024-09-18T14:13:29,Payment,Complete,insurance,Devin Astor,Odalys Brennick,+ $220.00,$0.00
+409636,2024-09-20T16:27:54,Payment,Complete,Max deposit,Nadia Fenwick,Odalys Brennick,+ $300.00,$0.00
+409773,2024-09-21T12:00:18,Payment,Complete,split,Odalys Brennick,Jessamy Colt,- $200.00,$0.00
+409910,2024-09-23T10:44:36,Payment,Complete,bulldog pup,Samuel Oakes,Odalys Brennick,+ $800.00,$0.00
+4010047,2024-09-23T16:02:11,Instant Transfer,Declined,,Odalys Brennick,Fennimore Credit Union *8802,"- $2,000.00",$0.00
+4010184,2024-09-23T16:05:48,Instant Transfer,Complete,,Odalys Brennick,Fennimore Credit Union *8802,- $950.00,$16.63
+4010321,2024-09-27T11:39:02,Payment,Complete,courier fee,Lorraine Pickett,Odalys Brennick,+ $240.00,$0.00
+4010458,2024-09-30T20:51:43,Payment,Complete,puppy,Gwen Stallard,Odalys Brennick,+ $450.00,$0.00
+4010595,2024-10-02T07:58:15,Standard Transfer,Complete,,Odalys Brennick,Fennimore Credit Union *8802,- $500.00,$0.00
+4010732,2024-10-04T15:16:37,Payment,Complete,refund,Odalys Brennick,Hector Vayle,- $300.00,$0.00
+4010869,2024-10-07T18:08:24,Payment,Complete,deposit,Ruben Castellane,Odalys Brennick,+ $300.00,$0.00
+4011006,2024-10-08T09:33:50,Payment,Complete,rent,Odalys Brennick,Jessamy Colt,- $250.00,$0.00
+4011143,2024-10-11T21:47:09,Instant Transfer,Complete,,Odalys Brennick,Fennimore Credit Union *8802,- $250.00,$4.38

@@ -1,12 +1,15 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="referrer" content="no-referrer" />
-    <title>ARGUS — Autonomous AML Graph Forensics &amp; Proof-Carrying Compliance Workbench</title>
+    <meta name="description" content="Compare every statement of a suspicious activity report with the bank's own records before you sign it. Runs in your browser. Nothing is uploaded." />
+    <meta name="color-scheme" content="light dark" />
+    <title>ARGUS: check a suspicious activity report before you sign it</title>
   </head>
   <body>
+    <noscript>This page checks a report in your browser, and needs JavaScript for it. The same check runs on the command line: argus verify report.txt --ledger statement.csv</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

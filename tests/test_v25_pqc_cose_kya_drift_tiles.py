@@ -159,7 +159,7 @@ def _build_structuring_ledger_and_proposal(
                 "target_account_id": "ACCT-V25-DST",
                 "amount": "9500.00",
                 "currency": "USD",
-                "payment_format": "ISO20022_PACS008",
+                "payment_format": "Cash",
             },
             {
                 "id": "TX-V25-02",
@@ -170,7 +170,7 @@ def _build_structuring_ledger_and_proposal(
                 "target_account_id": "ACCT-V25-DST",
                 "amount": "9500.00",
                 "currency": "USD",
-                "payment_format": "ISO20022_PACS008",
+                "payment_format": "Cash",
             },
         ],
     )
@@ -852,7 +852,7 @@ def test_v25_fedwire_cutover_signed_delegation_and_kya_x402_mandate(
     assert r_sc.status_code == 200 and r_sc.json()["verified"] is False
 
     mcp = ArgusMCPServer()
-    assert len(export_agent_tool_schemas("mcp")) == 10
+    assert len(export_agent_tool_schemas("mcp")) == 11
     mcp_res, mcp_err = mcp.call_tool(
         "argus_audit_agent_mandate_and_drift",
         {

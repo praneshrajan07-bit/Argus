@@ -1,0 +1,35 @@
+Ref,Effective Date,Transaction,Counterparty / Location,D/C,Amount
+70418,10-Jan-2022,Wire In,Kestrel Bay Holdings LLC,C,48000.00
+70455,11-Jan-2022,Cash Withdrawal,Foundry Square Branch,D,15000.00
+70492,12-Jan-2022,Wire Out,Adeyric Motors GmbH,D,32500.00
+70529,14-Jan-2022,Check Paid,No. 5501,D,2150.00
+70566,18-Jan-2022,Cash Deposit,Foundry Square Branch,C,7500.00
+70603,19-Jan-2022,Cash Deposit,Alder Creek Branch,C,7500.00
+70640,21-Jan-2022,Internal Transfer,To acct ending 2093,D,14800.00
+70677,24-Jan-2022,Debit Card,Brightwick Office Supply,D,418.60
+70714,31-Jan-2022,Service Charge,Monthly maintenance,D,25.00
+70751,03-Feb-2022,Wire In,Kestrel Bay Holdings LLC,C,62000.00
+70788,04-Feb-2022,Wire Out,Adeyric Motors GmbH,D,40000.00
+70825,04-Feb-2022,Cash Withdrawal,Alder Creek Branch,D,17500.00
+70862,08-Feb-2022,Check Deposit,Drawn by Orla Pemberwick,C,5200.00
+70899,10-Feb-2022,ATM Withdrawal,Foundry Square Branch,D,400.00
+70936,14-Feb-2022,Check Paid,No. 5502,D,2150.00
+70973,15-Feb-2022,Cash Deposit,Foundry Square Branch,C,7500.00
+71010,17-Feb-2022,Internal Transfer,To acct ending 2093,D,12000.00
+71047,22-Feb-2022,Wire In,Lindqvarn Capital Partners,C,35000.00
+71084,23-Feb-2022,Wire Out,Sable Ridge Imports SA,D,35000.00
+71121,28-Feb-2022,Service Charge,Monthly maintenance,D,25.00
+71158,02-Mar-2022,Wire In,Kestrel Bay Holdings LLC,C,48000.00
+71195,03-Mar-2022,Cash Withdrawal,Foundry Square Branch,D,15000.00
+71232,04-Mar-2022,Wire Out,Adeyric Motors GmbH,D,32500.00
+71269,09-Mar-2022,Cash Deposit,Alder Creek Branch,C,8800.00
+71306,10-Mar-2022,Cash Deposit,Alder Creek Branch,C,8600.00
+71343,11-Mar-2022,Cash Deposit,Foundry Square Branch,C,8900.00
+71380,14-Mar-2022,Check Paid,No. 5503,D,2150.00
+71417,16-Mar-2022,Wire Out,Sable Ridge Imports SA,D,26500.00
+71454,21-Mar-2022,Debit Card,Brightwick Office Supply,D,236.75
+71491,24-Mar-2022,ATM Withdrawal,Alder Creek Branch,D,400.00
+71528,31-Mar-2022,Service Charge,Monthly maintenance,D,25.00
+71565,05-Apr-2022,Wire In,Lindqvarn Capital Partners,C,21500.00
+71602,06-Apr-2022,Internal Transfer,To acct ending 2093,D,20000.00
+71639,08-Apr-2022,Debit Card,Marrow & Finch Diner,D,67.20

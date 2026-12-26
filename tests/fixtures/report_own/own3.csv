@@ -1,0 +1,16 @@
+Value Date/Time (UTC),Ordering Party,Ordering Country,Beneficiary,Beneficiary Country,Amount (USD),Channel,Payment Reference
+2022-09-06 13:04,Halberd Components LLC,US,Zephyrine Trading FZCO,AE,88000.00,Wire,PROFORMA 221
+2022-09-07 15:40,Oriel Bay Holdings Ltd,VG,Halberd Components LLC,US,95000.00,Wire,CAPITAL
+2022-09-09 14:12,Halberd Components LLC,US,Tamsin Brockhurst,US,4200.00,ACH,SEPT DRAW
+2022-09-13 16:25,Oriel Bay Holdings Ltd,VG,Halberd Components LLC,US,120000.00,Wire,CAPITAL
+2022-09-14 13:33,Halberd Components LLC,US,Zephyrine Trading FZCO,AE,76500.00,Wire,PROFORMA 229
+2022-09-14 13:51,Halberd Components LLC,US,Lindqvist Metall AB,SE,39800.00,Wire,ORDER 5510
+2022-09-20 17:02,Pell & Rowe Machining Inc,US,Halberd Components LLC,US,18350.00,ACH,INV 7004
+2022-09-23 14:45,Halberd Components LLC,US,Tamsin Brockhurst,US,4200.00,ACH,SEPT DRAW 2
+2022-09-27 15:19,Oriel Bay Holdings Ltd,VG,Halberd Components LLC,US,67500.00,Wire,CAPITAL
+2022-09-28 13:08,Halberd Components LLC,US,Zephyrine Trading FZCO,AE,64000.00,Wire,PROFORMA 236
+2022-10-04 16:11,Pell & Rowe Machining Inc,US,Halberd Components LLC,US,22175.00,ACH,INV 7031
+2022-10-06 14:27,Halberd Components LLC,US,Lindqvist Metall AB,SE,41250.00,Wire,ORDER 5544
+2022-10-07 14:40,Halberd Components LLC,US,Tamsin Brockhurst,US,4200.00,ACH,OCT DRAW
+2022-10-12 15:55,Zephyrine Trading FZCO,AE,Halberd Components LLC,US,12000.00,Wire,RETURN PART
+2022-10-13 13:20,Halberd Components LLC,US,Zephyrine Trading FZCO,AE,51000.00,Wire,PROFORMA 244

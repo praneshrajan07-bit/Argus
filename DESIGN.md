@@ -1,4 +1,4 @@
-# `DESIGN.md` — ARGUS v3.0 Enterprise Forensic Workbench & Archival Proof System Specification
+# `DESIGN.md` — ARGUS Enterprise Forensic Workbench & Archival Proof System Specification
 
 > **Status:** Machine-Enforced Specification (`ADR-023`, `tests/test_dual_surface_inspector.py`, `web/`)
 > **Scope:** Dual-tier human & agent experience:

@@ -59,9 +59,9 @@ from argus_verify.ui import (
 )
 
 UNIT21_SAMPLE_CSV = """txn_id,sender_account_id,receiver_account_id,sender_entity_id,sender_name,sender_country,receiver_entity_id,receiver_name,receiver_country,txn_amount,currency_code,txn_timestamp,posted_timestamp,txn_type,txn_status,payment_rail,parent_txn_id,alert_id,subject_entity_id,disposition,analyst_id
-U21-TX-01,ACCT-U21-A,ACCT-U21-OUT,ENT-SMURF,Smurf Holdings LLC,US,ENT-OFFSHORE,Cayman Clearing Ltd,KY,9500.00,USD,2026-06-15T10:00:00Z,2026-06-15T10:00:05Z,WIRE,SETTLED,Wire,,ALERT-SAR-01,ENT-SMURF,FILE_SAR,analyst-1
-U21-TX-02,ACCT-U21-A,ACCT-U21-OUT,ENT-SMURF,Smurf Holdings LLC,US,ENT-OFFSHORE,Cayman Clearing Ltd,KY,9500.00,USD,2026-06-15T11:00:00Z,2026-06-15T11:00:05Z,WIRE,SETTLED,Wire,,ALERT-SAR-01,ENT-SMURF,FILE_SAR,analyst-1
-U21-TX-03,ACCT-U21-A,ACCT-U21-OUT,ENT-SMURF,Smurf Holdings LLC,US,ENT-OFFSHORE,Cayman Clearing Ltd,KY,9500.00,USD,2026-06-15T12:00:00Z,2026-06-15T12:00:05Z,WIRE,SETTLED,Wire,,ALERT-SAR-01,ENT-SMURF,FILE_SAR,analyst-1
+U21-TX-01,ACCT-U21-A,ACCT-U21-OUT,ENT-SMURF,Smurf Holdings LLC,US,ENT-OFFSHORE,Cayman Clearing Ltd,KY,9500.00,USD,2026-06-15T10:00:00Z,2026-06-15T10:00:05Z,TRANSFER,SETTLED,Cash,,ALERT-SAR-01,ENT-SMURF,FILE_SAR,analyst-1
+U21-TX-02,ACCT-U21-A,ACCT-U21-OUT,ENT-SMURF,Smurf Holdings LLC,US,ENT-OFFSHORE,Cayman Clearing Ltd,KY,9500.00,USD,2026-06-15T11:00:00Z,2026-06-15T11:00:05Z,TRANSFER,SETTLED,Cash,,ALERT-SAR-01,ENT-SMURF,FILE_SAR,analyst-1
+U21-TX-03,ACCT-U21-A,ACCT-U21-OUT,ENT-SMURF,Smurf Holdings LLC,US,ENT-OFFSHORE,Cayman Clearing Ltd,KY,9500.00,USD,2026-06-15T12:00:00Z,2026-06-15T12:00:05Z,TRANSFER,SETTLED,Cash,,ALERT-SAR-01,ENT-SMURF,FILE_SAR,analyst-1
 U21-TX-04,ACCT-U21-B,ACCT-U21-MERCH,ENT-MID,Midsize Trade Corp,US,ENT-MERCH,Domestic Supply Inc,US,6200.00,USD,2026-06-15T13:00:00Z,2026-06-15T13:00:05Z,WIRE,SETTLED,Wire,,ALERT-MID-02,ENT-MID,NO_SAR,analyst-1
 U21-TX-05,ACCT-U21-C,ACCT-U21-CAFE,ENT-RETAIL,Alice Retail,US,ENT-CAFE,Corner Cafe LLC,US,15.00,USD,2026-06-15T14:00:00Z,2026-06-15T14:00:05Z,ACH,SETTLED,ACH,,ALERT-LOW-03,ENT-RETAIL,NO_SAR,analyst-1
 """
@@ -331,7 +331,7 @@ def test_mcp_stdio_subprocess_full_agent_loop_and_float_salt_defenses() -> None:
     # Provider tool schema exports for all 4 ecosystems
     for provider in ("mcp", "openai", "anthropic", "gemini"):
         schemas = export_agent_tool_schemas(provider)
-        assert len(schemas) == 10
+        assert len(schemas) == 11
     res_inproc, is_err = dispatch_agent_tool_call(
         "argus_ingest_tms", {"source_text": UNIT21_SAMPLE_CSV, "preset_or_spec": "unit21"}
     )
@@ -371,7 +371,7 @@ def test_mcp_stdio_subprocess_full_agent_loop_and_float_salt_defenses() -> None:
 
         tools_resp = _rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
         tool_names = [t["name"] for t in tools_resp["result"]["tools"]]
-        assert len(tool_names) == 10 and "argus_seal_bundle" in tool_names
+        assert len(tool_names) == 11 and "argus_seal_bundle" in tool_names
 
         res_read = _rpc({
             "jsonrpc": "2.0",
@@ -638,9 +638,11 @@ def test_btl_policy_diff_gate_signatures_and_swiss_ledger_workpaper(tmp_path: Pa
     js_sri = compute_sri_sha384(js_text)
     css_sri = compute_sri_sha384(load_inspector_asset_text("inspector.css"))
 
-    assert f'integrity="{js_sri}"' in html_text
-    assert f'integrity="{css_sri}"' in html_text
+    # Both are inside the page, and its policy admits those two and no other: a browser loads no pinned file from disk
+    assert f"script-src &#x27;{js_sri}&#x27;;" in html_text
+    assert f"style-src &#x27;{css_sri}&#x27;;" in html_text
     assert "trusted-types &#x27;none&#x27;" in html_text
+    assert f'integrity="{js_sri}"' in render_replay_workpaper_html(safe_rep).split('id="argus-btl-data"')[1]  # as a server shows it, the script is a file of its own, and pinned
     assert "linear-gradient" not in html_text
     assert "argus-btl-data" in html_text
     assert "btl-webcrypto-status" in html_text
@@ -761,7 +763,7 @@ def test_sidecar_mcp_http_tms_intake_and_btl_workpaper_endpoints() -> None:
     r_tools = client.post(
         "/mcp", headers=auth, json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
     )
-    assert r_tools.status_code == 200 and len(r_tools.json()["result"]["tools"]) == 10
+    assert r_tools.status_code == 200 and len(r_tools.json()["result"]["tools"]) == 11
     r_notif = client.post(
         "/mcp", headers=auth, json={"jsonrpc": "2.0", "method": "notifications/initialized"}
     )
@@ -813,7 +815,7 @@ def test_cli_v22_schema_5_mece_verbs_and_4dep_mcp_stdio_purity(
     assert cli_main(["--schema"]) == 0
     schema = json.loads(capsys.readouterr().out)
     assert schema["visible_verbs"] == list(VISIBLE_VERBS)
-    assert len(schema["mcp_tools"]) == 10
+    assert len(schema["mcp_tools"]) == 11
     assert "unit21" in schema["intake_presets"]
     assert schema["btl_report_version"] == BTL_REPORT_VERSION
 
@@ -875,7 +877,7 @@ in_b = io.BytesIO(b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n')
 out_b = io.BytesIO()
 rc = run_mcp_stdio_server(ArgusMCPServer(), in_stream=in_b, out_stream=out_b)
 resp = json.loads(out_b.getvalue().decode("utf-8"))
-assert rc == 0 and len(resp["result"]["tools"]) == 10
+assert rc == 0 and len(resp["result"]["tools"]) == 11
 assert "fastapi" not in sys.modules and "uvicorn" not in sys.modules
 print("OK_4DEP_MCP")
 """

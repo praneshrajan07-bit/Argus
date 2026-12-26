@@ -177,7 +177,7 @@ def _populate_real_enclave_state(
         subject_id="E-DR-1",
         disposition="SAR_ESCALATION_DRAFT",
         classification="BSA_PRIVILEGED_SAR_DRAFT",
-        typologies=["STRUCTURING"],
+        typologies=["OTHER_SUSPICIOUS"],
         cited_event_ids=["TX-DR-1"],
         cited_entity_ids=["E-DR-1"],
         cited_account_ids=["A-DR-1"],

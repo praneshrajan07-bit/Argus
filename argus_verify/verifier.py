@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Literal
 
 from .canonical import CanonicalError, decimal_string, exact_sum, parse_positive_money, parse_utc_timestamp
 from .completeness import (
@@ -27,7 +27,8 @@ from .completeness import (
     verify_disposition_claims_and_counterfactuals,
 )
 from .ir_compiler import verify_claim_ir_compilation_proof
-from .ledger import CanonicalLedger, TransactionRecord
+from .ledger import CanonicalLedger, TransactionRecord, is_cash
+from .open_statements import OpenStatement, review_free_text, still_open
 from .policy import (
     BankPolicyPack,
     evaluate_policy_pack_exact,
@@ -378,11 +379,19 @@ class VerificationResult:
     smt_triggered_rule_ids: list[str] = field(default_factory=list)
     ingestion_contract: str = "LEGACY_UNTRUSTED_PROSE_V1"
     claim_ir_digest: str | None = None
+    open_statements: list[OpenStatement] = field(default_factory=list)
+
+    @property
+    def outcome(self) -> Literal["VERIFIED", "NEEDS_A_PERSON", "FAILED"]:
+        """`passed` says that nothing was found wrong. Only VERIFIED says that nothing is left unproven."""
+        return "FAILED" if not self.passed else "NEEDS_A_PERSON" if self.open_statements else "VERIFIED"
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "passed": self.passed,
             "status": self.status,
+            "outcome": self.outcome,
+            "open_statements": [s.to_dict() for s in self.open_statements],
             "verifier_version": self.verifier_version,
             "ingestion_contract": self.ingestion_contract,
             "claim_ir_digest": self.claim_ir_digest,
@@ -1265,6 +1274,31 @@ def _verify_structured_factual_claims(
     return claims_checked
 
 
+_NAMES_STRUCTURING = re.compile(r"STRUCTURING|SMURF", re.IGNORECASE)  # also "SUB_THRESHOLD_STRUCTURING"
+
+
+def _verify_structuring_is_cash(proposal: ProposedInvestigation, ledger: CanonicalLedger, violations: list[Violation]) -> None:
+    """Structuring means splitting cash (31 CFR 1010.100). A report may not say it about wires, checks or ACH alone."""
+    named = sorted({typ for typ in proposal.typologies if _NAMES_STRUCTURING.search(typ)})
+    if not named or proposal.disposition != "SAR_ESCALATION_DRAFT":
+        return
+    cited = [ledger.transactions[eid] for eid in set(proposal.cited_event_ids) if ledger.eligibility(eid)[0]]
+    if not any(is_cash(tx) for tx in cited):
+        violations.append(
+            Violation(
+                code="STRUCTURING_WITHOUT_CASH",
+                field="typologies",
+                message=(
+                    f"The report calls the activity {', '.join(named)}, but none of the {len(cited)} transactions it cites is "
+                    "recorded as cash. Structuring is splitting cash to stay under a currency transaction report (31 U.S.C. 5324, 31 CFR "
+                    "1010.100). Nobody reports wires, checks or ACH that way. Name what is unusual about them instead"
+                ),
+                expected="At least one cited transaction recorded as cash, or another typology",
+                observed=", ".join(sorted({tx.payment_format or tx.event_type for tx in cited})) or "no eligible transaction",
+            )
+        )
+
+
 def _verify_completeness_and_policy(
     proposal: ProposedInvestigation,
     ledger: CanonicalLedger,
@@ -1928,6 +1962,21 @@ def _verify_narrative_and_auxiliary_prose(
     return narrative_amounts_checked
 
 
+# What this module's own reading of a sentence can be wrong about: it looks for figures, dates and places one by one.
+_ABOUT_FACTS = frozenset({
+    "NARRATIVE_UNVERIFIED_AMOUNT", "NARRATIVE_UNVERIFIED_SPELLED_AMOUNT", "NARRATIVE_COUNT_MISMATCH", "NARRATIVE_DATE_OUT_OF_SCOPE",
+    "NARRATIVE_DIRECTION_SWAP", "NARRATIVE_FABRICATED_GEOGRAPHY",
+})
+
+
+def _is_proven_after_all(violation: Violation, confirmed: Sequence[tuple[str, int, int]]) -> bool:
+    """The report check reads whole sentences. What it has confirmed from the cited transactions is not wrong."""
+    if violation.code not in _ABOUT_FACTS or violation.span is None:
+        return False
+    start, end = violation.span
+    return any(field == violation.field and first <= start and end <= last for field, first, last in confirmed)
+
+
 def verify_investigation(
     proposal: ProposedInvestigation,
     ledger: CanonicalLedger,
@@ -1965,6 +2014,7 @@ def verify_investigation(
         smt_witness_event_ids,
         smt_triggered_rule_ids,
     ) = _verify_completeness_and_policy(proposal, ledger, pol, violations)
+    _verify_structuring_is_cash(proposal, ledger, violations)
 
     prose_ctx = _build_prose_audit_context(
         proposal,
@@ -1976,7 +2026,21 @@ def verify_investigation(
         ledger_currencies,
         violations,
     )
-    narrative_amounts_checked = _verify_narrative_and_auxiliary_prose(proposal, prose_ctx, violations)
+    found: list[Violation] = []
+    narrative_amounts_checked = _verify_narrative_and_auxiliary_prose(proposal, prose_ctx, found)
+    review = review_free_text(proposal, ledger, read_it=pol.strict_narrative_audit, ledger_digest=ledger_digest)
+    violations.extend(v for v in found if not _is_proven_after_all(v, review.confirmed))
+    open_statements = still_open(review.opened, proposal.typed_holes, answered_by=pol.authenticated_mlro_reviewer_id)
+    violations.extend(
+        Violation(
+            code="STATEMENT_CONTRADICTS_RECORDS",
+            field=item.field,
+            message=f"{item.problem.said!r}: {item.problem.found}",
+            expected=item.problem.found,
+            observed=item.problem.said,
+        )
+        for item in review.refuted
+    )
 
     duration_ms = (time.perf_counter() - t0) * 1000.0
     passed = len(violations) == 0
@@ -1998,4 +2062,5 @@ def verify_investigation(
         smt_triggered_rule_ids=smt_triggered_rule_ids,
         ingestion_contract=verified_ingestion_contract,
         claim_ir_digest=verified_claim_ir_digest,
+        open_statements=open_statements,
     )

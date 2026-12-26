@@ -1,0 +1,70 @@
+T| Halvorsen Medical Supply Inc wired money into the account three times, on June 3, June 10 and July 1, 2024.
+F| The three wires totaled $235,000.
+T| Two of them were for the same amount, $62,000.
+U| Halvorsen's registered address is a private mailbox.
+
+T| On June 3, 2024, a wire of $48,500 arrived from Halvorsen Medical Supply Inc.
+T| The next day, $45,000 was wired out to Northglen Trading Co.
+F| The day after that, $400 was withdrawn from the Canal St ATM.
+
+T| Halvorsen Medical Supply Inc wired $62,000 to the account on June 10, 2024.
+F| On June 11, the whole amount was wired out.
+T| The wires sent that day went to Northglen Trading Co and Petra Lindqvist-Ames.
+U| Lindqvist-Ames is said to be a former employee of Halvorsen.
+
+T| Northglen Trading Co received more money from the account than anyone else, in four wires totaling $153,500.
+F| The first of these wires was for $30,000.
+T| The last was sent on July 2, 2024.
+
+T| Three wires were sent to Petra Lindqvist-Ames.
+F| Each was sent on the same day as a wire to Northglen Trading Co.
+T| In total, Lindqvist-Ames was sent $69,000.
+U| Most of that money went toward the purchase of a house abroad.
+
+T| A second originator, Greyfern Consulting LLC, sent two wires to the account.
+T| The larger, for $35,000, arrived on June 20, 2024, and the smaller, for $27,500, on July 10.
+F| Each was followed a day later by a wire to Northglen Trading Co.
+U| Greyfern shares a registered agent with Northglen.
+
+T| Five cash deposits totaling $34,900 were made between June 7 and July 15, 2024.
+T| Three of them were made at the Miller Plaza branch and two at the Westbrook branch.
+F| The largest was $7,200.
+
+T| In June 2024, the account took in three cash deposits.
+F| They came to $34,900.
+T| Two of the three were for exactly $7,200, made ten days apart.
+U| The cash is said to have come from a vending machine route.
+
+T| Cash was deposited at the Miller Plaza branch on June 7, June 24 and July 15, 2024.
+T| These deposits totaled $21,200.
+F| The smallest was $6,500.
+
+T| Two transfers of $10,000 each were made to the account ending in 8830, on June 26 and July 12, 2024.
+F| On July 19, the full $20,000 was returned from that account.
+U| The 8830 account is held by the owner's spouse.
+
+T| Checks 5012 and 5013 were for $3,400 each.
+T| They were paid 16 days apart, on June 12 and June 28, 2024.
+U| Both were made out to the firm's accountant.
+
+T| Three withdrawals totaling $1,600 were made at the Canal St ATM.
+F| Each was for $600.
+U| Camera footage shows a different person at the machine each time.
+
+F| In July 2024, the account received $145,500 by wire.
+F| Both of the wires received that month came from Halvorsen Medical Supply Inc.
+T| Over the same month, $86,000 was wired out.
+
+T| Between June 3 and July 19, 2024, incoming wires amounted to $235,000 and outgoing wires to $222,500.
+T| The difference between the two was $12,500.
+F| There were five wires in each direction.
+U| When interviewed, the customer said the business acts as a purchasing agent.
+
+T| The debit card was used for three purchases.
+T| The largest was $1,289.00 at Bellwether Travel on July 5, 2024.
+F| The other two, both at The Copper Kettle, totaled $1,509.95.
+
+T| On July 1, 2024, Halvorsen Medical Supply Inc wired $62,000 to the account.
+T| The following day, the account sent $45,000 to Northglen Trading Co and $15,000 to Petra Lindqvist-Ames.
+F| Together, the two payments came to $58,000.
+U| Both recipients had been told to forward the money to a third party.

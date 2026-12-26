@@ -1,4 +1,4 @@
-# `OPERATIONS.md` — 3 a.m. Operator Runbook & Recovery Manual (`argus-verify` v2.9 / Frontier)
+# `OPERATIONS.md` — 3 a.m. Operator Runbook & Recovery Manual (`argus-verify` 3.0.0)
 
 > **Audience:** An exhausted operator woken at 3 a.m. who has never touched this subsystem before, or an independent examiner rebuilding everything from scratch on a clean machine.
 > **Core Rule:** Never guess, never print secrets or customer PII (`31 U.S.C. § 5318(g)(2)`), and never weaken a gate to pass an incident.
@@ -271,4 +271,4 @@ An untested procedure is a hope. Run the automated full-suite drill (`python -B 
 | **Q1 2027** | `2027-03-21T00:00:00Z` | Blind-responder I-1 (`Party 33` false accusation -> PAR -> Quarantine -> Item 1b -> `5318(g)(2)` notice) + compounding torn SCITT tail | `python -B -u scripts/incident_drill.py --run-all-drills` |
 | **Q2 2027** | `2027-06-21T00:00:00Z` | Zero-GHCR Failed/Degraded warm rollback (`--allow-halted`) + `ops_control.py audit-oidc` | `python -B scripts/ops_control.py rollback --dry-run` |
 | **Q3 2027** | `2027-09-21T00:00:00Z` | Clean-machine enclave DR wipe + restore (`ARGUS_VAULT_KEK_HEX` portability + quarantine survival) | `python -B -u scripts/verify_clean_rebuild.py` |
-| **Q4 2027** | `2027-12-21T00:00:00Z` | Full 6-class incident crucible + `9/9` IEEE 603 safeguard surveillance + `370/370` mutation gate verification | `python -B -u scripts/incident_drill.py --run-all-drills` |
+| **Q4 2027** | `2027-12-21T00:00:00Z` | Full 6-class incident crucible + `9/9` IEEE 603 safeguard surveillance + mutation gate verification | `python -B -u scripts/incident_drill.py --run-all-drills` |

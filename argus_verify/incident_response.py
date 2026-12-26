@@ -27,7 +27,7 @@ import hashlib
 import re
 import threading
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -441,21 +441,12 @@ def compile_fincen_item_1b_amendment(
     )
     totals_raw = manifest.get("computed_totals_by_currency") or {"USD": "0"}
     totals_by_ccy = {str(k): str(v) for k, v in dict(totals_raw).items()}
-    amended_cfg = FilingInstitutionConfig(
-        transmitter_name=filing_config.transmitter_name,
-        transmitter_tin=filing_config.transmitter_tin,
-        transmitter_contact_name=filing_config.transmitter_contact_name,
-        filing_institution_name=filing_config.filing_institution_name,
-        filing_institution_tin=filing_config.filing_institution_tin,
-        activity_institution_name=filing_config.activity_institution_name,
-        activity_institution_rssd=filing_config.activity_institution_rssd,
-        filing_date_yyyymmdd=filing_config.filing_date_yyyymmdd,
+    amended_cfg = replace(
+        filing_config,
         is_continuing_activity=False,
         is_corrects_amends=True,
-        is_joint_report=filing_config.is_joint_report,
         prior_document_number=clean_prior,
-        activity_ip_addresses=filing_config.activity_ip_addresses,
-        cyber_event_indicators=filing_config.cyber_event_indicators,
+        prior_cumulative_usd=None,
     )
     compiled = compile_fincen_sar_xml(
         proposal,

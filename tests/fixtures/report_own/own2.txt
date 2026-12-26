@@ -1,0 +1,27 @@
+T|Between March 6 and March 28, 2023, the customer sent three international wires totaling $52,450.00 to Corvinus Trade Ltd in London.
+T|The wires increased in size, from $12,400.00 on March 6 to $18,750.00 on March 14 and $21,300.00 on March 28.
+T|Two of the three wires were funded by transfers from the customer's savings account made the day before.
+T|On March 13, 2023, $25,000.00 was transferred from savings, and the next day $18,750.00 was wired to Corvinus Trade Ltd.
+T|Two transfers from savings account ending in 9034 brought $45,000.00 into the checking account.
+T|Desmond Arkwright received three Zelle payments totaling $5,500.00 between March 2 and March 22, 2023.
+F|Desmond Arkwright received four Zelle payments totaling $5,500.00 between March 2 and March 22, 2023.
+T|The first Zelle payment to Desmond Arkwright was $1,500.00, and the two that followed were $2,000.00 each.
+T|On March 15, 2023, two purchases of $500.00 each were made at Giftcard Depot, followed by a $1,000.00 purchase on March 17.
+T|Gift card purchases totaled $2,000.00.
+T|Cash withdrawals totaling $14,000.00 were made at two branches, $11,000.00 at Eastlake and $3,000.00 at Northgate.
+T|The customer's regular income consisted of two Social Security deposits of $1,688.00 and a pension deposit of $1,240.75.
+T|Only one Zelle payment was received during the period, $350.00 from Nora Arkwright on March 31, 2023.
+T|A fee of $45.00 was assessed on each international wire.
+T|The largest single withdrawal of cash was $6,000.00 on March 8, 2023, at the Eastlake branch.
+T|Total debits during the period were $74,405.00.
+F|Total debits during the period were $75,450.00.
+T|One check, number 1187, cleared for $320.00 on March 24, 2023.
+T|The final transaction in the export is a $3,000.00 cash withdrawal at the Northgate branch on April 4, 2023.
+T|In March 2023 alone, $68,950.00 left the account by wire, Zelle and cash withdrawal.
+T|Within one day of each transfer from savings, a wire was sent to Corvinus Trade Ltd.
+F|Three transfers from savings account ending in 9034 brought $45,000.00 into the checking account.
+F|The last wire, for $21,300.00, was sent on March 27, 2023.
+F|All cash withdrawals were made at the Eastlake branch.
+U|Desmond Arkwright is the customer's nephew.
+U|The customer said that $52,450.00 was sent to Corvinus Trade Ltd as an investment.
+U|The $20,000.00 transferred on March 27, 2023 was the last of the customer's savings.

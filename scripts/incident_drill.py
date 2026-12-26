@@ -71,7 +71,7 @@ def _build_drill_case(
                 "currency": "USD",
                 "event_at": compiled_at,
                 "posted_at": compiled_at,
-                "payment_format": "Wire",
+                "payment_format": "Cash",
             },
             {
                 "id": f"TX-{case_id}-02",
@@ -82,7 +82,7 @@ def _build_drill_case(
                 "currency": "USD",
                 "event_at": compiled_at,
                 "posted_at": compiled_at,
-                "payment_format": "Wire",
+                "payment_format": "Cash",
             },
         ],
     )
@@ -111,8 +111,8 @@ def _build_drill_case(
             what=f"Two wire transfers TX-{case_id}-01 and TX-{case_id}-02 totaling USD 18800.",
             where="Not provided in source records.",
             when=f"{compiled_at} UTC.",
-            why="Split wires below USD 10000 reporting threshold.",
-            how="Same-day sequential wire transfers.",
+            why="Each wire was below USD 10,000.",
+            how="Checked against the pinned ledger.",
         ),
     )
     return ledger, prop
@@ -131,7 +131,12 @@ def run_all_incident_drills() -> dict[str, Any]:
     from argus_verify.capabilities import assess_vault_kek_portability
     from argus_verify.crypto import Ed25519Signer
     from argus_verify.emergency_halt import IncidentQuarantineRegistry
-    from argus_verify.fincen_xml import FINCEN_NS, FilingInstitutionConfig, validate_fincen_sar_xml
+    from argus_verify.fincen_xml import (
+        FINCEN_NS,
+        FilingInstitutionConfig,
+        sample_filing_details,
+        validate_fincen_sar_xml,
+    )
     from argus_verify.incident_response import (
         IncidentCommanderController,
         IncidentHarmSentinel,
@@ -149,13 +154,7 @@ def run_all_incident_drills() -> dict[str, Any]:
     from scripts.ops_control import RevisionInfo, select_current_serving_revision, select_verified_lkg_revision
 
     results: list[dict[str, Any]] = []
-    inst = FilingInstitutionConfig(
-        transmitter_name="Drill National Bank",
-        transmitter_tin="123456789",
-        filing_institution_name="Drill National Bank",
-        filing_institution_tin="123456789",
-        activity_institution_name="AML Operations",
-    )
+    inst = FilingInstitutionConfig.from_dict(sample_filing_details("Drill National Bank", "E-FRAUD-1"))
 
     with tempfile.TemporaryDirectory(prefix="argus_ir_drills_") as tmp:
         root = Path(tmp)
@@ -461,7 +460,7 @@ def inject_blind_scenario(
     """Create a realistic isolated enclave copy with an unannounced fault for a blind responder."""
     from argus_verify.bundle import add_approval_to_bundle_zip, compile_signed_bundle, write_bundle_zip
     from argus_verify.crypto import Ed25519Signer
-    from argus_verify.fincen_xml import FilingInstitutionConfig
+    from argus_verify.fincen_xml import FilingInstitutionConfig, sample_filing_details
     from argus_verify.selective_disclosure import CustodianVaultManager
     from argus_verify.transparency import JsonlFileLogStore, TransparencyLog
 
@@ -479,13 +478,7 @@ def inject_blind_scenario(
     tlog = TransparencyLog("argus-blind-drill-log", log_signer, store=JsonlFileLogStore(target_dir / "scitt_log.jsonl"))
     kek = bytes.fromhex("77" * 32)
     vmgr = CustodianVaultManager(vault_dir, vault_kek=kek)
-    inst = FilingInstitutionConfig(
-        transmitter_name="Blind Drill Bank",
-        transmitter_tin="123456789",
-        filing_institution_name="Blind Drill Bank",
-        filing_institution_tin="123456789",
-        activity_institution_name="Desk 1",
-    )
+    inst = FilingInstitutionConfig.from_dict(sample_filing_details("Blind Drill Bank"))
 
     # Write public keys for offline verification
     (keys_dir / "compiler_pub.pem").write_bytes(comp.public_key_pem())

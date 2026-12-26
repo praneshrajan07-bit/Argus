@@ -1,0 +1,18 @@
+F|All of the outgoing wires were sent from the Maple Street branch.
+F|Most of the outgoing wires went to Sorrel Peak Trading Co.
+T|Most of the outgoing wires went to Brightwater Holdings LLC.
+F|The wires to Brightwater Holdings LLC increased each time.
+F|Each of the outgoing wires was sent the day after a cash deposit.
+F|Nine cash deposits were made over two weeks.
+F|Payroll was deposited every week.
+F|The cash deposits were all made at Maple Street.
+F|Cash was deposited at one branch.
+F|Three branches received cash, with four deposits at Maple Street, three at Eastgate and two at Riverside.
+F|Three of the cash deposits were made at Maple Street, three at Eastgate and two at Riverside.
+F|The last cash deposit was made on April 20, 2022.
+F|After the last cash deposit, two wires were sent.
+F|Cash of $9,800 was deposited at Riverside and withdrawn the next day.
+F|Between March 4 and April 11, 2022, nothing but cash was deposited.
+F|No wires were sent after April 1, 2022.
+F|Only one wire was sent after March 20, 2022.
+U|Nine cash deposits totaling $80,150 were made by the member's employees.

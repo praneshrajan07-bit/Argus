@@ -450,7 +450,7 @@ export function SarProofWorkbench({ caseData }: SarProofWorkbenchProps) {
                   Irreversible Filing Consequence Notice
                 </div>
                 <div style={{ fontSize: 12, lineHeight: 1.45 }}>
-                  Approving unlocks FinCEN SAR / EU goAML filing eligibility naming Subject{" "}
+                  Approving releases the SAR filing for download. It names Subject{" "}
                   <strong className="mono">{p5.subject_id}</strong> ({formattedTotals}, disposition{" "}
                   <span className="mono">{p5.disposition}</span>). Filed SARs cannot be deleted from
                   law-enforcement intelligence databases; Party 33 is strictly scoped to the verified subject.

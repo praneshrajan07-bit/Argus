@@ -177,6 +177,7 @@ from .replay import (
     normalize_legacy_disposition,
     replay_historical_cohort,
 )
+from .report_files import ReportFileError, check_request
 from .safeguard_monitor import (
     SafeguardSurveillanceReport,
     run_safeguard_surveillance_self_test,
@@ -285,6 +286,7 @@ _HALT_ALLOWED_POST_PATHS: frozenset[str] = frozenset({
     "/v1/admin/emergency-halt",
     "/v1/admin/emergency-resume",
     "/v1/verify",
+    "/v1/report/check",
     "/v1/verify-disposition",
     "/v1/verify-bundle",
     "/v1/verify-xml",
@@ -306,6 +308,7 @@ _INTERACTIVE_COMPUTE_PATHS: frozenset[str] = frozenset({
     "/v1/claim-ir/compile",
     "/v1/disclose",
     "/v1/inspector/verify-zip",
+    "/v1/report/check",
 })
 AdmissionLane = Literal["CONTROL", "INTERACTIVE", "BATCH", "READ"]
 
@@ -617,6 +620,7 @@ _VERIFY_READONLY_POST_PATHS: frozenset[str] = frozenset({
     "/v1/telemetry/drift",
     "/v1/sql/audit",
     "/v1/intake/tms",
+    "/v1/report/check",
     "/v1/replay",
     "/v1/longitudinal/verify",
     "/v1/dossier/verify",
@@ -1881,6 +1885,25 @@ class SQLAuditRequest(BaseModel):
     sign: bool = True
 
 
+class CheckReportRequest(BaseModel):
+    """The fields of `report_files.REQUEST_SCHEMA`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    report: str | None = Field(default=None, max_length=1_000_000)
+    report_base64: str | None = Field(default=None, max_length=20_000_000)
+    records: str | None = Field(default=None, max_length=20_000_000)
+    records_base64: str | None = Field(default=None, max_length=20_000_000)
+    ledger: dict[str, Any] | None = None
+    holder: str | None = Field(default=None, max_length=300)
+    account_number: str | None = Field(default=None, max_length=64)
+    subject_id: str | None = Field(default=None, max_length=300)
+    dates: Literal["month-first", "day-first"] | None = None
+    amounts: Literal["in", "out"] | None = None
+    columns: dict[str, str] | None = None
+    currency: str | None = Field(default=None, max_length=10)
+
+
 class TMSIntakeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -2772,6 +2795,8 @@ def _build_ui_posture_summary(rt: _SidecarRuntime) -> dict[str, Any]:
         "emergency_halt_id": halt_state.halt_id,
         "emergency_halt_reason": halt_state.reason,
         "safeguards_healthy": bool(health.get("safeguards_healthy", True)),
+        "safeguards_passed": rt.last_safeguard_report.passed_count if rt.last_safeguard_report is not None else 0,
+        "safeguards_total": rt.last_safeguard_report.total_count if rt.last_safeguard_report is not None else 0,  # 0: not tested yet
         "workbench_ui_available": bool(health.get("workbench_ui_available", False)),
         "durable_state_mounted": bool(health.get("durable_state_mounted", False)),
         "active_incident_count": int(health.get("active_incident_count") or 0),
@@ -4736,7 +4761,7 @@ def _compile_sidecar_bundle(
             require_verified_settlement_anchor=req.require_verified_settlement_anchor,
             require_verified_intake_mapping=req.require_verified_intake_mapping,
         )
-        inst = FilingInstitutionConfig(**req.institution) if req.institution else None
+        inst = FilingInstitutionConfig.from_dict(req.institution) if req.institution else None
         pack = coerce_policy_pack(policy_pack=req.policy_pack)
         smt_cfg = SMTConfig(rlimit=req.smt_rlimit, timeout_ms=req.smt_timeout_ms) if pack is not None else None
         trace_pub_comp = req.agent_trace_public_key_pem.encode("utf-8") if req.agent_trace_public_key_pem else default_trace_pub
@@ -5283,7 +5308,7 @@ def _approve_bundle_enclave(
                 "No reviewer signing material available: provide detached (approval_envelope, approval_signature, "
                 "reviewer_public_key_pem), request reviewer_private_key_pem, or configure ARGUS_REVIEWER_KEY_PEM"
             )
-        inst = FilingInstitutionConfig(**req.institution) if req.institution else None
+        inst = FilingInstitutionConfig.from_dict(req.institution) if req.institution else None
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Invalid reviewer signer or institution config: {exc}") from None
 
@@ -6649,6 +6674,14 @@ def _register_cohort_and_governance_routes(rt: _SidecarRuntime) -> None:
     signer = rt.signer
     tlog = rt.tlog
 
+    @app.post("/v1/report/check")
+    def check_report_endpoint(req: CheckReportRequest) -> dict[str, Any]:
+        """Check a written report against the bank's records, statement by statement."""
+        try:
+            return check_request(req.model_dump(exclude_none=True))
+        except ReportFileError as problem:
+            raise HTTPException(status_code=400, detail=str(problem)) from None
+
     @app.post("/v1/intake/tms")
     def intake_tms_endpoint(req: TMSIntakeRequest) -> dict[str, Any]:
         """Deterministically ingest flat external TMS/vendor exports into a provenance-pinned CanonicalLedger."""
@@ -7002,7 +7035,7 @@ def _register_cohort_and_governance_routes(rt: _SidecarRuntime) -> None:
 
     @app.post("/v1/goaml-xml/validate")
     def validate_goaml_xml_endpoint(req: VerifyXMLRequest) -> dict[str, Any]:
-        """Fail-closed UNODC goAML 5.0 / EU AMLR Art. 69 STR XML validator (forbids XXE/DTD & truncated wallets)."""
+        """Is a goAML draft complete, well formed and safe to read? Not a check against any authority's own schema."""
         from .goaml_xml import validate_goaml_str_xml
 
         res = validate_goaml_str_xml(req.xml_text.encode("utf-8"))
@@ -7832,6 +7865,7 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
         else:
             # Deterministic ClaimIR investigator grounded strictly in eligible subject transactions
             from .canonical import parse_utc_timestamp
+            from .completeness import typology_in_the_records
 
             t_s0 = time.perf_counter()
             subj_ever_accts = led.ever_ubo_candidate_accounts(req.subject_id)
@@ -7917,7 +7951,7 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                     if req.disposition == "SAR_ESCALATION_DRAFT"
                     else "PRE_SAR_INVESTIGATION"
                 ),
-                typologies=["STRUCTURING"],
+                typologies=[typology_in_the_records(subj_txs, led)],
                 proposer_model="deterministic:claim-ir-workbench",
                 contributors=["workbench-proposer"],
             )

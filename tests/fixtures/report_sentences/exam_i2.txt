@@ -1,0 +1,45 @@
+T|  During the period, Odalys Brennickton received more money through Zelle than from payroll.
+U|  Leopold Grist later told investigators that the $2,400.00 had been obtained by deception.
+U|  The account holder first met Bryce Tolland through a dating website in the summer of 2021.
+F|  Between 09/02/2021 and 10/18/2021, the account paid out more than it took in.
+T|  Four debit card purchases totaling $10,050.00 were made at Coinmere Digital Assets.
+U|  Odalys Brennickton works about twenty hours a week as a cashier at Holloway Grocers.
+F|  On 10/04/2021, the account received $1,750.00 from Coinmere Digital Assets.
+T|  The first purchase at Coinmere Digital Assets, for $3,000.00, was made on September 9, 2021, two days after the first Zelle payment arrived.
+T|  In September 2021 alone, incoming Zelle payments came to $8,650.00.
+T|  None of the incoming Zelle payments was larger than $2,400.00, and none was smaller than $650.00.
+F|  The ATM withdrawal of $600.00 on October 5, 2021 was made at 88 Harbor Blvd.
+U|  None of the people who sent money by Zelle appears to know any of the others.
+F|  The $975.00 rent payment to Ridgeview Apartments was made before the $2,400.00 from Leopold Grist was received.
+F|  ATM withdrawals in October 2021 added up to $1,000.00.
+T|  An online transfer moved $250.00 to the savings account ending in 2205 on September 21, 2021.
+F|  During the period the debit card was used at Coinmere Digital Assets and nowhere else.
+U|  Odalys Brennickton stated that the $2,000.00 received from Percy Vantor was the repayment of a loan.
+T|  Just one day after Leopold Grist's $2,400.00 was credited, $2,300.00 was spent at Coinmere Digital Assets.
+F|  Every payroll credit from Holloway Grocers was for exactly $1,142.18.
+T|  The ATM at 410 Linden St was used twice, and so was the ATM at 88 Harbor Blvd.
+U|  Bryce Tolland kept the $700.00 received on October 12, 2021 as a fee for recruiting the account holder.
+F|  The purchases at Coinmere Digital Assets ranged from $1,750.00 to $3,500.00.
+T|  From 09/07/2021 to 10/08/2021, the account received eight Zelle payments totaling $11,100.00.
+T|  On 09/16/2021, a payroll credit of $1,142.18 and a purchase of $3,000.00 at Coinmere Digital Assets posted on the same day.
+U|  In the six months before September 2021, the account had shown no Zelle activity at all.
+U|  The $3,000.00 spent at Coinmere Digital Assets on September 9, 2021 was used to buy Bitcoin that was then moved to a private wallet.
+T|  Tamsin Orwick sent $900.00 on September 7, 2021 and another $1,100.00 on September 15, 2021.
+F|  The Zelle payment of $1,800.00 received on October 1, 2021 was sent by Marit Okonski.
+F|  Seven Zelle payments were received during September 2021.
+F|  The largest ATM withdrawal was $500.00, taken out on September 13, 2021.
+F|  On October 12, 2021, $700.00 was sent to Bryce Tolland by wire transfer.
+U|  Two other customers of the bank also sent money to Coinmere Digital Assets, $6,200.00 in total, during the same weeks.
+F|  Dario Fenwin sent two Zelle payments that together amounted to $2,250.00.
+T|  Two Zelle payments arrived on 09/08/2021: $1,500.00 from Dario Fenwin and $750.00 from Marit Okonski.
+T|  The most recent transaction in the period was an ATM withdrawal of $300.00 on October 18, 2021.
+T|  More than 70 percent of all the money paid out of the account went to Coinmere Digital Assets.
+T|  The largest Zelle payment received was $2,400.00, which Leopold Grist sent on September 23, 2021.
+F|  Percy Vantor sent $2,000.00 to the account by Zelle on September 15, 2021.
+T|  Payroll from Holloway Grocers was credited every two weeks, four times in all, for a total of $4,582.94.
+T|  The only Zelle payment sent from the account was $700.00 to Bryce Tolland on October 12, 2021.
+F|  The average Zelle payment into the account was $1,487.50.
+U|  The account holder is believed to be acting as a money mule for an online romance scheme.
+T|  The eight incoming Zelle payments came from six different senders, two of whom, Tamsin Orwick and Dario Fenwin, sent money twice.
+T|  Rent of $975.00 was paid to Ridgeview Apartments by ACH on 09/27/2021.
+T|  In addition, cash was taken from ATMs on four occasions, for a combined $1,800.00.

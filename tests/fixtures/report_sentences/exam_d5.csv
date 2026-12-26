@@ -1,0 +1,28 @@
+Date/Time,Transaction ID,Type,From,To,Note,Amount
+2023-08-01 09:14,PL-80417,Payment received,Jolene Abernathy,Marcus Reyes,rent share,+ $450.00
+2023-08-01 17:52,PL-80454,Payment received,Kofi Strand,Marcus Reyes,tickets,+ $600.00
+2023-08-02 11:05,PL-80491,Payment received,Dmitri Vell,Marcus Reyes,,+ $525.00
+2023-08-03 08:30,PL-80528,Cash out to bank,Marcus Reyes,Ridgeview Savings x4471,,"- $1,500.00"
+2023-08-05 20:41,PL-80565,Payment received,Nadia Ferro,Marcus Reyes,thx,+ $300.00
+2023-08-07 13:19,PL-80602,Payment received,Wes Calloway,Marcus Reyes,car parts,+ $975.00
+2023-08-08 10:02,PL-80639,Payment received,Sunita Pell,Marcus Reyes,invoice 7,+ $800.00
+2023-08-09 22:47,PL-80676,Payment sent,Marcus Reyes,Hollis Grant,supplies,"- $1,800.00"
+2023-08-11 15:33,PL-80713,Payment received,Kofi Strand,Marcus Reyes,tickets,+ $650.00
+2023-08-12 12:08,PL-80750,Payment received,Jolene Abernathy,Marcus Reyes,,+ $450.00
+2023-08-14 07:56,PL-80787,Payment sent,Marcus Reyes,Oren Pikul,lunch,- $85.00
+2023-08-15 18:27,PL-80824,Payment received,Dmitri Vell,Marcus Reyes,loan back,+ $990.00
+2023-08-16 09:12,PL-80861,Cash out to bank,Marcus Reyes,Ridgeview Savings x4471,,"- $2,000.00"
+2023-08-18 16:44,PL-80898,Payment received,Nadia Ferro,Marcus Reyes,,+ $720.00
+2023-08-19 19:03,PL-80935,Payment received,Wes Calloway,Marcus Reyes,car parts,+ $880.00
+2023-08-21 09:58,PL-80972,Payment received,Tobias Nkemelu,Marcus Reyes,deposit,"+ $1,200.00"
+2023-08-22 23:15,PL-81009,Payment sent,Marcus Reyes,Hollis Grant,supplies,"- $2,400.00"
+2023-08-24 14:21,PL-81046,Payment received,Sunita Pell,Marcus Reyes,invoice 9,+ $750.00
+2023-08-25 10:37,PL-81083,Payment received,Kofi Strand,Marcus Reyes,,+ $500.00
+2023-08-28 08:05,PL-81120,Cash out to bank,Marcus Reyes,Ridgeview Savings x4471,,"- $1,750.00"
+2023-08-29 21:30,PL-81157,Payment received,Tobias Nkemelu,Marcus Reyes,deposit,"+ $1,100.00"
+2023-08-31 12:46,PL-81194,Payment received,Dmitri Vell,Marcus Reyes,,+ $640.00
+2023-09-01 22:02,PL-81231,Payment sent,Marcus Reyes,Hollis Grant,supplies,"- $2,100.00"
+2023-09-02 11:11,PL-81268,Payment received,Jolene Abernathy,Marcus Reyes,rent share,+ $450.00
+2023-09-05 17:09,PL-81305,Payment received,Wes Calloway,Marcus Reyes,,+ $930.00
+2023-09-06 13:40,PL-81342,Payment sent,Marcus Reyes,Oren Pikul,gas,- $60.00
+2023-09-08 08:19,PL-81379,Cash out to bank,Marcus Reyes,Ridgeview Savings x4471,,"- $1,900.00"

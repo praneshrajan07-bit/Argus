@@ -1,0 +1,45 @@
+T|Between 02/04/2019 and 04/12/2019, eight cash deposits totaling $70,700.00 were credited to the account.
+F|The customer deposited $9,600.00 in cash at the Tarrow Heights branch on February 20, 2019.
+U|The deposits were kept under $10,000 so that the bank would not have to file a currency transaction report.
+T|Each of the eight cash deposits was below $10,000.00, and the largest, $9,700.00, was made on March 18, 2019.
+T|On February 4, 2019, $9,400.00 in cash was deposited at the Elm Grove branch, and the next day another $9,250.00 in cash was deposited at the Tarrow Heights branch.
+U|The customer told a teller at Elm Grove that the $9,400.00 came from a weekend swap meet.
+F|Nine cash deposits were made to the account between February 4, 2019 and March 19, 2019.
+T|Three outgoing wires totaling $54,700.00 were sent to Kestrel Parts Trading FZE.
+F|The largest outgoing wire, in the amount of $19,000.00, was sent to Ostrey Marine Supply Ltd on March 21, 2019.
+T|A single wire of $14,000.00 went out to Ostrey Marine Supply Ltd on March 7, 2019.
+U|The $14,000.00 wire to Ostrey Marine Supply Ltd paid for two used outboard motors.
+F|On March 7, 2019, the account received an incoming wire of $14,000.00 from Ostrey Marine Supply Ltd.
+T|On March 4, 2019, two cash deposits of $9,100.00 and $5,300.00 were made at two different branches, for a combined $14,400.00.
+U|The same individual made both of the cash deposits on March 4, 2019, driving from one branch to the other.
+T|The bank charged a $35.00 fee for each of the four outgoing wires, or $140.00 in all.
+F|Wires to Kestrel Parts Trading FZE added up to $68,700.00.
+T|Cash was deposited at three branches: Elm Grove, Tarrow Heights and Miller Point.
+T|Elm Grove took in more cash than either of the other two branches, with $33,050.00 spread over four deposits.
+F|Every cash deposit during the period was between $8,900.00 and $9,700.00.
+U|The owner of the business also holds a controlling interest in Kestrel Parts Trading FZE.
+F|The cash deposits of March 18 and March 19, 2019 came to $19,250.00 together.
+T|The balance fell to its lowest point of the period, $367.14, after a $1,500.00 cash withdrawal on April 8, 2019.
+T|On February 22, 2019, two days after a $9,600.00 cash deposit at Miller Point, $18,200.00 was wired out of the account.
+U|The bank filed an earlier suspicious activity report on this customer in October 2018.
+F|The $18,200.00 wire to Kestrel Parts Trading FZE was sent before the $8,900.00 cash deposit at Elm Grove was made.
+T|The wires to Kestrel Parts Trading FZE grew from $17,500.00 on February 8, 2019 to $18,200.00 on February 22, 2019 and $19,000.00 on March 21, 2019.
+F|On April 3, 2019, a check deposit of $2,275.00 was credited to the account.
+T|Checks 1041 and 1042 were each paid in the amount of $2,850.00.
+U|Checks 1041 and 1042 covered the monthly rent on the shop.
+T|Card settlements reached the account only twice, with $1,312.48 on February 20, 2019 and $987.15 on March 15, 2019.
+F|After the wire and its fee were posted on March 21, 2019, the balance stood at $3,265.34.
+T|No cash was deposited to the account after March 19, 2019.
+U|The customer keeps a second account at another bank, where a further $41,300.00 in cash was deposited in the same months.
+F|The $1,500.00 taken out on April 8, 2019 was withdrawn at an ATM.
+T|Total credits of $75,274.63 fell short of total debits of $77,150.86.
+F|Miller Point received more cash than any other branch, with two deposits totaling $19,300.00.
+T|The account ended the period on April 12, 2019 with a balance of $2,342.14.
+F|The four outgoing wires averaged $18,233.33 each.
+T|The average cash deposit was $8,837.50.
+U|The owner is a 47-year-old resident of the county who has run the business since 2011.
+F|The $17,500.00 wire left the account ten days after the $9,250.00 cash deposit at Tarrow Heights.
+T|Cash deposits made up roughly 94 percent of all the money credited to the account.
+F|The bank charged a fee of $45.00 for the wire sent on February 22, 2019.
+T|Norvale Electric collected $412.66 by ACH debit on March 1, 2019 and $398.20 on April 2, 2019.
+U|The $70,700.00 in cash came from the sale of stolen vehicle parts.

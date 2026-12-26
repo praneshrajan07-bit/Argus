@@ -1,0 +1,45 @@
+U|  The customer opened two further accounts at other banks in May 2024, which received similar wires totaling $52,300.
+U|  Checks 101, 102 and 103, each for $1,250.00, were given to an employee as wages.
+U|  The bank informed the customer in writing on July 8, 2024 that the relationship would be ended.
+T|  By the close of business on May 21, 2024, five days after the first wire arrived, the balance had fallen to $2,400.
+F|  The largest of the incoming wires was the one for $41,200.00 received on May 30, 2024.
+F|  Birchall Freight Brokers sent $3,480.25 on May 28, 2024 and $2,915.60 on June 10, 2024, both by wire transfer.
+T|  The only card purchase on the account was $142.36 at Kestrel Fuel Stop on June 5, 2024.
+F|  Cash withdrawals during June 2024 totaled $5,150.
+T|  Almost nothing was left in the end; after the last cash withdrawal, on June 24, 2024, the balance was $78.49.
+F|  The five cash withdrawals averaged $5,830.00.
+F|  The cashier's check for $6,450 dated June 3 was issued at the Stonegate branch.
+T|  The pattern did not vary: each of the three incoming wires was followed by an outgoing wire on the very next day.
+T|  Greylock Marine Trading Ltd was sent two wires, $38,000.00 on May 17, 2024 and $26,500.00 on May 31, 2024.
+T|  The account was opened on May 14, 2024 with a cash deposit of $100.
+F|  The $8,500.00 cash withdrawal at the Wexcombe branch took place one day before $26,500.00 was wired to Greylock Marine Trading Ltd.
+T|  On May 16, 2024, only two days after the opening deposit, a wire of $64,850.00 arrived from Pellington Title & Escrow.
+T|  Cash was withdrawn five times, in amounts from $1,950.00 to $9,000.00, for a total of $26,650.00.
+U|  The cashier's checks for $12,500.00 and $6,450.00 were later cashed at a check-cashing store in another state.
+T|  Funds also left the account by way of two cashier's checks payable to Nadir Plunkett, which together were worth $18,950.
+F|  On June 14, $4,200.00 in cash was deposited into the account at the Stonegate branch.
+T|  During May 2024, credits to the account came to $109,630.25 and debits came to $98,850.00.
+T|  Between May 16 and June 12, three incoming wires totaling $125,025.00 were credited to the account.
+T|  Incoming wires accounted for approximately 95 percent of all the money credited to the account.
+T|  Outgoing wires came to $81,800, or about 65 percent of the $125,025 that had come in by wire.
+F|  Check 102, for $1,250, was paid on June 5, 2024.
+T|  The wire of $17,300.00 on June 13 was the only payment made to Ossington Metals FZE.
+U|  Pellington Title & Escrow reported that its email had been compromised and that the $64,850.00 was meant for the seller of a house.
+T|  Pellington Title & Escrow sent two of the three incoming wires, for a combined $83,825.
+U|  The $9,000 withdrawn on May 17, 2024 was handed to the signer, who was accompanied by an unidentified person.
+F|  On May 20, 2024, a cashier's check for $15,200.00 was issued to Nadir Plunkett at the Stonegate branch.
+T|  The largest cash withdrawal, $9,000.00, was made at the Wexcombe branch on the same day that $38,000.00 was wired to Greylock Marine Trading Ltd.
+F|  At no point during the period did the balance rise above $50,000.
+U|  The customer explained that the two wires to Greylock Marine Trading Ltd, which totaled $64,500.00, were installments on the purchase of a boat.
+U|  Nadir Plunkett is believed to be a relative of the person who signs on the account.
+F|  The wire of $41,200 received on May 30, 2024 was sent by Pellington Title & Escrow.
+F|  Wire fees over the whole period amounted to $180.
+T|  Birchall Freight Brokers paid $6,395.85 into the account through two ACH credits.
+F|  The wire of $18,975.00 received on June 12, 2024 lifted the balance to $28,428.49.
+F|  The account was overdrawn on June 20, once check 103 had been paid.
+F|  Outgoing wires were sent to three different beneficiaries.
+T|  Three of the cash withdrawals were made at the Wexcombe branch and two at the Stonegate branch.
+T|  The bank charged $15 for each incoming wire and $35 for each outgoing wire.
+U|  The beneficiary bank for the wires to Greylock Marine Trading Ltd is located in Cyprus.
+T|  Checks 101, 102 and 103 were each drawn for $1,250.
+U|  When opening the account, the customer described the business as a regional trucking company.

@@ -1,4 +1,9 @@
-"""UNODC goAML 5.0 / EU AMLR (Regulation (EU) 2024/1624 Art. 69) STR XML Compiler & Validator.
+"""A draft of a suspicious transaction report in the shape of the United Nations' goAML format.
+
+**No authority accepts this file as it is.** goAML is used by the authorities of more than 70 countries, and each has its
+own version of the format with its own lists of codes. ARGUS follows none of them: measured against the version that
+Luxembourg publishes, its file has 46 errors. It is a complete, checked collection of the facts for whoever fills in the
+real report. So `filing_readiness` can never say "ready", and every file carries that notice inside.
 
 Pure Python stdlib `xml.etree.ElementTree` implementation (zero extra dependencies, zero LLM calls):
   - Compiles verified `ProposedInvestigation` + pinned `CanonicalLedger` into canonical UNODC
@@ -6,8 +11,8 @@ Pure Python stdlib `xml.etree.ElementTree` implementation (zero extra dependenci
     FINTRAC, and 70+ goAML jurisdictions).
   - Preserves exact `Decimal` transaction amounts without IEEE-754 float drift, lossless IBANs,
     and lossless 42-character EVM (`0x...`) / Bech32 digital-asset wallet addresses.
-  - Enforces strict fail-closed XXE/DTD rejection (`<!DOCTYPE` / `<!ENTITY`) and non-placeholder
-    `rentity_id` / reporting-entity submission readiness (`GOAML_SUBMISSION_READY`).
+  - Enforces strict fail-closed XXE/DTD rejection (`<!DOCTYPE` / `<!ENTITY`) and tells a draft with the bank's own
+    details (`DRAFT_NO_AUTHORITY_ACCEPTS`) from one with placeholders (`DRAFT_PLACEHOLDER_RENTITY`).
 """
 from __future__ import annotations
 
@@ -38,7 +43,11 @@ GOAML_STR_DIGEST_DOMAIN: bytes = b"argus.goaml.str.v1"
 GOAML_SCHEMA_VERSION: str = "5.0"
 EU_AMLR_CITATION: str = "Regulation (EU) 2024/1624 (AMLR Art. 69) / UNODC goAML 5.0 STR"
 
-GoAMLFilingReadiness = Literal["GOAML_SUBMISSION_READY", "DRAFT_PLACEHOLDER_RENTITY"]
+GOAML_DRAFT_NOTICE = (
+    "DRAFT. No authority accepts this file as it is: every country has its own version of the goAML format, "
+    "and this file has not been checked against any of them."
+)
+GoAMLFilingReadiness = Literal["DRAFT_NO_AUTHORITY_ACCEPTS", "DRAFT_PLACEHOLDER_RENTITY"]
 
 _TRUNCATED_EVM_RE = re.compile(r"^0[xX][0-9a-fA-F]{38}$")
 _RENTITY_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
@@ -68,8 +77,8 @@ AMLA_OBLIGED_SECTORS: frozenset[str] = frozenset({
 TYPOLOGY_TO_GOAML_INDICATORS: dict[str, str] = {
     "STRUCTURING": "STR_STRUCTURING",
     "SMURFING": "STR_STRUCTURING",
-    "FAN-IN": "STR_STRUCTURING",
-    "FAN_IN": "STR_STRUCTURING",
+    "FAN-IN": "STR_LAYERING",
+    "FAN_IN": "STR_LAYERING",
     "LAYERING": "STR_LAYERING",
     "FAN-OUT": "STR_LAYERING",
     "FAN_OUT": "STR_LAYERING",
@@ -139,7 +148,7 @@ class GoAMLReportingEntityConfig:
             parse_utc_timestamp(self.submission_date_utc)
 
     def efiling_readiness_issues(self) -> tuple[str, ...]:
-        """Return concrete goAML FIU submission blockers (placeholder rentity_id or unfiled draft entity names)."""
+        """Return what in the bank's own details is still a placeholder (rentity_id or the entity's name)."""
         issues: list[str] = []
         if _is_placeholder_rentity_id(self.rentity_id):
             issues.append(
@@ -151,7 +160,8 @@ class GoAMLReportingEntityConfig:
             )
         return tuple(issues)
 
-    def is_submission_ready(self) -> bool:
+    def has_own_details(self) -> bool:
+        """True when nothing here is a placeholder. The file is a draft all the same."""
         return len(self.efiling_readiness_issues()) == 0
 
     def to_dict(self) -> dict[str, Any]:
@@ -232,13 +242,14 @@ class GoAMLCompilationResult:
             "transaction_count": self.transaction_count,
             "filing_readiness": self.filing_readiness,
             "placeholder_warnings": list(self.placeholder_warnings),
+            "notice": GOAML_DRAFT_NOTICE,
             "xml_bytes_len": len(self.xml_bytes),
         }
 
 
 @dataclass(frozen=True)
 class GoAMLValidationResult:
-    """Fail-closed validation result for a UNODC goAML 5.0 / EU AMLR STR XML payload."""
+    """Whether a goAML draft is complete and well formed. `valid` says nothing about any authority's own schema."""
 
     valid: bool
     errors: tuple[str, ...]
@@ -259,6 +270,7 @@ class GoAMLValidationResult:
             "warnings": list(self.warnings),
             "filing_readiness": self.filing_readiness,
             "placeholder_warnings": list(self.placeholder_warnings),
+            "notice": GOAML_DRAFT_NOTICE,
             "rentity_id": self.rentity_id,
             "report_code": self.report_code,
             "entity_reference": self.entity_reference,
@@ -449,12 +461,13 @@ def compile_goaml_str_xml(
         _add_el(ind_wrap, "indicator", ind_code)
 
     ET.indent(root, space="  ")
-    xml_bytes = b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="utf-8") + b"\n"
+    head = f'<?xml version="1.0" encoding="UTF-8"?>\n<!-- {GOAML_DRAFT_NOTICE} -->\n'
+    xml_bytes = head.encode() + ET.tostring(root, encoding="utf-8") + b"\n"
     xml_sha = sha256_hex(xml_bytes)
     total_str = decimal_string(exact_sum(total_amounts))
     issues = cfg.efiling_readiness_issues()
     readiness: GoAMLFilingReadiness = (
-        "GOAML_SUBMISSION_READY" if not issues else "DRAFT_PLACEHOLDER_RENTITY"
+        "DRAFT_NO_AUTHORITY_ACCEPTS" if not issues else "DRAFT_PLACEHOLDER_RENTITY"
     )
     report_digest = canonical_digest(
         {
@@ -487,7 +500,10 @@ def validate_goaml_str_xml(
     expected_exact_total: str | Decimal | None = None,
     expected_currency: str | None = None,
 ) -> GoAMLValidationResult:
-    """Strictly validate a UNODC goAML 5.0 / EU AMLR STR XML payload fail-closed (forbids XXE/DTD)."""
+    """Check that a goAML draft is complete, well formed and safe to read (forbids XXE/DTD).
+
+    This is ARGUS's own check. No authority's schema is involved, so a valid draft is still a draft.
+    """
     raw = xml_bytes.encode("utf-8") if isinstance(xml_bytes, str) else xml_bytes
     errors: list[str] = []
     warnings: list[str] = []
@@ -624,7 +640,7 @@ def validate_goaml_str_xml(
             )
 
     readiness: GoAMLFilingReadiness = (
-        "GOAML_SUBMISSION_READY" if not placeholder_warnings else "DRAFT_PLACEHOLDER_RENTITY"
+        "DRAFT_NO_AUTHORITY_ACCEPTS" if not placeholder_warnings else "DRAFT_PLACEHOLDER_RENTITY"
     )
     return GoAMLValidationResult(
         valid=len(errors) == 0,

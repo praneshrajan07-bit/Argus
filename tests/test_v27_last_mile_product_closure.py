@@ -51,6 +51,7 @@ from argus_verify.crypto import Ed25519Signer
 from argus_verify.demo import materialize_starter_workspace, run_demo
 from argus_verify.fincen_xml import (
     FilingInstitutionConfig,
+    sample_filing_details,
     validate_fincen_sar_xml,
 )
 from argus_verify.mcp_server import ArgusMCPServer, export_agent_tool_schemas
@@ -62,13 +63,13 @@ _UNIT21_CSV = (
     "txn_id,txn_amount,currency_code,txn_timestamp,posted_timestamp,txn_type,txn_status,"
     "sender_account_id,receiver_account_id,sender_entity_id,sender_name,sender_entity_type,sender_country,"
     "receiver_entity_id,receiver_name,receiver_entity_type,receiver_country\n"
-    "U21-V27-01,9500.00,USD,2026-06-15T10:00:00Z,2026-06-15T10:00:05Z,WIRE,POSTED,"
+    "U21-V27-01,9500.00,USD,2026-06-15T10:00:00Z,2026-06-15T10:00:05Z,CASH_DEPOSIT,POSTED,"
     "ACCT-V27-SRC,ACCT-V27-DST,ENT-V27-SUBJ,Meridian Imports LLC,BUSINESS,US,"
     "ENT-V27-CP,Harbor Clearing Ltd,BUSINESS,KY\n"
-    "U21-V27-02,9500.00,USD,2026-06-15T11:00:00Z,2026-06-15T11:00:05Z,WIRE,POSTED,"
+    "U21-V27-02,9500.00,USD,2026-06-15T11:00:00Z,2026-06-15T11:00:05Z,CASH_DEPOSIT,POSTED,"
     "ACCT-V27-SRC,ACCT-V27-DST,ENT-V27-SUBJ,Meridian Imports LLC,BUSINESS,US,"
     "ENT-V27-CP,Harbor Clearing Ltd,BUSINESS,KY\n"
-    "U21-V27-03,9500.00,USD,2026-06-15T12:00:00Z,2026-06-15T12:00:05Z,WIRE,POSTED,"
+    "U21-V27-03,9500.00,USD,2026-06-15T12:00:00Z,2026-06-15T12:00:05Z,CASH_DEPOSIT,POSTED,"
     "ACCT-V27-SRC,ACCT-V27-DST,ENT-V27-SUBJ,Meridian Imports LLC,BUSINESS,US,"
     "ENT-V27-CP,Harbor Clearing Ltd,BUSINESS,KY\n"
 )
@@ -105,18 +106,11 @@ _CLAIM_IR_SUBMISSION: dict[str, Any] = {
                 "claim_id": "CLM-OWN-1",
             }
         ],
-        "methodology_note": "Three structured $9,500 USD wires ($28,500 total) within 2 hours.",
+        "methodology_note": "Compiled from typed bindings over the pinned ledger.",
     },
 }
 
-_FILING_CONFIG_READY: dict[str, Any] = {
-    "transmitter_name": "Pacific Meridian Bank N.A.",
-    "transmitter_tin": "123456789",
-    "transmitter_contact_name": "BSA Officer",
-    "filing_institution_name": "Pacific Meridian Bank N.A.",
-    "filing_institution_tin": "123456789",
-    "activity_institution_name": "Pacific Meridian Bank Main Branch",
-}
+_FILING_CONFIG_READY: dict[str, Any] = sample_filing_details("Pacific Meridian Bank N.A.", "ENT-V27-SUBJ")
 
 _CAMT056_RECALL_XML = """<?xml version="1.0" encoding="UTF-8"?>
 <Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.056.001.10">
@@ -586,8 +580,17 @@ def test_v27_stage2_fincen_readiness_fail_closed_extract_redacted_and_workpaper(
         contributors=["agent-v27"],
     )
     marker_zip = write_bundle_zip(compile_signed_bundle(prop_m, ingested.ledger, comp), tmp_path / "marker.zip")
-    with pytest.raises(ValueError, match="5318\\(g\\)\\(2\\) workpaper guard blocked"):
+    with pytest.raises(ValueError, match="5318\\(g\\)\\(2\\) workpaper guard blocked|PRIVATE KEY material forbidden"):
         export_bundle_workpaper(marker_zip, tmp_path / "blocked_wp", compiler_public_key_pem=comp.public_key_pem())
+    # A key is stopped on the way already. A salt is stopped by this guard alone.
+    prop_salt, _ = compile_claim_ir_to_proposal(
+        ir_marker.model_copy(update={"methodology_note": "Red-team marker probe containing literal salts_b64 string."}), ingested.ledger, disposition="SAR_ESCALATION_DRAFT",
+        classification="BSA_PRIVILEGED_SAR_DRAFT", typologies=["STRUCTURING"], proposer_model="v27-guard-probe", contributors=["agent-v27"],
+    )
+    salt_zip = write_bundle_zip(compile_signed_bundle(prop_salt, ingested.ledger, comp), tmp_path / "salt.zip")
+    with pytest.raises(ValueError, match="5318\\(g\\)\\(2\\) workpaper guard blocked forbidden marker 'salts_b64'"):
+        export_bundle_workpaper(salt_zip, tmp_path / "blocked_salt", compiler_public_key_pem=comp.public_key_pem())
+    assert not (tmp_path / "blocked_salt").exists()
 
 
 def test_v27_stage3_demo_workspace_schema_topics_diagnostics_and_surface_parity(

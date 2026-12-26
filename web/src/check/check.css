@@ -1,0 +1,912 @@
+/* The front page: a report on a desk, marked the way a proofreader marks it. Every mark has a shape of its own besides its
+ * color: a wavy line is wrong, a dashed line is for a person, a thin solid line agrees. */
+
+.check-page {
+  --desk: #e9ebe8;
+  --sheet: #ffffff;
+  --ink: #1a1f24;
+  --soft: #535c66;
+  --line: #cdd2cf;
+  --act: #17456e;
+  --act-ink: #ffffff;
+  --wrong: #a81d13;
+  --wrong-wash: #fbe3df;
+  --person: #7a4c00;
+  --person-wash: #fcf0d4;
+  --agree: #1d6339;
+  --agree-wash: #e0f1e5;
+  --lit: #fff3bf;
+  --reading: Charter, "Bitstream Charter", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --plain: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: clamp(16px, 3vw, 40px) clamp(16px, 4vw, 56px) 48px;
+  background: var(--desk);
+  color: var(--ink);
+  font: 16px/1.5 var(--plain);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-color-scheme: dark) {
+  .check-page {
+    --desk: #14181b;
+    --sheet: #1d2327;
+    --ink: #e8ebe9;
+    --soft: #a4aeb5;
+    --line: #38424a;
+    --act: #9cc7ec;
+    --act-ink: #0d1a26;
+    --wrong: #ff9a8c;
+    --wrong-wash: #46211d;
+    --person: #f2c56b;
+    --person-wash: #3b2e13;
+    --agree: #8ed3a5;
+    --agree-wash: #1b3626;
+    --lit: #4a4017;
+  }
+}
+
+body:has(.check-page) {
+  margin: 0;
+}
+
+.check-page *,
+.check-page *::before {
+  box-sizing: border-box;
+}
+
+.check-page h1,
+.check-page h2,
+.check-page p,
+.check-page ol {
+  margin: 0;
+}
+
+.check-page a {
+  color: inherit;
+}
+
+.check-page :focus-visible {
+  outline: 3px solid var(--act);
+  outline-offset: 2px;
+}
+
+/* ── what this is, and where the report stands ── */
+
+.check-page header {
+  max-width: 62rem;
+}
+
+.check-page .name {
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  font-size: 0.8125rem;
+  color: var(--soft);
+}
+
+.check-page h1 {
+  margin-top: 6px;
+  max-width: 24em;
+  font: 600 clamp(1.5rem, 1.1rem + 1.7vw, 2.25rem) / 1.18 var(--reading);
+  text-wrap: balance;
+}
+
+.check-page .how {
+  margin-top: 10px;
+  max-width: 68ch;
+  color: var(--soft);
+}
+
+.check-page .standing {
+  margin-top: 22px;
+  padding: 14px 18px;
+  border-radius: 6px;
+  background: var(--sheet);
+  border-left: 6px solid var(--line);
+}
+
+.check-page .standing .line {
+  font-size: 1.1875rem;
+  font-weight: 650;
+}
+
+.check-page .standing .more {
+  color: var(--soft);
+}
+
+.check-page .standing.CONTRADICTS {
+  border-color: var(--wrong);
+}
+
+.check-page .standing.CONTRADICTS .line {
+  color: var(--wrong);
+}
+
+.check-page .standing.NEEDS_A_PERSON {
+  border-color: var(--person);
+}
+
+.check-page .standing.MATCHES {
+  border-color: var(--agree);
+}
+
+.check-page .standing.MATCHES .line {
+  color: var(--agree);
+}
+
+.check-page .loading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 12px;
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+
+.check-page .loading progress {
+  width: 160px;
+  height: 8px;
+  accent-color: var(--act);
+}
+
+.check-page .loading.failed,
+.check-page .trouble {
+  display: block;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: var(--person-wash);
+  color: var(--ink);
+  font-size: 0.9375rem;
+}
+
+/* ── what a person can do ── */
+
+.check-page button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.check-page button:hover:not(:disabled) {
+  border-color: var(--act);
+}
+
+.check-page button.main {
+  background: var(--act);
+  border-color: var(--act);
+  color: var(--act-ink);
+  font-weight: 600;
+}
+
+.check-page button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.check-page .tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.check-page .kinds {
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+
+.check-page .question {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px 16px;
+  border-radius: 6px;
+  background: var(--sheet);
+  border: 2px solid var(--act);
+}
+
+.check-page .question p {
+  flex-basis: 100%;
+}
+
+.check-page .question form {
+  display: flex;
+  flex: 1 1 20rem;
+  gap: 8px;
+}
+
+.check-page .question input {
+  flex: 1 1 12rem;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--soft) 65%, var(--sheet));
+  border-radius: 5px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+
+/* ── signing ── */
+
+.check-page .signing,
+.check-page .sealed-check {
+  margin-top: 36px;
+  max-width: 62rem;
+}
+
+.check-page .signing > h2 {
+  font: 600 1.375rem/1.25 var(--reading);
+}
+
+.check-page .answers {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check-page .answers li {
+  padding: 12px 16px;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-left: 5px dashed var(--person);
+  border-radius: 6px;
+}
+
+.check-page .answers li.CONTRADICTS {
+  border-left: 5px double var(--wrong);
+}
+
+.check-page .answers .quote {
+  font-family: var(--reading);
+}
+
+.check-page .answers svg {
+  vertical-align: -2px;
+  color: var(--person);
+}
+
+.check-page .answers .CONTRADICTS svg,
+.check-page .answers .against {
+  color: var(--wrong);
+}
+
+.check-page .answers .against {
+  font-size: 0.9375rem;
+}
+
+.check-page .pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.check-page .pair.signer {
+  grid-template-columns: repeat(2, minmax(0, 20rem));
+  margin: 14px 0;
+}
+
+.check-page .field {
+  display: grid;
+  gap: 3px;
+  font-size: 0.875rem;
+}
+
+.check-page .field span {
+  color: var(--soft);
+}
+
+.check-page .field input,
+.check-page .field select {
+  min-height: 40px;
+  width: 100%;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--soft) 65%, var(--sheet));
+  border-radius: 5px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.check-page .field.missing input {
+  border: 2px solid var(--wrong);
+}
+
+.check-page .keep {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check-page .keep li {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: 4px 14px;
+  align-items: center;
+}
+
+.check-page .keep span {
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+
+@media (max-width: 640px) {
+  .check-page .keep li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.check-page .changes {
+  margin-top: 12px;
+  font-size: 0.875rem;
+}
+
+.check-page .changes summary {
+  padding: 10px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.check-page .changes ul {
+  margin: 0 0 10px;
+  padding-inline-start: 1.2em;
+}
+
+.check-page .changes li {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.check-page .changes del {
+  color: var(--soft);
+}
+
+.check-page .changes ins {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.check-page .changes button + button {
+  margin-inline-start: 8px;
+}
+
+.check-page .sealed {
+  margin-top: 16px;
+  padding: 14px 18px;
+  background: var(--sheet);
+  border-left: 6px solid var(--agree);
+  border-radius: 6px;
+}
+
+.check-page code {
+  font: 0.9375em ui-monospace, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.check-page .filing {
+  margin-top: 18px;
+}
+
+.check-page fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 10px 14px;
+  margin: 14px 0;
+  padding: 12px 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.check-page legend {
+  padding: 0 6px;
+  font-weight: 650;
+}
+
+.check-page .filing-result {
+  margin-top: 14px;
+}
+
+.check-page .filing-result ul {
+  margin: 6px 0 12px;
+  padding-left: 1.2rem;
+  font-size: 0.9375rem;
+}
+
+.check-page .sealed-check .standing {
+  margin-top: 12px;
+}
+
+.check-page .sealed-check .kinds {
+  margin-left: 12px;
+}
+
+/* ── the sheet and what stands beside it ── */
+
+.check-page main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 22px;
+  align-items: start;
+}
+
+.check-page h2 {
+  margin-bottom: 8px;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.check-page h2 small {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--soft);
+}
+
+.check-page .paper {
+  display: grid;
+  min-height: 22rem;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%), 0 10px 26px -14px rgb(0 0 0 / 28%);
+}
+
+.check-page .paper .marks,
+.check-page .paper textarea {
+  grid-area: 1 / 1;
+  width: 100%;
+  margin: 0;
+  padding: clamp(16px, 3vw, 40px);
+  border: 0;
+  font: 1.0625rem/1.75 var(--reading);
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  text-align: start;
+}
+
+.check-page .paper textarea {
+  display: block;
+  height: 100%;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--ink);
+}
+
+.check-page .paper textarea::placeholder {
+  color: var(--soft);
+}
+
+.check-page .paper textarea::selection {
+  background: rgb(80 140 210 / 35%);
+}
+
+.check-page .paper.stale .marks {
+  color: var(--soft);
+}
+
+.check-page .marks span {
+  text-decoration-skip-ink: none;
+  text-underline-offset: 0.22em;
+  transition: background-color 120ms;
+}
+
+.check-page .marks .agrees {
+  text-decoration: underline solid 1.5px var(--agree);
+}
+
+.check-page .marks .person {
+  text-decoration: underline dashed 1.5px var(--person);
+}
+
+.check-page .marks .wrong {
+  background: var(--wrong-wash);
+}
+
+.check-page .marks .exactly {
+  color: var(--wrong);
+  text-decoration: underline wavy 2px var(--wrong);
+}
+
+.check-page .marks .chosen {
+  background: var(--lit);
+}
+
+.check-page .marks .chosen.wrong {
+  background: color-mix(in srgb, var(--wrong) 24%, var(--sheet));
+}
+
+.check-page .side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+
+.check-page .tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.check-page .tab {
+  gap: 6px;
+  padding: 0 12px;
+}
+
+.check-page .tab b {
+  font-size: 1.0625rem;
+}
+
+.check-page .tab.CONTRADICTS {
+  color: var(--wrong);
+}
+
+.check-page .tab.NEEDS_A_PERSON {
+  color: var(--person);
+}
+
+.check-page .tab.MATCHES {
+  color: var(--agree);
+}
+
+.check-page .tab[aria-pressed="true"] {
+  border-color: currentcolor;
+  box-shadow: inset 0 0 0 1px currentcolor;
+}
+
+.check-page .findings ol {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+  max-height: 24rem;
+  overflow: auto;
+}
+
+.check-page .findings.waiting {
+  visibility: hidden;
+}
+
+.check-page .finding {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  height: auto;
+  padding: 10px 14px;
+  text-align: start;
+  border-left-width: 5px;
+}
+
+.check-page .finding.CONTRADICTS {
+  border-left: 5px double var(--wrong);
+}
+
+.check-page .finding.NEEDS_A_PERSON {
+  border-left: 5px dashed var(--person);
+}
+
+.check-page .finding.MATCHES {
+  border-left: 5px solid var(--agree);
+}
+
+.check-page .finding[aria-current] {
+  background: var(--lit);
+}
+
+.check-page .finding .quote {
+  font-family: var(--reading);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.check-page .finding[aria-current] .quote {
+  -webkit-line-clamp: none;
+}
+
+.check-page .finding .found {
+  font-size: 0.9375rem;
+}
+
+.check-page .finding .found q {
+  font-weight: 650;
+}
+
+.check-page .finding.CONTRADICTS .found q {
+  color: var(--wrong);
+}
+
+.check-page .finding .small {
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+
+.check-page .nothing {
+  padding: 10px 0;
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+.check-page .records-box {
+  position: relative;
+  max-height: 26rem;
+  overflow: auto;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.check-page table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.check-page th {
+  position: sticky;
+  top: 0;
+  background: var(--sheet);
+  box-shadow: inset 0 -1px var(--line);
+  color: var(--soft);
+  font-weight: 600;
+  text-align: start;
+}
+
+.check-page th,
+.check-page td {
+  padding: 7px 7px;
+  vertical-align: top;
+}
+
+.check-page td.words {
+  min-width: 9.5rem;
+}
+
+.check-page td + td,
+.check-page th + th {
+  padding-left: 6px;
+}
+
+.check-page tbody tr + tr td {
+  border-top: 1px solid var(--line);
+}
+
+.check-page td.date {
+  white-space: nowrap;
+}
+
+.check-page .figure {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.check-page button.left-out {
+  margin-bottom: 8px;
+  font-size: 0.875rem;
+}
+
+.check-page button.left-out[aria-pressed="true"] {
+  border-color: var(--act);
+  box-shadow: inset 0 0 0 1px var(--act);
+}
+
+.check-page tr.lit td {
+  background: var(--lit);
+}
+
+.check-page tbody tr.lit {
+  background: var(--lit);
+}
+
+.check-page tr.lit td:first-child {
+  box-shadow: inset 4px 0 var(--act);
+  font-weight: 700;
+}
+
+.check-page button.empty {
+  width: 100%;
+  min-height: 8rem;
+  justify-content: center;
+  padding: 16px 24px;
+  border-style: dashed;
+  text-align: start;
+  color: var(--soft);
+}
+
+.check-page button.empty svg {
+  flex: none;
+}
+
+.check-page footer {
+  margin-top: 32px;
+  max-width: 74ch;
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+
+.check-page .drop-here {
+  position: fixed;
+  inset: 12px;
+  display: grid;
+  place-items: center;
+  border: 3px dashed var(--act);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--desk) 88%, transparent);
+  font: 600 1.5rem var(--reading);
+  pointer-events: none;
+}
+
+@media (max-width: 900px) {
+  .check-page main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .check-page .findings ol {
+    max-height: none;
+  }
+}
+
+.check-page .answer-here {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .check-page .answer-here {
+    position: sticky;
+    bottom: 8px;
+    z-index: 1;
+    display: grid;
+    gap: 4px;
+    margin-top: 10px;
+    padding: 12px 14px;
+    background: var(--sheet);
+    border: 1px solid var(--line);
+    border-left: 6px solid var(--person);
+    border-radius: 6px;
+    box-shadow: 0 8px 24px -8px rgb(0 0 0 / 45%);
+    font-size: 0.9375rem;
+  }
+
+  .check-page .answer-here.CONTRADICTS {
+    border-left-color: var(--wrong);
+  }
+
+  .check-page .answer-here.MATCHES {
+    border-left-color: var(--agree);
+  }
+}
+
+@media (max-width: 560px) {
+  .check-page .pair,
+  .check-page .pair.signer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .check-page .how {
+    font-size: 0.9375rem;
+  }
+
+  .check-page .tools button {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+
+  .check-page .tab {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0 8px;
+  }
+
+  /* A row of the statement becomes two lines, so that nothing has to be pushed sideways. */
+  .check-page table,
+  .check-page tbody {
+    display: block;
+  }
+
+  .check-page thead {
+    display: none;
+  }
+
+  .check-page tbody tr {
+    display: grid;
+    grid-template-columns: 2.4rem 6rem 1fr 1fr;
+    border-top: 1px solid var(--line);
+    padding: 6px 0;
+  }
+
+  .check-page tbody tr + tr td {
+    border-top: 0;
+  }
+
+  .check-page tbody td {
+    padding: 2px 8px;
+  }
+
+  .check-page tbody td:nth-child(3) {
+    grid-column: 3 / -1;
+  }
+
+  .check-page tbody td:nth-child(4)::before {
+    content: "out ";
+    color: var(--soft);
+  }
+
+  .check-page tbody td:nth-child(5)::before {
+    content: "in ";
+    color: var(--soft);
+  }
+
+  .check-page tbody td:nth-child(4) {
+    grid-column: 3;
+  }
+
+  .check-page tbody td:nth-child(5) {
+    grid-column: 4;
+  }
+
+  .check-page tbody td:nth-child(4):empty,
+  .check-page tbody td:nth-child(5):empty,
+  .check-page tbody td:nth-child(6) {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .check-page button {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .check-page .marks span {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .check-page .paper textarea {
+    color: transparent;
+    forced-color-adjust: none;
+  }
+}
+
+.check-page .why {
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+
+.check-page button.use-rows {
+  margin-top: 8px;
+  height: auto;
+  min-height: 40px;
+  font-size: 0.875rem;
+  text-align: start;
+}

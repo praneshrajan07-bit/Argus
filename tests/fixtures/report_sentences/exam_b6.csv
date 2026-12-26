@@ -1,0 +1,19 @@
+Wire Ref,Value Date,Direction,Amount (USD),Originator Name,Originator Bank,Beneficiary Name,Beneficiary Bank,Remittance Info
+FCB24004107,2024-01-08,INCOMING,48500.00,Vantrell Imports Inc,Seaboard Union Bank,Brindlemoor Supply Group LLC,First Calder Bank,INVOICE 7731
+FCB24004144,2024-01-10,OUTGOING,46000.00,Brindlemoor Supply Group LLC,First Calder Bank,Orvid Consulting FZE,Gulf Meridian Bank,CONSULTING FEES
+FCB24004181,2024-01-17,INCOMING,125000.00,Sable Ridge Partners LP,Northgate Trust,Brindlemoor Supply Group LLC,First Calder Bank,LOAN PROCEEDS
+FCB24004218,2024-01-18,OUTGOING,62500.00,Brindlemoor Supply Group LLC,First Calder Bank,Kessary Marine Ltd,Harbourline Bank,EQUIPMENT DEPOSIT
+FCB24004255,2024-01-19,OUTGOING,60000.00,Brindlemoor Supply Group LLC,First Calder Bank,Orvid Consulting FZE,Gulf Meridian Bank,CONSULTING FEES
+FCB24004292,2024-01-24,INCOMING,18750.00,Juniper Flats Construction Co,Prairie State Bank,Brindlemoor Supply Group LLC,First Calder Bank,MATERIALS
+FCB24004329,2024-01-31,INCOMING,73200.00,Vantrell Imports Inc,Seaboard Union Bank,Brindlemoor Supply Group LLC,First Calder Bank,INVOICE 7802
+FCB24004366,2024-02-02,OUTGOING,71000.00,Brindlemoor Supply Group LLC,First Calder Bank,Orvid Consulting FZE,Gulf Meridian Bank,CONSULTING FEES
+FCB24004403,2024-02-07,OUTGOING,22480.50,Brindlemoor Supply Group LLC,First Calder Bank,Mossgrove Textiles SA,Banco Alveria,PO 5519
+FCB24004440,2024-02-13,INCOMING,200000.00,Sable Ridge Partners LP,Northgate Trust,Brindlemoor Supply Group LLC,First Calder Bank,LOAN PROCEEDS
+FCB24004477,2024-02-14,OUTGOING,99000.00,Brindlemoor Supply Group LLC,First Calder Bank,Kessary Marine Ltd,Harbourline Bank,EQUIPMENT BALANCE
+FCB24004514,2024-02-15,OUTGOING,98500.00,Brindlemoor Supply Group LLC,First Calder Bank,Orvid Consulting FZE,Gulf Meridian Bank,CONSULTING FEES
+FCB24004551,2024-02-21,INCOMING,31400.00,Juniper Flats Construction Co,Prairie State Bank,Brindlemoor Supply Group LLC,First Calder Bank,MATERIALS
+FCB24004588,2024-02-28,INCOMING,56800.00,Vantrell Imports Inc,Seaboard Union Bank,Brindlemoor Supply Group LLC,First Calder Bank,INVOICE 7910
+FCB24004625,2024-03-01,OUTGOING,55000.00,Brindlemoor Supply Group LLC,First Calder Bank,Orvid Consulting FZE,Gulf Meridian Bank,CONSULTING FEES
+FCB24004662,2024-03-06,OUTGOING,17915.25,Brindlemoor Supply Group LLC,First Calder Bank,Mossgrove Textiles SA,Banco Alveria,PO 5604
+FCB24004699,2024-03-12,INCOMING,40000.00,Kessary Marine Ltd,Harbourline Bank,Brindlemoor Supply Group LLC,First Calder Bank,REFUND
+FCB24004736,2024-03-15,OUTGOING,39500.00,Brindlemoor Supply Group LLC,First Calder Bank,Orvid Consulting FZE,Gulf Meridian Bank,CONSULTING FEES

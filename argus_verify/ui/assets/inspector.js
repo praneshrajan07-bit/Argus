@@ -181,6 +181,167 @@
     return out;
   }
 
+  /* ── An exported page checks itself ──
+   * It carries a fingerprint of everything it shows. `offline_page.py` takes it with the same walk, in the same order.
+   * This finds changes. It does not prove who made the page: the sealed file does. */
+
+  var PAGE_SPACES = /[ \t\n\r\f]+/g;
+
+  function plainText(text) {
+    return text.replace(PAGE_SPACES, " ").replace(/^ | $/g, "");
+  }
+
+  function whatThePageShows() {
+    var words = [];
+    var places = [];
+    var text = "";
+    var holder = document.body;
+
+    function say(word, place) {
+      words.push(word);
+      places.push(place);
+    }
+
+    function flush() {
+      var shown = plainText(text);
+      text = "";
+      if (shown) {
+        say(shown, holder);
+      }
+    }
+
+    function walk(node) {
+      for (var child = node.firstChild; child; child = child.nextSibling) {
+        if (child.nodeType === 3) {
+          text += child.nodeValue;
+          holder = node;
+        } else if (child.nodeType === 1) {
+          var tag = child.localName.toLowerCase();
+          if (tag === "style" || (tag === "script" && (child.getAttribute("type") !== "application/json" || child.id === "argus-page-fingerprint"))) {
+            continue;
+          }
+          flush();
+          var pairs = [];
+          for (var i = 0; i < child.attributes.length; i++) {
+            pairs.push(child.attributes[i].name.toLowerCase() + "=" + child.attributes[i].value);
+          }
+          pairs.sort();
+          say("<" + tag + (pairs.length ? " " + pairs.join(" ") : ""), child);
+          walk(child);
+          flush();
+          say(">", child);
+        }
+      }
+    }
+
+    text = document.title;
+    flush();
+    walk(document.body);
+    flush();
+    return { words: words, places: places };
+  }
+
+  function markOf(word) {
+    var value = 2166136261;
+    for (var i = 0; i < word.length; i++) {
+      var point = word.codePointAt(i);
+      if (point > 65535) {
+        i += 1;
+      }
+      value = Math.imul(value ^ point, 16777619) >>> 0;
+    }
+    return ((value ^ (value >>> 16)) & 65535).toString(16).padStart(4, "0");
+  }
+
+  function changedPlaces(shown, marks) {
+    var found = [];
+    var sameLength = marks.length === shown.words.length * 4;
+    for (var i = 0; i < shown.words.length; i++) {
+      if (markOf(shown.words[i]) !== marks.slice(i * 4, i * 4 + 4)) {
+        if (shown.places[i] && found.indexOf(shown.places[i]) === -1) {
+          found.push(shown.places[i]);
+        }
+        if (!sameLength) {
+          break; // something was added or taken out here; what follows has only moved
+        }
+      }
+    }
+    return found;
+  }
+
+  function hideOldVerdict() {
+    var saidBefore = document.querySelector("#verdict-banner .verdict-guidance");
+    if (saidBefore) {
+      saidBefore.classList.add("is-hidden"); // "all verified" may not stand under a red heading
+    }
+    document.body.classList.add("page-changed"); // and nothing below it stays green
+  }
+
+  async function checkExportedPage() {
+    var keptEl = document.getElementById("argus-page-fingerprint");
+    var saidEl = document.getElementById("page-check");
+    if (!keptEl && !saidEl) {
+      return; // a page from a running server
+    }
+    var shown = whatThePageShows(); // before anything else on the page moves
+    var bannerEl = document.getElementById("verdict-banner");
+    var tokenEl = document.getElementById("verdict-token");
+    if (!window.crypto || !window.crypto.subtle) {
+      if (saidEl) {
+        saidEl.textContent = "This browser cannot check the page at this address, so nothing was checked. Save the page and open it from your own disk.";
+      }
+      return;
+    }
+    var unchanged = false;
+    var kept = {};
+    try {
+      kept = JSON.parse(keptEl.textContent);
+      var encoder = new TextEncoder();
+      var parts = [encoder.encode("argus.page.v1")];
+      for (var i = 0; i < shown.words.length; i++) {
+        parts.push(encoder.encode(shown.words[i]));
+      }
+      var digest = bytesToHex(new Uint8Array(await window.crypto.subtle.digest("SHA-256", concatWithNul(parts))));
+      unchanged = digest === kept.sha256;
+    } catch (_unreadable) {
+      unchanged = false;
+    }
+    if (unchanged) {
+      if (bannerEl && bannerEl.dataset.afterCheck) {
+        bannerEl.className = "verdict-banner " + bannerEl.dataset.afterCheck;
+      }
+      if (tokenEl && tokenEl.dataset.afterCheck) {
+        tokenEl.textContent = tokenEl.dataset.afterCheck;
+      }
+      saidEl.dataset.pageCheck = "UNCHANGED";
+      saidEl.textContent =
+        "Checked just now in this browser: nothing on this page was changed after it was exported. That does not prove who made it. For that, check the sealed file with: argus verify";
+      return;
+    }
+    var places = changedPlaces(shown, String(kept.marks || ""));
+    var where = places.length ? plainText(places[0].innerText || places[0].textContent || "").slice(0, 120) : "";
+    if (bannerEl) {
+      bannerEl.className = "verdict-banner verdict-tampered";
+      bannerEl.setAttribute("role", "alert");
+    }
+    hideOldVerdict();
+    if (tokenEl) {
+      tokenEl.textContent = "[CHANGED AFTER EXPORT]";
+    }
+    if (!saidEl) {
+      saidEl = document.createElement("p");
+      (bannerEl || document.body).appendChild(saidEl);
+    }
+    for (var p = 0; p < places.length; p++) {
+      places[p].classList.add("changed-after-export");
+      places[p].setAttribute("title", "This was changed after the page was exported.");
+    }
+    saidEl.dataset.pageCheck = "CHANGED";
+    saidEl.textContent =
+      "Something on this page was changed after it was exported. Do not rely on it, and ask for the sealed file." +
+      (where ? " It is marked: \u201c" + where + "\u201d" + (places.length > 1 ? ", and " + String(places.length - 1) + " more." : ".") : "");
+  }
+
   function concatWithNul(parts) {
     var total = 0;
     for (var i = 0; i < parts.length; i++) {
@@ -590,6 +751,35 @@
         }
       }
 
+      // 3f. A signature covers digests. This ties it to the words on the page: the report shown is the report signed.
+      if (wc.signed_report) {
+        var encReport = new TextEncoder();
+        var narrativeDigest = bytesToHex(new Uint8Array(await window.crypto.subtle.digest("SHA-256", encReport.encode(String(wc.signed_report.narrative)))));
+        var payloadParts = [encReport.encode("argus.bundle.payload.v1"), encReport.encode(narrativeDigest), encReport.encode(String(wc.signed_report.manifest_sha256))];
+        if (wc.signed_report.fincen_xml_sha256) {
+          payloadParts.push(encReport.encode(String(wc.signed_report.fincen_xml_sha256)));
+        }
+        var payloadDigest = bytesToHex(new Uint8Array(await window.crypto.subtle.digest("SHA-256", concatWithNul(payloadParts))));
+        if (payloadDigest !== wc.expected_payload_digest) {
+          failures.push("REPORT_TEXT_IS_NOT_THE_SIGNED_ONE");
+        } else {
+          var signedText = plainText(String(wc.signed_report.narrative));
+          var bodies = document.querySelectorAll(".narrative-body");
+          for (var nb = 0; nb < bodies.length; nb++) {
+            var shownText = plainText(bodies[nb].textContent || "");
+            var asWritten = plainText(
+              shownText.replace(/\[U\+([0-9A-F]{4,6})\]/g, function (_all, hex) {
+                return String.fromCodePoint(parseInt(hex, 16)); // hidden characters are shown by their number
+              })
+            );
+            if (signedText.indexOf(shownText) === -1 && signedText.indexOf(asWritten) === -1) {
+              failures.push("SHOWN_TEXT_IS_NOT_THE_SIGNED_ONE");
+              bodies[nb].classList.add("changed-after-export");
+            }
+          }
+        }
+      }
+
       // 4. Anti-forgery DOM banner consistency check (EU AI Act Art. 14):
       // A DOM banner claiming VERIFIED_MLRO_APPROVED MUST have verified compiler + verified MLRO
       // signatures, 0 unresolved TypedHoles, and OfflineAuditReport.verified === true.
@@ -630,6 +820,12 @@
         if (tokenEl) {
           tokenEl.textContent = "[CRITICAL BREAK // CLIENT_WEBCRYPTO_TAMPER_CAUGHT]";
         }
+        hideOldVerdict();
+      }
+      var pageCheckEl = document.getElementById("page-check");
+      if (pageCheckEl && pageCheckEl.dataset.pageCheck === "UNCHANGED") {
+        pageCheckEl.dataset.pageCheck = "NOT_AS_SIGNED";
+        pageCheckEl.textContent = "What this page shows is not what was signed. Do not rely on it, and ask for the sealed file.";
       }
       return;
     }
@@ -1264,7 +1460,8 @@
     });
   }
 
-  ready(function initInspector() {
+  ready(async function initInspector() {
+    await checkExportedPage();
     initThemeToggle();
     initDeclarativeFiltersAndSearch();
     initCopyButtons();

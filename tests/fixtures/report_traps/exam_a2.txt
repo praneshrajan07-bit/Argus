@@ -1,0 +1,20 @@
+F|All of the wires were outgoing.
+F|All of the international wires went to Selwick Maritime Pte Ltd.
+F|Every incoming wire was followed the next day by an outgoing wire.
+F|No cash was withdrawn from the account.
+F|Money came in by wire and left by wire the same day.
+F|Bristlecone Holdings LLC received three wires totaling $137,500.00.
+F|Vantorrel Trading FZE was paid $115,700.00 through three checks.
+F|The largest wire was received on June 28, 2022.
+F|Four people sent money by Zelle.
+F|The only cash activity was a deposit of $8,600.00.
+F|Total credits for the period were $214,450.00, against total debits of $214,792.37.
+F|Over the period, more money came into the account by wire than left it by wire.
+T|Over the period, more money left the account by wire than came into it by wire.
+F|The bank charged a fee of $15.00 on each of the five outgoing wires and $45.00 on each of the four incoming wires.
+F|On July 25, 2022, $600.00 was sent by Zelle to Margit Osterhaut, from whom the account had received $2,000.00 on June 17.
+F|On July 25, 2022, $600.00 was sent by Zelle to Margit Osterhaut, to whom the account had sent $1,900.00 on June 17.
+F|No wires were sent or received between July 11 and August 1, 2022.
+F|In July 2022 two wires came in and one went out.
+F|Five international wires totaling $203,400.00 were sent to two beneficiaries, Vantorrel Trading FZE in Singapore and Selwick Maritime Pte Ltd in Dubai.
+F|Bristlecone Holdings LLC sent more by wire than all of the outgoing wires combined.

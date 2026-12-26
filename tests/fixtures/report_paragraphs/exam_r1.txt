@@ -1,0 +1,71 @@
+T|Between March 4 and May 13, 2019, twelve cash deposits were posted to the account.
+T|They totaled $104,750.00, and each of them was below $10,000.
+U|The customer appears to have known about the currency transaction reporting requirement and to have kept the deposits small in order to avoid it.
+
+T|On March 4, 2019, the customer deposited $9,500 in cash at the Oakhurst branch.
+T|The next day two more cash deposits followed, one at the Linden Ave branch and one at the Fairmont Plaza branch.
+F|Those two deposits alone came to $27,400.
+T|On March 7, $26,000 was wired to Corvane Trading LLC.
+
+T|The account received five cash deposits in March 2019.
+F|Three of these deposits were made at the Linden Ave branch.
+U|Branch staff described the customer as nervous on each of these visits.
+T|Over the review period as a whole, the customer made four cash deposits at Linden Ave.
+
+T|Cash deposits of $9,800 and $9,200 were made on April 2, 2019, at two different branches.
+T|Two days later, $18,000 was wired to Corvane Trading LLC.
+U|The wire was a payment for used machinery that was to be shipped abroad.
+
+T|From April 15 through April 17, 2019, the customer deposited cash on three consecutive days.
+F|These deposits totaled $46,000.00.
+T|The largest was $9,900.00, made at the Linden Ave branch on the last of the three days.
+F|During the entire review period, the customer made only ten cash deposits.
+
+T|Corvane Trading LLC received wires from the account on March 7, March 21 and April 4, 2019.
+T|The three wires totaled $62,000.00.
+F|The largest of them was $21,500.00.
+U|Corvane Trading LLC has no website, no known employees and no visible place of business.
+
+T|A wire of $21,500 was sent to Pellington Imports Inc on April 22, 2019.
+T|The same company received another $14,000 by wire on May 9.
+F|All of the wires sent from the account during the review period went to Pellington Imports Inc.
+
+T|Tobias Wrenfield sent two wires to the account, for a total of $18,700.00.
+F|The first of them, in the amount of $12,400.00, was credited on April 26, 2019.
+U|Wrenfield is believed to be a cousin of the customer.
+
+T|Check 1041 was paid on March 12, 2019, in the amount of $1,250.00.
+T|Checks 1042 and 1043 were written for the same amount.
+T|No other checks were paid from the account between March 4 and May 13, 2019.
+U|All three were rent payments to the customer's landlord.
+
+T|On March 15, 2019, the customer withdrew $400 from the ATM at Linden Ave.
+T|The customer made only three ATM withdrawals during the review period.
+F|These three withdrawals added up to $1,600.
+
+T|The customer deposited a combined $18,500 in cash on March 18 and March 19, 2019.
+T|Both deposits were made at the Oakhurst branch.
+F|The funds were then wired to Corvane Trading LLC on March 21, in a single wire of $26,000.
+
+T|Cash deposits in April 2019 came to $46,000.00.
+F|They were all made at the Oakhurst branch.
+U|The customer told a teller that the money was income from a family restaurant.
+F|In total, the customer deposited $98,300.00 in cash over the review period.
+
+T|An online transfer on April 18, 2019, moved $5,000 to a savings account ending in 4417.
+F|A further $3,500 went to the same savings account on May 10.
+U|That savings account is held jointly with the customer's former spouse.
+
+T|In May 2019 the customer made only two cash deposits, for a combined $12,850.
+F|Both of them took place at the Fairmont Plaza branch.
+T|Over the full review period, the Fairmont Plaza branch took in three cash deposits from the customer.
+
+T|Just three card purchases were posted between March 4 and May 13, 2019.
+T|Two of them were made at Greenleaf Market.
+F|The largest of the three was $84.37.
+U|The customer evidently paid for most day-to-day expenses from another source.
+
+T|In total, five wires were sent from the account during the review period.
+F|Together they amounted to $62,000.00.
+F|The last of the five was sent on April 22, 2019.
+U|The final destination of the money remains unknown.

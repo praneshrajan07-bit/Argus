@@ -1,0 +1,14 @@
+F|Vantrell Imports Inc sent three wires totaling $178,500.00 to the company from Northgate Trust.
+F|All six wires to Orvid Consulting FZE carried the remittance text "LOAN PROCEEDS".
+F|Brindlemoor Supply Group LLC sent $40,000.00 to Kessary Marine Ltd as a refund.
+F|Kessary Marine Ltd received three wires.
+F|Orvid Consulting FZE was the only recipient of outgoing wires.
+F|Each outgoing wire went to a different beneficiary.
+F|All of the money received from Vantrell Imports Inc was sent to Orvid Consulting FZE.
+F|Sable Ridge Partners LP sent two wires to Northgate Trust totaling $325,000.00.
+F|Orvid Consulting FZE received the wires at Harbourline Bank.
+F|Vantrell Imports Inc sent three wires totaling $178,500.00 to the company at Seaboard Union Bank.
+T|Vantrell Imports Inc sent three wires totaling $178,500.00 to the company from Seaboard Union Bank.
+F|On March 6, 2024, the company sent $17,915.25 to Mossgrove Textiles SA, referencing "PO 5519".
+F|During January 2024, the company received $265,450.00 in outgoing wires.
+F|Juniper Flats Construction Co sent more to the company than any other originator.

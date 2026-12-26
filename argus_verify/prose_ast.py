@@ -22,6 +22,11 @@ from decimal import Decimal
 from typing import Any
 
 from .canonical import canonical_digest, decimal_string, exact_sum, parse_utc_timestamp
+from .english import MONTHS as _MONTHS
+from .english import ONES as _ONES
+from .english import SCALES as _SCALES
+from .english import TENS as _TENS
+from .english import parse_english_number as parse_english_number
 from .ledger import CanonicalLedger
 from .proposer import (
     CountEventsClaim,
@@ -42,23 +47,6 @@ _VARIATION_SELECTOR_RE = re.compile(r"[\ufe00-\ufe0f\U000e0100-\U000e01ef]")
 _INVISIBLE_FILLER_CODEPOINTS: frozenset[int] = frozenset({0x034F, 0x115F, 0x1160, 0x2800, 0x3164, 0xFFA0})
 _LATIN_OR_DIGIT_RE = re.compile(r"[A-Za-z0-9]")
 
-# English number words -> integer value
-_ONES: dict[str, int] = {
-    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
-    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
-    "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15,
-    "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
-}
-_TENS: dict[str, int] = {
-    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
-    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
-}
-_SCALES: dict[str, int] = {
-    "hundred": 100,
-    "thousand": 1_000,
-    "million": 1_000_000,
-    "billion": 1_000_000_000,
-}
 _ALL_NUM_WORDS = set(_ONES) | set(_TENS) | set(_SCALES) | {"and"}
 
 _CURRENCY_WORD_MAP: dict[str, str] = {
@@ -86,12 +74,6 @@ _DIGIT_COUNT_RE = re.compile(
     re.IGNORECASE,
 )
 
-_MONTHS: dict[str, int] = {
-    "january": 1, "jan": 1, "february": 2, "feb": 2, "march": 3, "mar": 3,
-    "april": 4, "apr": 4, "may": 5, "june": 6, "jun": 6, "july": 7, "jul": 7,
-    "august": 8, "aug": 8, "september": 9, "sep": 9, "sept": 9,
-    "october": 10, "oct": 10, "november": 11, "nov": 11, "december": 12, "dec": 12,
-}
 _MONTH_ALT = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _ISO_DATE_RE = re.compile(r"\b(20[0-9]{2})-([01][0-9])-([0-3][0-9])\b")
 _CAL_DATE_MDY_RE = re.compile(rf"\b({_MONTH_ALT})\.?\s+([0-3]?[0-9])(?:st|nd|rd|th)?,?\s+(20[0-9]{{2}})\b", re.IGNORECASE)
@@ -169,36 +151,6 @@ class GroundedSpanProof:
             "source_id": self.source_id,
             "source_digest": self.source_digest,
         }
-
-
-def parse_english_number(phrase: str) -> int | None:
-    """Deterministically convert an English cardinal number phrase into an exact integer."""
-    tokens = [t.lower() for t in re.split(r"[\s-]+", phrase.strip()) if t]
-    if not tokens:
-        return None
-    total = 0
-    current = 0
-    saw_number = False
-    for tok in tokens:
-        if tok == "and":
-            continue
-        if tok in _ONES:
-            current += _ONES[tok]
-            saw_number = True
-        elif tok in _TENS:
-            current += _TENS[tok]
-            saw_number = True
-        elif tok == "hundred":
-            current = (current or 1) * 100
-            saw_number = True
-        elif tok in ("thousand", "million", "billion"):
-            scale = _SCALES[tok]
-            total += (current or 1) * scale
-            current = 0
-            saw_number = True
-        else:
-            return None
-    return total + current if saw_number else None
 
 
 def strip_invisible_and_normalize_for_audit(text: str) -> str:

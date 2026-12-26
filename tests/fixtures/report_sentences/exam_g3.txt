@@ -1,0 +1,45 @@
+T|The account was opened on June 3, 2024 with a cash deposit of $500 at the Orchard Avenue branch.
+U|The customer described the business at account opening as a consultant to the shipping industry.
+T|From June 10, 2024 through July 26, 2024, four incoming wires brought $512,650.00 into the account.
+T|Halvorsen Marine Parts Ltd originated two of the incoming wires, one for $148,500.00 and the other for $212,000.00.
+F|The $212,000 wire received on July 9 was originated by Brightmoor Agri Exports Inc.
+T|Brightmoor Agri Exports Inc. sent $87,250.00 on June 18, 2024 and $64,900.00 on July 26, 2024.
+F|More than half of the money received by wire came from Brightmoor Agri Exports Inc.
+U|Halvorsen Marine Parts Ltd and Brightmoor Agri Exports Inc. share a registered agent and a mailing address.
+T|One day after $148,500 arrived on June 10, the account wired $142,000 to Serica Lune Trading FZE in Dubai.
+F|Once the June 11, 2024 wire fee had posted, the ledger balance was $9,655.00.
+U|The $148,500.00 received on June 10, 2024 was described on an invoice supplied by the customer as payment for outboard engines.
+T|Serica Lune Trading FZE received four wires totaling $284,750.00, more than any other beneficiary.
+F|Wires to Serica Lune Trading FZE in Dubai totaled $294,750.00.
+F|On 07/01/2024, the account received a $31,000 wire from Serica Lune Trading FZE.
+U|No legitimate business purpose could be established for the $284,750.00 sent to Serica Lune Trading FZE.
+T|Two wires left the account on July 10, 2024: $118,400.00 to Ostrovia Metals Sp. z o.o. in Warsaw and $89,000.00 to Serica Lune Trading FZE.
+F|Ostrovia Metals Sp. z o.o. was the beneficiary of two wires from the account.
+F|The largest outgoing wire was the $118,400 sent to Ostrovia Metals Sp. z o.o.
+T|Outgoing wires came to $403,150.00, or about 79 percent of the amount received by wire.
+F|The average outgoing wire was $100,787.50.
+T|The average incoming wire was $128,162.50.
+T|The smallest outgoing wire, for $22,750, was sent to Serica Lune Trading FZE on August 6.
+T|A fee of $45.00 was assessed on each outgoing wire, for a total of $225.00 in wire fees.
+U|The relationship manager at Orchard Avenue reported that the customer became evasive when asked about the wires of July 10, 2024.
+T|Three cash withdrawals, each for less than $10,000, removed a total of $28,000.00 from the account.
+T|Cash of $9,500 was withdrawn at the Orchard Avenue branch on June 21, and the same amount was withdrawn at Kestrel Park on June 24.
+F|The cash withdrawals ranged from $9,000 to $9,900.
+U|The $28,000 withdrawn in cash was used to pay laborers who were not on any payroll.
+T|Two cashier's checks payable to R. Aldous Venning were purchased for a combined $75,000.
+F|The $40,000 cashier's check payable to R. Aldous Venning was purchased on June 30.
+F|Both cashier's checks payable to R. Aldous Venning were purchased at the Orchard Avenue branch.
+U|R. Aldous Venning is the brother-in-law of the account's sole signer.
+F|The $9,000 cash withdrawal at Orchard Avenue took place after the $35,000 cashier's check was purchased on July 30.
+T|A check for $26,300.00 drawn by Dunmare Freight LLC was deposited on July 17, 2024 and was returned five days later.
+F|On July 17, 2024, Dunmare Freight LLC wired $26,300.00 into the account.
+F|The return of the Dunmare Freight LLC check left the account with a negative balance.
+U|The $26,300.00 check from Dunmare Freight LLC was returned because the account on which it was drawn had been closed.
+T|A returned item fee of $15.00 was charged on July 22, 2024.
+T|The highest ledger balance, $216,160.00, was recorded on July 9, 2024.
+F|In July 2024, incoming wires totaling $276,900.00 were received from three different originators.
+T|No transactions of any kind posted from July 2, 2024 through July 8, 2024.
+T|Credits to the account totaled $539,450.00 and debits totaled $539,190.00, a difference of $260.00.
+U|The $6,500.00 online transfer of August 9, 2024 went to a personal account held by the customer's spouse.
+T|Following an online transfer of $6,500 on August 9, only $260 remained in the account.
+U|The rapid movement of funds is consistent with the use of a shell company to layer criminal proceeds.

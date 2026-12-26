@@ -328,8 +328,8 @@ def build_clean_proposal(case: AMLWorldCase) -> ProposedInvestigation:
             claim_id="CLM-001",
             section="WHAT",
             statement=(
-                f"Cited {primary_cur} transfers total {primary_total} across "
-                f"{len(primary_ids)} eligible posted transactions."
+                f"Transfers totaling {primary_cur} {primary_total} across "
+                f"{len(primary_ids)} transactions."
             ),
             cited_event_ids=primary_ids,
             currency=primary_cur,
@@ -339,7 +339,7 @@ def build_clean_proposal(case: AMLWorldCase) -> ProposedInvestigation:
         CountEventsClaim(
             claim_id="CLM-002",
             section="WHY",
-            statement=f"Pattern {case.typology} involves {len(eligible_gt_ids)} posted eligible events.",
+            statement="Pattern checked against the pinned ledger.",
             cited_event_ids=eligible_gt_ids,
             claimed_count=len(eligible_gt_ids),
         ),
@@ -375,7 +375,7 @@ def build_clean_proposal(case: AMLWorldCase) -> ProposedInvestigation:
             SumByCurrencyClaim(
                 claim_id=f"CLM-SUM-{extra_cur}",
                 section="WHAT",
-                statement=f"Cited {extra_cur} transfers total {cur_tot} across {len(cur_ids)} eligible posted transactions.",
+                statement=f"Transfers totaling {extra_cur} {cur_tot} across {len(cur_ids)} transactions.",
                 cited_event_ids=cur_ids,
                 currency=extra_cur,
                 claimed_total=cur_tot,
@@ -394,7 +394,7 @@ def build_clean_proposal(case: AMLWorldCase) -> ProposedInvestigation:
                 FlowPathClaim(
                     claim_id="CLM-006",
                     section="WHY",
-                    statement=f"Directed multi-hop {flow_cur} transfer chain across {len(flow_ids)} hops.",
+                    statement="Flow path checked against the pinned ledger.",
                     cited_event_ids=flow_ids,
                     currency=flow_cur,
                     claimed_start_amount=ledger.transactions[flow_ids[0]].amount,
@@ -405,21 +405,17 @@ def build_clean_proposal(case: AMLWorldCase) -> ProposedInvestigation:
     first_tx = eligible_gt[0]
     sections = NarrativeSections(
         who=(
-            f"Subject entity {case.subject_entity_id} controlling account {case.subject_account_id}; "
-            f"related entities: {', '.join(case.ground_truth_entity_ids[:8])}."
+            f"Subject entity {case.subject_entity_id} controlled account {case.subject_account_id}."
         ),
         what=(
-            f"Observed {case.typology} transfer pattern totaling {primary_cur} {primary_total} across "
-            f"{len(primary_ids)} eligible posted transactions."
+            f"Transfers totaling {primary_cur} {primary_total} across "
+            f"{len(primary_ids)} transactions."
         ),
         where="Not provided in source records.",
-        when=f"{start_iso} to {end_iso} (UTC, derived strictly from cited events).",
-        why=(
-            f"Transaction sequence ({', '.join(eligible_gt_ids[:3])}) exhibits "
-            f"{case.typology} topology; first transfer amount is {first_tx.currency} {first_tx.amount}."
-        ),
+        when=f"{start_iso} to {end_iso} UTC.",
+        why=f"Transaction {first_tx.id} was for {first_tx.currency} {first_tx.amount}.",
         how=(
-            f"Scoped deterministic verification against pinned ledger {ledger.namespace}; "
+            "Scoped deterministic verification against the pinned ledger; "
             f"reconciliation status {ledger.reconciliation.get('status', 'UNVERIFIED')}."
         ),
     )
@@ -443,7 +439,7 @@ def build_clean_proposal(case: AMLWorldCase) -> ProposedInvestigation:
             AnalystInterpretation(
                 interpretation_id="INT-001",
                 author_id="analyst-1",
-                text="Recommend secondary BSA review for potential structuring/layering escalation.",
+                text="Recommend secondary BSA review.",
             )
         ],
         contributors=["analyst-1"],

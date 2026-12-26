@@ -1,0 +1,26 @@
+Transaction ID,Datetime (UTC),Type,Status,Note,From,To,Amount (total),Amount (fee),Funding Source / Destination
+QP7731004500,2024-05-03T14:12:00,Payment,Completed,rent share,Devin Marlowe,Kestrel Vantrease,+ $450.00,,
+QP7731004637,2024-05-04T09:40:00,Payment,Completed,for the thing,Priya Sandoval,Kestrel Vantrease,+ $900.00,,
+QP7731004774,2024-05-04T09:55:00,Payment,Completed,,Omar Whitlock,Kestrel Vantrease,+ $850.00,,
+QP7731004911,2024-05-05T18:02:00,Standard Transfer,Completed,,Kestrel Vantrease,,"- $2,000.00",,Alder Valley Bank ****3308
+QP7731005048,2024-05-08T11:20:00,Payment,Completed,tickets,Lenora Quist,Kestrel Vantrease,"+ $1,200.00",,
+QP7731005185,2024-05-09T20:47:00,Card Purchase,Completed,,Kestrel Vantrease,Vellum Electronics,- $389.99,,Quillpay Balance
+QP7731005322,2024-05-11T13:05:00,Payment,Completed,,Devin Marlowe,Kestrel Vantrease,+ $975.00,,
+QP7731005459,2024-05-11T13:31:00,Payment,Completed,gift,Tobias Renquist,Kestrel Vantrease,+ $990.00,,
+QP7731005596,2024-05-12T08:15:00,Instant Transfer,Completed,,Kestrel Vantrease,,"- $2,500.00",$25.00,Alder Valley Bank ****3308
+QP7731005733,2024-05-15T16:44:00,Payment,Completed,supplies,Kestrel Vantrease,Marisol Teague,- $600.00,,Quillpay Balance
+QP7731005870,2024-05-17T10:10:00,Payment,Completed,round 2,Priya Sandoval,Kestrel Vantrease,+ $950.00,,
+QP7731006007,2024-05-17T10:22:00,Payment,Completed,,Omar Whitlock,Kestrel Vantrease,+ $980.00,,
+QP7731006144,2024-05-18T22:39:00,Payment,Failed,tickets,Lenora Quist,Kestrel Vantrease,"+ $1,500.00",,
+QP7731006281,2024-05-19T07:58:00,Payment,Completed,tickets again,Lenora Quist,Kestrel Vantrease,+ $999.00,,
+QP7731006418,2024-05-20T12:00:00,Instant Transfer,Completed,,Kestrel Vantrease,,"- $3,000.00",$30.00,Alder Valley Bank ****3308
+QP7731006555,2024-05-23T19:25:00,Payment,Completed,,Ansel Brightman,Kestrel Vantrease,"+ $2,400.00",,
+QP7731006692,2024-05-24T09:03:00,Payment,Completed,,Kestrel Vantrease,Marisol Teague,"- $1,800.00",,Quillpay Balance
+QP7731006829,2024-05-27T15:36:00,Card Purchase,Completed,,Kestrel Vantrease,Northfork Airlines,- $642.30,,Quillpay Balance
+QP7731006966,2024-05-29T17:12:00,Payment,Completed,for K,Tobias Renquist,Kestrel Vantrease,+ $965.00,,
+QP7731007103,2024-05-31T11:45:00,Payment,Completed,,Devin Marlowe,Kestrel Vantrease,+ $940.00,,
+QP7731007240,2024-06-01T08:30:00,Payment,Completed,,Priya Sandoval,Kestrel Vantrease,+ $995.00,,
+QP7731007377,2024-06-02T21:14:00,Instant Transfer,Completed,,Kestrel Vantrease,,"- $3,500.00",$35.00,Copperfield Savings ****9912
+QP7731007514,2024-06-05T13:13:00,Payment,Completed,last one,Ansel Brightman,Kestrel Vantrease,"+ $3,100.00",,
+QP7731007651,2024-06-06T10:05:00,Payment,Completed,,Kestrel Vantrease,Marisol Teague,"- $2,000.00",,Quillpay Balance
+QP7731007788,2024-06-07T16:50:00,Standard Transfer,Completed,,Kestrel Vantrease,,"- $1,500.00",,Copperfield Savings ****9912

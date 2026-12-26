@@ -1,0 +1,25 @@
+ID,Datetime,Type,Status,Note,From,To,Amount (total),Funding Source,Destination
+3914210105604,2023-07-21T14:50:00,Payment,Complete,thx again,Corwin Thale,Lucan Threlkeld,- $200.00,App balance,
+3914210000992,2023-07-15T11:36:00,Instant Transfer,Complete,,,,- $900.00,App balance,Quillmere Bank Debit *4471
+3914209896454,2023-07-15T11:03:00,Payment,Complete,house deposit,Anselm Brodeur,Corwin Thale,+ $900.00,,App balance
+3914209791990,2023-07-12T19:22:00,Payment,Complete,merch,Imelda Varro,Corwin Thale,+ $85.00,,App balance
+3914209687600,2023-07-08T15:44:00,Payment,Complete,partial refund,Corwin Thale,Jarek Winslade,- $250.00,Quillmere Bank Checking *0926,
+3914209583284,2023-07-03T08:12:00,Standard Transfer,Complete,,,,- $800.00,App balance,Quillmere Bank Checking *0926
+3914209479042,2023-07-02T16:20:00,Payment,Complete,thx,Corwin Thale,Lucan Threlkeld,- $400.00,App balance,
+3914209374874,2023-07-01T09:58:00,Payment,Complete,rent deposit,Hollis Damaru,Corwin Thale,+ $650.00,,App balance
+3914209270780,2023-07-01T09:31:00,Payment,Complete,rent deposit,Perpetua Lindqvist,Corwin Thale,+ $650.00,,App balance
+3914209166760,2023-06-28T13:16:00,Payment,Complete,gas + dinner,Corwin Thale,Maribel Quince,- $120.00,App balance,
+3914209062814,2023-06-24T07:55:00,Instant Transfer,Complete,,,,- $750.00,App balance,Quillmere Bank Debit *4471
+3914208958942,2023-06-23T21:07:00,Payment,Complete,first month,Sulien Brack,Corwin Thale,+ $750.00,,App balance
+3914208855144,2023-06-17T11:20:00,Instant Transfer,Complete,,,,"- $1,000.00",App balance,Quillmere Bank Debit *4471
+3914208751420,2023-06-17T10:44:00,Payment,Complete,apt hold,Nadia Fenwright,Corwin Thale,+ $500.00,,App balance
+3914208647770,2023-06-17T10:10:00,Payment,Complete,deposit apt,Jarek Winslade,Corwin Thale,+ $500.00,,App balance
+3914208544194,2023-06-16T17:48:00,Payment,Complete,parking + tix,Tobin Askew,Corwin Thale,+ $150.00,,App balance
+3914208440692,2023-06-14T12:30:00,Payment,Complete,groceries,Corwin Thale,Maribel Quince,- $95.50,Quillmere Bank Checking *0926,
+3914208337264,2023-06-10T08:02:00,Instant Transfer,Complete,,,,- $480.00,App balance,Quillmere Bank Debit *4471
+3914208233910,2023-06-09T20:33:00,Payment,Complete,vip pass,Orrin Castellane,Corwin Thale,+ $240.00,,App balance
+3914208130630,2023-06-09T20:15:00,Payment,Complete,vip pass,Delphine Marsh,Corwin Thale,+ $240.00,,App balance
+3914208027424,2023-06-03T09:40:00,Instant Transfer,Complete,,,,- $720.00,App balance,Quillmere Bank Debit *4471
+3914207924292,2023-06-03T09:12:00,Payment,Complete,2 tickets,Renske Oduya,Corwin Thale,+ $360.00,,App balance
+3914207821234,2023-06-02T19:05:00,Payment,Complete,concert tix,Tobin Askew,Corwin Thale,+ $180.00,,App balance
+3914207718250,2023-06-02T18:41:00,Payment,Complete,concert tix,Imelda Varro,Corwin Thale,+ $180.00,,App balance

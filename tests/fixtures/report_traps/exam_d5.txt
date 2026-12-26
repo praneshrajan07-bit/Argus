@@ -1,0 +1,20 @@
+F|Marcus Reyes withdrew $7,150.00 in cash.
+F|Marcus Reyes made four cash withdrawals totaling $7,150.00.
+T|There were no cash withdrawals during the period.
+F|On August 9, 2023, at 10:47 a.m., Marcus Reyes sent $1,800.00 to Hollis Grant.
+T|On August 9, 2023, at 10:47 p.m., Marcus Reyes sent $1,800.00 to Hollis Grant.
+F|Each of the three payments to Hollis Grant was sent before 10:00 p.m.
+T|Each of the three payments to Hollis Grant was sent after 10:00 p.m.
+F|Every incoming payment was under $1,000.
+F|All incoming payments came from Jolene Abernathy.
+F|Hollis Grant received three payments, the first for $2,400.00.
+U|On August 9, 2023, at 10:47 p.m. UTC, Marcus Reyes sent $1,800.00 to Hollis Grant.
+F|Jolene Abernathy sent $450.00 on each of three dates: August 1, August 12 and September 5, 2023.
+F|Sunita Pell sent $800.00 with the note "invoice 9" on August 8 and $750.00 with the note "invoice 7" on August 24, 2023.
+F|Tobias Nkemelu sent $1,200.00 on August 21 and $1,100.00 on August 29, 2023, both noted "supplies".
+F|Three payments to Hollis Grant, each noted "lunch", totaled $6,300.00.
+F|Kofi Strand sent three payments totaling $1,750.00, more than any other sender.
+T|Wes Calloway sent three payments totaling $2,785.00, more than any other sender.
+F|The final transaction in the export was a $1,900.00 payment to Oren Pikul on September 8, 2023.
+F|On August 3, 2023, $1,500.00 was cashed out to the bank, after four incoming payments on August 1 and 2 totaling $1,575.00.
+F|Marcus Reyes made four cash-outs to Ridgeview Savings account x4417 totaling $7,150.00.

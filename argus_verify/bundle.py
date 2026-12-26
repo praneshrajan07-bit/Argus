@@ -87,6 +87,7 @@ from .ledger import (
     collapse_double_postings,
     verify_sql_certificate_ledger_parity,
 )
+from .open_statements import OpenStatement
 from .policy import (
     BankPolicyPack,
     evaluate_policy_pack_exact,
@@ -249,10 +250,12 @@ class OfflineAuditReport:
     witness_cosignature_count: int = 0
     supersession_status: str = "NOT_CHECKED"
     superseded_by_bundle_id: str | None = None
+    unproven_statement_count: int = 0  # sentences the records do not show, that no open item and no reviewer covers
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "verified": self.verified,
+            "unproven_statement_count": self.unproven_statement_count,
             "payload_digest": self.payload_digest,
             "ledger_digest": self.ledger_digest,
             "policy_digest": self.policy_digest,
@@ -377,6 +380,35 @@ def build_bundle_quorum_bytes(
     return canonical_json({**body, "quorum_digest": quorum_digest})
 
 
+def _with_open_statements(proposal: ProposedInvestigation, ledger: CanonicalLedger, open_statements: Sequence[OpenStatement]) -> ProposedInvestigation:
+    """Add each unproven sentence to the draft as an open item, unless it is there already."""
+    present = {h.hole_id for h in proposal.typed_holes if not h.is_resolved}
+    fresh = [s.as_hole() for s in open_statements if s.hole_id not in present]
+    if not fresh:
+        return proposal
+    replaced = {h.hole_id for h in fresh}
+    holes = [*(h for h in proposal.typed_holes if h.hole_id not in replaced), *fresh]
+    if proposal.claim_ir is None:
+        return proposal.model_copy(update={"typed_holes": holes})
+    recompiled, _ = compile_claim_ir_to_proposal(
+        proposal.claim_ir.model_copy(update={"typed_holes": tuple(holes)}),
+        ledger,
+        disposition=proposal.disposition,
+        classification=proposal.classification,
+        typologies=list(proposal.typologies),
+        proposer_model=proposal.proposer_model,
+        proposer_prompt_digest=proposal.proposer_prompt_digest,
+        contributors=list(proposal.contributors),
+        declared_window_start_utc=proposal.declared_window_start_utc,
+        declared_window_end_utc=proposal.declared_window_end_utc,
+        interpretations=list(proposal.interpretations),
+        agent_delegation=proposal.agent_delegation,
+        revision_number=proposal.revision_number,
+        parent_bundle_digest=proposal.parent_bundle_digest,
+    )
+    return recompiled
+
+
 def compile_signed_bundle(
     proposal: ProposedInvestigation,
     ledger: CanonicalLedger,
@@ -448,6 +480,12 @@ def compile_signed_bundle(
     assert ver is not None
     if not ver.passed:
         raise VerificationFailedError(ver)
+    if ver.open_statements:
+        # Sentences the records do not show travel with the draft as open items: no approval and no filing until answered.
+        proposal = _with_open_statements(proposal, ledger, ver.open_statements)
+        ver = verify_investigation(proposal, ledger, policy=eff_policy)
+        if not ver.passed:
+            raise VerificationFailedError(ver)
 
     compiled_at = compiled_at_utc or datetime.now(UTC).isoformat()
     narrative_text = _render_canonical_narrative(proposal, ver.ledger_digest)
@@ -1846,6 +1884,7 @@ class _BundleAuditState:
     reviewer_sig_status: str = "NOT_SUPPLIED"
     verified_reviewer_id: str | None = None
     claim_status: str = "FAILED"
+    unproven_statement_count: int = 0
     claims_checked: int = 0
     rechecked_totals: dict[str, str] | None = None
     settlement_anchor_digest: str | None = None
@@ -3262,6 +3301,14 @@ def _reverify_bundle_ledger_and_claims(
             trust_evaluation_time_utc=trust_evaluation_time_utc,
         )
 
+        covered = {h.hole_id for h in proposal.typed_holes if not h.is_resolved}
+        uncovered = [s for s in recheck.open_statements if s.hole_id not in covered]
+        state.unproven_statement_count = len(uncovered)
+        if uncovered:
+            errors.append(
+                f"{_UNRESOLVED_HOLE_GATE_PREFIX} {len(uncovered)} sentence(s) that the records do not show and no checked reviewer has answered for, "
+                f"such as {uncovered[0].field}: {uncovered[0].text.strip()[:160]!r}"
+            )
         if recheck.passed:
             if effective_policy_pack is not None and not use_smt_recheck:
                 snaps = extract_subject_policy_metrics(
@@ -3681,6 +3728,7 @@ def verify_bundle_files(
         witness_cosignature_count=state.witness_cosignature_count,
         supersession_status=state.supersession_status,
         superseded_by_bundle_id=state.superseded_by_bundle_id,
+        unproven_statement_count=state.unproven_statement_count,
     )
 
 
@@ -4130,13 +4178,14 @@ def extract_verified_goaml_xml(
     trust_evaluation_time_utc: str | None = None,
     quarantine_registry: IncidentQuarantineRegistry | Path | None = None,
 ) -> dict[str, Any]:
-    """Fail-closed on-demand UNODC goAML 5.0 / EU AMLR Art. 69 STR XML compiler & extractor.
+    """Write the goAML draft of an approved case. No authority accepts it as it is (see `goaml_xml`).
 
     Preserves the wire-locked 12-member `.zip` bundle schema (`ALLOWED_BUNDLE_MEMBERS == 12`):
-    verifies signatures, MLRO approval, and embedded ledger integrity offline before compiling
-    and validating a canonical goAML 5.0 STR XML payload gated on `GOAML_SUBMISSION_READY`.
+    verifies signatures, MLRO approval, and embedded ledger integrity offline before compiling.
+    `require_submission_ready` refuses a draft with placeholders in the bank's own details.
     """
     from .goaml_xml import (
+        GOAML_DRAFT_NOTICE,
         compile_goaml_str_xml,
         load_goaml_reporting_entity_config,
         validate_goaml_str_xml,
@@ -4242,9 +4291,9 @@ def extract_verified_goaml_xml(
     )
     if not xml_res.valid:
         raise BundleError(f"Compiled goAML 5.0 STR XML failed validation: {xml_res.errors[:3]}")
-    if require_submission_ready and xml_res.filing_readiness != "GOAML_SUBMISSION_READY":
+    if require_submission_ready and xml_res.filing_readiness == "DRAFT_PLACEHOLDER_RENTITY":
         raise BundleError(
-            "goAML 5.0 STR XML carries draft placeholder reporting-entity identifiers and is NOT FIU submission-ready: "
+            "The goAML draft carries placeholder reporting-entity identifiers: "
             f"{'; '.join(xml_res.placeholder_warnings[:3])}. "
             "Supply --goaml-config <goaml_entity.json> (or pass --allow-draft-goaml for non-filing review)."
         )
@@ -4265,7 +4314,7 @@ def extract_verified_goaml_xml(
     exceptions_used: list[str] = []
     if not require_approval and audit.reviewer_signature_status != "VERIFIED":
         exceptions_used.append("ALLOW_UNAPPROVED_DRAFT")
-    if not require_submission_ready and xml_res.filing_readiness != "GOAML_SUBMISSION_READY":
+    if not require_submission_ready and xml_res.filing_readiness == "DRAFT_PLACEHOLDER_RENTITY":
         exceptions_used.append("ALLOW_DRAFT_GOAML")
 
     out_xml_bytes = compiled.xml_bytes
@@ -4301,6 +4350,7 @@ def extract_verified_goaml_xml(
         "disposition": audit.disposition,
         "reviewer_signature_status": audit.reviewer_signature_status,
         "filing_readiness": eff_readiness,
+        "notice": GOAML_DRAFT_NOTICE,
         "placeholder_warnings": eff_warnings,
         "currency_code_local": compiled.currency_code_local,
         "total_suspicious_amount": compiled.total_suspicious_amount,

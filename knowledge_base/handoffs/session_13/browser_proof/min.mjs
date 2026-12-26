@@ -1,0 +1,2 @@
+import { loadPyodide } from "pyodide";
+for (const set of [["tzdata"],["pydantic"],["cryptography"]]) { try { const py=await loadPyodide({packageCacheDir:"./cache"}); await py.loadPackage(set,{messageCallback:()=>{}}); console.log("loaded",set.join(), await py.runPythonAsync(set[0]=="tzdata"?"import tzdata; 'ok'":set[0]=="pydantic"?"import pydantic; pydantic.VERSION":"from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as K; len(K.generate().sign(b'x'))")); } catch(e){ console.log("FAILED",set.join(),String(e.message||e).slice(0,300)); } }

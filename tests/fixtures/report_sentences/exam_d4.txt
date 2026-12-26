@@ -1,0 +1,45 @@
+U|The account holder made the $9,400.00 cash deposit on March 11, 2019, in person.
+U|The account holder also keeps accounts at other institutions that receive similar cash deposits.
+F|The account balance stood at $12,402.87 after the March 4, 2019, payroll deposit.
+T|The 10 cash deposits ranged from $4,600.00 to $9,900.00.
+T|The largest single debit from the account was a $24,000.00 wire to Brindlewood Marine Supply LLC on April 5, 2019.
+T|The running balance reached its highest point in the export, $35,778.01, on April 3, 2019.
+F|In March 2019, the account received three cash deposits totaling $29,750.00.
+F|The average outgoing wire from the account was $21,625.00.
+F|Cash deposits into the account over the period totaled $98,000.00.
+U|A previous suspicious activity report was filed on this customer in 2018.
+T|The account received six payroll direct deposits of $2,184.50 each from Corvin Dental Group.
+F|Each of the 10 cash deposits was between $9,000.00 and $9,999.99.
+T|A $300.00 ATM withdrawal was made at the Harbor Point branch on April 9, 2019.
+T|After the last transaction on May 24, 2019, the account balance was $21,919.32.
+U|The source of the $88,000.00 deposited in cash across 10 transactions is unknown.
+T|Three checks of $1,350.00 each, numbered 1041, 1042 and 1043, were paid from the account.
+T|The export shows a single debit card purchase, $143.86 at Tillman's Grocery on March 21, 2019.
+U|Brindlewood Marine Supply LLC is a shell company controlled by the account holder.
+F|Payroll deposits from Corvin Dental Group totaled $15,291.50 across six payments.
+F|On April 16, 2019, a $9,900.00 check was deposited at the Harbor Point branch.
+F|The account received 12 cash deposits totaling $88,000.00 between March 11 and May 24, 2019.
+U|The cash deposits appear to have been structured to evade currency transaction reporting requirements.
+F|On March 27, 2019, $8,900.00 in cash was deposited at the Harbor Point branch.
+T|On March 11, 2019, $9,400.00 in cash was deposited into the account at the Maple Street branch.
+U|The cash activity is inconsistent with the account holder's stated occupation and expected income.
+U|When asked by teller staff at the Eastgate branch, the depositor said the cash came from the sale of a vehicle.
+F|The account made four ACH payments of $412.19 to Northfield Auto Finance.
+F|Cash deposits ranged from $7,300.00 to $9,900.00.
+U|The $18,500.00 wire to Brindlewood Marine Supply LLC on March 14, 2019, was payment for a boat engine.
+F|The $19,250.00 wire sent on May 10, 2019, went to Ostrander Title Escrow.
+T|On April 22, 2019, the account sent a $16,750.00 wire to Ostrander Title Escrow.
+F|On April 5, 2019, the account received a $24,000.00 wire from Brindlewood Marine Supply LLC.
+T|In April 2019, four cash deposits totaling $36,150.00 were made to the account.
+T|The average cash deposit during the period covered by the export was $8,800.00.
+T|On May 7 and May 8, 2019, cash deposits of $9,500.00 and $9,800.00 were made at the Eastgate and Harbor Point branches, respectively.
+U|The $16,750.00 wire to Ostrander Title Escrow on April 22, 2019, was a down payment on a residential property.
+T|Between March 4 and May 24, 2019, the account received 10 cash deposits totaling $88,000.00.
+T|Every cash deposit shown in the export was less than $10,000.00.
+T|The account sent four outgoing wires totaling $78,500.00 between March 14 and May 10, 2019.
+T|Cash deposits of $9,400.00 on March 11 and $9,650.00 on March 12, 2019, were followed on March 14 by an $18,500.00 wire to Brindlewood Marine Supply LLC.
+F|Five cash deposits totaling $32,950.00 were made at the Maple Street branch.
+F|The $18,500.00 wire to Brindlewood Marine Supply LLC on March 14, 2019, was sent before the $9,650.00 cash deposit at the Harbor Point branch.
+T|Three wires to Brindlewood Marine Supply LLC totaled $61,750.00.
+T|Deposits to the account from all sources between March 4 and May 24, 2019, totaled $101,107.00.
+T|Cash deposits were made at three branches: Maple Street, Harbor Point and Eastgate.

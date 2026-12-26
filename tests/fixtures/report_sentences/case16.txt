@@ -1,0 +1,45 @@
+T|Between August 2 and September 14, 2023, the account received 15 completed incoming payments totaling $17,650.00.
+F|The incoming payments originated from nine distinct senders.
+T|Five completed cash-out transfers moved $13,300.00, before fees, from the account to linked bank accounts.
+U|The rapid movement of funds is indicative of a money mule operation.
+F|Cash-outs were directed to a single bank account ending 8092.
+T|Total fees charged on the account were $75.00.
+T|The largest incoming payment was $2,400.00, received from Sunniva Brack on August 30.
+F|Tamsin Orre sent four payments totaling $3,400.00.
+U|Dorian Pell has no identifiable business that would account for receipts from this many individuals.
+T|One transaction failed: a $1,500.00 debit card payment to Lark & Ledger Supply on August 18.
+F|The average completed incoming payment was $1,276.67.
+T|The account's largest single outbound transaction was a $4,000.00 instant cash-out on September 1.
+U|Several of the memo entries appear to be coded references to illicit goods.
+T|No individual incoming payment exceeded $2,500.00.
+F|Three of the five cash-outs used the standard transfer method.
+T|15 payments in. Seven senders.
+T|$1,750.00 from Castellan, 21 Aug.
+U|Castellan is a victim.
+T|Instant cash-outs: three. Fee $25.00 each.
+F|Cash-out at 03:05 UTC on 22 Aug was $3,500.00, about 18 minutes after Jonah Fairbank paid in $2,000.00.
+F|Refund of $500.00 went back to Ansel Kovac on 3 September.
+U|The 5517 account belongs to Pell's partner.
+T|Mireille Danso was paid twice, $750.00 combined.
+F|Wes Holloway paid $950.00 twice, noted unit 7.
+T|Lark & Ledger got $2,950.00 across two completed payments.
+U|Nobody at Lark & Ledger will say what orders 77 and 91 were.
+T|Only one transfer to a bank ending 5517.
+F|Callum Reyes-Ward sent $800.00 on 15 Aug and $700.00 on 3 Sept, $1,600.00 together.
+F|Ansel Kovac paid in $500.00 on 29 Aug with the note rent.
+T|Last entry: $1,600.00 standard cash-out, 14 Sept.
+T|The first three transactions in the export were incoming payments of $450.00, $600.00 and $1,200.00, which were followed on 5 August 2023 by an instant cash-out of $2,200.00 to the bank account ending 8092.
+T|Jonah Fairbank, whose payments were received on 2 August, 16 August and 7 September, sent a combined total of $3,000.00 to the account over the period under review.
+U|While the note accompanying the 29 August payment of $500.00 from Ansel Kovac reads "hold" and the funds were later returned, the records reviewed do not indicate what was being held or why the arrangement came to an end.
+F|Sunniva Brack made two payments to the account, of $2,000.00 on 22 August and $2,400.00 on 30 August, both of which were sent during daytime hours according to the UTC timestamps, between 09:00 and 17:00.
+T|Across the whole export, the bank account ending 8092 received four cash-outs amounting to $9,300.00 before fees, while the remaining $4,000.00 was sent to the account ending 5517.
+T|The payment to Lark & Ledger Supply that failed at 12:00 UTC on 18 August was retried roughly five and a half minutes later from the app balance, and on that second attempt it was completed for the same amount.
+U|The customer reportedly stated, when contacted by the platform, that the incoming transfers were contributions from friends toward a group trip, although the number and size of the payments do not by themselves confirm or refute that account.
+F|In the month of August the account recorded twelve completed incoming payments, and a further four were received during the first two weeks of September.
+T|Priya Castellan's two payments, $1,200.00 on 4 August and $1,750.00 on 21 August, add up to $2,950.00.
+U|It has not been possible to determine whether Sunniva Brack, Wes Holloway or any of the other senders are related to one another or to the account holder.
+F|The outgoing person-to-person and merchant payments that completed, leaving aside the refund and all cash-outs, numbered four and totaled $5,200.00.
+T|No cash-out appears before 5 August, and after the standard transfer of $2,000.00 on 12 August the next cash-out was the instant transfer of $3,500.00 on 22 August.
+T|The payment of $1,350.00 from Tamsin Orre on 9 August carried the note "balance", following an earlier payment of $450.00 from the same sender with the note "deposit".
+U|The analyst considers it likely that the funds cashed out to the bank account ending 8092 were subsequently withdrawn as cash, but statements for that account have not been obtained.
+T|Money received from other users in completed payments exceeded the combined amount cashed out, before fees, by $4,350.00.

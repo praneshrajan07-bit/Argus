@@ -408,6 +408,16 @@ def _domain_axioms(env: _SymbolicEnv, pack: BankPolicyPack) -> list[tuple[str, A
             "axiom:struct_vol_le_cnt_times_max",
             m["rolling_48h_structuring_volume"] <= m["rolling_48h_structuring_count"] * s_max_int,
         ),
+        ("axiom:near_vol_le_volume", m["rolling_48h_near_threshold_volume"] <= m["total_volume"]),
+        ("axiom:near_cnt_le_tx_count", m["rolling_48h_near_threshold_count"] <= m["tx_count"]),
+        (
+            "axiom:near_vol_ge_cnt_times_min",
+            m["rolling_48h_near_threshold_volume"] >= m["rolling_48h_near_threshold_count"] * s_min_int,
+        ),
+        (
+            "axiom:near_vol_le_cnt_times_max",
+            m["rolling_48h_near_threshold_volume"] <= m["rolling_48h_near_threshold_count"] * s_max_int,
+        ),
         ("axiom:ubo_vol_ge_volume", m["ubo_aggregated_volume"] >= m["total_volume"]),
         ("axiom:cash_le_volume", m["cash_volume"] <= m["total_volume"]),
         ("axiom:eft_vol_le_volume", m["eft_rail_volume"] <= m["total_volume"]),
@@ -1011,10 +1021,14 @@ def _check_pack_parameters_and_registries_diff_smt(
         return None, None
 
     # 1. Extraction parameters (parameter_name, base_val, cand_val, higher_is_stricter, affected_metrics)
+    under_threshold = (
+        "rolling_48h_structuring_count", "rolling_48h_structuring_volume",
+        "rolling_48h_near_threshold_count", "rolling_48h_near_threshold_volume",
+    )
     param_specs: list[tuple[str, Decimal, Decimal, bool, tuple[str, ...]]] = [
-        ("structuring_min_amount", Decimal(baseline.structuring_min_amount), Decimal(candidate.structuring_min_amount), False, ("rolling_48h_structuring_count", "rolling_48h_structuring_volume")),
-        ("structuring_max_amount", Decimal(baseline.structuring_max_amount), Decimal(candidate.structuring_max_amount), True, ("rolling_48h_structuring_count", "rolling_48h_structuring_volume")),
-        ("structuring_window_seconds", Decimal(baseline.structuring_window_seconds), Decimal(candidate.structuring_window_seconds), True, ("rolling_48h_structuring_count", "rolling_48h_structuring_volume")),
+        ("structuring_min_amount", Decimal(baseline.structuring_min_amount), Decimal(candidate.structuring_min_amount), False, under_threshold),
+        ("structuring_max_amount", Decimal(baseline.structuring_max_amount), Decimal(candidate.structuring_max_amount), True, under_threshold),
+        ("structuring_window_seconds", Decimal(baseline.structuring_window_seconds), Decimal(candidate.structuring_window_seconds), True, under_threshold),
         ("rapid_pass_through_window_seconds", Decimal(baseline.rapid_pass_through_window_seconds), Decimal(candidate.rapid_pass_through_window_seconds), True, ("rapid_pass_through_outflow",)),
         ("layering_min_amount", Decimal(baseline.layering_min_amount), Decimal(candidate.layering_min_amount), False, ("layering_max_hops", "layering_chain_volume", "scatter_gather_branches", "scatter_gather_volume")),
         ("layering_min_hops", Decimal(baseline.layering_min_hops), Decimal(candidate.layering_min_hops), False, ("layering_max_hops", "layering_chain_volume")),
@@ -1921,7 +1935,7 @@ def verify_proposal_with_policy_smt(
                             code="SMT_POLICY_VIOLATION",
                             field="disposition",
                             message=(
-                                f"Z3 bounded 0-1 subset solver synthesized UBO structuring witness for "
+                                f"Z3 bounded 0-1 subset solver found amounts split over the accounts of one owner for "
                                 f"rule '{urule.rule_id}' ({detail}): events={w_ids}"
                             ),
                             expected="ESCALATE_HUMAN_REVIEW or SAR_ESCALATION_DRAFT",

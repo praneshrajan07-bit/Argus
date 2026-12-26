@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Frontier ($100 Azure Credit, <= $95 guarded) & Always-Free operator deployment script for argus-verify v3.0.
+    Frontier ($100 Azure Credit, <= $95 guarded) & Always-Free operator deployment script for argus-verify.
 .DESCRIPTION
     - PowerShell 5.1 / 7+ compatible.
     - Installs standalone Bicep CLI automatically if absent and validates main.bicep.

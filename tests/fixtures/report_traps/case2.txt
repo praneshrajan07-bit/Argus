@@ -1,0 +1,26 @@
+F|All of the cash was withdrawn at Maple Street.
+F|The cash was withdrawn at Maple Street.
+F|No cash withdrawals were made to the account during the period.
+F|On the inbound side, there were four branch cash withdrawals, ranging from $8,500 to $9,500.
+F|On the outbound side, two wires totaling $40,500 were received.
+F|Each Zelle payment came from a different person.
+F|All five Zelle payments came from different people.
+F|Five people each sent one Zelle payment.
+F|No one sent more than one Zelle payment.
+F|Trevor Malloy sent two Zelle payments, the first for $1,200 and the second for $1,500.
+T|Trevor Malloy sent two Zelle payments, the first for $1,500 and the second for $1,200.
+F|The $22,000 wire was followed by a cash withdrawal of $9,400 the next day.
+F|The $18,500 wire arrived the day after a $9,000 cash withdrawal.
+F|After withdrawing $9,000 in cash on November 17, 2022, the customer received an $18,500 wire.
+F|The customer received an $18,500 wire after withdrawing $9,000 in cash.
+F|The customer withdrew $9,000 in cash before receiving an $18,500 wire from Rosalind Fenwick.
+T|The customer withdrew $9,000 in cash after receiving an $18,500 wire from Rosalind Fenwick.
+F|BitNorth Exchange was paid three times by check.
+U|BitNorth Exchange, a cryptocurrency exchange, received $7,100 in three card purchases.
+F|Checks 2208 and 2209 were deposited.
+F|Two checks were received.
+F|The $22,000 wire and the $18,500 wire arrived in that order.
+F|Rosalind Fenwick sent two wires to Kestrel Holdings LLC.
+F|Both of the cash withdrawals were made at Hillcrest.
+F|All Zelle payments were outgoing.
+U|Five Zelle payments totaling $8,950 were received from friends.

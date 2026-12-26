@@ -30,6 +30,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, BinaryIO, Literal
 
+from ._version import __version__
 from .adapters.tms_intake import (
     TMS_PRESET_NAMES,
     TMS_PRESETS,
@@ -89,6 +90,7 @@ from .replay import (
     normalize_legacy_disposition,
     replay_historical_cohort,
 )
+from .report_files import REQUEST_SCHEMA, check_request
 from .selective_disclosure import (
     AUDIENCE_ALLOWED_FIELDS,
     SelectiveDisclosureProof,
@@ -108,7 +110,7 @@ from .verifier import VERIFIER_VERSION, VerificationPolicy, verify_investigation
 MCP_PROTOCOL_VERSION = "2025-06-18"
 SUPPORTED_MCP_PROTOCOL_VERSIONS: tuple[str, ...] = ("2025-06-18", "2024-11-05")
 MCP_SERVER_NAME = "argus-verify"
-MCP_SERVER_VERSION = "1.1.0"
+MCP_SERVER_VERSION = __version__
 MCP_TOOL_MANIFEST_VERSION = "argus-mcp-tool-manifest-v1"
 MCP_TOOL_MANIFEST_DOMAIN: bytes = b"argus.mcp.tools.manifest.v1"
 MCP_TOOL_MANIFEST_SIG_DOMAIN: bytes = b"argus.mcp.tools.manifest.sig.v1"
@@ -206,6 +208,17 @@ def _mcp_tool_definitions() -> list[dict[str, Any]]:
         "openWorldHint": False,
     }
     return [
+        {
+            "name": "argus_check_report",
+            "annotations": read_only_ann,
+            "description": (
+                "Check a written suspicious activity report against the bank's records, statement by statement. Each one comes back as "
+                "MATCHES, CONTRADICTS (with what the records show instead), NEEDS_A_PERSON or NO_CLAIM. NEEDS_A_PERSON means the records "
+                "neither show nor rule it out: never tell anyone that such a statement was verified. When the records can be read two ways "
+                "the result is a question: ask the user, and call again with the answer."
+            ),
+            "inputSchema": REQUEST_SCHEMA,
+        },
         {
             "name": "argus_ingest_tms",
             "annotations": read_only_ann,
@@ -374,11 +387,11 @@ def _mcp_tool_definitions() -> list[dict[str, Any]]:
                     "include_goaml_xml": {"type": "boolean", "default": False},
                     "goaml_config": {
                         "type": "object",
-                        "description": "Optional GoAMLReportingEntityConfig JSON for UNODC goAML 5.0 / EU AMLR Art. 69 STR XML output.",
+                        "description": "Optional GoAMLReportingEntityConfig JSON for the goAML draft. No authority accepts that file as it is.",
                     },
                     "filing_config": {
                         "type": "object",
-                        "description": "Optional FilingInstitutionConfig JSON (transmitter/filing/activity names, 9-digit TINs, continuing-SAR metadata, IP/cyber indicators).",
+                        "description": "Optional FilingInstitutionConfig JSON: the bank's and the subjects' details for the SAR filing (names, addresses, TINs, regulator, contact office). Without it the filing stays a draft. Example: `argus --schema filing`.",
                     },
                     "include_inspector_markdown": {"type": "boolean", "default": False},
                     "log_to_scitt": {"type": "boolean", "default": True},
@@ -1061,7 +1074,9 @@ class ArgusMCPServer:
             return {"error": "BUNDLE_QUARANTINED_BY_INCIDENT", "message": str(exc)}, True
         args = dict(arguments)
         try:
-            if name == "argus_ingest_tms":
+            if name == "argus_check_report":
+                result = check_request(args)
+            elif name == "argus_ingest_tms":
                 result = self._tool_ingest_tms(args)
             elif name == "argus_audit_sql":
                 result = self._tool_audit_sql(args)

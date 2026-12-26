@@ -48,7 +48,7 @@ jobs:
         run: pytest tests/ -v
       - name: Run zero-key 7-Morphism argus demo & static UI export (pure-Python core)
         run: argus demo --export-ui /tmp/argus_swa_dist --format json
-      - name: Run 34-journey End-to-End Verification Gate with red-to-green proof (pure-Python core)
+      - name: Run End-to-End Verification Gate with red-to-green proof (pure-Python core)
         if: matrix.python-version == '3.12'
         env:
           PYTHONHASHSEED: "0"
@@ -102,7 +102,7 @@ jobs:
         run: |
           pytest tests/ --cov=argus_verify --cov-report=term-missing --cov-report=json:/tmp/argus-coverage.json --cov-fail-under=90.0 -v
           python -B scripts/check_diff_coverage.py --coverage-json /tmp/argus-coverage.json --min-total-coverage 90.0 --min-diff-coverage 90.0 --min-module-coverage 90.0
-      - name: Run 370-mutant source-level compliance mutation gate (100% kill required)
+      - name: Run source-level compliance mutation gate (100% kill required)
         if: matrix.python-version == '3.12'
         env:
           PYTHONHASHSEED: "0"
@@ -114,7 +114,7 @@ jobs:
         run: argus verify --canary --format json
       - name: Run zero-key 7-Morphism argus demo (Z3 SMT)
         run: argus demo --format json
-      - name: Run 34-journey End-to-End Verification Gate with red-to-green proof (Z3 SMT)
+      - name: Run End-to-End Verification Gate with red-to-green proof (Z3 SMT)
         if: matrix.python-version == '3.12'
         env:
           PYTHONHASHSEED: "0"
@@ -161,7 +161,7 @@ jobs:
 
   verify-web-workbench:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -180,7 +180,17 @@ jobs:
           npm audit --audit-level=high
           npm run typecheck
           npm run verify:webcrypto
-          npm run build
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Pack the engine for the browser, and build the page with it
+        run: |
+          pip install --no-cache-dir -e ".[dev,sidecar]"
+          python scripts/build_page_example.py --check
+          python scripts/build_browser_engine.py
+          cd web && npm run build
+      - name: Prove every promise in the README (this uses the public page in a real Chrome, too)
+        run: python scripts/verify_promises.py
       - name: Verify zero external CDN URLs and mandatory SHA-384 SRI in production web/dist bundle
         run: |
           python - <<'PY'
@@ -189,6 +199,8 @@ jobs:
           forbidden = ("cdn.jsdelivr.net", "fonts.googleapis.com", "unpkg.com", "cdnjs.cloudflare.com")
           bad = []
           for p in sorted(Path("web/dist").rglob("*")):
+              if "engine" in p.relative_to("web/dist").parts:
+                  continue  # Pyodide names its own release in its files; the page's rules let nothing but this site be asked
               if p.is_file() and p.suffix in (".html", ".js", ".css"):
                   txt = p.read_text(encoding="utf-8", errors="ignore")
                   for tok in forbidden:

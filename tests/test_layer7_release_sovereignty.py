@@ -428,7 +428,7 @@ def test_verify_deployment_loopback_sidecar_and_swa_pass_and_tamper_rejection(
         rep_ok = verify_live_or_local_target(sidecar_url, mode="sidecar", api_token="argus-layer7-test-token")
         assert rep_ok.passed, f"Clean sidecar failed verification: {rep_ok.failures}"
         assert rep_ok.compiler_key_id == persistent_signer.key_id
-        assert rep_ok.observed_version == "1.1.0"
+        assert rep_ok.observed_version == argus_verify.__version__
         assert "sidecar:401:bearer+wrong-token" in rep_ok.checks_passed
         assert "sidecar:403:sec-fetch-site" in rep_ok.checks_passed
         assert "sidecar:413:body-cap" in rep_ok.checks_passed

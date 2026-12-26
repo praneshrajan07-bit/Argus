@@ -1,0 +1,58 @@
+T|During September 2025, the company received seven payments totaling 59,450.00 and sent 50,000.00 to Bitvale Exchange.
+U|Five transfers totaling 50,000.00 were made to Bitvale Exchange, a cryptocurrency exchange.
+T|The company received three payments from Kelda Moor Trading totaling 23,850.00 and two from Sandrel Imports Ltd totaling 27,500.00.
+T|Kelda Moor Trading paid the company 7,850.00, 9,300.00 and 6,700.00 against invoices 88, 89 and 90.
+T|On three occasions, a payment from Kelda Moor Trading was followed on the same day by a transfer to Bitvale Exchange.
+T|Each payment from Sandrel Imports Ltd was followed the next day by a transfer to Bitvale Exchange.
+T|The payment of 12,400.00 from Sandrel Imports Ltd on September 11 was followed by a transfer of 12,000.00 to Bitvale Exchange on September 12.
+T|On September 22, 2025, Sandrel Imports Ltd paid 15,100.00; the following day 15,000.00 was sent to Bitvale Exchange.
+T|Transfers to Bitvale Exchange ranged from 6,500.00 to 15,000.00.
+T|The largest transfer to Bitvale Exchange was 15,000.00 on September 23, 2025.
+T|About 84 percent of the money received was sent to Bitvale Exchange.
+T|Bitvale Exchange was the company's largest payee.
+U|More than four fifths of the incoming funds were moved to a cryptocurrency exchange.
+T|Tessellate Design Ltd made two payments, 4,200.00 on September 1 and 3,900.00 on September 26.
+T|No money sent to Bitvale Exchange was returned.
+T|No payments were received from Bitvale Exchange.
+T|Oona Fairbrass was paid 1,500.00 twice as salary.
+T|Salary payments to Oona Fairbrass totaled 3,000.00.
+T|The company paid 2,210.00 to HMRC on September 29, 2025.
+U|The company's ordinary business expenses were limited to salary, energy and tax.
+T|Total outgoings were 55,374.30.
+T|The company received 59,450.00 and spent 55,374.30.
+T|The balance stood at 8,995.70 on September 30, 2025.
+T|The balance never fell below 8,500.00.
+T|The transfers to Bitvale Exchange took place on September 2, 5, 12, 18 and 23.
+T|Two transfers to Bitvale Exchange exceeded 10,000.00.
+T|Three of the five transfers to Bitvale Exchange were made on the same day as an incoming payment from Kelda Moor Trading.
+T|All five transfers to Bitvale Exchange carried the reference "WALLET TOPUP".
+T|Payments from Kelda Moor Trading and Sandrel Imports Ltd amounted to 51,350.00.
+T|Of the seven incoming payments, five came from Kelda Moor Trading and Sandrel Imports Ltd.
+T|The company received payments from three customers.
+T|Every incoming payment carried an invoice number.
+T|Within one day of receiving 15,100.00 from Sandrel Imports Ltd, the company transferred 15,000.00 to Bitvale Exchange.
+T|The first transfer to Bitvale Exchange, 7,500.00, was made on September 2, 2025.
+T|Payments of round amounts, such as 9,000.00, 12,000.00 and 15,000.00, were sent to Bitvale Exchange.
+T|There were no cash transactions on the account.
+T|The account shows 16 transactions in September 2025.
+F|Oona Fairbrass was the company's largest payee.
+F|Kelda Moor Trading was the company's largest payer.
+F|Total outgoings were 55,374.40.
+F|Tessellate Design Ltd made two payments, 4,200.00 on September 1 and 3,800.00 on September 26.
+F|Each payment from Sandrel Imports Ltd was followed the same day by a transfer to Bitvale Exchange.
+F|On four occasions, a payment from Kelda Moor Trading was followed on the same day by a transfer to Bitvale Exchange.
+F|Four of the five transfers to Bitvale Exchange were made on the same day as an incoming payment from Kelda Moor Trading.
+F|Transfers to Bitvale Exchange ranged from 6,500.00 to 15,100.00.
+F|About 74 percent of the money received was sent to Bitvale Exchange.
+F|The company received 59,450.00 and spent 54,374.30.
+F|The transfers to Bitvale Exchange took place on September 2, 5, 12, 19 and 23.
+F|Three transfers to Bitvale Exchange exceeded 10,000.00.
+F|The balance never fell below 8,600.00.
+F|The company received payments from four customers.
+F|Of the seven incoming payments, six came from Kelda Moor Trading and Sandrel Imports Ltd.
+F|The company paid 2,210.00 to Northmere Energy on September 29, 2025.
+F|On September 22, 2025, Sandrel Imports Ltd paid 15,100.00; the same day 15,000.00 was sent to Bitvale Exchange.
+F|Kelda Moor Trading paid the company 7,850.00, 9,300.00 and 6,800.00.
+U|The invoices were fictitious.
+U|Kelda Moor Trading has no website.
+U|The company was incorporated in July 2025.

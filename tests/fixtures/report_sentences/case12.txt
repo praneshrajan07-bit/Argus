@@ -1,0 +1,40 @@
+T|Four incoming wires totaling $515,550.00 were received from February 2 through March 1, 2021.
+T|The account sent five outgoing wires with a combined value of $506,500.00.
+T|Silverline Commodities FZE wired in $148,500.00 on 02-Feb-2021.
+T|A second wire from Silverline, this one for $210,000.00, arrived on February 18.
+T|Silverline Commodities was the source of $358,500.00.
+T|Northwind Agri Partners sent a single wire of $92,750.00.
+T|On March 1, 2021, Blue Heron Imports Inc wired $64,300.00 to the account.
+T|Pellagro Shipping Ltd received three wires totaling $333,000.00.
+T|Wires to Pellagro Shipping were for $146,000.00, $125,000.00 and $62,000.00.
+T|Meridian Crest Ltd was paid $90,000.00 on February 11 and $83,500.00 on February 22.
+T|Total wires to Meridian Crest came to $173,500.00.
+T|The day after the $148,500.00 receipt, $146,000.00 was wired to Pellagro.
+T|Northwind's funds came in on February 10 and a $90,000.00 wire to Meridian Crest followed on February 11.
+T|Within one day of receiving $210,000.00, the account wired $125,000.00 to Pellagro Shipping.
+T|The $64,300.00 from Blue Heron was followed on March 2 by a $62,000.00 outgoing wire to Pellagro.
+T|The largest incoming wire was $210,000.00.
+T|No outgoing wire was larger than $146,000.00.
+T|Outgoing wires ranged in size from $62,000.00 to $146,000.00.
+T|The average incoming wire was $128,887.50.
+T|Outbound wires averaged $101,300.00 apiece.
+T|Each outgoing wire was accompanied by a $35.00 wire transfer fee posted the same day.
+T|Wire fees totaled $175.00.
+T|Rent of $2,400.00 was paid to Hartwell Property Mgmt by ACH debit on February 17 and again on March 15.
+T|The only ACH activity consisted of two rent debits, $4,800.00 combined.
+T|The ledger balance was $18,240.00 before the first wire arrived.
+T|Following the first Silverline wire, the balance rose to $166,740.00.
+T|By the close of February 3 the ledger balance had dropped back to $20,705.00.
+T|The peak balance, $231,020.00, was recorded on February 18, 2021.
+T|On February 22 the account balance ended at $22,450.00.
+T|The ledger showed $22,315.00 after the last transaction.
+T|There are 16 entries on the statement export, covering February 2 to March 15, 2021.
+T|Deposits to the account consisted solely of incoming wires.
+T|Total debits, including fees and rent, were $511,475.00.
+T|The reference on the February 2 incoming wire is 20210202A.
+T|The wire to Meridian Crest Ltd under reference 885119 was in the amount of $83,500.00.
+T|Three separate companies sent wires into the account.
+T|Outgoing wires went to two beneficiaries, Pellagro Shipping Ltd and Meridian Crest Ltd.
+T|Between them, the February wires in from Silverline and Northwind amounted to $451,250.00.
+T|In February, $444,500.00 was wired out.
+T|The final wire activity took place on March 2, when $62,000.00 left the account for Pellagro Shipping Ltd.

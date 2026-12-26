@@ -1,0 +1,949 @@
+{
+ "text": "Between February 1, 2024, and April 30, 2024, Mr. Smith made 27 cash deposits into Account #XXXX5678, totaling $263,450. Each deposit was structured to be just under $10,000, ranging from $8,500 to $9,900. The deposits occurred at various branch locations across the state. Following each series of cash deposits, Mr. Smith immediately wired funds to offshore accounts. Specifically, he initiated 9 wire transfers totaling $255,000 to accounts at XYZ Bank in the Cayman Islands, account holder ‘ABC Enterprises Ltd.’\n\nFrom February 1 through April 30, 2024 (a 13-week period), Mr. Smith made the following deposits:\nFebruary 1-28: 9 cash deposits totaling $81,300\nMarch 1-31: 10 cash deposits totaling $93,750\nApril 1-30: 8 cash deposits totaling $88,400\n\nWire transfers were sent to:\nXYZ Bank, Georgetown, Cayman Islands (5 wires, $145,000)\nInternational Finance Bank, Nassau, Bahamas (3 wires, $75,000)\nGlobal Trust Company, Panama City, Panama (1 wire, $35,000)",
+ "statement": "Account name:,JOHN MICHAEL SMITH\nAccount number:,XXXX5678\n\nDate,Description,Withdrawals,Deposits,Balance\n01/12/2024,MOBILE CHECK DEPOSIT,,3000.00,3000.00\n01/19/2024,MOBILE CHECK DEPOSIT,,4450.00,7450.00\n01/26/2024,MOBILE CHECK DEPOSIT,,6000.00,13450.00\n01/30/2024,DEBIT CARD PURCHASE CORNER GROCER,84.17,,13365.83\n02/01/2024,CASH DEPOSIT DOWNTOWN BRANCH,,8900.00,22265.83\n02/05/2024,CASH DEPOSIT WESTSIDE BRANCH,,9200.00,31465.83\n02/08/2024,CASH DEPOSIT NORTHGATE BRANCH,,8500.00,39965.83\n02/12/2024,CASH DEPOSIT DOWNTOWN BRANCH,,9100.00,49065.83\n02/13/2024,OUTGOING WIRE XYZ BANK GEORGETOWN CAYMAN ISLANDS ABC ENTERPRISES LTD,27000.00,,22065.83\n02/14/2024,CASH DEPOSIT SOUTHPOINT BRANCH,,9400.00,31465.83\n02/16/2024,DEBIT CARD PURCHASE FUEL STOP 22,51.60,,31414.23\n02/20/2024,CASH DEPOSIT WESTSIDE BRANCH,,8700.00,40114.23\n02/22/2024,CASH DEPOSIT EASTVIEW BRANCH,,9300.00,49414.23\n02/23/2024,OUTGOING WIRE INTERNATIONAL FINANCE BANK NASSAU BAHAMAS,25000.00,,24414.23\n02/26/2024,CASH DEPOSIT DOWNTOWN BRANCH,,9250.00,33664.23\n02/28/2024,CASH DEPOSIT NORTHGATE BRANCH,,8950.00,42614.23\n03/01/2024,CASH DEPOSIT WESTSIDE BRANCH,,9400.00,52014.23\n03/01/2024,OUTGOING WIRE XYZ BANK GEORGETOWN CAYMAN ISLANDS ABC ENTERPRISES LTD,28000.00,,24014.23\n03/04/2024,CASH DEPOSIT DOWNTOWN BRANCH,,9500.00,33514.23\n03/07/2024,CASH DEPOSIT NORTHGATE BRANCH,,9150.00,42664.23\n03/11/2024,CASH DEPOSIT CENTRAL BRANCH,,9600.00,52264.23\n03/12/2024,OUTGOING WIRE XYZ BANK GEORGETOWN CAYMAN ISLANDS ABC ENTERPRISES LTD,30000.00,,22264.23\n03/14/2024,CASH DEPOSIT DOWNTOWN BRANCH,,9300.00,31564.23\n03/18/2024,CASH DEPOSIT SOUTHPOINT BRANCH,,9450.00,41014.23\n03/21/2024,CASH DEPOSIT WESTSIDE BRANCH,,9200.00,50214.23\n03/22/2024,OUTGOING WIRE INTERNATIONAL FINANCE BANK NASSAU BAHAMAS,26000.00,,24214.23\n03/25/2024,CASH DEPOSIT EASTVIEW BRANCH,,9350.00,33564.23\n03/27/2024,CASH DEPOSIT DOWNTOWN BRANCH,,9550.00,43114.23\n03/29/2024,CASH DEPOSIT NORTHGATE BRANCH,,9250.00,52364.23\n04/02/2024,CASH DEPOSIT WESTSIDE BRANCH,,9900.00,62264.23\n04/04/2024,CASH DEPOSIT DOWNTOWN BRANCH,,9800.00,72064.23\n04/05/2024,OUTGOING WIRE GLOBAL TRUST COMPANY PANAMA CITY PANAMA,35000.00,,37064.23\n04/08/2024,CASH DEPOSIT EASTVIEW BRANCH,,9750.00,46814.23\n04/11/2024,CASH DEPOSIT DOWNTOWN BRANCH,,9900.00,56714.23\n04/12/2024,OUTGOING WIRE INTERNATIONAL FINANCE BANK NASSAU BAHAMAS,24000.00,,32714.23\n04/15/2024,CASH DEPOSIT NORTHGATE BRANCH,,9850.00,42564.23\n04/18/2024,CASH DEPOSIT SOUTHPOINT BRANCH,,9700.00,52264.23\n04/19/2024,OUTGOING WIRE XYZ BANK GEORGETOWN CAYMAN ISLANDS ABC ENTERPRISES LTD,29000.00,,23264.23\n04/22/2024,CASH DEPOSIT DOWNTOWN BRANCH,,9900.00,33164.23\n04/25/2024,CASH DEPOSIT AIRPORT BRANCH,,9800.00,42964.23\n04/26/2024,OUTGOING WIRE XYZ BANK GEORGETOWN CAYMAN ISLANDS ABC ENTERPRISES LTD,31000.00,,11964.23\n04/30/2024,CASH DEPOSIT WESTSIDE BRANCH,,9800.00,21764.23\n",
+ "records": {
+  "rows": [
+   {
+    "id": "ROW-5",
+    "row": 5,
+    "date": "2024-01-12",
+    "text": "MOBILE CHECK DEPOSIT",
+    "in": "3000",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "3000"
+   },
+   {
+    "id": "ROW-6",
+    "row": 6,
+    "date": "2024-01-19",
+    "text": "MOBILE CHECK DEPOSIT",
+    "in": "4450",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "7450"
+   },
+   {
+    "id": "ROW-7",
+    "row": 7,
+    "date": "2024-01-26",
+    "text": "MOBILE CHECK DEPOSIT",
+    "in": "6000",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "13450"
+   },
+   {
+    "id": "ROW-8",
+    "row": 8,
+    "date": "2024-01-30",
+    "text": "DEBIT CARD PURCHASE CORNER GROCER",
+    "in": null,
+    "out": "84.17",
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "13365.83"
+   },
+   {
+    "id": "ROW-9",
+    "row": 9,
+    "date": "2024-02-01",
+    "text": "CASH DEPOSIT DOWNTOWN BRANCH",
+    "in": "8900",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "22265.83"
+   },
+   {
+    "id": "ROW-10",
+    "row": 10,
+    "date": "2024-02-05",
+    "text": "CASH DEPOSIT WESTSIDE BRANCH",
+    "in": "9200",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "31465.83"
+   },
+   {
+    "id": "ROW-11",
+    "row": 11,
+    "date": "2024-02-08",
+    "text": "CASH DEPOSIT NORTHGATE BRANCH",
+    "in": "8500",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "39965.83"
+   },
+   {
+    "id": "ROW-12",
+    "row": 12,
+    "date": "2024-02-12",
+    "text": "CASH DEPOSIT DOWNTOWN BRANCH",
+    "in": "9100",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "49065.83"
+   },
+   {
+    "id": "ROW-13",
+    "row": 13,
+    "date": "2024-02-13",
+    "text": "OUTGOING WIRE XYZ BANK GEORGETOWN CAYMAN ISLANDS ABC ENTERPRISES LTD",
+    "in": null,
+    "out": "27000",
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "22065.83"
+   },
+   {
+    "id": "ROW-14",
+    "row": 14,
+    "date": "2024-02-14",
+    "text": "CASH DEPOSIT SOUTHPOINT BRANCH",
+    "in": "9400",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "31465.83"
+   },
+   {
+    "id": "ROW-15",
+    "row": 15,
+    "date": "2024-02-16",
+    "text": "DEBIT CARD PURCHASE FUEL STOP 22",
+    "in": null,
+    "out": "51.6",
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "31414.23"
+   },
+   {
+    "id": "ROW-16",
+    "row": 16,
+    "date": "2024-02-20",
+    "text": "CASH DEPOSIT WESTSIDE BRANCH",
+    "in": "8700",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "40114.23"
+   },
+   {
+    "id": "ROW-17",
+    "row": 17,
+    "date": "2024-02-22",
+    "text": "CASH DEPOSIT EASTVIEW BRANCH",
+    "in": "9300",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "49414.23"
+   },
+   {
+    "id": "ROW-18",
+    "row": 18,
+    "date": "2024-02-23",
+    "text": "OUTGOING WIRE INTERNATIONAL FINANCE BANK NASSAU BAHAMAS",
+    "in": null,
+    "out": "25000",
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "24414.23"
+   },
+   {
+    "id": "ROW-19",
+    "row": 19,
+    "date": "2024-02-26",
+    "text": "CASH DEPOSIT DOWNTOWN BRANCH",
+    "in": "9250",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "33664.23"
+   },
+   {
+    "id": "ROW-20",
+    "row": 20,
+    "date": "2024-02-28",
+    "text": "CASH DEPOSIT NORTHGATE BRANCH",
+    "in": "8950",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "42614.23"
+   },
+   {
+    "id": "ROW-21",
+    "row": 21,
+    "date": "2024-03-01",
+    "text": "CASH DEPOSIT WESTSIDE BRANCH",
+    "in": "9400",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "52014.23"
+   },
+   {
+    "id": "ROW-22",
+    "row": 22,
+    "date": "2024-03-01",
+    "text": "OUTGOING WIRE XYZ BANK GEORGETOWN CAYMAN ISLANDS ABC ENTERPRISES LTD",
+    "in": null,
+    "out": "28000",
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "24014.23"
+   },
+   {
+    "id": "ROW-23",
+    "row": 23,
+    "date": "2024-03-04",
+    "text": "CASH DEPOSIT DOWNTOWN BRANCH",
+    "in": "9500",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "33514.23"
+   },
+   {
+    "id": "ROW-24",
+    "row": 24,
+    "date": "2024-03-07",
+    "text": "CASH DEPOSIT NORTHGATE BRANCH",
+    "in": "9150",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "42664.23"
+   },
+   {
+    "id": "ROW-25",
+    "row": 25,
+    "date": "2024-03-11",
+    "text": "CASH DEPOSIT CENTRAL BRANCH",
+    "in": "9600",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "52264.23"
+   },
+   {
+    "id": "ROW-26",
+    "row": 26,
+    "date": "2024-03-12",
+    "text": "OUTGOING WIRE XYZ BANK GEORGETOWN CAYMAN ISLANDS ABC ENTERPRISES LTD",
+    "in": null,
+    "out": "30000",
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "22264.23"
+   },
+   {
+    "id": "ROW-27",
+    "row": 27,
+    "date": "2024-03-14",
+    "text": "CASH DEPOSIT DOWNTOWN BRANCH",
+    "in": "9300",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "31564.23"
+   },
+   {
+    "id": "ROW-28",
+    "row": 28,
+    "date": "2024-03-18",
+    "text": "CASH DEPOSIT SOUTHPOINT BRANCH",
+    "in": "9450",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "41014.23"
+   },
+   {
+    "id": "ROW-29",
+    "row": 29,
+    "date": "2024-03-21",
+    "text": "CASH DEPOSIT WESTSIDE BRANCH",
+    "in": "9200",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "50214.23"
+   },
+   {
+    "id": "ROW-30",
+    "row": 30,
+    "date": "2024-03-22",
+    "text": "OUTGOING WIRE INTERNATIONAL FINANCE BANK NASSAU BAHAMAS",
+    "in": null,
+    "out": "26000",
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "24214.23"
+   },
+   {
+    "id": "ROW-31",
+    "row": 31,
+    "date": "2024-03-25",
+    "text": "CASH DEPOSIT EASTVIEW BRANCH",
+    "in": "9350",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "33564.23"
+   },
+   {
+    "id": "ROW-32",
+    "row": 32,
+    "date": "2024-03-27",
+    "text": "CASH DEPOSIT DOWNTOWN BRANCH",
+    "in": "9550",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "43114.23"
+   },
+   {
+    "id": "ROW-33",
+    "row": 33,
+    "date": "2024-03-29",
+    "text": "CASH DEPOSIT NORTHGATE BRANCH",
+    "in": "9250",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "52364.23"
+   },
+   {
+    "id": "ROW-34",
+    "row": 34,
+    "date": "2024-04-02",
+    "text": "CASH DEPOSIT WESTSIDE BRANCH",
+    "in": "9900",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "62264.23"
+   },
+   {
+    "id": "ROW-35",
+    "row": 35,
+    "date": "2024-04-04",
+    "text": "CASH DEPOSIT DOWNTOWN BRANCH",
+    "in": "9800",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "72064.23"
+   },
+   {
+    "id": "ROW-36",
+    "row": 36,
+    "date": "2024-04-05",
+    "text": "OUTGOING WIRE GLOBAL TRUST COMPANY PANAMA CITY PANAMA",
+    "in": null,
+    "out": "35000",
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "37064.23"
+   },
+   {
+    "id": "ROW-37",
+    "row": 37,
+    "date": "2024-04-08",
+    "text": "CASH DEPOSIT EASTVIEW BRANCH",
+    "in": "9750",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "46814.23"
+   },
+   {
+    "id": "ROW-38",
+    "row": 38,
+    "date": "2024-04-11",
+    "text": "CASH DEPOSIT DOWNTOWN BRANCH",
+    "in": "9900",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "56714.23"
+   },
+   {
+    "id": "ROW-39",
+    "row": 39,
+    "date": "2024-04-12",
+    "text": "OUTGOING WIRE INTERNATIONAL FINANCE BANK NASSAU BAHAMAS",
+    "in": null,
+    "out": "24000",
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "32714.23"
+   },
+   {
+    "id": "ROW-40",
+    "row": 40,
+    "date": "2024-04-15",
+    "text": "CASH DEPOSIT NORTHGATE BRANCH",
+    "in": "9850",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "42564.23"
+   },
+   {
+    "id": "ROW-41",
+    "row": 41,
+    "date": "2024-04-18",
+    "text": "CASH DEPOSIT SOUTHPOINT BRANCH",
+    "in": "9700",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "52264.23"
+   },
+   {
+    "id": "ROW-42",
+    "row": 42,
+    "date": "2024-04-19",
+    "text": "OUTGOING WIRE XYZ BANK GEORGETOWN CAYMAN ISLANDS ABC ENTERPRISES LTD",
+    "in": null,
+    "out": "29000",
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "23264.23"
+   },
+   {
+    "id": "ROW-43",
+    "row": 43,
+    "date": "2024-04-22",
+    "text": "CASH DEPOSIT DOWNTOWN BRANCH",
+    "in": "9900",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "33164.23"
+   },
+   {
+    "id": "ROW-44",
+    "row": 44,
+    "date": "2024-04-25",
+    "text": "CASH DEPOSIT AIRPORT BRANCH",
+    "in": "9800",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "42964.23"
+   },
+   {
+    "id": "ROW-45",
+    "row": 45,
+    "date": "2024-04-26",
+    "text": "OUTGOING WIRE XYZ BANK GEORGETOWN CAYMAN ISLANDS ABC ENTERPRISES LTD",
+    "in": null,
+    "out": "31000",
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "11964.23"
+   },
+   {
+    "id": "ROW-46",
+    "row": 46,
+    "date": "2024-04-30",
+    "text": "CASH DEPOSIT WESTSIDE BRANCH",
+    "in": "9800",
+    "out": null,
+    "between": null,
+    "place": null,
+    "currency": "USD",
+    "balance": "21764.23"
+   }
+  ],
+  "count": 42,
+  "holder": "JOHN MICHAEL SMITH",
+  "whose_is_known": true
+ },
+ "check": {
+  "version": "argus-report-check-v1",
+  "verdict": "CONTRADICTS",
+  "counts": {
+   "MATCHES": 6,
+   "CONTRADICTS": 3,
+   "NEEDS_A_PERSON": 4,
+   "NO_CLAIM": 0
+  },
+  "compared_with_records": true,
+  "record_count": 42,
+  "records_from": "2024-01-12",
+  "records_to": "2024-04-30",
+  "unmentioned_record_ids": [
+   "ROW-8",
+   "ROW-15"
+  ],
+  "unknown_names": [],
+  "report_sha256": "c83b80680788770809967de607fb843ec689f6e2677dcc21b7b6aa380c9ae15a",
+  "notes": [],
+  "statements": [
+   {
+    "number": 1,
+    "text": "Between February 1, 2024, and April 30, 2024, Mr. Smith made 27 cash deposits into Account #XXXX5678, totaling $263,450.",
+    "start": 0,
+    "end": 120,
+    "status": "CONTRADICTS",
+    "reason": "Your records show 28 cash deposits from February 1, 2024 to April 30, 2024 (rows 9, 10, 11, 12, 14, 16, 17, 19, ...).",
+    "problems": [
+     {
+      "code": "COUNT_DIFFERS",
+      "start": 61,
+      "end": 77,
+      "said": "27 cash deposits",
+      "found": "Your records show 28 cash deposits from February 1, 2024 to April 30, 2024 (rows 9, 10, 11, 12, 14, 16, 17, 19, ...).",
+      "record_ids": [
+       "ROW-9",
+       "ROW-10",
+       "ROW-11",
+       "ROW-12",
+       "ROW-14",
+       "ROW-16",
+       "ROW-17",
+       "ROW-19",
+       "ROW-20",
+       "ROW-21",
+       "ROW-23",
+       "ROW-24",
+       "ROW-25",
+       "ROW-27",
+       "ROW-28",
+       "ROW-29",
+       "ROW-31",
+       "ROW-32",
+       "ROW-33",
+       "ROW-34",
+       "ROW-35",
+       "ROW-37",
+       "ROW-38",
+       "ROW-40",
+       "ROW-41",
+       "ROW-43",
+       "ROW-44",
+       "ROW-46"
+      ]
+     }
+    ],
+    "confirmed": [],
+    "unconfirmed": [],
+    "record_ids": [],
+    "figures": [],
+    "digest": "75d2093ac83b610197fa15ab78f560a0331e10590d0213b79f39e631614ed2d2"
+   },
+   {
+    "number": 2,
+    "text": "Each deposit was structured to be just under $10,000, ranging from $8,500 to $9,900.",
+    "start": 121,
+    "end": 205,
+    "status": "NEEDS_A_PERSON",
+    "reason": "Your records say nothing about \"structured\".",
+    "problems": [],
+    "confirmed": [],
+    "unconfirmed": [
+     [
+      138,
+      148
+     ]
+    ],
+    "record_ids": [],
+    "figures": [
+     {
+      "start": 166,
+      "end": 173,
+      "said": "$10,000",
+      "found": "no single transaction has this amount",
+      "record_ids": []
+     },
+     {
+      "start": 188,
+      "end": 194,
+      "said": "$8,500",
+      "found": "cash deposit on February 8, 2024 (row 11)",
+      "record_ids": [
+       "ROW-11"
+      ]
+     },
+     {
+      "start": 198,
+      "end": 204,
+      "said": "$9,900",
+      "found": "cash deposit on April 2, 2024; cash deposit on April 11, 2024; cash deposit on April 22, 2024 (rows 34, 38, 43)",
+      "record_ids": [
+       "ROW-34",
+       "ROW-38",
+       "ROW-43"
+      ]
+     }
+    ],
+    "digest": "b870df3879f8a47668b41c9ac329e0e572b69187cb6eb30666eb2032c48cc1db"
+   },
+   {
+    "number": 3,
+    "text": "The deposits occurred at various branch locations across the state.",
+    "start": 206,
+    "end": 273,
+    "status": "NEEDS_A_PERSON",
+    "reason": "Your records say nothing about \"various\", \"state\".",
+    "problems": [],
+    "confirmed": [],
+    "unconfirmed": [
+     [
+      231,
+      238
+     ],
+     [
+      267,
+      272
+     ]
+    ],
+    "record_ids": [],
+    "figures": [],
+    "digest": "e28ef42f28f3fca2161849a60b5822b68720eae5ef684596ef105052dbae906a"
+   },
+   {
+    "number": 4,
+    "text": "Following each series of cash deposits, Mr. Smith immediately wired funds to offshore accounts.",
+    "start": 274,
+    "end": 369,
+    "status": "NEEDS_A_PERSON",
+    "reason": "Your records say nothing about \"series\", \"offshore\".",
+    "problems": [],
+    "confirmed": [],
+    "unconfirmed": [
+     [
+      289,
+      295
+     ],
+     [
+      351,
+      359
+     ]
+    ],
+    "record_ids": [],
+    "figures": [],
+    "digest": "40cf169c7ca91447d870e365d2ed1a1089de216832947a722bddab21274b29f7"
+   },
+   {
+    "number": 5,
+    "text": "Specifically, he initiated 9 wire transfers totaling $255,000 to accounts at XYZ Bank in the Cayman Islands, account holder ‘ABC Enterprises Ltd.’",
+    "start": 370,
+    "end": 516,
+    "status": "CONTRADICTS",
+    "reason": "Your records show 5 wires to accounts at XYZ Bank (rows 13, 22, 26, 42, 45).",
+    "problems": [
+     {
+      "code": "COUNT_DIFFERS",
+      "start": 397,
+      "end": 413,
+      "said": "9 wire transfers",
+      "found": "Your records show 5 wires to accounts at XYZ Bank (rows 13, 22, 26, 42, 45).",
+      "record_ids": [
+       "ROW-13",
+       "ROW-22",
+       "ROW-26",
+       "ROW-42",
+       "ROW-45"
+      ]
+     }
+    ],
+    "confirmed": [],
+    "unconfirmed": [],
+    "record_ids": [],
+    "figures": [],
+    "digest": "b33989b99e6aa661804d889acb4b9f2ab627ffa31bf6cdf4c70a60967d28811d"
+   },
+   {
+    "number": 6,
+    "text": "From February 1 through April 30, 2024 (a 13-week period), Mr. Smith made the following deposits:",
+    "start": 518,
+    "end": 615,
+    "status": "NEEDS_A_PERSON",
+    "reason": "I could not work out what this sentence claims. Please compare it by hand.",
+    "problems": [],
+    "confirmed": [
+     [
+      577,
+      614
+     ]
+    ],
+    "unconfirmed": [
+     [
+      518,
+      615
+     ]
+    ],
+    "record_ids": [
+     "ROW-5",
+     "ROW-6",
+     "ROW-7",
+     "ROW-9",
+     "ROW-10",
+     "ROW-11",
+     "ROW-12",
+     "ROW-14",
+     "ROW-16",
+     "ROW-17",
+     "ROW-19",
+     "ROW-20",
+     "ROW-21",
+     "ROW-23",
+     "ROW-24",
+     "ROW-25",
+     "ROW-27",
+     "ROW-28",
+     "ROW-29",
+     "ROW-31",
+     "ROW-32",
+     "ROW-33",
+     "ROW-34",
+     "ROW-35",
+     "ROW-37",
+     "ROW-38",
+     "ROW-40",
+     "ROW-41",
+     "ROW-43",
+     "ROW-44",
+     "ROW-46"
+    ],
+    "figures": [],
+    "digest": "f04cc24a409100655c1b7c11ae718eb1fbb8fbbe294b28b1b386c02cbfd1f074"
+   },
+   {
+    "number": 7,
+    "text": "February 1-28: 9 cash deposits totaling $81,300",
+    "start": 616,
+    "end": 663,
+    "status": "MATCHES",
+    "reason": "Agrees with your records.",
+    "problems": [],
+    "confirmed": [
+     [
+      616,
+      663
+     ]
+    ],
+    "unconfirmed": [],
+    "record_ids": [
+     "ROW-9",
+     "ROW-10",
+     "ROW-11",
+     "ROW-12",
+     "ROW-14",
+     "ROW-16",
+     "ROW-17",
+     "ROW-19",
+     "ROW-20"
+    ],
+    "figures": [],
+    "digest": "25b074b2f5acf3cbb85ba8fa18475288e9e23d5c5708d910db44e36a1d42c3c1"
+   },
+   {
+    "number": 8,
+    "text": "March 1-31: 10 cash deposits totaling $93,750",
+    "start": 664,
+    "end": 709,
+    "status": "MATCHES",
+    "reason": "Agrees with your records.",
+    "problems": [],
+    "confirmed": [
+     [
+      664,
+      709
+     ]
+    ],
+    "unconfirmed": [],
+    "record_ids": [
+     "ROW-21",
+     "ROW-23",
+     "ROW-24",
+     "ROW-25",
+     "ROW-27",
+     "ROW-28",
+     "ROW-29",
+     "ROW-31",
+     "ROW-32",
+     "ROW-33"
+    ],
+    "figures": [],
+    "digest": "17b44e74555a07d8bb3906765795d241ed4974623021de27e72801a31f5ae461"
+   },
+   {
+    "number": 9,
+    "text": "April 1-30: 8 cash deposits totaling $88,400",
+    "start": 710,
+    "end": 754,
+    "status": "CONTRADICTS",
+    "reason": "The report says each was between $8,500 and $9,900. 8 of those come to between $68,000 and $79,200, so $88,400 is not possible.",
+    "problems": [
+     {
+      "code": "TOTAL_IMPOSSIBLE",
+      "start": 722,
+      "end": 754,
+      "said": "8 cash deposits totaling $88,400",
+      "found": "The report says each was between $8,500 and $9,900. 8 of those come to between $68,000 and $79,200, so $88,400 is not possible.",
+      "record_ids": []
+     }
+    ],
+    "confirmed": [],
+    "unconfirmed": [],
+    "record_ids": [],
+    "figures": [],
+    "digest": "fb5120ce371d75acb59fe271428006790da88762cab6f80a4f836cdd36e456ff"
+   },
+   {
+    "number": 10,
+    "text": "Wire transfers were sent to:",
+    "start": 756,
+    "end": 784,
+    "status": "MATCHES",
+    "reason": "Agrees with your records.",
+    "problems": [],
+    "confirmed": [
+     [
+      756,
+      784
+     ]
+    ],
+    "unconfirmed": [],
+    "record_ids": [
+     "ROW-13",
+     "ROW-18",
+     "ROW-22",
+     "ROW-26",
+     "ROW-30",
+     "ROW-36",
+     "ROW-39",
+     "ROW-42",
+     "ROW-45"
+    ],
+    "figures": [],
+    "digest": "c5b58b58544fd459a384c38ac63066b082e5aa3c5563e90307b4f67bb3ce6fda"
+   },
+   {
+    "number": 11,
+    "text": "XYZ Bank, Georgetown, Cayman Islands (5 wires, $145,000)",
+    "start": 785,
+    "end": 841,
+    "status": "MATCHES",
+    "reason": "Agrees with your records.",
+    "problems": [],
+    "confirmed": [
+     [
+      785,
+      841
+     ]
+    ],
+    "unconfirmed": [],
+    "record_ids": [
+     "ROW-13",
+     "ROW-22",
+     "ROW-26",
+     "ROW-42",
+     "ROW-45"
+    ],
+    "figures": [],
+    "digest": "74733a510277fe9ce502e50b6949936a0ebf184a74514803f14726bffcf2c0a0"
+   },
+   {
+    "number": 12,
+    "text": "International Finance Bank, Nassau, Bahamas (3 wires, $75,000)",
+    "start": 842,
+    "end": 904,
+    "status": "MATCHES",
+    "reason": "Agrees with your records.",
+    "problems": [],
+    "confirmed": [
+     [
+      842,
+      904
+     ]
+    ],
+    "unconfirmed": [],
+    "record_ids": [
+     "ROW-18",
+     "ROW-30",
+     "ROW-39"
+    ],
+    "figures": [],
+    "digest": "171024234e5b6ae170755dbf37ee54e7b8deb58c283ffa4b3911b7d6a9a164ef"
+   },
+   {
+    "number": 13,
+    "text": "Global Trust Company, Panama City, Panama (1 wire, $35,000)",
+    "start": 905,
+    "end": 964,
+    "status": "MATCHES",
+    "reason": "Agrees with your records.",
+    "problems": [],
+    "confirmed": [
+     [
+      905,
+      964
+     ]
+    ],
+    "unconfirmed": [],
+    "record_ids": [
+     "ROW-36"
+    ],
+    "figures": [],
+    "digest": "402db3b0d256688950779ae22652acf7f6c019ea54b69c83b7bf86e370ede67e"
+   }
+  ],
+  "digest": "bd09e8913bb3ca70cde58ee47c116d3d5617d8c6f1fb3bfc734ca41b3be03bc4"
+ }
+}

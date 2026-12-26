@@ -1,0 +1,45 @@
+T|Marisol Quenby received 11 payments from other users of the app between September 6, 2024 and October 15, 2024, for a total of $11,575.00.
+U|Marisol Quenby advertised an apartment for $1,200.00 a month on a classifieds website although no such apartment existed.
+T|The 11 incoming payments came from nine different people.
+T|On the morning of September 6, 2024, Tobin Ashgrove sent $850.00 with the note "deposit for apartment", and less than three hours later Lena Farrowby sent $1,200.00 with the note "first month".
+F|On September 10, 2024, Priya Dallimore sent $1,010.00 to Marisol Quenby.
+T|At 6:30 p.m. on September 6, 2024, Marisol Quenby moved $2,000.00 by instant transfer to the Calder Valley Bank account ending in 2209.
+F|Transfers out of the app went to a Calder Valley Bank account ending in 2290.
+U|Tobin Ashgrove was never given the keys to the apartment despite having paid $1,150.00 in two payments.
+T|Evander Stroud received four payments from Marisol Quenby that added up to $6,450.00.
+F|Marisol Quenby made six payments to Evander Stroud.
+T|The largest payment to Evander Stroud was $2,400.00 on October 2, 2024, one day after Gareth Pinnock and Rosalind Thackeray had together sent $2,850.00.
+U|Evander Stroud used the $2,400.00 received on October 2, 2024 to buy prepaid gift cards.
+F|On September 18, 2024, Evander Stroud sent $1,250.00 to Marisol Quenby.
+T|An instant transfer of $1,500.00 to Calder Valley Bank on October 3, 2024 failed.
+U|The instant transfer of $1,500.00 on October 3, 2024 failed because Calder Valley Bank had restricted the receiving account.
+F|The $1,500.00 instant transfer to Calder Valley Bank on October 3, 2024 was completed.
+T|Excluding fees, the completed transfers to Calder Valley Bank amounted to $4,550.00.
+T|The app charged fees of $35.00, $8.75 and $24.50 on the three completed instant transfers, or $68.25 in all.
+F|Hank Ostrander's payment of $1,300.00 arrived on September 27, 2024.
+T|Tobin Ashgrove and Curtis Wexmoor were the only people who paid Marisol Quenby more than once.
+F|Marisol Quenby paid $1,500.00 to Evander Stroud before any money had come in from Curtis Wexmoor.
+T|Curtis Wexmoor paid $950.00 on September 10, 2024 and another $225.00 on October 9, 2024, which makes $1,175.00 in total.
+U|Evander Stroud is a cousin of Marisol Quenby and lives at the same address.
+T|On September 24, 2024, Noelle Brackett sent $1,450.00, and less than one hour later $1,400.00 was transferred to Calder Valley Bank.
+F|The $1,450.00 that Marisol Quenby received on September 24, 2024 was sent by Rosalind Thackeray.
+T|The notes on the payments from Noelle Brackett, Rosalind Thackeray and Ines Corwen all mention unit 4B.
+U|Priya Dallimore reported the payment of $1,100.00 made on September 10, 2024 to the police as fraud.
+T|The largest incoming payment was $1,600.00, which Rosalind Thackeray sent on October 1, 2024.
+F|None of the incoming payments was smaller than $850.00.
+T|Incoming payments fell from $7,150.00 in September 2024 to $4,425.00 in October 2024.
+F|Before fees, the completed transfers to Calder Valley Bank came to $6,050.00.
+U|Marisol Quenby told the app's support team that the incoming payments were rent collected on behalf of a landlord.
+T|Ines Corwen sent $1,350.00 on October 15, 2024, and on the next day Marisol Quenby paid $1,300.00 to Evander Stroud.
+F|The $650.00 sent to Calder Valley Bank on October 18, 2024 went by instant transfer.
+T|A payment of $65.00 with the note "nails" was made to Bluebell Nail Studio on September 20, 2024.
+F|The four payments to Evander Stroud averaged $1,812.50.
+T|All four payments to Evander Stroud were made before 10:00 a.m.
+U|The $4,550.00 that reached Calder Valley Bank in completed transfers was afterwards withdrawn in cash at a casino.
+F|The payment from Gareth Pinnock carried the note "first month".
+T|On average, the incoming payments were worth about $1,052 each.
+U|Marisol Quenby verified the app account with a Nevada driver's license.
+F|Marisol Quenby sent more money to Calder Valley Bank than to Evander Stroud.
+T|The most recent transaction in the export is a standard transfer of $650.00 to Calder Valley Bank on October 18, 2024, for which no fee was charged.
+F|Nobody paid Marisol Quenby more than once.
+U|Marisol Quenby controls a second payment app account in another name, which took in roughly $3,000.00 in September 2024.

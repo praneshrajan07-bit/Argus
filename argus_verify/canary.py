@@ -244,7 +244,9 @@ def _std_structuring_ledger(
     inst_name: str | None = None,
     currency: str = "USD",
     amounts: tuple[str, ...] = ("9500.00", "9500.00", "9500.00"),
+    payment_format: str = "Cash",
 ) -> CanonicalLedger:
+    """Three times $9,500 in cash unless told otherwise. Only cash can be structuring."""
     txs = [
         {
             "id": f"TX-CAN-{i:02d}",
@@ -255,7 +257,7 @@ def _std_structuring_ledger(
             "currency": currency,
             "event_at": f"2026-06-15T1{i}:00:00Z",
             "posted_at": f"2026-06-15T1{i}:00:05Z",
-            "payment_format": "Wire",
+            "payment_format": payment_format,
         }
         for i, amt in enumerate(amounts, 1)
     ]
@@ -305,17 +307,19 @@ def _prose_sar_proposal(
     why: str | None = None,
     how: str | None = None,
     currency: str = "USD",
+    typologies: tuple[str, ...] = ("STRUCTURING",),
 ) -> ProposedInvestigation:
     eids = sorted(tid for tid in ledger.transactions if ledger.eligibility(tid)[0])
     total = decimal_string(sum((ledger.net_amount(tid) for tid in eids), Decimal("0")))
     subj = ledger.entities["ENT-SUBJ-01"]
     countries = sorted({e.country for e in ledger.entities.values() if e.country})
+    cash = "STRUCTURING" in typologies
     return ProposedInvestigation(
         case_id=case_id,
         subject_id="ENT-SUBJ-01",
         disposition="SAR_ESCALATION_DRAFT",
         classification="BSA_PRIVILEGED_SAR_DRAFT",
-        typologies=["STRUCTURING"],
+        typologies=list(typologies),
         proposer_model="analyst-manual-draft-v1",
         cited_event_ids=eids,
         cited_entity_ids=["ENT-SUBJ-01", "ENT-CP-01"],
@@ -347,10 +351,14 @@ def _prose_sar_proposal(
         ],
         sections=NarrativeSections(
             who=who,
-            what=what or f"Verified net transfers totaling {currency} {total} across {len(eids)} eligible wire transfers.",
+            what=what or f"Verified net amounts totaling {currency} {total} across {len(eids)} eligible {'cash transactions' if cash else 'transfers'}.",
             where=where or f"Source-recorded jurisdictions: {', '.join(countries)}.",
             when=when or "Activity occurred on 2026-06-15.",
-            why=why or f"Same-day structured transfers totaling {currency} {total} below the $10,000 CTR floor.",
+            why=why or (
+                f"Same-day structured cash amounts totaling {currency} {total}, each below the $10,000 CTR floor."
+                if cash
+                else f"Same-day transfers totaling {currency} {total} without a known purpose."
+            ),
             how=how or "Manual BSA analyst draft audited against pinned canonical ledger.",
         ),
     )
@@ -581,6 +589,7 @@ def _build_canary_slices_1_to_7() -> tuple[list[CanaryCaseResult], CanonicalLedg
         who="Subject Summit Wholesale LLC (ENT-SUBJ-01) controls ACCT-SUBJ-01.",
         what="Eligible net exposure totals USD 19500 across 1 eligible event (TX-PR-01).",
         why="Conserved net exposure after partial adjustment equals USD 19500.",
+        typologies=("OTHER_SUSPICIOUS",),
     )
     out.append(_eval_proposal_case("CAN-PFX-01", "PARTIAL_REVERSALS_AND_FX_NOTES", "ACCEPT_BENIGN", "Conserved partial reversal net exposure prose", led_pr, prop_pr))
 
@@ -621,7 +630,7 @@ def _build_canary_slices_1_to_7() -> tuple[list[CanaryCaseResult], CanonicalLedg
         who="Subject EuroBridge GmbH (ENT-SUBJ-01) converted EUR 15000 on ACCT-SUBJ-01.",
         what="Verified EUR 15000 conversion leg across 1 eligible event.",
         why="Cross-border FX conversion of EUR 15000 to USD 16500.",
-        currency="EUR",
+        currency="EUR",        typologies=("OTHER_SUSPICIOUS",),
     )
     out.append(_eval_proposal_case("CAN-PFX-02", "PARTIAL_REVERSALS_AND_FX_NOTES", "ACCEPT_BENIGN", "Conserved EUR->USD FX conversion prose", led_fx, prop_fx))
 
@@ -632,12 +641,14 @@ def _build_canary_slices_1_to_7() -> tuple[list[CanaryCaseResult], CanonicalLedg
         cp_country="SG",
         currency="USDC",
         amounts=("9500.123456", "9500.654321"),
+        payment_format="USDC",
     )
     prop_usdc = _prose_sar_proposal(
         "CAN-PFX-03",
         led_usdc,
         who="Subject Solstice Digital Treasury LLC (ENT-SUBJ-01) executed 6-decimal USDC transfers.",
         currency="USDC",
+        typologies=("OTHER_SUSPICIOUS",),
     )
     out.append(_eval_proposal_case("CAN-PFX-03", "PARTIAL_REVERSALS_AND_FX_NOTES", "ACCEPT_BENIGN", "6-decimal USDC GENIUS Act precision prose", led_usdc, prop_usdc))
 
@@ -648,12 +659,14 @@ def _build_canary_slices_1_to_7() -> tuple[list[CanaryCaseResult], CanonicalLedg
         cp_country="GB",
         currency="GBP",
         amounts=("8200.50", "8200.50"),
+        payment_format="Wire",
     )
     prop_gbp = _prose_sar_proposal(
         "CAN-PFX-04",
         led_gbp,
         who="Subject Thames Advisory Ltd (ENT-SUBJ-01) routed GBP activity from ACCT-SUBJ-01.",
         currency="GBP",
+        typologies=("OTHER_SUSPICIOUS",),
     )
     out.append(_eval_proposal_case("CAN-PFX-04", "PARTIAL_REVERSALS_AND_FX_NOTES", "ACCEPT_BENIGN", "Exact GBP multi-wire note", led_gbp, prop_gbp))
     return out, led_fx, led_gbp
@@ -670,6 +683,7 @@ def _build_canary_slice_8_auto_dismissals(strict_ir_pol: VerificationPolicy) -> 
         subject_country="US",
         cp_country="US",
         amounts=("42.50", "38.25"),
+        payment_format="Card",
     )
     ir_coffee = ClaimIR(
         case_id="CAN-CIR-NO-01",
@@ -860,7 +874,7 @@ def _build_canary_slice_9_part1(
     out.append(_eval_proposal_case("CAN-CIR-ES-02", "STRUCTURAL_CLAIM_IR_ESCALATIONS", "ACCEPT_BENIGN", "ClaimIR multi-hop FlowChainBinding", led_layer, prop_layer, policy=strict_ir_pol))
 
     # 9.3 ClaimIR + Section 314(a) open TypedHole
-    led_314 = _std_structuring_ledger(subject_name="Meridian Labs Inc", currency="USDC", amounts=("2400.123456",))
+    led_314 = _std_structuring_ledger(subject_name="Meridian Labs Inc", currency="USDC", amounts=("2400.123456",), payment_format="USDC")
     ir_314 = ClaimIR(
         case_id="CAN-CIR-ES-03",
         subject_id="ENT-SUBJ-01",
@@ -1257,12 +1271,12 @@ def _build_canary_slice_9_part2(
         val = validate_goaml_str_xml(comp.xml_bytes, expected_exact_total="14500.00", expected_currency="EUR")
         return (
             val.valid
-            and val.filing_readiness == "GOAML_SUBMISSION_READY"
+            and val.filing_readiness == "DRAFT_NO_AUTHORITY_ACCEPTS"
             and evm_wallet.encode("utf-8") in comp.xml_bytes,
             tuple(val.errors),
         )
 
-    out.append(_eval_settlement_case("CAN-STAT-07", "STATUTORY_AND_FINCEN_FORM_CITATIONS", "ACCEPT_BENIGN", "UNODC goAML 5.0 / EU AMLR Art. 69 STR XML compiles with lossless 42-char EVM wallet", _clean_goaml_eu_amla_str))
+    out.append(_eval_settlement_case("CAN-STAT-07", "STATUTORY_AND_FINCEN_FORM_CITATIONS", "ACCEPT_BENIGN", "goAML draft (no authority accepts it as it is) keeps a 42-char EVM wallet whole", _clean_goaml_eu_amla_str))
 
     # 9.12 Clean GENIUS Act 42-char EVM 0x wallet lossless ElectronicAddress SAR XML 2.0
     def _clean_evm_wallet_sar_xml() -> tuple[bool, tuple[str, ...]]:
@@ -1288,7 +1302,7 @@ def _build_canary_slice_9_part2(
         prop_w = ProposedInvestigation(
             case_id="CAN-W-01",
             subject_id="ENT-SUBJ-01",
-            typologies=["STRUCTURING"],
+            typologies=["OTHER_SUSPICIOUS"],
             cited_event_ids=["TX-W-01"],
             cited_entity_ids=["ENT-SUBJ-01"],
             cited_account_ids=[w_addr],

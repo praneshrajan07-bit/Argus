@@ -36,6 +36,13 @@ SIDECAR_STRICT_CSP: str = (
     "trusted-types 'none'"
 )
 
+# The public page checks a report inside the browser tab. Its engine is compiled code, which needs 'wasm-unsafe-eval'; that
+# allows WebAssembly and no script made from text ('unsafe-eval' stays banned). One named policy may create script addresses,
+# and it accepts this site's own two and no other. Only that page has these rules.
+PUBLIC_PAGE_CSP: str = SIDECAR_STRICT_CSP.replace("script-src 'self'; ", "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; ").replace("trusted-types 'none'", "trusted-types argus-engine")
+# The engine's own thread: it has no page, runs this site's scripts and compiled code, and may ask nobody else for anything.
+ENGINE_CSP: str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'"
+
 # Per W3C CSP Level 3 §6.2, `frame-ancestors` is only enforced via HTTP response headers
 # (delivered by `server.py` and `staticwebapp.config.json`), so `<meta>` omits `frame-ancestors`.
 HTML_META_CSP: str = (

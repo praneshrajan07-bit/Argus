@@ -4,14 +4,14 @@ Executes the live compositional verification kernel end-to-end with zero API key
 zero pre-generated PEM keyfiles, and zero config files:
   1. pi_INTAKE: Ingests a live flat Unit21 TMS CSV export via auto-detection and binds a
                 cryptographically signed `IntakeMappingCertificate` (`argus.intake.mapping.sig.v1`).
-  2. pi_SETTLE: Catches a live dropped ISO 20022 `camt.053` / Fedwire `IMAD` ETL gap,
+  2. pi_SETTLE: Catches a cash deposit that is on the bank statement (`camt.053`) but missing in the export,
                 then proves clean 4-way settlement conservation & binds a signed
                 `SettlementAnchorCertificate` into `CanonicalLedger`.
-  3. pi_SQL  : Catches a live `LIMIT 2` SQL truncation hiding 3 x $9,500.00 structuring
-               wires ($28,500.00 omitted) on an in-memory read-only SQLite warehouse, then
+  3. pi_SQL  : Catches a live `LIMIT 2` SQL truncation hiding three cash deposits of $9,500.00
+               ($28,500.00 omitted) on an in-memory read-only SQLite warehouse, then
                binds the verified untruncated SQLCompletenessCertificate into CanonicalLedger.
-  4. pi_Z3 + : Catches BOTH a false `AUTO_DISPOSITION_NO_SAR` dismissal on $9,500 x 3
-     pi_IR     structuring AND an ungrounded $5.00 coffee `SAR_ESCALATION_DRAFT`
+  4. pi_Z3 + : Catches BOTH a false `AUTO_DISPOSITION_NO_SAR` dismissal of three cash deposits
+     pi_IR     just under $10,000 AND an ungrounded $5.00 coffee `SAR_ESCALATION_DRAFT`
                (`UNGROUNDED_DEFENSIVE_SAR`), proves an unresolved `TypedHole` ([MLRO])
                blocks auto-dismissal (`UNRESOLVED_TYPED_HOLE_BLOCKS_AUTO_DISMISSAL`),
                and verifies a ClaimIR-grounded SAR draft with independent-MLRO TypedHole.
@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from ._version import __version__
 from .adapters.iso20022 import parse_iso20022_camt053
 from .adapters.tms_intake import ingest_external_tms_export
 from .bundle import compile_signed_bundle, sign_approval_envelope, verify_bundle_zip, write_bundle_zip
@@ -46,17 +47,24 @@ from .claim_ir import (
     compile_claim_ir_to_proposal,
 )
 from .crypto import Ed25519Signer
-from .fincen_xml import FilingInstitutionConfig
+from .fincen_xml import FilingInstitutionConfig, sample_filing_details
 from .ledger import CanonicalLedger
 from .policy import (
     evaluate_policy_pack_exact,
     extract_subject_policy_metrics,
     us_bsa_institutional_policy_pack,
 )
-from .settlement_anchor import FedwireSequenceWindow, prove_upstream_settlement_completeness
+from .settlement_anchor import prove_upstream_settlement_completeness
 from .smt_policy import is_smt_available
 from .sql_proof import audit_sql_query, load_csv_tables_to_readonly_sqlite
 from .transparency import TransparencyLog
+from .ui.demo_seeds import (
+    DEMO_SUBJECT,
+    DEMO_WIRES,
+    demo_camt053_xml,
+    demo_transactions,
+    demo_warehouse_csv,
+)
 from .verifier import VerificationPolicy, verify_investigation
 
 
@@ -104,31 +112,31 @@ class DemoReport:
         cose = self.cose_stage
         queue = self.queue_stage
         lines = [
-            f"argus-verify v2.8 Live 7-Morphism Proof Chain ({self.elapsed_ms:.0f} ms | 0 API keys | engine={self.policy_engine})",
+            f"argus-verify {__version__} Live 7-Morphism Proof Chain ({self.elapsed_ms:.0f} ms | 0 API keys | engine={self.policy_engine})",
             "-" * 88,
             (
                 f"[1/6] pi_INTAKE: VERIFIED auto-detected {intake.get('vendor', 'Unit21')} TMS CSV "
-                f"({intake.get('emitted_transactions', 5)} wires, ${intake.get('volume_usd', '29500')} USD, "
+                f"({intake.get('emitted_transactions', 5)} transactions, ${intake.get('volume_usd', '29500')} USD, "
                 f"signed cert={str(intake.get('certificate_digest', ''))[:16]}...)"
             ),
             (
-                f"[2/6] pi_SETTLE: CAUGHT dropped upstream wire / Fedwire IMAD gap "
+                f"[2/6] pi_SETTLE: CAUGHT a deposit on the bank statement that the export lost "
                 f"(codes={settle.get('etl_drop_violation_codes', [])})"
             ),
             (
-                f"                 VERIFIED camt.053 OPBD+CRDT-DBIT=CLBD + Fedwire IMAD 000001..000005 "
+                f"                 VERIFIED camt.053 OPBD+CRDT-DBIT=CLBD + Fedwire IMAD 000001..000002 "
                 f"(anchor={str(settle.get('anchor_digest', ''))[:16]}...)"
             ),
             (
                 f"[3/6] pi_SQL   : CAUGHT LIMIT 2 truncation -> omitted {sql['omitted_rows']} rows "
-                f"(${sql['omitted_usd']} USD structuring hidden; codes={sql['limit_violation_codes']})"
+                f"(${sql['omitted_usd']} USD in cash hidden; codes={sql['limit_violation_codes']})"
             ),
             (
                 f"                 VERIFIED untruncated SQL -> CanonicalLedger parity "
                 f"(cert={sql['certificate_digest'][:16]}...)"
             ),
             (
-                f"[4/6] pi_Z3+IR : CAUGHT false NO_SAR on $9,500 x 3 structuring "
+                f"[4/6] pi_Z3+IR : CAUGHT false NO_SAR on three cash deposits of $9,500 "
                 f"(codes={z3ir['false_dismissal_codes']}; MUS={z3ir['smt_unsat_core'] or ['EXACT_LATTICE']})"
             ),
             (
@@ -141,7 +149,7 @@ class DemoReport:
             ),
             (
                 f"                 VERIFIED ClaimIR-grounded SAR draft "
-                f"(${z3ir['claim_ir_verified_usd']} USD across 5 eligible wires)"
+                f"(${z3ir['claim_ir_verified_usd']} USD across 5 transactions)"
             ),
             (
                 f"[5/6] pi_COSE  : SEALED deterministic .zip (sha256={cose['zip_deterministic_sha256'][:16]}..., "
@@ -172,112 +180,23 @@ class DemoReport:
 
 
 def _demo_unit21_csv() -> bytes:
-    rows = [
-        (
-            "txn_id,txn_amount,currency_code,txn_timestamp,posted_timestamp,"
-            "sender_account_id,receiver_account_id,sender_entity_id,sender_name,"
-            "sender_entity_type,sender_country,receiver_entity_id,receiver_name,"
-            "receiver_entity_type,receiver_country,payment_rail,status"
-        ),
-        (
-            "TX-DEMO-01,400.00,USD,2026-06-15T09:00:00Z,2026-06-15T09:00:05Z,"
-            "ACCT-SMURF-01,ACCT-OFFSHORE-01,ENT-APEX-TRADING,Apex Trading LLC,"
-            "BUSINESS,US,ENT-OFFSHORE-SHELL,Offshore Clearing Ltd,BUSINESS,KY,Wire,POSTED"
-        ),
-        (
-            "TX-DEMO-02,600.00,USD,2026-06-15T09:30:00Z,2026-06-15T09:30:05Z,"
-            "ACCT-SMURF-01,ACCT-OFFSHORE-01,ENT-APEX-TRADING,Apex Trading LLC,"
-            "BUSINESS,US,ENT-OFFSHORE-SHELL,Offshore Clearing Ltd,BUSINESS,KY,Wire,POSTED"
-        ),
-        (
-            "TX-DEMO-03,9500.00,USD,2026-06-15T10:00:00Z,2026-06-15T10:00:05Z,"
-            "ACCT-SMURF-01,ACCT-OFFSHORE-01,ENT-APEX-TRADING,Apex Trading LLC,"
-            "BUSINESS,US,ENT-OFFSHORE-SHELL,Offshore Clearing Ltd,BUSINESS,KY,Wire,POSTED"
-        ),
-        (
-            "TX-DEMO-04,9500.00,USD,2026-06-15T11:00:00Z,2026-06-15T11:00:05Z,"
-            "ACCT-SMURF-01,ACCT-OFFSHORE-01,ENT-APEX-TRADING,Apex Trading LLC,"
-            "BUSINESS,US,ENT-OFFSHORE-SHELL,Offshore Clearing Ltd,BUSINESS,KY,Wire,POSTED"
-        ),
-        (
-            "TX-DEMO-05,9500.00,USD,2026-06-15T12:00:00Z,2026-06-15T12:00:05Z,"
-            "ACCT-SMURF-01,ACCT-OFFSHORE-01,ENT-APEX-TRADING,Apex Trading LLC,"
-            "BUSINESS,US,ENT-OFFSHORE-SHELL,Offshore Clearing Ltd,BUSINESS,KY,Wire,POSTED"
-        ),
-    ]
+    """The sample case as an alert system exports it. A cash deposit has no sender."""
+    columns = (
+        "txn_id,txn_amount,currency_code,txn_timestamp,posted_timestamp,sender_account_id,receiver_account_id,"
+        "sender_entity_id,sender_name,sender_entity_type,sender_country,receiver_entity_id,receiver_name,"
+        "receiver_entity_type,receiver_country,payment_rail,status"
+    )
+    apex = f"{DEMO_SUBJECT},Apex Trading LLC,BUSINESS,US"
+    offshore = "ENT-OFFSHORE-SHELL,Offshore Clearing Ltd,BUSINESS,KY"
+    rows = [columns]
+    for tx in demo_transactions():
+        cash = tx["payment_format"] == "Cash"
+        parties = f",,,,{apex}" if cash else f"{apex},{offshore}"
+        rows.append(
+            f"{tx['id']},{tx['amount']},USD,{tx['event_at']},{tx['posted_at']},"
+            f"{tx['source_account_id'] or ''},{tx['target_account_id']},{parties},{tx['payment_format']},POSTED"
+        )
     return ("\n".join(rows) + "\n").encode("utf-8")
-
-
-def _demo_transactions_csv() -> bytes:
-    rows = [
-        "id,source_account_id,target_account_id,amount,currency,event_at,posted_at",
-        "TX-DEMO-01,ACCT-SMURF-01,ACCT-OFFSHORE-01,400.00,USD,2026-06-15T09:00:00Z,2026-06-15T09:00:05Z",
-        "TX-DEMO-02,ACCT-SMURF-01,ACCT-OFFSHORE-01,600.00,USD,2026-06-15T09:30:00Z,2026-06-15T09:30:05Z",
-        "TX-DEMO-03,ACCT-SMURF-01,ACCT-OFFSHORE-01,9500.00,USD,2026-06-15T10:00:00Z,2026-06-15T10:00:05Z",
-        "TX-DEMO-04,ACCT-SMURF-01,ACCT-OFFSHORE-01,9500.00,USD,2026-06-15T11:00:00Z,2026-06-15T11:00:05Z",
-        "TX-DEMO-05,ACCT-SMURF-01,ACCT-OFFSHORE-01,9500.00,USD,2026-06-15T12:00:00Z,2026-06-15T12:00:05Z",
-    ]
-    return ("\n".join(rows) + "\n").encode("utf-8")
-
-
-def _demo_tx_dicts() -> list[dict[str, Any]]:
-    return [
-        {
-            "id": "TX-DEMO-01",
-            "event_type": "TRANSFER",
-            "source_account_id": "ACCT-SMURF-01",
-            "target_account_id": "ACCT-OFFSHORE-01",
-            "amount": "400.00",
-            "currency": "USD",
-            "event_at": "2026-06-15T09:00:00Z",
-            "posted_at": "2026-06-15T09:00:05Z",
-            "payment_format": "Wire",
-        },
-        {
-            "id": "TX-DEMO-02",
-            "event_type": "TRANSFER",
-            "source_account_id": "ACCT-SMURF-01",
-            "target_account_id": "ACCT-OFFSHORE-01",
-            "amount": "600.00",
-            "currency": "USD",
-            "event_at": "2026-06-15T09:30:00Z",
-            "posted_at": "2026-06-15T09:30:05Z",
-            "payment_format": "Wire",
-        },
-        {
-            "id": "TX-DEMO-03",
-            "event_type": "TRANSFER",
-            "source_account_id": "ACCT-SMURF-01",
-            "target_account_id": "ACCT-OFFSHORE-01",
-            "amount": "9500.00",
-            "currency": "USD",
-            "event_at": "2026-06-15T10:00:00Z",
-            "posted_at": "2026-06-15T10:00:05Z",
-            "payment_format": "Wire",
-        },
-        {
-            "id": "TX-DEMO-04",
-            "event_type": "TRANSFER",
-            "source_account_id": "ACCT-SMURF-01",
-            "target_account_id": "ACCT-OFFSHORE-01",
-            "amount": "9500.00",
-            "currency": "USD",
-            "event_at": "2026-06-15T11:00:00Z",
-            "posted_at": "2026-06-15T11:00:05Z",
-            "payment_format": "Wire",
-        },
-        {
-            "id": "TX-DEMO-05",
-            "event_type": "TRANSFER",
-            "source_account_id": "ACCT-SMURF-01",
-            "target_account_id": "ACCT-OFFSHORE-01",
-            "amount": "9500.00",
-            "currency": "USD",
-            "event_at": "2026-06-15T12:00:00Z",
-            "posted_at": "2026-06-15T12:00:05Z",
-            "payment_format": "Wire",
-        },
-    ]
 
 
 def _build_demo_claim_ir(
@@ -317,32 +236,6 @@ def _build_demo_claim_ir(
         typed_holes=typed_holes,
         methodology_note=methodology_note,
     )
-
-
-def _demo_camt053_xml() -> bytes:
-    entries = "".join(
-        f'<Ntry><Amt Ccy="USD">{amt}</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>'
-        f"<BookgDt><Dt>2026-06-15</Dt></BookgDt>"
-        f"<NtryDtls><TxDtls><Refs><TxId>{tx_id}</TxId><ClrSysRef>{imad}</ClrSysRef></Refs></TxDtls></NtryDtls>"
-        f"</Ntry>"
-        for tx_id, amt, imad in (
-            ("TX-DEMO-01", "400.00", "20260615B1Q8011C000001"),
-            ("TX-DEMO-02", "600.00", "20260615B1Q8011C000002"),
-            ("TX-DEMO-03", "9500.00", "20260615B1Q8011C000003"),
-            ("TX-DEMO-04", "9500.00", "20260615B1Q8011C000004"),
-            ("TX-DEMO-05", "9500.00", "20260615B1Q8011C000005"),
-        )
-    )
-    return (
-        '<?xml version="1.0" encoding="UTF-8"?>'
-        '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08"><BkToCstmrStmt>'
-        "<GrpHdr><MsgId>STMT-DEMO-20260615</MsgId><CreDtTm>2026-06-15T18:00:00Z</CreDtTm></GrpHdr>"
-        "<Stmt><Id>STMT-DEMO-01</Id><CreDtTm>2026-06-15T18:00:00Z</CreDtTm>"
-        "<Acct><Id><Othr><Id>ACCT-SMURF-01</Id></Othr></Id><Ccy>USD</Ccy></Acct>"
-        '<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="USD">50000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>'
-        '<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="USD">20500.00</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>'
-        f"{entries}</Stmt></BkToCstmrStmt></Document>"
-    ).encode()
 
 
 def run_demo(
@@ -405,14 +298,8 @@ def run_demo(
             "valid_from": "2025-01-01T00:00:00Z",
         },
     ]
-    demo_txs = _demo_tx_dicts()
-    demo_camt = parse_iso20022_camt053(_demo_camt053_xml(), filename="demo_camt053.xml")
-    demo_fw_window = FedwireSequenceWindow(
-        cycle_date_yyyymmdd="20260615",
-        endpoint_id="B1Q8011C",
-        start_seq=1,
-        end_seq=5,
-    )
+    demo_txs = demo_transactions()
+    demo_camt = parse_iso20022_camt053(demo_camt053_xml(), filename="demo_camt053.xml")
 
     # ── Stage 0 + 1: pi_SETTLE & pi_SQL (Live ETL Drop + LIMIT 2 Truncation + Verified Ledger Parity) ─
     dropped_txs = demo_txs[:-1] if inject_etl_drop else demo_txs
@@ -426,7 +313,7 @@ def run_demo(
     dropped_settle_cert = prove_upstream_settlement_completeness(
         dropped_ledger,
         camt053_statements=(demo_camt,),
-        fedwire_expected_windows=(demo_fw_window,),
+        fedwire_expected_windows=(DEMO_WIRES,),
         require_no_unanchored_ledger_rows=True,
         signer=settlement_signer,
     )
@@ -437,7 +324,7 @@ def run_demo(
             f"status={dropped_settle_cert.status}, codes={dropped_settle_codes}"
         )
 
-    conn = load_csv_tables_to_readonly_sqlite({"transactions": _demo_transactions_csv()})
+    conn = load_csv_tables_to_readonly_sqlite({"transactions": demo_warehouse_csv()})
     try:
         trunc_sql = trunc_sql_override or (
             "SELECT id, source_account_id, target_account_id, amount, currency, event_at, posted_at "
@@ -480,7 +367,7 @@ def run_demo(
         clean_settle_cert = prove_upstream_settlement_completeness(
             structuring_ledger,
             camt053_statements=(demo_camt,),
-            fedwire_expected_windows=(demo_fw_window,),
+            fedwire_expected_windows=(DEMO_WIRES,),
             warehouse_conn=conn,
             require_no_unanchored_ledger_rows=True,
             signer=settlement_signer,
@@ -506,13 +393,13 @@ def run_demo(
 
     all_demo_eids = ["TX-DEMO-01", "TX-DEMO-02", "TX-DEMO-03", "TX-DEMO-04", "TX-DEMO-05"]
 
-    # 2A. Untrusted agent falsely dismisses $9,500 x 3 structuring as AUTO_DISPOSITION_NO_SAR
+    # 2A. Untrusted agent falsely dismisses three cash deposits of $9,500 as AUTO_DISPOSITION_NO_SAR
     false_dismiss_ir = _build_demo_claim_ir(
         case_id="CASE-DEMO-STRUCT-01",
         subject_id="ENT-APEX-TRADING",
         account_id="ACCT-SMURF-01",
         event_ids=all_demo_eids,
-        methodology_note="Untrusted auto-triage review attempting No-SAR dismissal over five wires.",
+        methodology_note="Untrusted auto-triage review attempting No-SAR dismissal over all five transactions.",
     )
     false_dismiss_prop, _ = compile_claim_ir_to_proposal(
         false_dismiss_ir,
@@ -528,14 +415,14 @@ def run_demo(
     expected_fd_code = "SMT_POLICY_VIOLATION" if smt_enabled else "COUNTERFACTUAL_FALSE_DISMISSAL"
     if false_dismiss_res.passed or expected_fd_code not in fd_codes:
         raise DemoIntegrityError(
-            f"Live pi_Z3 failed to catch false NO_SAR dismissal on $9,500 x 3 structuring: codes={fd_codes}"
+            f"Live pi_Z3 failed to catch false NO_SAR dismissal on three cash deposits of $9,500: codes={fd_codes}"
         )
 
     if not smt_enabled:
         exact_snaps = extract_subject_policy_metrics(false_dismiss_prop, structuring_ledger, pack)
         exact_eval = evaluate_policy_pack_exact(pack, exact_snaps)
         if not exact_eval.escalation_required:
-            raise DemoIntegrityError("Core 4-dep exact policy evaluator failed to flag $9,500 x 3 structuring")
+            raise DemoIntegrityError("Core 4-dep exact policy evaluator failed to flag three cash deposits of $9,500")
 
     # 2B. Untrusted agent tries to escalate a benign $5.00 coffee purchase as SAR_ESCALATION_DRAFT
     coffee_ledger = CanonicalLedger.build(
@@ -639,20 +526,18 @@ def run_demo(
     resolved_mlro_hole = TypedHole(
         hole_id="HOLE-DEMO-MLRO-01",
         hole_kind="QUALITATIVE_SUSPICION_OVERRIDE",
-        summary="Assessment of intentional sub-CTR wire fragmentation pattern under 31 U.S.C. 5324.",
+        summary="Were the three cash deposits split on purpose to stay under the $10,000 report (31 U.S.C. 5324)?",
         required_approver_role="MLRO",
         statutory_basis="31 U.S.C. 5324 / 31 CFR 1020.320(a)(2)",
         resolved_by="mlro-independent-demo",
-        resolution_rationale="Independent MLRO confirmed no commercial invoice basis for split same-day wires.",
+        resolution_rationale="Independent reviewer found no business reason for three cash deposits at three branches on one day.",
     )
     clean_ir = _build_demo_claim_ir(
         case_id="CASE-DEMO-STRUCT-01",
         subject_id="ENT-APEX-TRADING",
         account_id="ACCT-SMURF-01",
         event_ids=all_demo_eids,
-        methodology_note=(
-            "Deterministic ClaimIR escalation of sub-CTR structuring wires under 31 U.S.C. 5324."
-        ),
+        methodology_note="Compiled from typed bindings over the pinned ledger.",
         typed_holes=(resolved_mlro_hole,),
     )
     clean_sar_prop, _ = compile_claim_ir_to_proposal(
@@ -921,7 +806,7 @@ def materialize_starter_workspace(out_dir: Path) -> dict[str, Any]:
     root = Path(out_dir)
     root.mkdir(parents=True, exist_ok=True)
 
-    # 1. Realistic Unit21 TMS export (5 wires totaling $29,500 USD)
+    # 1. An alert export in Unit21's format: two wires and three cash deposits, together $29,500
     unit21_bytes = _demo_unit21_csv()
     _write_lf(root / "unit21_alert.csv", unit21_bytes.decode("utf-8"))
 
@@ -935,7 +820,7 @@ def materialize_starter_workspace(out_dir: Path) -> dict[str, Any]:
         "  - rule_id: BSA-FLOOR-STRUCTURING",
         "    effect: STATUTORY_FLOOR",
         '    citation: "31 U.S.C. 5324 / 31 CFR 1020.320"',
-        '    description: "Mandatory escalation on >= 3 sub-CTR wires ($8k-$10k) within 48h"',
+        '    description: "3 or more cash transactions of $9,000 to $9,999.99 within 48h go to a person"',
         '    condition: "rolling_48h_structuring_count >= 3"',
         "  - rule_id: BSA-ESC-HIGH-VOLUME-WIRE",
         "    effect: MANDATORY_ESCALATE",
@@ -976,23 +861,16 @@ def materialize_starter_workspace(out_dir: Path) -> dict[str, Any]:
                     "claim_id": "CLM-OWN-1",
                 }
             ],
-            "methodology_note": "Deterministic ClaimIR structuring proof over Unit21 wire export.",
+            "methodology_note": "Compiled from typed bindings over the pinned export.",
         },
     }
     _write_lf(root / "claim_ir.json", json.dumps(claim_ir_doc, indent=2) + "\n")
 
-    # 4. E-Filing-ready FilingInstitutionConfig JSON (non-placeholder 9-digit TINs)
-    filing_cfg_doc: dict[str, Any] = {
-        "transmitter_name": "Pacific Meridian Bank N.A.",
-        "transmitter_tin": "123456789",
-        "transmitter_contact_name": "BSA Compliance Officer",
-        "filing_institution_name": "Pacific Meridian Bank N.A.",
-        "filing_institution_tin": "123456789",
-        "activity_institution_name": "Pacific Meridian Bank Main Branch",
-    }
+    # 4. What the bank has to state for a SAR filing, about itself and about the subject
+    filing_cfg_doc = sample_filing_details("Pacific Meridian Bank N.A.", "ENT-APEX-TRADING")
     _write_lf(root / "filing_institution.json", json.dumps(filing_cfg_doc, indent=2) + "\n")
 
-    # 4b. Submission-ready UNODC goAML 5.0 / EU AMLR Art. 69 reporting entity config JSON
+    # 4b. The bank's details for the goAML draft (no authority accepts that file as it is)
     goaml_cfg_doc: dict[str, Any] = {
         "rentity_id": "DE-FIU-49201",
         "rentity_branch": "FRANKFURT_MAIN",
@@ -1008,7 +886,7 @@ def materialize_starter_workspace(out_dir: Path) -> dict[str, Any]:
     _write_lf(root / "goaml_entity.json", json.dumps(goaml_cfg_doc, indent=2) + "\n")
 
     # 5. Conserved ISO 20022 camt.053 bank statement XML
-    _write_lf(root / "camt053.xml", _demo_camt053_xml().decode("utf-8"))
+    _write_lf(root / "camt053.xml", demo_camt053_xml().decode("utf-8"))
 
     # 6. Live-sealed, MLRO-approved 6-Morphism bundle + PUBLIC keys only (zero private keys on disk)
     compiler_signer = Ed25519Signer.generate()
@@ -1061,7 +939,7 @@ def materialize_starter_workspace(out_dir: Path) -> dict[str, Any]:
         raise DemoIntegrityError(f"Starter workspace self-verification failed: {audit.errors}")
 
     quickstart = "\n".join([
-        "argus-verify v2.9 — 60-Second BYO-Data 7-Morphism Starter Workspace",
+        f"argus-verify {__version__} — 60-Second BYO-Data 7-Morphism Starter Workspace",
         "====================================================================",
         "",
         "1. Dry-run TMS CSV intake conservation (auto-detects Unit21, Sardine, Hummingbird, Actimize, PPSI, Chainalysis, Stripe):",
@@ -1073,20 +951,20 @@ def materialize_starter_workspace(out_dir: Path) -> dict[str, Any]:
         "3. Verify your ClaimIR investigation against the CSV + SOP policy:",
         "   argus verify --ledger unit21_alert.csv --intake-map auto --claim-ir claim_ir.json --policy-pack bank_sop.yaml --format text",
         "",
-        "4. Seal a custom bundle with submission-ready FinCEN metadata (replace --ephemeral-key with --key or --kms-uri in prod):",
+        "4. Seal a custom bundle with your bank's details for the SAR filing (put your own into filing_institution.json; see argus --schema filing; use --key or --kms-uri instead of --ephemeral-key in production):",
         "   argus verify --ledger unit21_alert.csv --intake-map auto --claim-ir claim_ir.json --policy-pack bank_sop.yaml --filing-config filing_institution.json --seal custom.zip --ephemeral-key --format text",
         "",
         "5. Verify the pre-sealed bundle offline & export an air-gapped HTML + CaMeL /md Proof Inspector workpaper:",
         "   argus verify case_sealed.zip --compiler-pub compiler.pub.pem --reviewer-pub mlro.pub.pem --intake-pub compiler.pub.pem --require-approval --export-workpaper ./workpaper --format text",
         "",
-        "6. Extract E-Filing-ready FinCEN SAR XML 2.0 OR transatlantic UNODC goAML 5.0 / EU AMLR Art. 69 STR XML:",
+        "6. Write the FinCEN SAR filing (checked against FinCEN's own schema and written rules), or a goAML draft, which no authority accepts as it is:",
         "   argus verify case_sealed.zip --compiler-pub compiler.pub.pem --reviewer-pub mlro.pub.pem --intake-pub compiler.pub.pem --extract-fincen-xml ./fincen_filing.xml --format text",
         "   argus verify case_sealed.zip --compiler-pub compiler.pub.pem --reviewer-pub mlro.pub.pem --intake-pub compiler.pub.pem --goaml-config goaml_entity.json --extract-goaml-xml ./goaml_str.xml --format text",
         "",
         "7. Export a 31 U.S.C. 5318(g)(2) salt-redacted .zip archive (strips salts.json for external audit/archival):",
         "   argus verify case_sealed.zip --compiler-pub compiler.pub.pem --reviewer-pub mlro.pub.pem --intake-pub compiler.pub.pem --export-redacted-bundle ./case_redacted.zip --format text",
         "",
-        "Tip: Inspect schemas offline anytime with `argus --schema presets | claim-ir | policy | queue | ps01 | goaml | mcp`.",
+        "Tip: Inspect schemas offline anytime with `argus --schema presets | claim-ir | policy | queue | ps01 | goaml | filing | mcp`.",
         "",
     ])
     _write_lf(root / "QUICKSTART.txt", quickstart)

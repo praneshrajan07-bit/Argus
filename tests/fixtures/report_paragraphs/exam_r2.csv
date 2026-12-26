@@ -1,0 +1,32 @@
+Reference,Posted,Type,Memo,Amount,Ending Balance
+700419350,2022-08-01,Mobile Check Deposit,Copperline Fleet Services,3200.00,7618.09
+700420480,2022-08-03,Incoming Wire,From: Marisol Tennant,15000.00,22618.09
+700421623,2022-08-04,Teller Cash Withdrawal,Riverside Branch,-9000.00,13618.09
+700422779,2022-08-05,Teller Cash Withdrawal,Eastgate Branch,-6000.00,7618.09
+700423948,2022-08-09,Debit Card,Sudsy Supply Co,-312.48,7305.61
+700425130,2022-08-12,Incoming Wire,From: Dorian Paxwell,22000.00,29305.61
+700426325,2022-08-15,Teller Cash Withdrawal,Riverside Branch,-9000.00,20305.61
+700427533,2022-08-16,Teller Cash Withdrawal,Riverside Branch,-9500.00,10805.61
+700428754,2022-08-19,Cash Deposit,Eastgate Branch,2000.00,12805.61
+700429988,2022-08-24,Check Paid,Check #2207,-1875.00,10930.61
+700431235,2022-08-30,Transfer Out,To Checking x8802,-3500.00,7430.61
+700432495,2022-09-02,Incoming Wire,From: Marisol Tennant,15000.00,22430.61
+700433768,2022-09-02,Incoming Wire,From: Dorian Paxwell,8000.00,30430.61
+700435054,2022-09-06,Teller Cash Withdrawal,Eastgate Branch,-9500.00,20930.61
+700436353,2022-09-07,Teller Cash Withdrawal,Northfield Branch,-9000.00,11930.61
+700437665,2022-09-12,Debit Card,Sudsy Supply Co,-287.15,11643.46
+700438990,2022-09-14,ATM Withdrawal,1180 Kestrel Rd,-500.00,11143.46
+700440328,2022-09-20,Cash Deposit,Eastgate Branch,2000.00,13143.46
+700441679,2022-09-23,Check Paid,Check #2208,-1875.00,11268.46
+700443043,2022-09-27,Incoming Wire,From: Hollis Carraday,31000.00,42268.46
+700444420,2022-09-28,Teller Cash Withdrawal,Northfield Branch,-8000.00,34268.46
+700445810,2022-09-29,Teller Cash Withdrawal,Riverside Branch,-9500.00,24768.46
+700447213,2022-09-30,Outgoing Wire,To: Larkmoor Holdings LLC,-12000.00,12768.46
+700448629,2022-10-05,Incoming Wire,From: Marisol Tennant,10000.00,22768.46
+700450058,2022-10-06,Teller Cash Withdrawal,Eastgate Branch,-9000.00,13768.46
+700451500,2022-10-11,Debit Card,Palisade Hotel,-1146.20,12622.26
+700452955,2022-10-14,ATM Withdrawal,1180 Kestrel Rd,-500.00,12122.26
+700454423,2022-10-18,Cash Deposit,Northfield Branch,1500.00,13622.26
+700455904,2022-10-21,Check Paid,Check #2209,-1875.00,11747.26
+700457398,2022-10-25,Outgoing Wire,To: Larkmoor Holdings LLC,-7500.00,4247.26
+700458905,2022-10-28,Transfer Out,To Checking x8802,-2250.00,1997.26

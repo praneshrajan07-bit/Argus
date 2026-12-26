@@ -46,7 +46,7 @@ from .completeness import (
     convert_amount_to_usd_exact,
     resolve_subject_accounts,
 )
-from .ledger import CanonicalLedger, TransactionRecord
+from .ledger import CanonicalLedger, TransactionRecord, is_cash
 from .proposer import ProposedInvestigation
 
 POLICY_SCHEMA_VERSION: Literal["argus-policy-v1"] = "argus-policy-v1"
@@ -71,6 +71,7 @@ DECIMAL_METRICS: frozenset[str] = frozenset({
     "total_volume",
     "max_tx_amount",
     "rolling_48h_structuring_volume",
+    "rolling_48h_near_threshold_volume",
     "ubo_aggregated_volume",
     "cash_volume",
     "eft_rail_volume",
@@ -90,6 +91,7 @@ INTEGER_METRICS: frozenset[str] = frozenset({
     "distinct_currencies",
     "unique_counterparties",
     "rolling_48h_structuring_count",
+    "rolling_48h_near_threshold_count",
     "ubo_account_count",
     "layering_max_hops",
     "scatter_gather_branches",
@@ -103,6 +105,7 @@ PolicyMetricName = Literal[
     "total_volume",
     "max_tx_amount",
     "rolling_48h_structuring_volume",
+    "rolling_48h_near_threshold_volume",
     "ubo_aggregated_volume",
     "cash_volume",
     "eft_rail_volume",
@@ -118,6 +121,7 @@ PolicyMetricName = Literal[
     "distinct_currencies",
     "unique_counterparties",
     "rolling_48h_structuring_count",
+    "rolling_48h_near_threshold_count",
     "ubo_account_count",
     "layering_max_hops",
     "scatter_gather_branches",
@@ -1162,12 +1166,7 @@ def _build_snapshot_from_pairs(
     total_vol = exact_sum(amt for _, amt in stxs)
     max_amt = max((amt for _, amt in stxs), default=Decimal("0"))
     ubo_vol = exact_sum(amt for _, amt in utxs)
-    cash_vol = exact_sum(
-        amt
-        for tx, amt in stxs
-        if tx.event_type in ("CASH_DEPOSIT", "CASH_WITHDRAWAL")
-        or (tx.payment_format or "").strip().lower() == "cash"
-    )
+    cash_vol = exact_sum(amt for tx, amt in stxs if is_cash(tx))
     eft_txs = [
         (tx, amt)
         for tx, amt in stxs
@@ -1175,12 +1174,16 @@ def _build_snapshot_from_pairs(
     ]
     eft_vol = exact_sum(amt for _, amt in eft_txs)
 
-    in_sc, in_sv = _rolling_structuring_stats(in_txs, s_min, s_max, pack.structuring_window_seconds)
-    out_sc, out_sv = _rolling_structuring_stats(out_txs, s_min, s_max, pack.structuring_window_seconds)
-    if out_sc > in_sc or (out_sc == in_sc and out_sv > in_sv):
-        struct_cnt, struct_vol = out_sc, out_sv
-    else:
-        struct_cnt, struct_vol = in_sc, in_sv
+    # Structuring is a matter of cash alone. The same amounts sent by wire or ACH are counted apart, as a question.
+    (struct_cnt, struct_vol), (near_cnt, near_vol) = (
+        max(
+            _rolling_structuring_stats(
+                [(tx, amt) for tx, amt in side if is_cash(tx) == cash], s_min, s_max, pack.structuring_window_seconds
+            )
+            for side in (in_txs, out_txs)
+        )
+        for cash in (True, False)
+    )
 
     rapid_out = _rapid_pass_through_outflow(in_txs, out_txs, pack.rapid_pass_through_window_seconds)
     rapid_out = min(rapid_out, total_in, total_out)
@@ -1222,6 +1225,7 @@ def _build_snapshot_from_pairs(
         "total_volume": total_vol,
         "max_tx_amount": max_amt,
         "rolling_48h_structuring_volume": struct_vol,
+        "rolling_48h_near_threshold_volume": near_vol,
         "ubo_aggregated_volume": max(ubo_vol, total_vol),
         "cash_volume": cash_vol,
         "eft_rail_volume": eft_vol,
@@ -1237,6 +1241,7 @@ def _build_snapshot_from_pairs(
         "distinct_currencies": subject_distinct_currencies if stxs else 0,
         "unique_counterparties": len(counterparties),
         "rolling_48h_structuring_count": struct_cnt,
+        "rolling_48h_near_threshold_count": near_cnt,
         "ubo_account_count": len(ubo_accts),
         "layering_max_hops": clamped_layer_hops,
         "scatter_gather_branches": clamped_sg_branches,
@@ -1752,8 +1757,8 @@ def us_bsa_institutional_policy_pack(
         policy_version="2026.04",
         institution_name="ARGUS Tier-1 US BSA Reference Policy",
         description=(
-            "Statutory FinCEN/BSA structuring floor + rapid pass-through layering + "
-            "high-risk corridor escalation + UBO cross-account subset structuring rule."
+            "Statutory FinCEN/BSA structuring floor (cash) + rapid pass-through layering + "
+            "high-risk corridor escalation + amounts split over the accounts of one owner."
         ),
         default_currency="USD",
         structuring_min_amount="9000",
@@ -1773,10 +1778,21 @@ def us_bsa_institutional_policy_pack(
                 rule_id="BSA-FLOOR-STRUCTURING",
                 effect="STATUTORY_FLOOR",
                 citation="31 U.S.C. 5324 / 31 CFR 1020.320",
-                description="Statutory floor: >=3 sub-CTR transfers totaling >=27,000 within 48h cannot be auto-dismissed.",
+                description="Statutory floor: 3 or more cash transactions of $9,000 to $9,999.99 totaling $27,000 or more within 48h cannot be auto-dismissed.",
                 currency="USD",
                 condition=parse_policy_expr(
                     "rolling_48h_structuring_count >= 3 AND rolling_48h_structuring_volume >= 27000"
+                ),
+            ),
+            PolicyRule(
+                rule_id="BSA-REVIEW-TRANSFERS-UNDER-10000",
+                effect="MANDATORY_ESCALATE",
+                citation="Bank policy; no CTR is due for a transfer (31 CFR 1010.311)",
+                description="3 or more transfers of $9,000 to $9,999.99 within 48h, none recorded as cash. Not structuring as recorded, but a person has to look.",
+                currency="USD",
+                condition=parse_policy_expr(
+                    "rolling_48h_near_threshold_count >= 3 AND rolling_48h_near_threshold_volume >= 27000 "
+                    "AND NOT verified_payroll"
                 ),
             ),
             PolicyRule(
@@ -1824,10 +1840,10 @@ def us_bsa_institutional_policy_pack(
         ],
         ubo_subset_rules=[
             UBOSubsetRule(
-                rule_id="BSA-UBO-SPLIT-STRUCTURING",
+                rule_id="BSA-UBO-SPLIT-AMOUNTS",
                 effect="MANDATORY_ESCALATE",
                 citation="31 CFR 1010.230 CDD / UBO Aggregation",
-                description="Cross-account UBO split structuring: >=3 transfers in [3000, 9999.99] across >=2 UBO accounts totaling >10000 within 48h.",
+                description="3 or more amounts of $3,000 to $9,999.99 over 2 or more accounts of one owner, together over $10,000 within 48h: a person has to look. Only cash can be structuring.",
                 currency="USD",
                 direction="BOTH",
                 min_tx_amount="3000",
@@ -1864,10 +1880,20 @@ def baas_sponsor_bank_policy_pack(
                 rule_id="BAAS-FLOOR-STRUCTURING",
                 effect="STATUTORY_FLOOR",
                 citation="31 U.S.C. 5324",
-                description="Statutory structuring floor (>=3 sub-CTR transfers within 48h).",
+                description="Statutory structuring floor (3 or more cash transactions just under $10,000 within 48h).",
                 currency="USD",
                 condition=parse_policy_expr(
                     "rolling_48h_structuring_count >= 3 AND rolling_48h_structuring_volume >= 25500"
+                ),
+            ),
+            PolicyRule(
+                rule_id="BAAS-REVIEW-TRANSFERS-UNDER-10000",
+                effect="MANDATORY_ESCALATE",
+                citation="Bank policy; no CTR is due for a transfer (31 CFR 1010.311)",
+                description="3 or more transfers just under $10,000 within 48h, none recorded as cash. Not structuring as recorded, but a person has to look.",
+                currency="USD",
+                condition=parse_policy_expr(
+                    "rolling_48h_near_threshold_count >= 3 AND rolling_48h_near_threshold_volume >= 25500"
                 ),
             ),
             PolicyRule(
@@ -1921,9 +1947,19 @@ def amlworld_tuned_policy_pack(
                 rule_id="AMLW-FLOOR-STRUCTURING",
                 effect="STATUTORY_FLOOR",
                 citation="31 CFR 1020.320",
-                description="Sub-threshold structuring cluster (>=3 transfers in [9000, 9999.99] within 48h).",
+                description="Sub-threshold structuring cluster (>=3 cash transactions in [9000, 9999.99] within 48h).",
                 condition=parse_policy_expr(
                     "rolling_48h_structuring_count >= 3 AND rolling_48h_structuring_volume >= 27000"
+                ),
+            ),
+            PolicyRule(
+                rule_id="AMLW-REVIEW-TRANSFERS-UNDER-10000",
+                effect="MANDATORY_ESCALATE",
+                citation="Bank policy; no CTR is due for a transfer (31 CFR 1010.311)",
+                description="3 or more transfers in [9000, 9999.99] within 48h, none recorded as cash. Not structuring as recorded, but a person has to look.",
+                condition=parse_policy_expr(
+                    "rolling_48h_near_threshold_count >= 3 AND rolling_48h_near_threshold_volume >= 27000 "
+                    "AND NOT verified_payroll AND NOT verified_merchant"
                 ),
             ),
             PolicyRule(

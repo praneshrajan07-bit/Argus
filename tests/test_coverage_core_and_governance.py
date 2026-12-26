@@ -152,6 +152,8 @@ from argus_verify.trajectory import (
     audit_proposal_against_trajectory,
 )
 
+from .proven_text import with_proven_text
+
 
 def _sample_structuring_case(
     prefix: str = "TX-COV",
@@ -169,6 +171,7 @@ def _sample_structuring_case(
             "source_account_id": "ACCT-SUBJ-01",
             "target_account_id": "ACCT-CP-01",
             "amount": amount,
+            "payment_format": "Cash",
             "currency": "USD",
             "event_at": f"{day}T{9 + i:02d}:00:00Z",
             "posted_at": f"{day}T{9 + i:02d}:00:05Z",
@@ -608,7 +611,7 @@ def test_dossier_compile_and_verify_fail_closed_tamper_surface(tmp_path: Path) -
     tlog_signer = Ed25519Signer.generate()
     tlog = TransparencyLog("log-dos", tlog_signer)
     bundle = compile_signed_bundle(
-        prop,
+        with_proven_text(prop, led),
         led,
         signer,
         policy=VerificationPolicy(bank_policy_pack=pack, allow_exact_policy_fallback=True),
@@ -954,14 +957,14 @@ def test_queue_completeness_all_violation_and_certificate_tamper_paths(tmp_path:
     log2 = TransparencyLog("log-q2", log2_signer)
     pack = us_bsa_institutional_policy_pack()
     led, prop = _sample_structuring_case("TX-Q1")
-    unlogged_bundle = compile_signed_bundle(prop, led, compiler, compiled_at_utc="2026-07-15T16:00:00Z")
+    unlogged_bundle = compile_signed_bundle(with_proven_text(prop, led), led, compiler, compiled_at_utc="2026-07-15T16:00:00Z")
     unlogged_zip = write_bundle_zip(unlogged_bundle, tmp_path / "unlogged.zip")
     with pytest.raises(QueueCompletenessError, match="missing required member"):
         build_queue_case_proof_from_bundle_zip(unlogged_zip)
 
     # Logged valid bundle
     logged_bundle = compile_signed_bundle(
-        prop,
+        with_proven_text(prop, led),
         led,
         compiler,
         policy=VerificationPolicy(bank_policy_pack=pack, allow_exact_policy_fallback=True),
@@ -1007,7 +1010,7 @@ def test_queue_completeness_all_violation_and_certificate_tamper_paths(tmp_path:
     )
     # Valid proof logged under log2 to trigger QUEUE_SCITT_LOG_ID_MISMATCH
     logged_bundle_2 = compile_signed_bundle(
-        prop,
+        with_proven_text(prop, led),
         led,
         compiler,
         policy=VerificationPolicy(bank_policy_pack=pack, allow_exact_policy_fallback=True),
@@ -1141,7 +1144,7 @@ def test_longitudinal_and_ctr_all_validation_and_tamper_paths(tmp_path: Path) ->
     other_signer = Ed25519Signer.generate()
     led1, prop1 = _sample_structuring_case("TX-LN1", day="2026-06-10")
     led2, prop2 = _sample_structuring_case("TX-LN2", day="2026-07-15")
-    b1 = compile_signed_bundle(prop1, led1, signer, compiled_at_utc="2026-06-11T00:00:00Z")
+    b1 = compile_signed_bundle(with_proven_text(prop1, led1), led1, signer, compiled_at_utc="2026-06-11T00:00:00Z")
     z1 = write_bundle_zip(b1, tmp_path / "ln1.zip")
 
     anc_ok = extract_prior_case_anchor_from_bundle_zip(
