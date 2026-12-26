@@ -272,6 +272,68 @@ def _miscounted_lists(flat: str, readings: Sequence[Reading]) -> list[tuple[int,
     return out
 
 
+# Words that leave a list or a count as wide as it was. Any other word ("at Elmwood", "large", "additional", "about", "not") may narrow it, and then
+# both can be true. "Structured" is let through: a report that lists the structured deposits and then counts "the cash deposits" means the same ones.
+_NARROWS_NOTHING = frozenset(
+    "a the all of on in during for from between through and or was were are is been have has had there these made conducted posted completed credited deposited received occurred "
+    "account customer subject to into by total totaling totalling overall altogether structured respectively".split()
+)
+_IN_AN_ENTRY = _NARROWS_NOTHING | {"cash", "deposit", "deposits"}  # "06/03 cash deposit of $9,800"
+
+
+def _nothing_else_said(flat: str, start: int, end: int, known: Sequence[tuple[int, int]], words: frozenset[str] = _NARROWS_NOTHING) -> bool:
+    """Whether the text holds only what is known (the noun, the dates, the amounts) and words that narrow nothing."""
+    text = list(flat[start:end])
+    for a, b in known:
+        for i in range(max(a, start), min(b, end)):
+            text[i - start] = " "
+    return all(word in words for word in re.findall(r"[a-z0-9$%#']+", "".join(text).lower()))
+
+
+def _entries(flat: str, facts: Sequence[Fact], start: int, end: int) -> int | None:
+    """How many times a date and an amount stand there, and nothing else. None when anything else does."""
+    told = [f for f in facts if start <= f.start < end and f.kind in ("DAY", "MONEY")]
+    kinds = [f.kind for f in told]
+    if not told or len(told) % 2 or kinds not in (["DAY", "MONEY"] * (len(told) // 2), ["MONEY", "DAY"] * (len(told) // 2)):
+        return None
+    return len(told) // 2 if _nothing_else_said(flat, start, end, [(f.start, f.end) for f in told], _IN_AN_ENTRY) else None
+
+
+def _listed_and_counted(flat: str, readings: Sequence[Reading], batches: Sequence[_Batch]) -> list[tuple[int, Problem]]:
+    """Six cash deposits are listed "as follows" with their dates and amounts, and later the report says there were seven."""
+    lists: list[tuple[Reading, Noun, int]] = []
+    for reading in readings:
+        piece = reading.piece
+        listing = re.search(r"\bas follows\s*:", flat[piece.start : piece.end], re.IGNORECASE)
+        first = reading.counted[0] if len(reading.counted) >= 1 else None
+        if listing is None or first is None or first.noun.noun is None or first.number is not None or first.noun.start > piece.start + listing.start():
+            continue
+        spans = [(f.start, f.end) for f in reading.facts if f.kind == "SPAN"]
+        if not _nothing_else_said(flat, piece.start, piece.start + listing.start(), [(first.noun.start, first.noun.end), *spans]):
+            continue
+        below = [r for r in readings if r.piece.lead == reading.index and r.piece.item]
+        if below:  # one entry to a line
+            each = [_entries(flat, r.facts, r.piece.start, r.piece.end) for r in below]
+            entries = len(each) if all(n == 1 for n in each) else None
+        else:
+            entries = _entries(flat, reading.facts, piece.start + listing.end(), piece.end)
+        if entries is not None and entries >= 2:
+            lists.append((reading, first.noun.noun, entries))
+    out: list[tuple[int, Problem]] = []
+    for batch in batches:
+        piece = batch.reading.piece
+        same = [(r, n) for r, noun, n in lists if noun == batch.noun and r.period == batch.period]
+        if len(same) != 1 or piece.item or same[0][0].index >= batch.reading.index or same[0][1] == batch.count:
+            continue
+        counted = [(c.number.start, c.noun.end) for c in batch.reading.counted if c.number is not None and c.number.start == batch.start]
+        spans = [(f.start, f.end) for f in batch.reading.facts if f.kind == "SPAN" or (f.kind == "MONEY" and batch.total is not None and f.end == batch.end)]
+        if not _nothing_else_said(flat, piece.start, piece.end, [*counted, *spans]):
+            continue
+        found = f"Earlier the report lists {same[0][1]} of them{' for the same time' if batch.period is not None else ''}."
+        out.append((batch.reading.index, Problem("LISTED_OTHERWISE", batch.start, batch.end, _words(flat, batch.start, batch.end), found)))
+    return out
+
+
 def _wrong_sums(flat: str, readings: Sequence[Reading]) -> list[tuple[int, Problem]]:
     """Listed amounts followed at once by a total they do not add up to."""
     out: list[tuple[int, Problem]] = []
@@ -388,6 +450,7 @@ def find_contradictions(flat: str, readings: Sequence[Reading]) -> list[tuple[in
     out += _outside_own_range(flat, ranges)
     out += _two_account_numbers(flat, readings)
     out += _miscounted_lists(flat, readings)
+    out += _listed_and_counted(flat, readings, batches)
     out += _wrong_sums(flat, readings)
     out += _wrong_lengths(flat, readings)
     out += _two_accounts_of_one_thing(flat, readings, batches)

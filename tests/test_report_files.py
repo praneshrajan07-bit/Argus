@@ -284,8 +284,15 @@ def test_the_newcomers_files_work_unchanged(capsys: pytest.CaptureFixture[str]) 
     assert "Not in the report" not in said  # every transaction's amount stands in the report
 
 
-def test_without_records_only_contradictions_inside_the_report_are_shown(capsys: pytest.CaptureFixture[str]) -> None:
-    assert run(_args(str(REPORT), None), "text") == 3
+def test_without_records_only_contradictions_inside_the_report_are_shown(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """The report lists six cash deposits and then says there were seven. That can be seen without any records."""
+    assert run(_args(str(REPORT), None), "text") == 1
+    said = " ".join(capsys.readouterr().out.split())
+    assert '"seven cash deposits": Earlier the report lists 6 of them for the same time.' in said and "WRONG (1)" in said
+    assert "To compare it with the records, add --ledger statement.csv" in said
+
+    (tmp_path / "r.txt").write_text(REPORT.read_text(encoding="utf-8").replace("seven cash deposits", "six cash deposits"), encoding="utf-8")
+    assert run(_args(str(tmp_path / "r.txt"), None), "text") == 3
     said = " ".join(capsys.readouterr().out.split())
     assert "To compare it with the records, add --ledger statement.csv" in said
     assert "The report does not contradict itself. None of its 7 statements was compared with any records." in said

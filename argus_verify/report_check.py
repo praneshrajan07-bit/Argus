@@ -3386,6 +3386,8 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
             pronoun_safe = False
         if flat[piece.start : piece.end].rstrip().endswith(":"):
             lead = (reading.index, *_lead_of(parser, reading))
+        if verdict.status != "NEEDS_A_PERSON":  # the records settle how many there were, and say more than "earlier the report lists six"
+            problems = [p for p in problems if p.code != "LISTED_OTHERWISE"]
         concluded = _with_its_account(_conclude(reading, body, verdict, problems, hidden, one_account), reading, records)
         if problems and verdict.status == "MATCHES":
             borne_out[len(results)] = _conclude(reading, body, verdict, [], hidden, one_account)

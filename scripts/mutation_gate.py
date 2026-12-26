@@ -4712,6 +4712,38 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
         replacement='                    if False:',
         fast_tests=("tests/test_report_context.py::test_deposits_in_the_sentence_after_cash_are_cash_deposits_too",),
     ),
+    ComplianceMutant(
+        mutant_id="M496",
+        module="argus_verify.report_consistency",
+        description="Overlook that six are listed and seven counted",
+        target='        if len(same) != 1 or piece.item or same[0][0].index >= batch.reading.index or same[0][1] == batch.count:',
+        replacement='        if True:',
+        fast_tests=("tests/test_report_check.py::test_six_are_listed_and_seven_are_counted",),
+    ),
+    ComplianceMutant(
+        mutant_id="M497",
+        module="argus_verify.report_consistency",
+        description="Hold a list of some deposits against a count of all",
+        target='        if not _nothing_else_said(flat, piece.start, piece.start + listing.start(), [(first.noun.start, first.noun.end), *spans]):',
+        replacement='        if False:',
+        fast_tests=("tests/test_report_check.py::test_a_list_and_a_count_that_can_both_be_true",),
+    ),
+    ComplianceMutant(
+        mutant_id="M498",
+        module="argus_verify.report_consistency",
+        description="Hold a count of something else against a list",
+        target='        if not _nothing_else_said(flat, piece.start, piece.end, [*counted, *spans]):',
+        replacement='        if False:',
+        fast_tests=("tests/test_report_check.py::test_a_list_and_a_count_that_can_both_be_true",),
+    ),
+    ComplianceMutant(
+        mutant_id="M499",
+        module="argus_verify.report_check",
+        description="Mark a count wrong that the records bear out",
+        target='            problems = [p for p in problems if p.code != "LISTED_OTHERWISE"]',
+        replacement='            pass',
+        fast_tests=("tests/test_report_check.py::test_the_records_decide_how_many_there_were",),
+    ),
 )
 
 _WORKER_SCRIPT = r"""

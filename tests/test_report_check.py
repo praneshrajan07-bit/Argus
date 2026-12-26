@@ -468,3 +468,54 @@ def test_the_same_words_in_another_year_are_judged_anew() -> None:
     records = Records(read_statement("Date,Description,Amount\n2023-06-03,CASH DEPOSIT,500\n2024-06-03,CASH DEPOSIT,700\n").ledger)
     first, second = (check_text(f"The review covers {year}.\n\nOn June 3, $500 in cash was deposited.", records).statements[1].status for year in ("January 2, 2023", "January 2, 2024"))
     assert (first, second) == ("MATCHES", "CONTRADICTS")
+
+
+SIX = "06/03 $9,800; 06/04 $9,800; 06/09 $9,300; 06/10 $9,800; 06/11 $9,800; and 06/12 $9,800."
+SIX_IN_JUNE = f"Structured cash deposits conducted in June 2003 were as follows: {SIX}"
+
+
+@pytest.mark.parametrize("report", [
+    f"{SIX_IN_JUNE} In total, seven cash deposits were made in June 2003.",
+    f"Cash deposits in June 2003 were as follows: {SIX} In total, seven cash deposits were made in June 2003, totaling $58,300.",
+    f"The cash deposits were as follows: {SIX} In total, seven cash deposits were made.",
+    "Cash deposits in June 2003 were as follows:\n- 06/03 $9,800\n- 06/04 $9,800\n- 06/09 $9,300\n- 06/10 cash deposit of $9,800\n\nIn all, five cash deposits were made in June 2003.",
+    "Cash deposits in June 2003 were as follows: $9,800 on June 3; $9,800 on June 4; and $9,300 on June 9. In total, four cash deposits were made in June 2003.",
+])
+def test_six_are_listed_and_seven_are_counted(report: str) -> None:
+    last = check_text(report, None).statements[-1]
+    assert last.status == "CONTRADICTS" and [p.code for p in last.problems] == ["LISTED_OTHERWISE"]
+
+
+@pytest.mark.parametrize("report", [
+    f"{SIX_IN_JUNE} In total, six cash deposits were made in June 2003.",
+    # The list is narrower than the count.
+    *(f"{which} in June 2003 were as follows: {SIX} In total, seven cash deposits were made in June 2003." for which in ("Cash deposits at Elmwood", "Suspicious cash deposits", "Large cash deposits", "Cash deposits over $9,000")),
+    f"Deposits of cash in June 2003 were as follows: {SIX} In total, seven deposits were made in June 2003.",
+    f"Cash deposits in June 2003 included the following: {SIX} In total, seven cash deposits were made in June 2003.",
+    "Cash deposits in June 2003 were as follows: 06/03 $9,800; 06/04 two deposits of $9,800; 06/09 $9,300. In total, four cash deposits were made in June 2003.",
+    f"Cash deposits in June 2003 were as follows: {SIX} Cash deposits in June 2003 were as follows: 06/20 $9,000; 06/21 $9,000. In total, eight cash deposits were made in June 2003.",
+    # The count is about something else, or not exact.
+    *(f"{SIX_IN_JUNE} {count}" for count in (
+        "In total, seven cash deposits were made in July 2003.", "In total, seven cash deposits were made in June and July 2003.", "In total, seven cash deposits were made.", "Another seven cash deposits were made in June 2003.",
+        "At least seven cash deposits were made in June 2003.", "More than five cash deposits were made in June 2003.", "About seven cash deposits were made in June 2003.", "Seven cash deposits were made at Elmwood in June 2003.",
+        "In total, seven check deposits were made in June 2003.", "John Doe's brother made seven cash deposits in June 2003.", "Seven cash deposits of $9,800 were made in June 2003.",
+    )),
+])
+def test_a_list_and_a_count_that_can_both_be_true(report: str) -> None:
+    assert not any(s.problems for s in check_text(report, None).statements)
+
+
+def test_the_records_decide_how_many_there_were() -> None:
+    """With records, the reason comes from them. When they show seven, the count is right and the list left one out."""
+    days = {3: 9800, 4: 9800, 9: 9300, 10: 9800, 11: 9800, 12: 9800}
+    said = f"{SIX_IN_JUNE} In total, seven cash deposits were made in June 2003."
+
+    def account(more: dict[int, int], month: int = 6) -> Records:
+        rows = "\n".join(f"2003-{month:02}-{day:02},CASH DEPOSIT,{amount}.00" for day, amount in sorted((days | more).items()))
+        return Records(read_statement(f"Date,Description,Deposits\n2003-{month:02}-01,CASH WITHDRAWAL,0.00\n{rows}\n2003-{month:02}-30,CHECK DEPOSIT,50.00\n").ledger)
+
+    six = check_text(said, account({})).statements[-1]
+    assert six.status == "CONTRADICTS" and [p.code for p in six.problems] == ["COUNT_DIFFERS"]
+    assert check_text(said, account({20: 9000})).statements[-1].status == "MATCHES"
+    other = check_text(said, account({}, month=9)).statements[-1]  # records of another month cannot settle it, and the report still contradicts itself
+    assert other.status == "CONTRADICTS" and [p.code for p in other.problems] == ["LISTED_OTHERWISE"]

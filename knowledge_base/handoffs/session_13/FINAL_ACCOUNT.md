@@ -43,7 +43,7 @@ Written on 26 December 2026, as section 7 of the mandate asks. Figures were meas
 
 ## Every change
 
-**The checker.** New: it reads a report sentence by sentence and marks each one as agreeing with the records, contradicting them, or needing a person. A sentence with a word it does not know is never marked as agreeing. It understands that a sentence can depend on the one before it, and what was said before can only make a mark more careful. It finds reports that contradict themselves without any records. It keeps the customer's transactions apart from other people's in the same file.
+**The checker.** New: it reads a report sentence by sentence and marks each one as agreeing with the records, contradicting them, or needing a person. A sentence with a word it does not know is never marked as agreeing. It understands that a sentence can depend on the one before it, and what was said before can only make a mark more careful. It finds reports that contradict themselves without any records, such as six deposits listed and seven counted. It keeps the customer's transactions apart from other people's in the same file.
 
 **Files.** Text and Word reports, CSV and Excel records, in the layouts banks export, with one plain question when a column or date can be read two ways, and what to do when no answer is right. Lines above and below the table are understood, and a column of C and D whatever it is called.
 
@@ -67,6 +67,7 @@ Written on 26 December 2026, as section 7 of the mandate asks. Figures were meas
 | 10 tools for AI agents, 34 journeys | 11 and 35 | One of each was added |
 | Counts of faults and journeys written in README, CLAUDE.md and other documents | Only checked where such a count still stands | The README became one page |
 | Two scripts beside an exported page | One file that checks itself | An edited exported page was never noticed |
+| A report that lists six deposits and then says "seven" shows no contradiction without records | It is marked wrong; the same report with "six" still shows none | Pranesh decided so on 26 December 2026 |
 
 In the last two days: one sentence in a test said "wire" where its own record said cash, one test became stricter, and planted faults were pointed at the new lines. I changed no bar. Twice in these days an existing test stood against an idea of mine, and I changed the idea.
 
@@ -100,9 +101,8 @@ In the last two days: one sentence in a test said "wire" where its own record sa
 1. **The table of changed tests above.** If you disagree with a row, that behaviour goes back.
 2. **Merging.** A green `main` puts the software into production by itself, so I did not merge.
 3. **Before the repository becomes public:** this folder, with your request and private notes, is in the history. Either publish a new repository without the history, or accept that they can be read.
-4. **A report that lists six deposits and then says "seven".** ARGUS could mark that without records. An existing test says a report like this shows no contradiction without records, so I took the rule out again. If you agree with the rule, the test has to change.
-5. **`COMMERCIAL-LICENSE.md`** describes paid modules that I could not find in the code. Correct it or remove it.
-6. **The patent.** NICE Actimize holds one on AI checking such reports (US 12536544 B2). ARGUS uses no AI for this, but a lawyer should look before you sell it.
+4. **`COMMERCIAL-LICENSE.md`** describes paid modules that I could not find in the code. Correct it or remove it.
+5. **The patent.** NICE Actimize holds one on AI checking such reports (US 12536544 B2). ARGUS uses no AI for this, but a lawyer should look before you sell it.
 
 ## Two things I did that you should know of
 
