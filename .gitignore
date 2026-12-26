@@ -44,10 +44,6 @@ archive/
 
 # Local research corpus, crucible audits & session handoff prompts (kept out of git on purpose)
 knowledge_base/*
-# The one exception: what is needed to finish the branch check-any-report from any computer. Remove it when that work is done.
-!knowledge_base/handoffs/
-knowledge_base/handoffs/*
-!knowledge_base/handoffs/session_13/
 
 # The engine for the public page, packed by scripts/build_browser_engine.py
 web/public/engine/

@@ -28,7 +28,7 @@ It names the other two just as plainly: a deposit of $9,300 that was $9,800, and
 
 The report can be text or Word. The records can be a bank statement or a table, as CSV or Excel, as the bank exports it. When a file can be read in two ways, ARGUS asks one plain question.
 
-**In the browser:** the page opens on FinCEN's own sample report, already marked. Change a number and it turns red as you type. Then open your own files, settle what is open, and sign. The check runs inside the tab. The page is not online yet; to run it on your computer you also need Node 24:
+**In the browser:** the page opens on FinCEN's own sample report, already marked. Change a number and it turns red as you type. Then open your own files, settle what is open, and sign. The check runs inside the tab. Each release puts the page online: [open it](https://happy-bush-0a59ea60f.5.azurestaticapps.net). To run it on your computer you also need Node 24:
 
 ```bash
 python scripts/build_browser_engine.py
@@ -72,6 +72,8 @@ The exams do not find everything. At the version before, a test user (an AI help
 - All sample people, firms and accounts are invented or published by FinCEN.
 
 ## The rest
+
+What it is ready for, what is unproven and what only people can settle: [docs/STATUS.md](docs/STATUS.md). For whoever changes the checker: [docs/CHECKER_NOTES.md](docs/CHECKER_NOTES.md).
 
 The repository also holds a verifier for structured cases, policy checks, reconciliation tools and an operator's console: [docs/MODULES.md](docs/MODULES.md). Security reports: [SECURITY.md](SECURITY.md). Changes: [CHANGELOG.md](CHANGELOG.md).
 
