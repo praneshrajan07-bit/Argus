@@ -1,6 +1,6 @@
 # Handoff: where the work stands (26 December 2026)
 
-Branch `check-any-report`, on top of `main` (`de8be75`). It is pushed to `origin` (private) after each stage; `git log main..HEAD` is the record of what was done. Nothing is merged, published or deployed.
+The branch `check-any-report` was merged into `main` on 26 December 2026 at Pranesh's request (`b8fccc9`; before it: `de8be75`). `git log de8be75..b8fccc9` is the record of what was done. **It has not gone live:** GitHub started none of the jobs on `main` because of a billing or spending limit on the account, so the release was skipped and the old page is still online. When that is settled, re-running GitHub run 51906732189 tests `main`, and when it is green the page and the server are updated by themselves. No package is published.
 
 **The second session (from commit `8dd25bc` on) found that the first one's "nothing marked wrongly" held only for the labelled sentences.** "All of the cash was deposited at Elmwood" was confirmed although the cash went to three branches. 48 of 238 sentences written to try such words were confirmed wrongly. They are closed, kept in `tests/fixtures/report_traps`, and `left_over()` in `report_grammar.py` now refuses to confirm a sentence when a word was passed over.
 
