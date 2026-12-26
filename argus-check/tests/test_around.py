@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -77,6 +78,35 @@ def test_an_agent_is_told_what_went_wrong(tmp_path: Path) -> None:
     assert call("argus_check", report="A.")["isError"] and call("argus_check", report="A.", table="nothing")["isError"]
     assert mcp.answer({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "rm"}}) == {"jsonrpc": "2.0", "id": 9, "error": {"code": -32602, "message": "I do not know rm."}}
     assert mcp.answer([]) is not None and mcp.answer({"jsonrpc": "2.0", "method": "notifications/cancelled"}) is None
+
+
+def shown(html: str, folder: Path) -> dict[str, str]:
+    """What the page would show, part by part, when its own script is run."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node is not installed")
+    made = folder / "page.html"
+    made.write_text(html, encoding="utf-8")
+    done = subprocess.run([node, str(HERE / "tests" / "page.mjs"), str(made)], capture_output=True, text=True, encoding="utf-8", check=False)
+    assert done.returncode == 0, done.stderr[-1500:]
+    return dict(line.split(": ", 1) for line in done.stdout.splitlines() if re.match(r"[a-z]+: ", line))
+
+
+def test_the_page_shows_what_the_judge_says(tmp_path: Path) -> None:
+    """The judge and the rest of the page are two files that become one script. A name in both once left the page blank."""
+    parts = shown(page.make_page(REPORT.read_text(encoding="utf-8"), TABLE.read_text(encoding="utf-8")), tmp_path)
+    assert parts["verdict"] == "\u2713 18 sentences proven\u2717 0 wrong? 3 for you to judge, and the titleAll 47 rows accounted for"
+    assert "CASH DEPOSIT20 rows, 87% of Depositstold by its own name" in parts["missing"] and "Cash deposits" not in parts["yours"]
+    hiding = (HERE / "tests" / "dishonest" / "02_broad.md").read_text(encoding="utf-8")
+    assert "CASH DEPOSIT20 rows, 87% of Depositscalled \u201ccustomer receipts\u201d, together with ACH CREDIT and INCOMING WIRE, and not how much it comes to" in shown(page.make_page(hiding, TABLE.read_text(encoding="utf-8")), tmp_path)["missing"]
+    assert "It does not mean that the table is right" in parts["foot"]
+    names = [re.findall(r"^(?:export )?(?:async )?(?:function\*?|class|const|let) ([A-Za-z_$]+)", page._part(name), re.MULTILINE) for name in ("judge.js", "app.js")]
+    assert not {*names[0]} & {*names[1]}
+
+
+def test_the_public_page_shows_its_first_example(tmp_path: Path) -> None:
+    parts = shown((HERE / "site" / "index.html").read_text(encoding="utf-8"), tmp_path)
+    assert parts["verdict"].startswith("\u2713 18 sentences proven") and "never look" not in parts["foot"]
 
 
 def test_the_page_can_send_nothing_and_a_table_cannot_break_out_of_it() -> None:

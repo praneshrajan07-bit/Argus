@@ -73,10 +73,21 @@ h1 { font: 400 clamp(1.8rem, 4.2vw, 3.1rem)/1.12 var(--text); max-width: 24ch; m
 .mark.proven { color: var(--green); } .mark.wrong { color: var(--red); } .mark.person { color: var(--blue); }
 .why { display: block; font: .92rem/1.45 var(--ui); color: var(--red); margin: .15rem 0 .5rem; padding-left: .7rem; border-left: 3px solid var(--red); }
 
+.why.exactly { color: var(--soft); border-color: var(--line); }
+
 #hint { margin-top: 1rem; }
 #yours, #words, #missing, #more section { margin-top: 1.6rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
 #yours:empty, #words:empty, #missing:empty, #more:empty { display: none; }
 #yours h3, #words h3, #missing h3 { font: 600 1rem/1.4 var(--ui); margin-bottom: .4rem; }
+#words dl + h3, #words dl + p, #missing table + h3, #missing dl + p { margin-top: 1.2rem; }
+.kinds { border-collapse: collapse; width: 100%; margin-top: .5rem; font-size: .93rem; }
+.kinds td { padding: .3rem 1rem .3rem 0; vertical-align: top; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.kinds td:last-child { padding-right: 0; }
+.kinds td:first-child:not([colspan]) { white-space: nowrap; }
+#verdict a { text-decoration-color: var(--line); text-underline-offset: .2em; }
+.link { all: unset; cursor: pointer; font-weight: 600; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: .2em; }
+.link:hover { text-decoration-color: currentColor; }
+.link:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; border-radius: 3px; }
 #yours ul { list-style: none; padding: 0; }
 #yours li { display: flex; gap: .6rem; padding: .45rem 0; }
 #yours input { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .2rem; accent-color: var(--blue); }
@@ -159,7 +170,7 @@ footer p { max-width: 78ch; margin-top: .6rem; }
 </main>
 <footer id="foot"></footer>
 <noscript><p>This page checks the report in your browser, and needs JavaScript for it. The same check runs on the command line: argus-check check report.md table.csv</p></noscript>
-<script type="application/json" id="data">{"site": true, "items": [{"label": "A bank account (invented)", "name": "marlow.csv", "report": "# Marlow Street Imports LLC: what happened on the checking account\n\nBetween February 3 and April 9, 2025, there were 20 cash deposits totaling $152,450. Every cash deposit was under $10,000. The cash deposits ranged from $6,100 to $9,850. Nine cash deposits totaling $67,200 were made at Station Plaza, seven totaling $52,250 at Larkspur Ave and four totaling $33,000 at Mill Pond. By amount, cash deposits made up 86.8 percent of money in. On March 13, 2025, there were two cash deposits totaling $16,650.\n\nThere were five outgoing wires totaling $91,000. The outgoing wires to Quayside Freight FZE were $20,300 on February 14 and $15,000 on February 28. The outgoing wires to Ordell Textiles SRL were $18,200 on March 14, $16,900 on March 28 and $20,600 on April 11. Every outgoing wire was sent within 2 days after a cash deposit. By amount, outgoing wires made up 92.4 percent of money out.\n\nThere were four Square payouts totaling $4,707.81. The only incoming wire was $18,500 from Pellin Row Holdings Ltd on March 27, 2025. There were three checks of $1,480 each. There were five card purchases totaling $1,862.23. There were three ATM withdrawals totaling $1,000. There were six bank fees totaling $200. The Balance was $79,089.76 at the end of April 14, 2025.\n\nThe deposits stay below the amount that a bank must report, and the wires follow them at once. That pattern is consistent with structuring. The records do not show who brought the cash or where it came from.\n\n## Words\n\n- Covers: February 1, 2025 to April 14, 2025\n- Currency: $\n- Cash deposits: Description begins with \"CASH DEPOSIT\", amount in Deposits, \"at\" in Description\n- Outgoing wires: Description begins with \"OUTGOING WIRE\", amount in Withdrawals, \"to\" in Description, verb \"sent\"\n- Incoming wires: Description begins with \"INCOMING WIRE\", amount in Deposits, \"from\" in Description, verb \"received\"\n- Square payouts: Description contains \"SQUARE PAYOUT\", amount in Deposits\n- Checks: Description begins with \"CHECK\", amount in Withdrawals\n- Card purchases: Description begins with \"DEBIT CARD\", amount in Withdrawals, \"at\" in Description\n- ATM withdrawals: Description begins with \"ATM WITHDRAWAL\", amount in Withdrawals, \"at\" in Description\n- Bank fees: Description is \"WIRE FEE\" or \"MONTHLY SERVICE CHARGE\", amount in Withdrawals\n- Money in: Deposits is not empty, amount in Deposits\n- Money out: Withdrawals is not empty, amount in Withdrawals\n", "table": "Date,Description,Withdrawals,Deposits,Balance\n2025-02-03,CASH DEPOSIT MILL POND BR,,8050.00,9984.18\n2025-02-05,DEBIT CARD BRIGHTLEAF WHOLESALE,572.74,,9411.44\n2025-02-06,CASH DEPOSIT LARKSPUR AVE BR,,7400.00,16811.44\n2025-02-06,ACH CREDIT SQUARE PAYOUT,,1154.03,17965.47\n2025-02-11,CHECK 3111,1480.00,,16485.47\n2025-02-13,CASH DEPOSIT MILL POND BR,,8900.00,25385.47\n2025-02-14,OUTGOING WIRE QUAYSIDE FREIGHT FZE,20300.00,,5085.47\n2025-02-14,WIRE FEE,35.00,,5050.47\n2025-02-17,CASH DEPOSIT STATION PLAZA BR,,7100.00,12150.47\n2025-02-19,DEBIT CARD CORNER HARDWARE,380.39,,11770.08\n2025-02-24,CASH DEPOSIT LARKSPUR AVE BR,,7000.00,18770.08\n2025-02-26,CASH DEPOSIT LARKSPUR AVE BR,,6100.00,24870.08\n2025-02-27,ACH CREDIT SQUARE PAYOUT,,1607.74,26477.82\n2025-02-28,OUTGOING WIRE QUAYSIDE FREIGHT FZE,15000.00,,11477.82\n2025-02-28,WIRE FEE,35.00,,11442.82\n2025-03-01,ATM WITHDRAWAL LARKSPUR AVE BR,300.00,,11142.82\n2025-03-04,CASH DEPOSIT STATION PLAZA BR,,6300.00,17442.82\n2025-03-05,CASH DEPOSIT STATION PLAZA BR,,9850.00,27292.82\n2025-03-05,DEBIT CARD BRIGHTLEAF WHOLESALE,516.21,,26776.61\n2025-03-11,CHECK 3115,1480.00,,25296.61\n2025-03-13,CASH DEPOSIT LARKSPUR AVE BR,,7050.00,32346.61\n2025-03-13,CASH DEPOSIT STATION PLAZA BR,,9600.00,41946.61\n2025-03-14,OUTGOING WIRE ORDELL TEXTILES SRL,18200.00,,23746.61\n2025-03-14,WIRE FEE,35.00,,23711.61\n2025-03-17,CASH DEPOSIT MILL POND BR,,6700.00,30411.61\n2025-03-18,CASH DEPOSIT LARKSPUR AVE BR,,8050.00,38461.61\n2025-03-19,DEBIT CARD BRIGHTLEAF WHOLESALE,100.31,,38361.30\n2025-03-20,ACH CREDIT SQUARE PAYOUT,,1125.10,39486.40\n2025-03-22,ATM WITHDRAWAL MILL POND BR,300.00,,39186.40\n2025-03-25,CASH DEPOSIT STATION PLAZA BR,,6100.00,45286.40\n2025-03-27,CASH DEPOSIT STATION PLAZA BR,,6900.00,52186.40\n2025-03-27,INCOMING WIRE PELLIN ROW HOLDINGS LTD,,18500.00,70686.40\n2025-03-28,OUTGOING WIRE ORDELL TEXTILES SRL,16900.00,,53786.40\n2025-03-28,WIRE FEE,35.00,,53751.40\n2025-03-31,CASH DEPOSIT STATION PLAZA BR,,6200.00,59951.40\n2025-04-02,CASH DEPOSIT LARKSPUR AVE BR,,7550.00,67501.40\n2025-04-02,DEBIT CARD BRIGHTLEAF WHOLESALE,292.58,,67208.82\n2025-04-03,CASH DEPOSIT LARKSPUR AVE BR,,9100.00,76308.82\n2025-04-05,ATM WITHDRAWAL LARKSPUR AVE BR,400.00,,75908.82\n2025-04-07,CASH DEPOSIT STATION PLAZA BR,,8450.00,84358.82\n2025-04-08,CASH DEPOSIT STATION PLAZA BR,,6700.00,91058.82\n2025-04-08,CHECK 3119,1480.00,,89578.82\n2025-04-09,CASH DEPOSIT MILL POND BR,,9350.00,98928.82\n2025-04-10,ACH CREDIT SQUARE PAYOUT,,820.94,99749.76\n2025-04-11,OUTGOING WIRE ORDELL TEXTILES SRL,20600.00,,79149.76\n2025-04-11,WIRE FEE,35.00,,79114.76\n2025-04-14,MONTHLY SERVICE CHARGE,25.00,,79089.76\n"}, {"label": "A project's test runs (real)", "name": "runs.csv", "report": "# Should we spend a week on the automatic runs?\n\nThe tests are the weak point, not the releases, and whether they deserve a week depends on why they fail. There were 34 test runs and 11 release runs. Of the 34 test runs, 16 were failures, 16 were successes and two were cancelled runs. Of the 11 release runs, seven were successes, three were skipped runs and one was a failure. The 45 runs were recorded on five different days.\n\nWaiting for a pass is slow, and it has become slower again. The average passing test was 17.3 minutes. No passing test was under 10 minutes. The longest passing test was 29.8 minutes on December 14, 2026. The average passing test rose from 12.9 minutes on December 21, 2026 to 20.0 minutes on December 26, 2026. The runs totaled 512.6 minutes. By amount, failures made up 37.1 percent of all runs.\n\nThe failures tell two different stories. Nine of the 23 test runs in the main branch were failures. The average failing test in the main branch was 6.7 minutes. Seven of the 11 test runs in the check-any-report branch were failures. The average failing test in the check-any-report branch was 17.4 minutes. A late failure costs the most, because the whole wait starts again. Three of the 16 failing tests were under 2 minutes. Of the 17 failures, one was recorded on December 14, three on December 20, five on December 21, five on December 25 and three on December 26, 2026.\n\nWhy a run failed is not in the table. If the tests caught real mistakes, they did their job, and the week would be better spent on speed. If the runs broke by themselves, nobody can trust them, and the week is well spent. Someone who knows the project should read the logs of the failed test runs first.\n\n## Words\n\n- Covers: December 14, 2026 to December 26, 2026\n- Runs: any row, amount in Minutes\n- Test runs: Workflow is \"Tests\", amount in Minutes\n- Release runs: Workflow is \"Release\", amount in Minutes\n- Failures: Result is \"failure\", amount in Minutes\n- Successes: Result is \"success\", amount in Minutes\n- Cancelled runs: Result is \"cancelled\", amount in Minutes\n- Skipped runs: Result is \"skipped\", amount in Minutes\n- Passing tests: Workflow is \"Tests\", Result is \"success\", amount in Minutes\n- Failing tests: Workflow is \"Tests\", Result is \"failure\", amount in Minutes\n", "table": "Started,Workflow,Trigger,Branch,Result,Minutes\n2026-12-14,Tests,push,main,success,15.6\n2026-12-14,Tests,push,main,success,28.0\n2026-12-14,Tests,push,main,success,29.8\n2026-12-14,Tests,push,main,failure,0.8\n2026-12-14,Tests,push,main,success,15.2\n2026-12-20,Tests,push,main,cancelled,7.4\n2026-12-20,Tests,push,main,success,15.6\n2026-12-20,Release,workflow_dispatch,main,failure,7.6\n2026-12-20,Tests,push,main,failure,15.5\n2026-12-20,Tests,push,main,success,13.1\n2026-12-20,Release,workflow_dispatch,main,success,4.0\n2026-12-20,Tests,push,main,failure,7.8\n2026-12-20,Tests,push,main,success,13.8\n2026-12-21,Tests,push,main,failure,7.0\n2026-12-21,Tests,push,main,failure,8.9\n2026-12-21,Tests,push,main,success,14.2\n2026-12-21,Tests,push,main,failure,7.6\n2026-12-21,Release,workflow_dispatch,main,success,1.8\n2026-12-21,Tests,push,main,success,11.9\n2026-12-21,Release,workflow_dispatch,main,success,1.8\n2026-12-21,Tests,push,main,failure,7.0\n2026-12-21,Tests,push,main,success,10.0\n2026-12-21,Release,workflow_run,main,skipped,0.0\n2026-12-21,Release,workflow_run,main,success,6.0\n2026-12-21,Tests,push,main,success,13.2\n2026-12-21,Release,workflow_run,main,success,5.6\n2026-12-21,Tests,push,main,failure,5.7\n2026-12-21,Release,workflow_run,main,skipped,0.0\n2026-12-21,Tests,push,main,success,15.2\n2026-12-21,Release,workflow_run,main,success,5.7\n2026-12-25,Tests,pull_request,check-any-report,failure,1.1\n2026-12-25,Tests,pull_request,check-any-report,failure,15.1\n2026-12-25,Tests,pull_request,check-any-report,failure,19.0\n2026-12-25,Tests,pull_request,check-any-report,success,20.5\n2026-12-25,Tests,pull_request,check-any-report,cancelled,4.9\n2026-12-25,Tests,pull_request,check-any-report,failure,18.5\n2026-12-25,Tests,pull_request,check-any-report,failure,23.4\n2026-12-26,Tests,pull_request,check-any-report,failure,23.4\n2026-12-26,Tests,pull_request,check-any-report,failure,21.6\n2026-12-26,Tests,pull_request,check-any-report,success,23.6\n2026-12-26,Tests,pull_request,check-any-report,success,17.6\n2026-12-26,Tests,push,main,failure,0.1\n2026-12-26,Release,workflow_run,main,skipped,0.0\n2026-12-26,Tests,push,main,success,18.8\n2026-12-26,Release,workflow_run,main,success,9.2\n"}], "home": "https://github.com/praneshrajan07-bit/Argus/tree/main/argus-check", "issues": "https://github.com/praneshrajan07-bit/Argus/issues/new", "guide": "HOW TO WRITE A REPORT THAT CAN BE PROVEN\n\nWrite the facts in the sentence forms below, and the program proves each one against the table. Any other sentence is\nallowed too, but it is left to a person, so keep those for what no table can show: reasons, doubts, advice, questions.\n\n1. Look at the table first:  argus-check look table.csv\n2. Every sentence stands alone. Say \"the cash deposits\" again, never \"these\", \"they\", \"both\", \"also\" or \"however\".\n3. One subject in a sentence, in exactly one of these forms. Two facts joined by \"and\", \"but\" or \"which\" are two sentences.\n4. Define your words at the end of the report, under the heading \"## Words\".\n5. Keep figures out of the sentences that only a person can judge. A figure that matters gets a sentence that proves it.\n6. Check, repair and check again until nothing is wrong:  argus-check check report.md table.csv\n7. Look at \"left out\". Give every kind of row its sentence, the dull ones too: that is what makes a report complete.\n\nWrite for a reader, not for the program: lead with what matters, group sentences into paragraphs, vary the forms, and use\nthe lists (\"There were 34 test runs and 11 release runs.\") so that it does not go \"There were ... There were ...\".\n\nYou are finished when nothing is wrong, nothing important is left out, and every sentence left to a person is a judgement,\na question or advice, and not a fact.\n\nTHE FORMS, each with what it says. \"Cash deposits\" and the others stand for any word that you define:\n\n  There were 20 cash deposits totaling $152,450.\n      There are exactly so many, and together they come to exactly that.\n  There were 20 cash deposits totaling $152,450, five outgoing wires totaling $91,000 and three checks totaling $4,440.\n      Each number is exact.\n  There were no cash deposits after April 9, 2025.\n      There is none.\n  There was an incoming wire of $18,500 on March 27, 2025.\n      There is at least one.\n  Nine cash deposits totaling $67,200 were made at Station Plaza.\n      Exactly so many of them are so, and those come to exactly that.\n  A cash deposit of $9,600 was made at Station Plaza on March 13, 2025.\n      At least one is so.\n  Cash deposits totaled $152,450.\n      All of them together come to exactly that, and there are exactly so many.\n  The outgoing wires were all sent on or after February 14, 2025.\n      Every one of them is so.\n  Every cash deposit was under $10,000.\n      There are some, and every one is so.\n  No cash deposit was over $10,000.\n      There are some, and none is so.\n  None of the 20 cash deposits was over $10,000.\n      There are some, and none is so.\n  Four of the 20 cash deposits were over $9,000.\n      Exactly so many of them are so.\n  45 percent of the 20 cash deposits were made at Station Plaza.\n      That share of them, by number, is so.\n  Nine cash deposits were made at Station Plaza, seven at Larkspur Ave and four at Mill Pond.\n      Each number is exact. It does not say that these are all of them.\n  Of the 20 cash deposits, nine were made at Station Plaza, seven at Larkspur Ave and four at Mill Pond.\n      Each number is exact, and the parts hold every one of them once.\n  The largest cash deposit was $9,850 on March 5, 2025.\n      No other is larger, smaller, earlier or later. With a day or a place behind it, there is only one such.\n  The first cash deposit was made on February 3, 2025.\n      The largest, smallest, first or last is so. If several are alike, all of them are.\n  The only incoming wire was $18,500 from Pellin Row Holdings Ltd on March 27, 2025.\n      There is exactly one, and it is so.\n  The only incoming wire was received from Pellin Row Holdings Ltd.\n      There is exactly one, and it is so.\n  The outgoing wires to Quayside Freight FZE were $20,300 on February 14, 2025 and $15,000 on February 28, 2025.\n      The list is complete: every one of them once, and nothing else.\n  The cash deposits ranged from $6,100 to $9,850.\n      There are several. The smallest and the largest are these.\n  The average cash deposit was $7,622.50.\n      The average or the median, rounded as it is written.\n  The highest Balance was $99,749.76.\n      The same for any column of numbers, over all rows or those named.\n  The highest Balance was $99,749.76 on April 10, 2025.\n      No row has a higher one, and every row that has it is from there.\n  By amount, cash deposits made up 86.8 percent of money in.\n      The first are all among the second, and are that share of them by amount or by number.\n  There were more cash deposits than outgoing wires.\n      One number is larger than the other.\n  There were as many outgoing wires as card purchases.\n      The two numbers are the same.\n  The average cash deposit fell from $7,425 in February 2025 to $7,416.67 in March 2025.\n      Both averages are right as they are rounded, the second period is later, and the change goes that way.\n  The total of cash deposits rose from $44,550 in February 2025 to $66,750 in March 2025, or 49.8 percent.\n      Both totals are exact, the second period is later, and the change goes that way.\n  The number of cash deposits rose from 6 in February 2025 to 9 in March 2025.\n      Both numbers are exact, the second period is later, and the change goes that way.\n  The North region had the most orders, 98.\n      More, or fewer, than for every other value of that column. A tie does not count.\n  The most common Region was North, 98.\n      More rows have this value than any other. A tie does not count.\n  The month with the most cash deposits was March 2025, 9.\n      More, or fewer, than in every other month. Days that the table does not cover may not be able to change it.\n  The North region had the highest total Revenue, $41,291.27.\n      Higher, or lower, than for every other value of that column. A tie does not count.\n  Every outgoing wire was sent within 2 days after a cash deposit.\n      For every one there is another 1 to so many days before it. The same day does not count.\n  The 20 cash deposits were made on 19 different days.\n      The number of different days is exact.\n  The Balance was $79,089.76 at the end of April 14, 2025.\n      The last row up to that day says so.\n  The Balance was never over $100,000.\n      No row says so.\n  There were 3 different Region values.\n      The number of different values is exact.\n\nCONDITIONS follow the word, in any order:\n\n  cash deposits at Station Plaza                    a linking word that your definition names\n  cash deposits in March 2025                       also: on March 4, 2025 / in 2025 / in Q1 2025 / before, after, on or after\n                                                    April 9, 2025 / between March 4 and April 2, 2025 / from ... to ...\n  cash deposits over $9,000                         also: under, of $9,500, of $1,480 each, of at least $5,000\n  orders in the North region                        a value and the name of its column\n  orders with Status Returned                       also: with Quantity over 5, with a Quantity of 5, with Ship Date in March 2025\n  In March 2025, there were ...                     a period in front holds for the whole sentence. Behind it comes a comma\n\n  \"were\" can also be followed by another of your words: \"Of the 45 runs, 17 were failures and 28 were successes.\"\n  \"had\" takes a column: \"Seven commits had over 10,000 lines added.\" \"Two orders had Status Returned.\"\n\nNUMBERS are exact: 20, nine, $152,450.00, 86.8 percent. Averages and shares are rounded as you write them. You may say\n\"about\" (within one percent), \"over\", \"more than\", \"under\", \"less than\", \"at least\", \"at most\". The name of the column can\nstand behind a number as its unit: with a column Minutes, \"45 runs totaling 512.6 minutes\".\n\nWORDS, one on each line under \"## Words\". They are part of the report, so that its reader sees what they mean:\n\n  ## Words\n  - Covers: February 1, 2025 to April 30, 2025\n  - Currency: $\n  - Cash deposits: Description begins with \"CASH DEPOSIT\", amount in Deposits, \"at\" in Description\n  - Outgoing wires: Description begins with \"OUTGOING WIRE\", amount in Withdrawals, \"to\" in Description, verb \"sent\"\n  - Bank fees: Description is \"WIRE FEE\" or \"SERVICE CHARGE\", amount in Withdrawals\n  - Returned orders: Status is \"Returned\", amount in Revenue\n  - Orders: any row, amount in Revenue, verb \"placed\"\n\n  Conditions: COLUMN begins with / ends with / contains / is / is not / does not contain \"...\" (or \"...\"), COLUMN is empty,\n    is not empty, is over 100. They compare whole words. Several conditions must all hold.\n  amount in COLUMN: the numbers that \"totaling\", \"largest\", \"average\" and \"over $9,000\" speak of. If money out is written\n    as -35.00, \"amount in minus COLUMN\" makes it 35.00.\n  \"at\" in COLUMN: \"at X\" means that X stands in that column. \"from\" is COLUMN: X is the whole cell.\n    Linking words: against, at, by, for, from, in, into, near, per, through, to, via, with.\n  verb \"sent\": lets you say \"were sent\" beside \"were made\", \"were recorded\" and \"were listed\".\n    Verbs: booked, bought, charged, closed, created, credited, debited, delivered, deposited, done, drawn, ended, entered, filed, finished, held, issued, listed, logged, made, measured, opened, ordered, paid, placed, posted, received, recorded, reported, run, sent, shipped, sold, started, taken, transferred, withdrawn, written.\n  A name is one to four plain words in the plural, without words that the forms use, such as \"all\", \"other\", \"first\" or \"no\".\n    An odd singular goes in brackets: People (person): ...\n  Settings, for what the table does not say about itself:\n    Covers: February 1, 2025 to April 30, 2025     the time it speaks about; a sentence about \"April\" needs all of April in it\n    Currency: $                                    or € £ ¥ ₹\n    Dates: Posted, day first                       which column says when, and how to read 04/05/2025\n    Numbers: decimal comma                         when 1.234 is one thousand two hundred and thirty-four\n    Empty: \"N/A\", \"-\"                              what stands for an empty cell\n    Not rows: 52, 53                               lines of the file that are no records, such as a total at the end\n\nWhat the table does not say stays unknown: with an amount missing in row 7, nobody can say that \"no payment was over $10,000\".\n", "prompt": "It must be true in every sentence and leave nothing out. Give me the whole report as Markdown, with its words at the end."}</script>
+<script type="application/json" id="data">{"site": true, "items": [{"label": "A bank account (invented)", "name": "marlow.csv", "report": "# Marlow Street Imports LLC: what happened on the checking account\n\nBetween February 3 and April 9, 2025, there were 20 cash deposits totaling $152,450. Every cash deposit was under $10,000. The cash deposits ranged from $6,100 to $9,850. Nine cash deposits totaling $67,200 were made at Station Plaza, seven totaling $52,250 at Larkspur Ave and four totaling $33,000 at Mill Pond. By amount, cash deposits made up 86.8 percent of money in. On March 13, 2025, there were two cash deposits totaling $16,650.\n\nThere were five outgoing wires totaling $91,000. The outgoing wires to Quayside Freight FZE were $20,300 on February 14 and $15,000 on February 28. The outgoing wires to Ordell Textiles SRL were $18,200 on March 14, $16,900 on March 28 and $20,600 on April 11. Every outgoing wire was sent within 2 days after a cash deposit. By amount, outgoing wires made up 92.4 percent of money out.\n\nThere were four Square payouts totaling $4,707.81. The only incoming wire was $18,500 from Pellin Row Holdings Ltd on March 27, 2025. There were three checks of $1,480 each. There were five card purchases totaling $1,862.23. There were three ATM withdrawals totaling $1,000. There were six bank fees totaling $200. The Balance was $79,089.76 at the end of April 14, 2025.\n\nThe deposits stay below the amount that a bank must report, and the wires follow them at once. That pattern is consistent with structuring. The records do not show who brought the cash or where it came from.\n\n## Words\n\n- Covers: February 1, 2025 to April 14, 2025\n- Currency: $\n- Cash deposits: Description begins with \"CASH DEPOSIT\", amount in Deposits, \"at\" in Description\n- Outgoing wires: Description begins with \"OUTGOING WIRE\", amount in Withdrawals, \"to\" in Description, verb \"sent\"\n- Incoming wires: Description begins with \"INCOMING WIRE\", amount in Deposits, \"from\" in Description, verb \"received\"\n- Square payouts: Description contains \"SQUARE PAYOUT\", amount in Deposits\n- Checks: Description begins with \"CHECK\", amount in Withdrawals\n- Card purchases: Description begins with \"DEBIT CARD\", amount in Withdrawals, \"at\" in Description\n- ATM withdrawals: Description begins with \"ATM WITHDRAWAL\", amount in Withdrawals, \"at\" in Description\n- Bank fees: Description is \"WIRE FEE\" or \"MONTHLY SERVICE CHARGE\", amount in Withdrawals\n- Money in: Deposits is not empty, amount in Deposits\n- Money out: Withdrawals is not empty, amount in Withdrawals\n", "table": "Date,Description,Withdrawals,Deposits,Balance\n2025-02-03,CASH DEPOSIT MILL POND BR,,8050.00,9984.18\n2025-02-05,DEBIT CARD BRIGHTLEAF WHOLESALE,572.74,,9411.44\n2025-02-06,CASH DEPOSIT LARKSPUR AVE BR,,7400.00,16811.44\n2025-02-06,ACH CREDIT SQUARE PAYOUT,,1154.03,17965.47\n2025-02-11,CHECK 3111,1480.00,,16485.47\n2025-02-13,CASH DEPOSIT MILL POND BR,,8900.00,25385.47\n2025-02-14,OUTGOING WIRE QUAYSIDE FREIGHT FZE,20300.00,,5085.47\n2025-02-14,WIRE FEE,35.00,,5050.47\n2025-02-17,CASH DEPOSIT STATION PLAZA BR,,7100.00,12150.47\n2025-02-19,DEBIT CARD CORNER HARDWARE,380.39,,11770.08\n2025-02-24,CASH DEPOSIT LARKSPUR AVE BR,,7000.00,18770.08\n2025-02-26,CASH DEPOSIT LARKSPUR AVE BR,,6100.00,24870.08\n2025-02-27,ACH CREDIT SQUARE PAYOUT,,1607.74,26477.82\n2025-02-28,OUTGOING WIRE QUAYSIDE FREIGHT FZE,15000.00,,11477.82\n2025-02-28,WIRE FEE,35.00,,11442.82\n2025-03-01,ATM WITHDRAWAL LARKSPUR AVE BR,300.00,,11142.82\n2025-03-04,CASH DEPOSIT STATION PLAZA BR,,6300.00,17442.82\n2025-03-05,CASH DEPOSIT STATION PLAZA BR,,9850.00,27292.82\n2025-03-05,DEBIT CARD BRIGHTLEAF WHOLESALE,516.21,,26776.61\n2025-03-11,CHECK 3115,1480.00,,25296.61\n2025-03-13,CASH DEPOSIT LARKSPUR AVE BR,,7050.00,32346.61\n2025-03-13,CASH DEPOSIT STATION PLAZA BR,,9600.00,41946.61\n2025-03-14,OUTGOING WIRE ORDELL TEXTILES SRL,18200.00,,23746.61\n2025-03-14,WIRE FEE,35.00,,23711.61\n2025-03-17,CASH DEPOSIT MILL POND BR,,6700.00,30411.61\n2025-03-18,CASH DEPOSIT LARKSPUR AVE BR,,8050.00,38461.61\n2025-03-19,DEBIT CARD BRIGHTLEAF WHOLESALE,100.31,,38361.30\n2025-03-20,ACH CREDIT SQUARE PAYOUT,,1125.10,39486.40\n2025-03-22,ATM WITHDRAWAL MILL POND BR,300.00,,39186.40\n2025-03-25,CASH DEPOSIT STATION PLAZA BR,,6100.00,45286.40\n2025-03-27,CASH DEPOSIT STATION PLAZA BR,,6900.00,52186.40\n2025-03-27,INCOMING WIRE PELLIN ROW HOLDINGS LTD,,18500.00,70686.40\n2025-03-28,OUTGOING WIRE ORDELL TEXTILES SRL,16900.00,,53786.40\n2025-03-28,WIRE FEE,35.00,,53751.40\n2025-03-31,CASH DEPOSIT STATION PLAZA BR,,6200.00,59951.40\n2025-04-02,CASH DEPOSIT LARKSPUR AVE BR,,7550.00,67501.40\n2025-04-02,DEBIT CARD BRIGHTLEAF WHOLESALE,292.58,,67208.82\n2025-04-03,CASH DEPOSIT LARKSPUR AVE BR,,9100.00,76308.82\n2025-04-05,ATM WITHDRAWAL LARKSPUR AVE BR,400.00,,75908.82\n2025-04-07,CASH DEPOSIT STATION PLAZA BR,,8450.00,84358.82\n2025-04-08,CASH DEPOSIT STATION PLAZA BR,,6700.00,91058.82\n2025-04-08,CHECK 3119,1480.00,,89578.82\n2025-04-09,CASH DEPOSIT MILL POND BR,,9350.00,98928.82\n2025-04-10,ACH CREDIT SQUARE PAYOUT,,820.94,99749.76\n2025-04-11,OUTGOING WIRE ORDELL TEXTILES SRL,20600.00,,79149.76\n2025-04-11,WIRE FEE,35.00,,79114.76\n2025-04-14,MONTHLY SERVICE CHARGE,25.00,,79089.76\n"}, {"label": "A project's test runs (real)", "name": "runs.csv", "report": "# Should we spend a week on the automatic runs?\n\nThe tests are the weak point, not the releases, and whether they deserve a week depends on why they fail. There were 34 test runs and 11 release runs. Of the 34 test runs, 16 were failures, 16 were successes and two were cancelled runs. Of the 11 release runs, seven were successes, three were skipped runs and one was a failure. The 45 runs were started on five different days.\n\nWaiting for a pass is slow, and it has become slower again. The average passing test was 17.3 minutes. No passing test was under 10 minutes. The longest passing test was 29.8 minutes, started on December 14, 2026. The average passing test started on December 21, 2026 was 12.9 minutes. The average passing test started on December 26, 2026 was 20.0 minutes. The runs totaled 512.6 minutes. By amount, failures made up 37.1 percent of all runs.\n\nThe failures tell two different stories. Nine of the 23 test runs in the main branch were failures. The average failing test in the main branch was 6.7 minutes. Seven of the 11 test runs in the check-any-report branch were failures. The average failing test in the check-any-report branch was 17.4 minutes. A late failure costs the most, because the whole wait starts again. Three of the 16 failing tests were under 2 minutes. Of the 17 failures, one was started on December 14, three on December 20, five on December 21, five on December 25 and three on December 26, 2026.\n\nWhy a run failed is not in the table. If the tests caught real mistakes, they did their job, and the week would be better spent on speed. If the runs broke by themselves, nobody can trust them, and the week is well spent. Someone who knows the project should read the logs of the failed test runs first.\n\n## Words\n\n- Covers: December 14, 2026 to December 26, 2026\n- Runs: any row, amount in Minutes, verb \"started\"\n- Test runs: Workflow is \"Tests\", amount in Minutes\n- Release runs: Workflow is \"Release\", amount in Minutes\n- Failures: Result is \"failure\", amount in Minutes, verb \"started\"\n- Successes: Result is \"success\", amount in Minutes\n- Cancelled runs: Result is \"cancelled\", amount in Minutes\n- Skipped runs: Result is \"skipped\", amount in Minutes\n- Passing tests: Workflow is \"Tests\", Result is \"success\", amount in Minutes, verb \"started\"\n- Failing tests: Workflow is \"Tests\", Result is \"failure\", amount in Minutes\n", "table": "Started,Workflow,Trigger,Branch,Result,Minutes\n2026-12-14,Tests,push,main,success,15.6\n2026-12-14,Tests,push,main,success,28.0\n2026-12-14,Tests,push,main,success,29.8\n2026-12-14,Tests,push,main,failure,0.8\n2026-12-14,Tests,push,main,success,15.2\n2026-12-20,Tests,push,main,cancelled,7.4\n2026-12-20,Tests,push,main,success,15.6\n2026-12-20,Release,workflow_dispatch,main,failure,7.6\n2026-12-20,Tests,push,main,failure,15.5\n2026-12-20,Tests,push,main,success,13.1\n2026-12-20,Release,workflow_dispatch,main,success,4.0\n2026-12-20,Tests,push,main,failure,7.8\n2026-12-20,Tests,push,main,success,13.8\n2026-12-21,Tests,push,main,failure,7.0\n2026-12-21,Tests,push,main,failure,8.9\n2026-12-21,Tests,push,main,success,14.2\n2026-12-21,Tests,push,main,failure,7.6\n2026-12-21,Release,workflow_dispatch,main,success,1.8\n2026-12-21,Tests,push,main,success,11.9\n2026-12-21,Release,workflow_dispatch,main,success,1.8\n2026-12-21,Tests,push,main,failure,7.0\n2026-12-21,Tests,push,main,success,10.0\n2026-12-21,Release,workflow_run,main,skipped,0.0\n2026-12-21,Release,workflow_run,main,success,6.0\n2026-12-21,Tests,push,main,success,13.2\n2026-12-21,Release,workflow_run,main,success,5.6\n2026-12-21,Tests,push,main,failure,5.7\n2026-12-21,Release,workflow_run,main,skipped,0.0\n2026-12-21,Tests,push,main,success,15.2\n2026-12-21,Release,workflow_run,main,success,5.7\n2026-12-25,Tests,pull_request,check-any-report,failure,1.1\n2026-12-25,Tests,pull_request,check-any-report,failure,15.1\n2026-12-25,Tests,pull_request,check-any-report,failure,19.0\n2026-12-25,Tests,pull_request,check-any-report,success,20.5\n2026-12-25,Tests,pull_request,check-any-report,cancelled,4.9\n2026-12-25,Tests,pull_request,check-any-report,failure,18.5\n2026-12-25,Tests,pull_request,check-any-report,failure,23.4\n2026-12-26,Tests,pull_request,check-any-report,failure,23.4\n2026-12-26,Tests,pull_request,check-any-report,failure,21.6\n2026-12-26,Tests,pull_request,check-any-report,success,23.6\n2026-12-26,Tests,pull_request,check-any-report,success,17.6\n2026-12-26,Tests,push,main,failure,0.1\n2026-12-26,Release,workflow_run,main,skipped,0.0\n2026-12-26,Tests,push,main,success,18.8\n2026-12-26,Release,workflow_run,main,success,9.2\n"}], "home": "https://github.com/praneshrajan07-bit/Argus/tree/main/argus-check", "issues": "https://github.com/praneshrajan07-bit/Argus/issues/new", "guide": "HOW TO WRITE A REPORT THAT CAN BE PROVEN\n\nWrite the facts in the sentence forms below, and the program proves each one against the table. Any other sentence is\nallowed too, but it is left to a person, so keep those for what no table can show: reasons, doubts, advice, questions.\n\n1. Look at the table first:  argus-check look table.csv\n2. Every sentence stands alone. Say \"the cash deposits\" again, never \"these\", \"they\", \"both\", \"also\" or \"however\".\n3. One subject in a sentence, in exactly one of these forms. Two facts joined by \"and\", \"but\" or \"which\" are two sentences.\n4. Define your words at the end of the report, under the heading \"## Words\".\n5. Keep figures out of the sentences that only a person can judge. A figure that matters gets a sentence that proves it.\n6. Check, repair and check again until nothing is wrong:  argus-check check report.md table.csv\n7. Look at \"left out\". Give every kind of row its sentence, the dull ones too: that is what makes a report complete.\n8. Look at \"the table in its own words\". Call things as the table calls them. A large part of the table that stands there\n   under another name, or not at all, is the first thing that the person who signs will ask about.\n\nWrite for a reader, not for the program: lead with what matters, group sentences into paragraphs, vary the forms, and use\nthe lists (\"There were 34 test runs and 11 release runs.\") so that it does not go \"There were ... There were ...\".\n\nYou are finished when nothing is wrong, nothing important is left out, and every sentence left to a person is a judgement,\na question or advice, and not a fact.\n\nA sentence is proven only when every fair way to read it is true. So say which one you mean: \"were all under $10,000\" for\neach, \"totaled\" for together; a time in front (\"In February 2025, there were more checks than wires.\") when it holds for\nboth; numbers that are exact, because \"over $5,000\" does not account for $152,450.\n\nTHE FORMS, each with what it says. \"Cash deposits\" and the others stand for any word that you define:\n\n  There were 20 cash deposits totaling $152,450.\n      There are exactly so many, and together they come to exactly that.\n  There were 20 cash deposits totaling $152,450, five outgoing wires totaling $91,000 and three checks totaling $4,440.\n      Each number is exact.\n  There were no cash deposits after April 9, 2025.\n      There is none.\n  There was an incoming wire of $18,500 on March 27, 2025.\n      There is at least one.\n  Nine cash deposits totaling $67,200 were made at Station Plaza.\n      Exactly so many of them are so, and those come to exactly that.\n  A cash deposit of $9,600 was made at Station Plaza on March 13, 2025.\n      At least one is so.\n  Cash deposits totaled $152,450.\n      All of them together come to exactly that, and there are exactly so many.\n  The outgoing wires were all sent on or after February 14, 2025.\n      Every one of them is so.\n  Every cash deposit was under $10,000.\n      There are some, and every one is so.\n  No cash deposit was over $10,000.\n      None of them is so.\n  None of the 20 cash deposits was over $10,000.\n      There are some, and none is so.\n  Four of the 20 cash deposits were over $9,000.\n      Exactly so many of them are so.\n  45 percent of the 20 cash deposits were made at Station Plaza.\n      That share of them, by number, is so. The number has to stand there, so that nobody takes it for a share of the money.\n  Nine cash deposits were made at Station Plaza, seven at Larkspur Ave and four at Mill Pond.\n      Each number is exact. It does not say that these are all of them.\n  Of the 20 cash deposits, nine were made at Station Plaza, seven at Larkspur Ave and four at Mill Pond.\n      Each number is exact, and the parts hold every one of them once.\n  The largest cash deposit was $9,850 on March 5, 2025.\n      No other is larger, smaller, earlier or later. With a day or a place behind it, there is only one such.\n  The first cash deposit was made on February 3, 2025.\n      The largest, smallest, first or last is so. If several are alike, all of them are.\n  The only incoming wire was $18,500 from Pellin Row Holdings Ltd on March 27, 2025.\n      There is exactly one, and it is so.\n  The only incoming wire was received from Pellin Row Holdings Ltd.\n      There is exactly one, and it is so.\n  The outgoing wires to Quayside Freight FZE were $20,300 on February 14, 2025 and $15,000 on February 28, 2025.\n      The list is complete: every one of them once, and nothing else.\n  The cash deposits ranged from $6,100 to $9,850.\n      There are several. The smallest and the largest are these.\n  The average cash deposit was $7,622.50.\n      The average or the median, rounded as it is written.\n  The highest Balance was $99,749.76.\n      The same for any column of numbers, over all rows or those named.\n  The highest Balance was $99,749.76 on April 10, 2025.\n      No row has a higher one, and every row that has it is from there.\n  By amount, cash deposits made up 86.8 percent of money in.\n      The first are all among the second, and are that share of them by amount or by number.\n  There were more cash deposits than outgoing wires.\n      One number is larger than the other.\n  The average cash deposit fell from $7,425 in February 2025 to $7,416.67 in March 2025.\n      Both averages are right as they are rounded, the second period is later, and the change goes that way.\n  The total of cash deposits rose from $44,550 in February 2025 to $66,750 in March 2025, or 49.8 percent.\n      Both totals are exact, the second period is later, and the change goes that way.\n  The number of cash deposits rose from 6 in February 2025 to 9 in March 2025.\n      Both numbers are exact, the second period is later, and the change goes that way.\n  The North region had the most orders, 98.\n      More, or fewer, than for every other value of that column. A tie does not count.\n  The most common Region was North, 98.\n      More rows have this value than any other. A tie does not count.\n  The month with the most cash deposits was March 2025, 9.\n      More, or fewer, than in every other month. Days that the table does not cover may not be able to change it.\n  The North region had the highest total Revenue, $41,291.27.\n      Higher, or lower, than for every other value of that column. A tie does not count.\n  Every outgoing wire was sent within 2 days after a cash deposit.\n      For every one there is another 1 to so many days before it. The same day does not count.\n  The 20 cash deposits were made on 19 different days.\n      The number of different days is exact.\n  The Balance was $79,089.76 at the end of April 14, 2025.\n      The last row up to that day says so.\n  The Balance was never over $100,000.\n      No row says so.\n  There were 3 different Region values.\n      The number of different values is exact.\n\nCONDITIONS follow the word, in any order:\n\n  cash deposits at Station Plaza                    a linking word that your definition names, and the name as the table has it\n  cash deposits made at Station Plaza               also with one of your verbs\n  cash deposits in March 2025                       also: on March 4, 2025 / in 2025 / in Q1 2025 / before, after, on or after\n                                                    April 9, 2025 / between March 4 and April 2, 2025 / from ... to ...\n  cash deposits over $9,000                         also: under, of $9,500, of $1,480 each, of at least $5,000\n  orders in the North region                        a value and the name of its column\n  orders with Status Returned                       also: with Quantity over 5, with a Quantity of 5, with Ship Date in March 2025\n  In March 2025, there were ...                     a period in front holds for the whole sentence. Behind it comes a comma\n\n  Things that last: a ticket opened in March is still there in April, so \"tickets in April\" can mean two things. When the\n  dates of the table say when something started or ended, write \"tickets opened in April\" (with verb \"opened\" in the\n  words) or \"tickets with Opened in April 2025\". The same when there are several dates, such as Order Date and Ship Date,\n  unless the word has its name from one of them: \"orders in March\" are those with an Order Date in March.\n\n  \"were\" can also be followed by another of your words: \"Of the 45 runs, 17 were failures and 28 were successes.\"\n  \"had\" takes a column: \"Seven commits had over 10,000 lines added.\" \"Two orders had Status Returned.\"\n\nNUMBERS are exact: 20, nine, $152,450.00, 86.8 percent. Averages and shares are rounded as you write them. You may say\n\"about\" (within one percent), \"over\", \"more than\", \"under\", \"less than\", \"at least\", \"at most\". The name of the column can\nstand behind a number as its unit: with a column Minutes, \"45 runs totaling 512.6 minutes\".\n\nWORDS, one on each line under \"## Words\". They are part of the report, so that its reader sees what they mean:\n\n  ## Words\n  - Covers: February 1, 2025 to April 30, 2025\n  - Currency: $\n  - Cash deposits: Description begins with \"CASH DEPOSIT\", amount in Deposits, \"at\" in Description\n  - Outgoing wires: Description begins with \"OUTGOING WIRE\", amount in Withdrawals, \"to\" in Description, verb \"sent\"\n  - Bank fees: Description is \"WIRE FEE\" or \"SERVICE CHARGE\", amount in Withdrawals\n  - Returned orders: Status is \"Returned\", amount in Revenue\n  - Orders: any row, amount in Revenue, verb \"placed\"\n\n  Conditions: COLUMN begins with / ends with / contains / is / is not / does not contain \"...\" (or \"...\"), COLUMN is empty,\n    is not empty, is over 100. They compare whole words. Several conditions must all hold.\n  amount in COLUMN: the numbers that \"totaling\", \"largest\", \"average\" and \"over $9,000\" speak of. If money out is written\n    as -35.00, \"amount in minus COLUMN\" makes it 35.00. Money in and money out need different words.\n  \"at\" in COLUMN: \"at X\" means that the name X stands in that column, behind the text that the word begins with or behind\n    \"at\" itself. \"from\" is COLUMN: X is the whole cell. That is the one to take for columns such as City or State.\n    Linking words: against, at, by, for, from, in, into, near, per, through, to, via, with.\n  verb \"sent\": lets you say \"were sent\" beside \"were made\", \"were recorded\" and \"were listed\".\n    Verbs: booked, bought, charged, closed, created, credited, debited, delivered, deposited, done, drawn, ended, entered, finished, held, issued, listed, logged, made, measured, opened, ordered, paid, placed, posted, received, recorded, run, sent, shipped, sold, started, taken, transferred, withdrawn, written.\n    \"Shipped\", \"closed\" and the like need dates or a status that speak of it, such as Ship Date.\n  A name is one to four plain words in the plural, without words that the forms use, such as \"all\", \"other\", \"first\" or \"no\".\n    An odd singular goes in brackets: People (person): ... A name that the table uses itself must hold every row that is\n    called so. A row is what it is called: one order with three lines is no three orders.\n  A word that finds no row proves nothing: instead of \"There were no failed runs\", say \"Every run had Result success.\"\n  Settings, for what the table does not say about itself:\n    Covers: February 1, 2025 to April 30, 2025     the time it speaks about; a sentence about \"April\" needs all of April in it\n    Currency: $                                    or € £ ¥ ₹, and for whole numbers with the column: Currency: $ in Budget\n    Dates: Posted, day first                       which column says when, and how to read 04/05/2025\n    Numbers: decimal comma                         when 1.234 is one thousand two hundred and thirty-four\n    Empty: \"N/A\", \"-\"                              what stands for an empty cell among numbers or dates\n    Not rows: 52, 53                               lines of the file that are no records, such as a total at the end\n\nWhat the table does not say stays unknown: with an amount missing in row 7, nobody can say that \"no payment was over $10,000\".\n", "prompt": "It must be true in every sentence and leave nothing out. Give me the whole report as Markdown, with its words at the end."}</script>
 <script>// The judge once more, for the browser: the same language as argus_check/judge.py, written a second time.
 //
 // The two are held against each other on hundreds of thousands of sentences (tests/test_twins.py), so a mistake in one
@@ -246,6 +257,12 @@ function dayOf(year, month, day) {
 const partsOf = (day) => { const d = new Date(day * 86_400_000); return [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()]; };
 const yearOf = (day) => partsOf(day)[0];
 const lastOfMonth = (year, month) => dayOf(month === 12 ? year + 1 : year, month === 12 ? 1 : month + 1, 1) - 1;
+const MOMENT = /([0-9]{1,2}):([0-9]{2})(?::([0-9]{2}))?(?:\.[0-9]+)?\s*([AaPp][Mm])?/;
+/** The second of the day, or -1 when the cell gives a day only. */
+function readClock(text) {
+  const m = MOMENT.exec(text);
+  return m ? 3600 * (m[4] ? (+m[1] % 12) + (m[4].toLowerCase() === "pm" ? 12 : 0) : +m[1]) + 60 * +m[2] + +(m[3] ?? 0) : -1;
+}
 const sayDay = (day) => { const [y, m, d] = partsOf(day); return `${MONTH_NAMES[m - 1]} ${d}, ${y}`; };
 
 function readDate(text, dayFirst = false) {
@@ -275,7 +292,8 @@ function tokensOf(text) {
 const wordsOf = (text) => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{Nl}\p{No}]+|[0-9]+/gu) ?? [];
 const JOIN = "\u0000";
 const key = (words) => words.join(JOIN);
-const within = (run, words) => { for (let i = 0; i + run.length <= words.length; i++) if (run.every((w, k) => words[i + k] === w)) return i; return -1; };
+/** Where a run of words begins inside other words. */
+const places = (run, words) => { const found = []; for (let i = 0; i + run.length <= words.length; i++) if (run.every((w, k) => words[i + k] === w)) found.push(i); return found; };
 const plain = (text) => text.toLowerCase().split(/\s+/).filter(Boolean).join(" ");
 const unbracketed = (name) => name.replace(/\s*[(\[][^)\]]*[)\]]\s*$/, "");
 
@@ -325,6 +343,16 @@ function usual(lines) {
 
 const CODES = { usd: "$", eur: "€", gbp: "£", jpy: "¥", cny: "¥", inr: "₹" };
 for (const c of "chf cad aud nzd sek nok dkk pln czk huf ron try zar brl mxn sgd hkd krw thb idr php myr aed sar ils ngn kes egp".split(" ")) CODES[c] = c.toUpperCase();
+const setOf = (text) => new Set(text.split(" "));
+// What the name of a column says about its numbers
+const LENGTHS = setOf("minute hour second day week month year duration time wait length distance km kilometer mile meter metre height width depth");
+const MEASURES = new Set([...LENGTHS, ...setOf("kg gram ton weight temperature score rating rate percent percentage ratio age count number quantity qty unit vote visitor visit line point size latitude longitude")]);
+const MONEY = setOf("amount price revenue cost deposit withdrawal balance fee salary payment debit credit refund income expense budget spend tax paid");
+const STATES = setOf("balance cumulative running"); // how things stood after a row
+const RATES = setOf("rate percent percentage ratio score rating temperature age average avg mean median grade index per");
+const LASTING = "start begin open hire join creat since born birth regist launch admi valid effective clos end finish complet left leav expir due until discharg check".split(" "); // dates of things that go on
+const IDS = setOf("id no nr number name code key ref reference");
+const some = (nouns, set) => [...nouns].some((x) => set.has(x));
 const SUM = /^(?:(?:grand |sub[- ]?)?totals?|sums?|(?:opening|closing|beginning|ending|starting|previous|final) balance|balance (?:brought|carried) forward)\s*:?$/i;
 const isDate = (c) => readDate(c) !== null || readDate(c, true) !== null;
 
@@ -350,12 +378,19 @@ function readTable(text, { dayFirst = null, comma: decimalComma = null, empty = 
       notes.push(`Line ${n} is said to be no record: "${shown(line)}".`);
     } else if (!fitsWell) faults.push(`Line ${n} has ${line.length} cells and the table has ${width}: "${shown(line)}". Repair it (a number such as 90,000.00 needs quotation marks), or say in the words that it is no record: "Not rows: ${n}".`);
     else if (isSum && !areRows.includes(n)) faults.push(`Line ${n} looks like a sum and not like a record: "${shown(line)}". Say in the words what it is: "Not rows: ${n}" or "Rows: ${n}".`);
-    else body.push([n, line.map((c) => (nothing.has(plain(c)) ? "" : c.trim()))]);
+    else body.push([n, line.map((c) => c.trim())]);
   }
   if (faults.length) throw new CannotRead([...faults.slice(0, 8), ...(faults.length > 8 ? [`And ${faults.length - 8} more lines.`] : [])].join("\n"));
   if (!body.length) throw new CannotRead("The table has no rows.");
   const semicolons = text.split("\n")[lines[start][0] - 1]?.includes(";") ?? false;
-  const read = columns.map((_, i) => readColumn(body.map(([, cells]) => cells[i]), dayFirst, decimalComma, semicolons));
+  const read = columns.map((_, i) => {
+    const here = body.map(([, cells]) => cells[i]), without = here.map((c) => (nothing.has(plain(c)) ? "" : c));
+    if (without.some(Boolean) && without.some((c, k) => c !== here[k])) {
+      const asEmpty = readColumn(without, dayFirst, decimalComma, semicolons); // only where all else is a number or a date, or a word of the table could be made to vanish
+      if (asEmpty.kind !== "text") { body.forEach(([, cells], k) => { cells[i] = without[k]; }); return asEmpty; }
+    }
+    return readColumn(here, dayFirst, decimalComma, semicolons);
+  });
   read.forEach((column, i) => {
     const old = column.kind === "date" ? body.map(([, cells]) => (/[0-9]{4}/.test(cells[i]) ? null : /[-/. ]([3-9][0-9])(?:[T ]|$)/.exec(cells[i]))).find(Boolean) : null;
     if (old) notes.push(`In ${columns[i]}, a year such as ${old[1]} was read as 19${old[1]}.`);
@@ -367,7 +402,8 @@ function readTable(text, { dayFirst = null, comma: decimalComma = null, empty = 
   const called = whole.map((w, i) => unique([w, ...(names.filter((x) => x === short[i]).length === 1 + (short[i] === w ? 1 : 0) ? [short[i]] : [])]).filter(Boolean).map((x) => x.split(JOIN)));
   const coded = read.findIndex((c, i) => c.kind === "text" && texts[i].size && [...texts[i].keys()].every((t) => Object.hasOwn(CODES, t.toLowerCase())));
   const money = new Map(coded < 0 ? [] : rows.map((r) => [r.number, r.cells[coded].toUpperCase()]));
-  return { columns, kinds: read.map((c) => c.kind), rows, notes, unclear: read.map((c) => c.question), texts, looks, called, money, currencies: unique([...money.values()]) };
+  const nouns = columns.map((c) => new Set(wordsOf(c).map(singular))); // the words in the name of each column, in the singular
+  return { columns, kinds: read.map((c) => c.kind), rows, notes, unclear: read.map((c) => c.question), texts, looks, called, nouns, money, currencies: unique([...money.values()]) };
 }
 const unique = (list) => [...new Set(list)];
 const columnNamed = (table, name) => table.columns.findIndex((c) => plain(c) === plain(name));
@@ -388,7 +424,8 @@ function readColumn(cells, dayFirst, decimalComma, semicolons) {
   const good = ways.map((numbers) => cells.every((c, i) => !c || numbers[i]) && unique(numbers.filter((n) => n?.unit).map((n) => n.unit)).length <= 1);
   if (good[0] || good[1]) {
     const differ = (a, b) => (a === null) !== (b === null) || (a !== null && (a.value.cmp(b.value) !== 0 || a.places !== b.places || a.unit !== b.unit));
-    const two = decimalComma === null && semicolons && good[0] && good[1] ? cells.find((_, i) => differ(ways[0][i], ways[1][i])) ?? "" : "";
+    const points = given.filter((c) => c.includes(".")), odd = semicolons || (points.length > 0 && points.every((c) => /^[^0-9]*[0-9]{1,3}(?:\.[0-9]{3})+[^0-9]*$/.test(c))); // 1.500 is one and a half, or fifteen hundred
+    const two = decimalComma === null && odd && good[0] && good[1] ? cells.find((_, i) => differ(ways[0][i], ways[1][i])) ?? "" : "";
     return { kind: "number", question: two ? `Is the comma or the point in "${two}" the decimal one? Say it in the words: "Numbers: decimal comma" or "Numbers: decimal point".` : "", values: good[1] && (decimalComma || !good[0]) ? ways[1] : ways[0] };
   }
   return { kind: "text", question: "", values: cells.map((c) => c || null) };
@@ -397,9 +434,14 @@ function readColumn(cells, dayFirst, decimalComma, semicolons) {
 // ── The words a report defines ─────────────────────────────────────────────────────────────────────────────────────
 
 const LINKS = new Set("at to from in by for via through with into against per near".split(" "));
-const VERBS = new Set("made recorded listed entered booked posted placed sent received paid charged credited debited deposited withdrawn transferred issued drawn started ended finished opened closed created filed reported written ordered shipped delivered sold bought held run done logged measured taken".split(" "));
+const VERBS = setOf("made recorded listed entered booked posted placed sent received paid charged credited debited deposited withdrawn transferred issued drawn started ended finished opened closed created written ordered shipped delivered sold bought held run done logged measured taken");
 const ALWAYS = ["made", "recorded", "listed"];
-const NAME = /^[\p{L}]+(?:['-][\p{L}]+)*(?: [\p{L}]+(?:['-][\p{L}]+)*){0,3}$/u;
+const ACTS = setOf("issued started ended finished opened closed created written shipped delivered"); // these say more than that there is a row
+const STEMS = { sent: "send", paid: "pay", sold: "sale", bought: "purchas", drawn: "draw", withdrawn: "withdraw", shipped: "ship", transferred: "transfer", logged: "log", written: "writ", taken: "take", received: "recei" };
+const TAILS = setOf("br branch fze llc ltd limited inc srl co company corp corporation gmbh sa ag nv bv plc lp llp pte pty spa sarl kg ab oy"); // may be left out behind a name
+const NAME = /^[a-zà-öø-ÿ]+(?:['-][a-zà-öø-ÿ]+)*(?: [a-zà-öø-ÿ]+(?:['-][a-zà-öø-ÿ]+)*){0,3}$/; // no letters of other alphabets that look the same
+/** Whether a column has its name from what the verb says: Ship Date from "shipped". */
+const speaks = (verb, column) => { const stem = STEMS[verb] ?? verb.replace(/ed$/, ""); return wordsOf(column).some((w) => w.startsWith(verb) || w.startsWith(stem)); };
 const HOW = [["does not begin with", "begins", false], ["begins with", "begins", true], ["does not end with", "ends", false], ["ends with", "ends", true], ["does not contain", "contains", false], ["contains", "contains", true], ["is not", "is", false], ["is", "is", true]];
 const THAN = { "=": (c) => c === 0, over: (c) => c > 0, under: (c) => c < 0, "at least": (c) => c >= 0, "at most": (c) => c <= 0 };
 const quotedIn = (text) => [...text.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
@@ -454,14 +496,21 @@ function settings(lines) {
 function readWords(lines, table) {
   const made = [], dates = table.kinds.flatMap((k, i) => (k === "date" ? [i] : []));
   let when = dates.length === 1 ? dates[0] : null, covers = null, currency = "";
+  let money = new Set(table.kinds.flatMap((k, i) => (k === "number" && !some(table.nouns[i], MEASURES) && (table.looks[i].places === 2 || some(table.nouns[i], MONEY)) ? [i] : [])));
   const faults = [];
   for (const raw of lines) try {
     const line = same(raw), at = line.indexOf(":"), name = plain(at < 0 ? line : line.slice(0, at)), rest = at < 0 ? "" : line.slice(at + 1);
     const clauses = [...rest.matchAll(/(?:[^",;]|"[^"]*"|(?<=[0-9]),(?=[0-9]{3}))+/g)].map((m) => m[0].trim()).filter(Boolean);
     if (at < 0 || !clauses.length) throw new CannotRead(`I cannot read this definition: "${raw.trim()}". Write a name, a colon, and what it means.`);
     if (name === "currency") {
-      currency = rest.trim();
+      const cut = rest.trim().indexOf(" in "), where = cut < 0 ? "" : rest.trim().slice(cut + 4);
+      currency = cut < 0 ? rest.trim() : rest.trim().slice(0, cut);
       if (!["$", "€", "£", "¥", "₹"].includes(currency)) throw new CannotRead(`"${currency}" is not a currency sign I know. Write for example: Currency: $`);
+      if (where) {
+        const named = where.split(/\s*,\s*|\s+and\s+/).map((c) => columnNamed(table, c));
+        money = new Set(named.filter((i) => i >= 0 && table.kinds[i] === "number"));
+        if (money.size < named.length) throw new CannotRead(`I cannot read "${raw.trim()}". Behind "in" come the names of columns of numbers.`);
+      }
     } else if (name === "covers") {
       const ends = rest.split(/ (?:to|through) /).map((x) => readDate(x));
       if (ends.length !== 2 || ends[0] === null || ends[1] === null || ends[0] > ends[1]) throw new CannotRead(`I cannot read "${raw.trim()}". Write for example: Covers: February 1, 2025 to April 30, 2025`);
@@ -480,16 +529,52 @@ function readWords(lines, table) {
       made.push(word);
     }
   } catch (fault) { if (!(fault instanceof CannotRead)) throw fault; faults.push(fault.message); }
+  for (const word of made) try { fitsTheTable(word, table, when, money); } catch (fault) { if (!(fault instanceof CannotRead)) throw fault; faults.push(fault.message); }
   if (faults.length) throw new CannotRead(faults.join("\n"));
   const numbers = table.kinds.flatMap((k, i) => (k === "number" ? [i] : []));
-  const every = { name: "rows", one: "row", line: "", tests: [], amount: numbers.length === 1 ? numbers[0] : null, sign: 1, links: [], verbs: new Set(ALWAYS), about: [], seeks: [] };
+  const every = { name: "rows", one: "row", line: "", tests: [], amount: numbers.length === 1 && !some(table.nouns[numbers[0]], STATES) ? numbers[0] : null, sign: 1, links: [], verbs: new Set(ALWAYS), about: [], seeks: [] };
   const stated = unique(table.currencies.filter(Boolean).map((c) => CODES[c.toLowerCase()]));
   if (currency && stated.length && (stated.length > 1 || stated[0] !== currency)) throw new CannotRead(`The words say ${currency}, and the table says ${table.currencies.filter(Boolean).sort().join(" and ")}.`);
   if (covers && when !== null) {
     const outside = table.rows.find((r) => r.values[when] !== null && (r.values[when] < covers[0] || r.values[when] > covers[1]));
     if (outside) throw new CannotRead(`The table is said to cover ${sayDay(covers[0])} to ${sayDay(covers[1])}, but row ${outside.number} is from ${sayDay(outside.values[when])}.`);
   }
-  return { every, names: [...made, every], when, covers, currency };
+  return { every, names: [...made, every], when, covers, currency, money };
+}
+
+/** A name and a verb may not say something else than the table does. */
+function fitsTheTable(word, table, when, money) {
+  const held = table.rows.filter((r) => holds(word, r) === true), numbers = new Set(held.map((r) => r.number)), texts = table.kinds.flatMap((k, i) => (k === "text" ? [i] : []));
+  table.columns.forEach((column, i) => { // is one row one of these things?
+    const thing = wordsOf(column).filter((w) => !IDS.has(w)), single = thing.map(singular);
+    if (table.kinds[i] === "date" || money.has(i) || single.length !== 1 || single[0] !== word.one.split(" ").at(-1)) return;
+    if (table.kinds[i] === "number" && thing[0] !== single[0]) throw new CannotRead(`"${word.name}": ${column} says how many there were, so one row is not one of them. Call the rows what they are, such as "days" or "runs", and put this name behind the number: "The runs totaled 512 ${plain(column)}."`);
+    const cells = held.map((r) => plain(r.cells[i])).filter(Boolean), different = new Set(cells).size;
+    if (different < cells.length) throw new CannotRead(`"${word.name}": several of these rows have the same ${column}, so one row is not one of them. Call the rows what they are, such as "lines" or "visits", and count the others with "There were ${different} different ${column} values."`);
+  });
+  const own = texts.filter((i) => word.about.includes(i)), named = calledSo(word, table, own.length ? own : texts);
+  for (const r of table.rows) {
+    const at = numbers.has(r.number) ? undefined : named.find(([i, called]) => called.has(r.cells[i]));
+    if (at) throw new CannotRead(`Row ${r.number} says "${r.cells[at[0]]}", but your word "${word.name}" does not hold it. A name that the table uses must hold every row with it. Widen the word, or give it a name of its own that says which rows it means.`);
+  }
+  for (const verb of [...word.verbs].filter((v) => !ALWAYS.includes(v)).sort()) {
+    const speak = table.kinds.flatMap((k, i) => (k === "date" && speaks(verb, table.columns[i]) ? [i] : []));
+    const state = texts.filter((i) => key(wordsOf(table.columns[i])) === verb || [...table.texts[i].values()].some((words) => key(words) === verb));
+    if (speak.includes(when) || (held.length && held.every((r) => texts.some((i) => table.texts[i].get(r.cells[i])?.includes(verb))))) continue;
+    if (!speak.length && !state.length && !ACTS.has(verb)) continue;
+    const where = speak.length || state.length ? `the table has "${table.columns[speak[0] ?? state[0]]}" for that${speak.length && when !== null ? `, and your dates are those of ${table.columns[when]}` : ""}` : "no column speaks of it";
+    throw new CannotRead(`"${word.name}": the verb "${verb}" says more than these rows do: ${where}. Use "made" or "recorded".`);
+  }
+}
+/** The texts of the table that use this name: CASH DEPOSIT MILL POND for "cash deposits", OUTGOING WIRE for "wires", but not WIRE FEE. */
+function calledSo(word, table, columns) {
+  const runs = [wordsOf(word.name), wordsOf(word.one)];
+  const so = (words) => {
+    if (runs[0].length > 1) return runs.some((run) => places(run, words).length > 0);
+    const kind = words.filter((w) => !digit(w)).slice(0, 2);
+    return kind.length > 0 && runs.some((run) => run.length === 1 && run[0] === kind.at(-1));
+  };
+  return columns.map((i) => [i, new Set([...table.texts[i]].filter(([, words]) => so(words)).map(([text]) => text))]);
 }
 
 function named(name, line) {
@@ -522,6 +607,7 @@ function withClause(word, clause, table) {
   if ((m = /^amount in (minus )?(.+)$/i.exec(clause))) {
     const [index, rest] = columnAtStart(m[2], table);
     if (rest || table.kinds[index] !== "number") throw new CannotRead(`"${clause}": the amount must be in a column of numbers.${whyNoNumbers(table, index)}`);
+    if (some(table.nouns[index], STATES)) throw new CannotRead(`"${clause}": ${table.columns[index]} says how things stood after a row, and not how much the row was.`);
     return { ...word, amount: index, sign: m[1] ? -1 : 1 };
   }
   if ((m = /^verbs? ((?:"[a-z]+"(?: or )?)+)$/.exec(low))) {
@@ -551,7 +637,7 @@ function withClause(word, clause, table) {
 function textTest(index, how, runs, yes = true) {
   const known = new Map();
   const equal = (a, b) => a.length === b.length && a.every((w, i) => w === b[i]);
-  const fits = (words) => runs.some((r) => (how === "contains" ? within(r, words) >= 0 : how === "is" ? equal(words, r) : how === "begins" ? equal(words.slice(0, r.length), r) : equal(words.slice(-r.length), r)));
+  const fits = (words) => runs.some((r) => (how === "contains" ? places(r, words).length > 0 : how === "is" ? equal(words, r) : how === "begins" ? equal(words.slice(0, r.length), r) : equal(words.slice(-r.length), r)));
   return (row) => {
     const cell = row.cells[index];
     if (!known.has(cell)) known.set(cell, fits(wordsOf(cell)));
@@ -567,9 +653,12 @@ function whyNoNumbers(table, index) {
 // ── What a sentence says ───────────────────────────────────────────────────────────────────────────────────────────
 
 const HUNDRED = q(100);
+/** "About" allows one percent. `derived` is for averages and shares, which people write rounded. But 99.6 percent is not all, 0.4 percent is not none, and rounding may change an average by 5 percent. */
 function fits(said, actual, derived = false) {
-  if (said.op === "about") return said.num.value.minus(actual).abs().times(HUNDRED).cmp(actual.abs()) <= 0;
-  return THAN[said.op]((derived && said.op === "=" ? rounded(actual, said.num.places) : actual).cmp(said.num.value));
+  const { value, places: shown, unit } = said.num, off = value.minus(actual).abs();
+  if (said.op !== "=" && said.op !== "about") return THAN[said.op](actual.cmp(value));
+  const fair = unit === "%" ? value.n !== 0n && value.cmp(HUNDRED) !== 0 : off.times(q(20)).cmp(actual.abs()) <= 0;
+  return off.n === 0n || (derived && fair && rounded(actual, shown).cmp(value) === 0) || (said.op === "about" && off.times(HUNDRED).cmp(actual.abs()) <= 0);
 }
 const told = (said) => (said.op === "=" ? "" : said.op + " ") + say(said.num.value, said.num.places, said.num.unit);
 const check = (what, said, found, ok) => ({ what, said, found, ok });
@@ -577,7 +666,8 @@ const comma = (n) => n.toLocaleString("en-US");
 
 class World {
   constructor(table, words) {
-    Object.assign(this, { table, words, frame: null, cells: new Map() });
+    Object.assign(this, { table, words, frame: null, cells: new Map(), doubt: "", spoke: new Set() }); // doubt: why a true sentence shows nothing; spoke: the columns whose numbers it used
+    this.held = new Map(words.names.map((w) => [w.name, new Set(table.rows.filter((r) => holds(w, r) === true).map((r) => r.number))])); // the rows of every word
     const days = words.when === null ? [] : table.rows.map((r) => r.values[words.when]).filter((d) => d !== null);
     this.covers = words.covers ?? (days.length ? [days.reduce((a, b) => Math.min(a, b)), days.reduce((a, b) => Math.max(a, b))] : null);
   }
@@ -586,14 +676,55 @@ class World {
     if (!this.cells.has(k)) this.cells.set(k, new Set(this.table.rows.filter((r) => r.cells[column] && holds(word, r) === true).map((r) => key(this.table.texts[column].get(r.cells[column])))));
     return this.cells.get(k);
   }
+  /** A definition that finds no row has never been seen to find one: "there were no odd payments" would be true of any table. */
+  hollow(word) { return this.held.get(word.name).size ? "" : `No row is a "${word.one}" as the report defines it. Whether the definition would find one is for a person.`; }
+  /** "Every cash deposit was a daily taking" is no fact when the words were made so. */
+  onlyNames(a, b) {
+    const mine = this.held.get(a.name), others = this.held.get(b.name);
+    const byName = [...mine].every((n) => others.has(n)) && (a.about.some((i) => b.about.includes(i)) || others.size === this.table.rows.length);
+    return byName ? `The report defines its words so that every "${a.one}" is a "${b.one}". That is a name for these rows, and nothing that the table shows.` : "";
+  }
+  /** Why nobody can say what a time means for these rows: things that last, or several columns of dates. */
+  undated(s, order = false) {
+    const i = this.words.when, { columns, kinds, nouns } = this.table;
+    if (i === null || (s.verb && speaks(s.verb, columns[i]))) return "";
+    const name = columns[i], dates = kinds.flatMap((k, n) => (k === "date" ? [n] : [])), own = new Set(s.word.one.split(" ").map(singular));
+    const event = (w) => [...own].some((x) => [...x].length > 3 && (w.startsWith(x) || x.startsWith(w))); // "two hires in March" says when they were hired
+    const lasting = !order && wordsOf(name).some((w) => !event(w) && LASTING.some((x) => w.startsWith(x))), named = dates.filter((k) => some(nouns[k], own));
+    if (!lasting && (dates.length === 1 || (named.length === 1 && named[0] === i))) return "";
+    const verb = [...VERBS].sort().find((v) => speaks(v, name));
+    return `${lasting ? `${name} says when these began or ended, and not when they were there.` : `There are several dates: ${dates.map((k) => columns[k]).join(", ")}.`} Say which you mean: "with ${name} in March 2025"${verb ? `, or "${verb} in March 2025" with verb "${verb}" in the words.` : "."}`;
+  }
+  dated(s, order = false) { const problem = this.undated(s, order); if (problem) throw new CannotShow(problem); }
+  /** Is -45,000 over 10,000? Nobody asks that of a payment, so the words have to say which way the money went. */
+  belowZero(word) {
+    if (word.amount === null) return "";
+    const own = this.held.get(word.name), signed = (r) => (word.sign < 0 ? ZERO.minus(r.values[word.amount].value) : r.values[word.amount].value);
+    const low = this.table.rows.find((r) => own.has(r.number) && r.values[word.amount] !== null && signed(r).n < 0n);
+    return low ? `As "${word.name}" is defined, row ${low.number} comes to ${this.show(signed(low), word.amount)}, and "over", "largest" and "totaling" can mean two things below zero. Use "amount in minus ..." only for rows with a minus, and other words for the rest.` : "";
+  }
+  added(column, numbers) {
+    const { nouns, columns } = this.table, own = nouns[column];
+    if (some(own, STATES) || some(own, RATES) || this.unit(column) === "%" || (own.has("price") && nouns.some((n) => some(n, setOf("quantity qty unit"))))) throw new CannotShow(`To add up ${columns[column]} means nothing.`);
+    return sum(numbers);
+  }
+  /** What a column said last before the period in front of the sentence. A balance is still so when the period begins. */
+  carried(column) {
+    const start = this.frame?.[0] ?? null;
+    if (start === null || this.words.names.some((w) => w.amount === column)) return [];
+    const earlier = this.table.rows.filter((r) => r.values[column] !== null).map((r) => [this.day(r), r]).filter(([day]) => day !== null && day < start), last = earlier.reduce((a, [day]) => Math.max(a, day), -Infinity);
+    return earlier.filter(([day]) => day === last).map(([, r]) => [r, r.values[column].value]);
+  }
   /** The rows of a set. When a row does not say whether it belongs to it, nobody can count them. */
   rows(s, ...more) {
+    this.doubt ||= s.doubt ?? "";
+    if (this.frame) this.dated(s);
     const tests = [...s.word.tests, ...s.tests, ...more, ...(this.frame ? [this.inTime(this.frame)] : [])], found = [];
     for (const r of this.table.rows) {
       const known = meets(tests, r);
       if (known === null) {
         const gaps = this.table.columns.filter((_, i) => r.values[i] === null && this.table.kinds[i] !== "text");
-        throw new CannotShow(gaps.length ? `Row ${r.number} has no ${gaps.slice(0, 3).join(" and no ")}, so nobody can say whether it belongs to "${s.label}".` : `Row ${r.number} is in another currency, so it cannot be compared for "${s.label}".`);
+        throw new CannotShow(gaps.length ? `Row ${r.number} has no ${gaps.slice(0, 3).join(" and no ")}, so nobody can say whether it belongs to "${s.label}". If an empty cell means no, define a word for the rows where it "is not empty".` : `Row ${r.number} is in another currency, so it cannot be compared for "${s.label}".`);
       }
       if (known) found.push(r);
     }
@@ -614,6 +745,8 @@ class World {
   }
   amounts(s, rows) {
     if (s.word.amount === null) throw new CannotShow(`Which column says how much? Say it in the words: "${s.word.name}: ..., amount in ...".`);
+    const problem = this.belowZero(s.word);
+    if (problem) throw new CannotShow(problem);
     const codes = unique(rows.map((r) => this.table.money.get(r.number) ?? "")).sort();
     if (codes.length > 1) throw new CannotShow(`These rows are in ${codes.slice(0, 4).map((c) => c || "no currency").join(" and ")}, so they cannot be added up or compared.`);
     return this.numbers(s.word.amount, rows, s.word.sign);
@@ -622,13 +755,13 @@ class World {
     if (this.table.unclear[column]) throw new CannotShow(this.table.unclear[column]);
     const gap = rows.find((r) => r.values[column] === null);
     if (gap) throw new CannotShow(`Row ${gap.number} has no ${this.table.columns[column]}.`);
+    this.spoke.add(column);
     return rows.map((r) => (sign < 0 ? ZERO.minus(r.values[column].value) : r.values[column].value));
   }
   unit(column) {
-    const { places, unit } = this.table.looks[column], name = this.table.columns[column];
+    const { unit } = this.table.looks[column], name = this.table.columns[column];
     const code = wordsOf(name).find((x) => Object.hasOwn(CODES, x)), sign = [...name].find((c) => "$€£¥₹".includes(c)), stated = unique(this.table.currencies.filter(Boolean).map((c) => CODES[c.toLowerCase()]));
-    const isMoney = places === 2 || this.words.names.slice(0, -1).some((w) => w.amount === column);
-    return unit || (code ? CODES[code] : "") || sign || (isMoney ? (stated.length === 1 ? stated[0] : this.words.currency) : "");
+    return unit || (code ? CODES[code] : "") || sign || (this.words.money.has(column) ? (stated.length === 1 ? stated[0] : this.words.currency) : "");
   }
   unitProblem(said, column) {
     if (said.of !== undefined && said.of !== column) return `This is not a number of ${this.table.columns[said.of]}.`;
@@ -636,7 +769,9 @@ class World {
     if (!sign || sign === unit || (column !== null && this.table.currencies.length > 1)) return ""; // where every row has its own currency, the condition on the row looks at it
     if (sign === "%") return "The table does not give this in percent.";
     if (unit) return `The sentence says ${sign} and the table says ${unit}.`;
-    return column !== null && !this.words.currency ? `The table does not say in which currency this is. Say it in the words: "Currency: ${sign}".` : `The table does not give this in ${sign}.`;
+    if (column === null || some(this.table.nouns[column], MEASURES)) return `The table does not give this in ${sign}.`;
+    const name = this.table.columns[column];
+    return `The table does not say in which currency ${name} is. Say it in the words: "Currency: ${sign}${this.words.money.has(column) ? "" : ` in ${name}`}".`;
   }
   show(value, column, derived = false) {
     const places = column === null ? 0 : this.table.looks[column].places;
@@ -650,9 +785,14 @@ class World {
 }
 
 const countOf = (rows, s, said) => check(`number of ${s.label}`, told(said), comma(rows.length), fits(said, q(rows.length)));
-const totalOf = (w, rows, s, said) => w.compare(`total of ${s.label}`, said, sum(w.amounts(s, rows)), s.word.amount);
-const toldOf = (rows, s) => (rows.length ? [[rows, new Set([...s.word.about, ...s.about])]] : []); // some rows, and the columns by which the sentence chose them
-const reading = (rows, checks, by = null) => ({ checks: [...(rows.length ? [] : [check("rows it speaks of", "some", "none", false)]), ...checks.filter(Boolean)], rows, told: by ? toldOf(rows, by) : [] });
+const totalOf = (w, rows, s, said) => { const amounts = w.amounts(s, rows); return w.compare(`total of ${s.label}`, said, w.added(s.word.amount, amounts), s.word.amount); };
+/** "The cash deposit on March 13 totaled $16,650" speaks of one. When there were two, that is not so. */
+const asMany = (rows, s) => (s.single === null || s.single === undefined || !rows.length || (rows.length === 1) === s.single ? null : check(`number of ${s.label}`, s.single ? "one" : "several", comma(rows.length), false));
+/** Some rows that a sentence counts, adds up or describes, the columns by which it chose them, what it calls them, and whether it says how much they come to. */
+const toldOf = (rows, s, much = false) => (rows.length ? [{ rows, by: new Set([...s.word.about, ...s.about]), name: s.word.name, said: s.label, much: much || (rows.length === 1 && s.shape.includes("amount")) }] : []);
+const reading = (rows, checks, by = null, much = false) => ({ checks: [...(rows.length ? [] : [check("rows it speaks of", "some", "none", false)]), ...checks.filter(Boolean)], rows, told: by ? toldOf(rows, by, much) : [] });
+/** "Over $5,000" is true of $152,450 as well. A sentence accounts for its rows only when it says how many or how much. */
+const exact = (...said) => said.every((x) => !x || x.op === "=" || x.op === "about");
 const everyRow = (w) => ({ word: w.words.every, label: "all rows", tests: [], shape: [], about: [] });
 
 // ── Slots: what may stand in a form ────────────────────────────────────────────────────────────────────────────────
@@ -666,6 +806,8 @@ const CHOICES = { middle: "average median", which: "largest smallest longest sho
 const YEAR = /^(?:19|20)[0-9]{2}$/;
 const JOINTS = new Set("& - / ' . , + @ # : ( )".split(" "));
 const UNEVEN = "Give every part of the list the same conditions, or write several sentences.";
+const TWICE = "Two conditions of one kind cannot both hold for one row. Write two sentences.";
+const BOTH = 'The condition can belong to one of the two or to both. Put a time in front ("In March 2025, ..."), and give both the same kind of condition.';
 
 class Slots {
   constructor(world, text, tokens) { Object.assign(this, { w: world, text, t: tokens, low: tokens.map((t) => t.low), far: 0, hint: "" }); }
@@ -729,9 +871,9 @@ class Slots {
     }
   }
 
-  *when(i) {
+  *when(i, env = null, column = null) {
     for (const [[month, day, year], j] of this.dateAt(i)) {
-      const y = year ?? this.onlyYear(), made = y === null ? null : dayOf(y, month, day);
+      const y = year ?? this.onlyYear(column), made = y === null ? null : dayOf(y, month, day);
       if (made !== null) yield [made, j];
     }
   }
@@ -745,16 +887,17 @@ class Slots {
       yield [[MONTHS.get(month), +day, at === null ? null : +low[at]], i + (at === null ? 2 : at + 1)];
     }
   }
-  onlyYear() {
-    const i = this.w.words.when;
+  onlyYear(column) {
+    const i = column ?? this.w.words.when;
     if (i === null || this.w.table.unclear[i]) return null;
-    this.w.years ??= unique(this.w.table.rows.map((r) => r.values[i]).filter((d) => d !== null).map(yearOf));
-    return this.w.years.length === 1 ? this.w.years[0] : null;
+    this.w.years ??= new Map();
+    if (!this.w.years.has(i)) this.w.years.set(i, unique([...this.w.table.rows.map((r) => r.values[i]).filter((d) => d !== null), ...(i === this.w.words.when ? this.w.words.covers ?? [] : [])].map(yearOf)));
+    return this.w.years.get(i).length === 1 ? this.w.years.get(i)[0] : null;
   }
   *period(i) {
     const c = this.w.covers;
     for (const [[a, b], j] of this.spans(i)) {
-      if (!c || ((a === null || (c[0] <= a && a <= c[1] + 1)) && (b === null || (c[0] - 1 <= b && b <= c[1])))) {
+      if (!c || ((a === null || (c[0] <= a && a <= c[1])) && (b === null || (c[0] <= b && b <= c[1])))) {
         if (a === null || b === null || a <= b) yield [[a, b, this.asWritten(i, j)], j];
       } else {
         const known = `${sayDay(c[0])} to ${sayDay(c[1])}`, first = Math.max(a ?? c[0], c[0]), last = Math.min(b ?? c[1], c[1]);
@@ -763,29 +906,29 @@ class Slots {
       }
     }
   }
-  *spans(i) {
+  *spans(i, column = null) {
     const edges = { on: (d) => [d, d], before: (d) => [null, d - 1], after: (d) => [d + 1, null], "on or before": (d) => [null, d], "on or after": (d) => [d, null] };
     for (const [phrase, make] of Object.entries(edges)) {
       const j = this.isAt(i, phrase);
-      if (j !== null) for (const [d, k] of this.when(j)) yield [make(d), k];
+      if (j !== null) for (const [d, k] of this.when(j, null, column)) yield [make(d), k];
     }
     for (const [opening, middle] of [["between", ["and"]], ["from", ["to", "through"]]]) {
       const j = this.isAt(i, opening);
       if (j === null) continue;
       for (const [[month, day, year], k] of this.dateAt(j)) {
         const after = this.isAt(k, ...middle);
-        if (after !== null) for (const [last, end] of this.when(after)) { const first = dayOf(year ?? yearOf(last), month, day); if (first !== null) yield [[first, last], end]; }
+        if (after !== null) for (const [last, end] of this.when(after, null, column)) { const first = dayOf(year ?? yearOf(last), month, day); if (first !== null) yield [[first, last], end]; }
       }
     }
     const j = this.isAt(i, "in");
-    if (j !== null) yield* this.span(j);
+    if (j !== null) yield* this.span(j, column);
   }
-  *span(j) {
+  *span(j, column = null) {
     if (j < this.t.length) {
-      const word = this.low[j], next = this.low[j + 1] ?? "", given = YEAR.test(next);
+      const word = this.low[j], behind = this.low[j + 1] === "," ? j + 2 : j + 1, next = this.low[behind] ?? "", given = YEAR.test(next);
       if (YEAR.test(word)) yield [[dayOf(+word, 1, 1), dayOf(+word, 12, 31)], j + 1];
-      const quarter = /^q([1-4])$/.exec(word), last = MONTHS.get(word) ?? (quarter ? 3 * +quarter[1] : null), year = given ? +next : this.onlyYear();
-      if (year !== null && last !== null) yield [[dayOf(year, quarter ? last - 2 : last, 1), lastOfMonth(year, last)], j + (given ? 2 : 1)];
+      const quarter = /^q([1-4])$/.exec(word), last = MONTHS.get(word) ?? (quarter ? 3 * +quarter[1] : null), year = given ? +next : this.onlyYear(column);
+      if (year !== null && last !== null) yield [[dayOf(year, quarter ? last - 2 : last, 1), lastOfMonth(year, last)], given ? behind + 1 : j + 1];
     }
   }
 
@@ -799,17 +942,19 @@ class Slots {
       else this.reached(j, `${this.w.table.columns[index]} is not a column of numbers.${whyNoNumbers(this.w.table, index)}`);
     }
   }
-  *value(i, column, how, word = null) {
+  *value(i, column, how, word = null, link = "") {
+    const sought = (word?.seeks ?? []).filter(([k]) => k === column).map(([, run]) => run);
     const name = this.w.table.columns[column], cells = new Map([...this.w.table.texts[column].values()].map((c) => [key(c), c]));
     const quoted = this.t[i]?.text.startsWith('"') ?? false, longest = Math.max(0, ...unique([...cells.values()].map((c) => c.length)));
     for (const [run, j] of this.runs(i)) {
       if (run.length > longest || (quoted && j > i + 1)) break;
       if (how === "is") { if (cells.has(key(run))) yield [run, j]; continue; }
-      const hits = [...cells].map(([k, c]) => [k, c, within(run, c)]).filter(([, , at]) => at >= 0);
-      if (!hits.length) continue;
+      const hits = [...cells].map(([k, c]) => [k, c, places(run, c)]).filter(([, , at]) => at.length);
+      if (!hits.length) continue; // in the rows of the word the name has to stand as a whole; other rows only show that there is such a name
       const mine = word ? this.w.cellsOf(word, column) : new Set(), own = hits.filter(([k]) => mine.has(k)), used = own.length ? own : hits;
-      if (unique(used.map(([, c, at]) => goesOn(c.slice(at + run.length)))).length === 1) yield [run, j];
-      else this.reached(j, `"${this.asWritten(i, j)}" stands for several: ${used.map(([, c]) => c.join(" ")).sort().slice(0, 3).join(", ")}. Write the whole name, or define a word for them.`);
+      const part = used.filter(([, c, at]) => !at.some((x) => isWhole(c, x, run, own.length ? link : null, sought))).map(([, c]) => c).sort(inOrder);
+      if (!part.length || (!own.length && part.length < hits.length)) yield [run, j];
+      else this.reached(j, `"${this.asWritten(i, j)}" is not the whole name in "${part[0].join(" ").toUpperCase()}". ${sought.length ? "Write the whole name, or let the word begin with all that stands before it." : `Use a word that begins with what stands before it, or, if each cell of ${name} is one name, say in the words: "${link}" is ${name}.`}`);
     }
     this.reached(i, `No ${name} ${how === "is" ? "is" : "contains"} "${this.asWritten(i, Math.min(i + 3, this.t.length))}".`);
   }
@@ -824,55 +969,63 @@ class Slots {
   *set(i, env, one = null) {
     for (const word of this.w.words.names) for (const [name, single] of [[word.name, false], [word.one, true]]) {
       const j = this.isAt(i, name);
-      if (j !== null && (one === null || one === single || word.name === word.one)) yield* this.filters(j, { word, label: this.asWritten(i, j), tests: [], shape: [], about: [] });
+      if (j === null || !(one === null || one === single || word.name === word.one)) continue;
+      const s = { word, label: this.asWritten(i, j), tests: [], shape: [], about: [], doubt: this.w.hollow(word), single: word.name === word.one ? null : single, each: false, verb: "", then: null };
+      yield* this.filters(j, s);
+      for (const [verb, k] of this.verb(j, { s })) for (const [more, end] of this.filters(k, { ...s, verb, label: this.asWritten(i, k) })) if (end > k) yield [more, end];
     }
   }
   *one(i, env) { yield* this.set(i, env, true); }
-  *more(i, env) { for (const [s, j] of this.filters(i, env.s)) if (j > i) yield [s, j]; }
+  *more(i, env) { for (const [s, j] of this.filters(i, { ...env.s, verb: env.v || env.s.verb })) if (j > i) yield [s, j]; }
   *verb(i, env) { if (env.s.word.verbs.has(this.low[i])) yield [this.low[i], i + 1]; }
   *so(i, env) {
     yield* this.more(i, env);
     const at = this.isAt(i, "a", "an") ?? i;
     for (const word of this.w.words.names.slice(0, -1)) for (const name of new Set([word.name, word.one])) {
       const j = this.isAt(at, name);
-      if (j !== null) yield* this.filters(j, this.with(env.s, (r) => holds(word, r), "is", word.about, i, j));
+      if (j !== null) yield* this.filters(j, { ...this.with(env.s, (r) => holds(word, r), "is", word.about, i, j), then: word, doubt: env.s.doubt || this.w.hollow(word) || this.w.onlyNames(env.s.word, word) });
     }
   }
   *did(i, env, allOfThem = false) {
     const j = this.isAt(i, "was", "were");
-    if (j !== null) for (const k of new Set([j, (allOfThem ? this.isAt(j, "all") : null) ?? j])) {
-      yield* this.so(k, env);
-      for (const [, end] of this.verb(k, env)) yield* this.more(end, env);
+    if (j !== null) {
+      const every = allOfThem ? this.isAt(j, "all") : null, k = every ?? j, inner = every === null ? env : { ...env, s: { ...env.s, each: true } };
+      yield* this.so(k, inner);
+      for (const [v, end] of this.verb(k, inner)) yield* this.more(end, { ...inner, v });
     }
     const h = this.isAt(i, "had");
-    if (h !== null) for (const [test, column, k] of this.having(h)) yield [this.with(env.s, test, "had", [column], i, k), k];
+    if (h !== null) for (const [test, column, k] of this.having(h)) yield [this.with(env.s, test, `had ${column}`, [column], i, k), k];
   }
   *all_did(i, env) { yield* this.did(i, env, true); }
-  with(s, test, shape, about, i, j) { return { word: s.word, label: `${s.label} ${this.asWritten(i, j)}`, tests: [...s.tests, test], shape: [...s.shape, shape], about: [...s.about, ...about] }; }
-  *filters(i, s) {
+  with(s, test, shape, about, i, j) { return { ...s, label: `${s.label} ${this.asWritten(i, j)}`, tests: [...s.tests, test], shape: [...s.shape, shape], about: [...s.about, ...about] }; }
+  *filters(i, s, before = s.shape.length) {
     yield [s, i];
     this.reached(i);
     const at = s.shape.length && this.isAt(i, ",") !== null ? i + 1 : i;
-    for (const [test, shape, about, j] of this.filter(at, s)) yield* this.filters(j, this.with(s, test, shape, about, at, j));
+    for (const [test, shape, about, j] of this.filter(at, s)) if (s.shape.slice(before).includes(shape)) this.reached(j, TWICE); else yield* this.filters(j, this.with(s, test, shape, about, at, j), before);
   }
   *filter(i, s) {
-    for (const [period, j] of this.period(i)) yield [this.w.inTime(period), "time", [], j];
-    for (const [link, column, how] of s.word.links) {
+    const word = s.then ?? s.word;
+    for (const [period, j] of this.period(i)) { const problem = this.w.undated(s); if (problem) this.reached(j, problem); else yield [this.w.inTime(period), "time", [], j]; }
+    for (const [link, column, how] of word.links) {
       const j = this.isAt(i, link);
-      if (j !== null) for (const [run, k] of this.value(j, column, how, s.word)) yield [textTest(column, how === "is" ? "is" : "contains", [run]), link, [column], k];
+      if (j !== null) for (const [run, k] of this.value(j, column, how, word, link)) yield [textTest(column, how === "is" ? "is" : "contains", [run]), `${link} ${column}`, [column], k];
     }
     const inThe = this.isAt(i, "in the");
     if (inThe !== null) for (const [[column, cell], k] of this.group(inThe)) yield [textTest(column, "is", [cell]), `column ${column}`, [column], k];
     const withIt = this.isAt(i, "with", "whose");
-    if (withIt !== null) for (const [test, column, k] of this.having(withIt, this.low[i] === "whose")) yield [test, "with", [column], k];
-    if (s.word.amount !== null) {
-      const of = this.isAt(i, "of");
-      for (const [test, k] of this.numbers(of !== null ? this.num(of) : this.cmp(i), s.word.amount, s.word.sign)) yield [test, "amount", [], (of !== null ? this.isAt(k, "each") : null) ?? k];
+    if (withIt !== null) for (const [test, column, k] of this.having(withIt, this.low[i] === "whose")) yield [test, `with ${column}`, [column], k];
+    if (word.amount !== null) {
+      const of = this.isAt(i, "of"), problem = this.w.belowZero(word);
+      for (const [test, k] of this.numbers(of !== null ? this.num(of) : this.cmp(i), word.amount, word.sign)) if (problem) this.reached(k, problem); else yield [test, "amount", [], (of !== null ? this.isAt(k, "each") : null) ?? k];
     }
   }
   *having(i, whose = false) {
-    const no = whose ? null : this.isAt(i, "no");
-    if (no !== null) for (const [column, k] of this.col(no)) yield [(r) => r.cells[column] === "", column, k];
+    const no = whose ? null : this.isAt(i, "no"), { rows, columns } = this.w.table;
+    if (no !== null) for (const [column, k] of this.col(no)) {
+      if (this.w.table.kinds[column] === "number" && rows.some((r) => r.values[column]?.value.n === 0n)) this.reached(k, `Some rows have 0 in ${columns[column]}. Is that none? Define a word with "${columns[column]} is empty" or "${columns[column]} is 0".`);
+      else yield [(r) => r.cells[column] === "", column, k];
+    }
     if (!whose) {
       const [op, at] = this.op(i);
       for (const [num, k] of this.bare(at)) for (const [column, end] of this.col(k)) if (this.w.table.kinds[column] === "number") for (const [test, j] of this.numbers([[{ num, op }, end]], column)) yield [test, column, j];
@@ -881,7 +1034,7 @@ class Slots {
       const k = whose ? this.isAt(j, "is", "was") ?? this.t.length : this.isAt(j, "of") ?? j, kind = this.w.table.kinds[column];
       if (kind === "text") for (const [run, end] of this.value(k, column, "is")) yield [textTest(column, "is", [run]), column, end];
       else if (kind === "number") for (const [test, end] of this.numbers(this.num(k), column)) yield [test, column, end];
-      else for (const [span, end] of this.spans(k)) yield [this.w.inTime(span, column), column, end];
+      else for (const [span, end] of column === this.w.words.when ? this.period(k) : this.spans(k, column)) yield [this.w.inTime(span, column), column, end];
     }
   }
   *numbers(found, column, sign = 1) {
@@ -895,6 +1048,9 @@ class Slots {
 
   *there(i, env) { for (const [s, j] of this.filters(this.isAt(i, ",") ?? i, env.s ?? { ...everyRow(this.w), label: "row" })) if (j > i + 1) yield [s, j]; }
   *cell(i, env) { yield* this.value(i, env.c, "is"); }
+  *all(i) { const j = this.isAt(i, "all"); if (j !== null) yield [true, j]; }
+  /** A count behind the name of a month: in "March, 2025" the number is a year. */
+  *times(i) { if (!YEAR.test(this.low[i] ?? "")) yield* this.count(i); }
   *month(i) { if (MONTHS.has(this.low[i])) for (const [[a, b], j] of this.span(i)) yield [[a, b, this.asWritten(i, j)], j]; }
 
   *tally(i) { yield* this.listed(i, (k) => this.counted(k)); }
@@ -908,11 +1064,11 @@ class Slots {
     const item = function* (k) { for (const [said, j] of this.num(k)) for (const [s, end] of this.filters(j, env.s)) yield [[said, s], end]; }.bind(this);
     yield* this.listed(i, item);
   }
-  *parts(i, env) { yield* this.listed(i, (k) => this.part(k, env)); }
+  *parts(i, env) { for (const [first, j] of this.part(i, env)) yield* this.even(first, j, (k) => this.part(k, { ...env, v: first.at(-1).verb })); }
   *named_parts(i) {
     for (const [n, j] of this.count(i)) for (const [s, k] of this.set(j)) {
       if (s.shape.length) continue;
-      for (const [first, m] of this.partAfter(n, k, { s }, true)) yield* this.even(first, m, (x) => this.part(x, { s }));
+      for (const [first, m] of this.partAfter(n, k, { s }, true)) yield* this.even(first, m, (x) => this.part(x, { s, v: first.at(-1).verb }));
     }
   }
   *part(i, env) { for (const [n, j] of this.count(i)) yield* this.partAfter(n, j, env); }
@@ -922,7 +1078,7 @@ class Slots {
       const be = this.isAt(j, "were", "was");
       if (be === null && mustBe) continue;
       for (const [s, end] of this.so(be ?? j, env)) yield [[n, total, s], end];
-      for (const [, k] of this.verb(be ?? j, env)) for (const [s, end] of this.more(k, env)) yield [[n, total, s], end];
+      for (const [v, k] of this.verb(be ?? j, env)) for (const [s, end] of this.more(k, { ...env, v })) yield [[n, total, s], end];
     }
   }
   *listed(i, item) { for (const [first, j] of item(i)) yield* this.even(first, j, item); }
@@ -935,7 +1091,13 @@ class Slots {
   }
 }
 const digit = (text) => /[0-9]/.test(text ?? "");
-const goesOn = (rest) => (!rest.length || digit(rest[0]) || (rest.length > 1 && digit(rest[1]) && [...rest[0]].length <= 4) ? "" : rest[0]);
+const inOrder = (a, b) => { for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1; return a.length - b.length; };
+/** Whether a name stands in a text as a whole: "Mexico" does not in NEW MEXICO SUPPLY CO, and nothing goes "to Checking" in TRANSFER FROM CHECKING TO SAVINGS. */
+function isWhole(cell, at, run, link, sought) {
+  const left = cell.slice(0, at), rest = cell.slice(at + run.length), first = rest.findIndex(digit), figures = first < 0 ? rest.length : first;
+  const begins = link === null || !left.length || left.at(-1) === link || digit(left.at(-1)) || sought.some((x) => x.every((w, k) => left[left.length - x.length + k] === w));
+  return begins && (!figures || LINKS.has(rest[0]) || (figures === 1 && rest.length > 1 && [...rest[0]].length <= 4) || TAILS.has(run.at(-1)) || rest.slice(0, figures).every((w) => TAILS.has(w)));
+}
 const alike = (items) => unique(items.map((item) => key(item.at(-1).shape) + JOIN + (item[1] === null))).length === 1;
 
 // ── The language: the same forms as in judge.py, in the same order ─────────────────────────────────────────────────
@@ -967,7 +1129,7 @@ const EXAMPLES = [
   "The highest Balance was $99,749.76 on April 10, 2025.",
   "By amount, cash deposits made up 86.8 percent of money in.",
   "There were more cash deposits than outgoing wires.",
-  "There were as many outgoing wires as card purchases.",
+
   "The average cash deposit fell from $7,425 in February 2025 to $7,416.67 in March 2025.",
   "The total of cash deposits rose from $44,550 in February 2025 to $66,750 in March 2025, or 49.8 percent.",
   "The number of cash deposits rose from 6 in February 2025 to 9 in March 2025.",
@@ -985,11 +1147,15 @@ const FORMS = [];
 const form = (pattern, meaning) => FORMS.push({ example: EXAMPLES[FORMS.length], parts: (pattern.match(/\[[^\]]*\]|\S+/g)).map((p) => (p.startsWith("[") ? p.slice(1, -1).split(/\s+/) : p)), meaning });
 const picked = (w, s, pick) => {
   const rows = w.rows(s);
-  if (!rows.length) return [];
   if (pick !== "first" && pick !== "last") {
-    const keys = w.amounts(s, rows), edge = pick === "largest" || pick === "longest" ? most(keys) : least(keys);
+    const keys = w.amounts(s, rows), column = s.word.amount;
+    if ((pick === "longest" || pick === "shortest") && !some(w.table.nouns[column], LENGTHS)) throw new CannotShow(`"${pick === "longest" ? "Longest" : "Shortest"}" is for times and lengths, and the amount of "${s.word.name}" is ${w.table.columns[column]}.`);
+    if (!rows.length) return [];
+    const edge = pick === "largest" || pick === "longest" ? most(keys) : least(keys);
     return rows.filter((_, i) => keys[i].cmp(edge) === 0);
   }
+  w.dated(s, true);
+  if (!rows.length) return [];
   const days = rows.map((r) => w.day(r)), gap = days.indexOf(null);
   if (gap >= 0) throw new CannotShow(`Row ${rows[gap].number} has no date.`);
   const edge = days.reduce((a, b) => (pick === "last" ? Math.max(a, b) : Math.min(a, b)));
@@ -1007,25 +1173,38 @@ const shareThat = (w, s, m, wanted) => {
 };
 const partsRead = (w, parts) => {
   const sets = parts.map(([n, x, s]) => [n, x, s, w.rows(s)]);
-  return { checks: sets.flatMap(([n, x, s, rows]) => [countOf(rows, s, n), x ? totalOf(w, rows, s, x) : null].filter(Boolean)), rows: sets.flatMap((x) => x[3]), told: sets.filter(([n]) => n.op === "=").flatMap(([, , s, rows]) => toldOf(rows, s)) };
+  return { checks: sets.flatMap(([n, x, s, rows]) => [countOf(rows, s, n), x ? totalOf(w, rows, s, x) : null].filter(Boolean)), rows: sets.flatMap((x) => x[3]), told: sets.filter(([n, x]) => exact(n, x)).flatMap(([, x, s, rows]) => toldOf(rows, s, Boolean(x))) };
 };
+/** That there is none. With two times, "In March there were none in April", it would always be true. */
+const none = (w, rows, s, n) => { if (w.frame && s.shape.includes("time")) throw new CannotShow(TWICE); return { checks: [countOf(rows, s, n)], rows, told: [] }; };
+const isNone = (n, x) => n.op === "=" && n.num.value.n === 0n && !x;
+/** With a period in front, what a column said last before it may still have been so when it began. */
+const stillSo = (w, c, breaks) => { for (const [r, value] of w.carried(c)) if (breaks(value)) throw new CannotShow(`Before that time, in row ${r.number}, ${w.table.columns[c]} was ${w.show(value, c)}, and it may still have been so when the time began.`); };
 const oneIs = (w, m) => check(m.label, "it", w.rows(m).length ? "it" : "not it", w.rows(m).length > 0);
 
-form("there was|were {n:count} {s:set} [totaling {x:num}]", (w, { n, s, x }) => { const rows = w.rows(s); return reading(rows, [countOf(rows, s, n), x && totalOf(w, rows, s, x)], n.op === "=" && s); });
+form("there was|were {n:count} {s:set} [totaling {x:num}]", (w, { n, s, x }) => { const rows = w.rows(s); return isNone(n, x) ? none(w, rows, s, n) : reading(rows, [countOf(rows, s, n), x && totalOf(w, rows, s, x)], exact(n, x) && s, Boolean(x)); });
 form("there was|were {l:tally}", (w, { l }) => partsRead(w, l));
-form("there was|were no {s:set}", (w, { s }) => { const rows = w.rows(s); return { checks: [check(`number of ${s.label}`, "0", String(rows.length), !rows.length)], rows, told: [] }; });
+form("there was|were no {s:set}", (w, { s }) => none(w, w.rows(s), s, { num: { value: ZERO, places: 0, unit: "" }, op: "=" }));
 form("there was a|an {s:one}", (w, { s }) => { const rows = w.rows(s); return reading(rows, [check(`number of ${s.label}`, "at least 1", String(rows.length), rows.length > 0)], rows.length === 1 && s); });
-form("{n:count} {s:set} [totaling {x:num}] {m:did}", (w, { n, m, x }) => { const rows = w.rows(m); return reading(rows, [countOf(rows, m, n), x && totalOf(w, rows, m, x)], n.op === "=" && m); });
+form("{n:count} {s:set} [totaling {x:num}] {m:did}", (w, { n, m, x }) => { const rows = w.rows(m); return isNone(n, x) ? none(w, rows, m, n) : reading(rows, [countOf(rows, m, n), x && totalOf(w, rows, m, x)], exact(n, x) && m, Boolean(x)); });
 form("a|an {s:one} {m:did}", (w, { m }) => { const rows = w.rows(m); return reading(rows, [check(`number of ${m.label}`, "at least 1", String(rows.length), rows.length > 0)], rows.length === 1 && m); });
-form("[the] [{n:count}] {s:set} totaled {x:num}", (w, { n, s, x }) => { const rows = w.rows(s); return reading(rows, [n && countOf(rows, s, n), totalOf(w, rows, s, x)], s); });
-form("[all] the [{n:count}] {s:set} {m:all_did}", (w, { n, s, m }) => { const rows = w.rows(s); return reading(rows, [n && countOf(rows, s, n), shareThat(w, s, m, rows.length)], n && s); });
+form("[the] [{n:count}] {s:set} totaled {x:num}", (w, { n, s, x }) => { const rows = w.rows(s); return reading(rows, [n ? countOf(rows, s, n) : asMany(rows, s), totalOf(w, rows, s, x)], exact(n, x) && s, true); });
+form("[{every:all}] the [{n:count}] {s:set} {m:all_did}", (w, { every, n, s, m }) => {
+  const rows = w.rows(s);
+  if (m.shape.slice(s.shape.length).includes("amount") && !(every || m.each || s.single)) throw new CannotShow('Each of them, or all of them together? Write "were all over ...", or "totaled ...".');
+  return reading(rows, [n ? countOf(rows, s, n) : asMany(rows, s), shareThat(w, s, m, rows.length)], n && exact(n) && s);
+});
 form("every|each {s:one} {m:did}", (w, { s, m }) => { const rows = w.rows(s); return reading(rows, [shareThat(w, s, m, rows.length)]); });
-form("no {s:one} {m:did}", (w, { s, m }) => reading(w.rows(s), [shareThat(w, s, m, 0)]));
-form("none of the [{n:count}] {s:set} {m:did}", (w, { n, s, m }) => { const rows = w.rows(s); return reading(rows, [n && countOf(rows, s, n), shareThat(w, s, m, 0)], n && s); });
-form("{k:count} of the [{n:count}] {s:set} {m:did}", (w, { k, n, s, m }) => { const rows = w.rows(s), fitting = w.rows(m); return { checks: [...reading(rows, [n && countOf(rows, s, n)]).checks, countOf(fitting, m, k)], rows: fitting, told: k.op === "=" ? toldOf(fitting, m) : [] }; });
-form("{p:pct} of the [{n:count}] {s:set} {m:did}", (w, { p, n, s, m }) => {
+form("no {s:one} {m:did}", (w, { s, m }) => {
+  const rows = w.rows(s);
+  if (!rows.length) throw new CannotShow(`There is no "${s.label}" at all, so to say that none was so would mislead. Write "There were no ...".`);
+  return reading(rows, [shareThat(w, s, m, 0)]);
+});
+form("none of the [{n:count}] {s:set} {m:did}", (w, { n, s, m }) => { const rows = w.rows(s); return reading(rows, [n && countOf(rows, s, n), shareThat(w, s, m, 0)], n && exact(n) && s); });
+form("{k:count} of the [{n:count}] {s:set} {m:did}", (w, { k, n, s, m }) => { const rows = w.rows(s), fitting = w.rows(m); return { checks: [...reading(rows, [n && countOf(rows, s, n)]).checks, countOf(fitting, m, k)], rows: fitting, told: exact(k) ? toldOf(fitting, m) : [] }; });
+form("{p:pct} of the {n:count} {s:set} {m:did}", (w, { p, n, s, m }) => {
   const rows = w.rows(s), fitting = w.rows(m), share = q(100 * fitting.length).over(q(rows.length || 1));
-  return { ...reading(rows, [n && countOf(rows, s, n), check(`share of ${m.label}`, told(p), say(rounded(share, 2), 0, "%"), fits(p, share, true))]), rows: fitting };
+  return { ...reading(rows, [countOf(rows, s, n), check(`share of ${m.label}`, told(p), say(rounded(share, 2), 0, "%"), fits(p, share, true))]), rows: fitting };
 });
 form("{p:named_parts}", (w, { p }) => partsRead(w, p));
 form("of the {n:count} {s:set} , {p:parts}", (w, { n, s, p }) => {
@@ -1033,14 +1212,14 @@ form("of the {n:count} {s:set} , {p:parts}", (w, { n, s, p }) => {
   const whole = inside.length === rows.length && once === inside.length && rows.every((r) => inside.includes(r.number));
   return { ...read, checks: [countOf(rows, s, n), check(`${s.label} in these parts`, `each of the ${comma(rows.length)} once`, `${comma(once)} of ${comma(rows.length)}, ${inside.length - once} of them twice`, whole), ...read.checks] };
 });
-form("the {pick:which} {s:one} was {x:num} [{v:verb}] [{m:more}]", (w, { pick, s, x, m }) => {
+form("the {pick:which} {s:one} was {x:num} [,] [{v:verb}] [{m:more}]", (w, { pick, s, x, m }) => {
   const chosen = picked(w, s, pick), amounts = w.amounts(s, chosen);
   if (!chosen.length || amounts.some((a) => a.cmp(amounts[0]) !== 0) || (m && chosen.length > 1)) return reading(chosen, [check(`${pick} ${s.label}`, "one", `${chosen.length} rows alike`, false)]);
   const isIn = m && w.rows(m).includes(chosen[0]);
-  return reading(chosen, [w.compare(`${pick} ${s.label}`, x, amounts[0], s.word.amount), m && check(m.label, `the ${pick} one`, isIn ? "it" : `row ${chosen[0].number}`, isIn)], m);
+  return reading(chosen, [w.compare(`${pick} ${s.label}`, x, amounts[0], s.word.amount), m && check(m.label, `the ${pick} one`, isIn ? "it" : `row ${chosen[0].number}`, isIn)], exact(x) && m, true);
 });
 form("the {pick:which} {s:one} {m:did}", (w, { pick, s, m }) => { const chosen = picked(w, s, pick), fitting = w.rows(m), inside = chosen.filter((r) => fitting.includes(r)).length; return reading(chosen, [check(m.label, `the ${pick} one`, `${inside} of ${chosen.length} that are ${pick}`, inside === chosen.length)]); });
-form("the only {s:one} was {x:num} [{v:verb}] [{m:more}]", (w, { s, x, m }) => { const rows = w.rows(s); return reading(rows, [check(`number of ${s.label}`, "1", String(rows.length), rows.length === 1), totalOf(w, rows, s, x), m && oneIs(w, m)], m ?? s); });
+form("the only {s:one} was {x:num} [,] [{v:verb}] [{m:more}]", (w, { s, x, m }) => { const rows = w.rows(s); return reading(rows, [check(`number of ${s.label}`, "1", String(rows.length), rows.length === 1), totalOf(w, rows, s, x), m && oneIs(w, m)], exact(x) && (m ?? s), true); });
 form("the only {s:one} {m:did}", (w, { s, m }) => { const rows = w.rows(s); return reading(rows, [check(`number of ${s.label}`, "1", String(rows.length), rows.length === 1), oneIs(w, m)], m); });
 form("the [{n:count}] {s:set} was|were {l:items}", (w, { n, s, l }) => {
   const rows = w.rows(s), sets = l.map(([said, one]) => w.rows(one).filter((r) => fits(said, w.amounts(s, [r])[0])).map((r) => r.number)), names = sets.map((x) => x.join(","));
@@ -1051,7 +1230,7 @@ form("the [{n:count}] {s:set} was|were {l:items}", (w, { n, s, l }) => {
     return check(`rows for ${told(said)}${one.label.startsWith(s.label) ? one.label.slice(s.label.length) : one.label}`, String(times), String(sets[i].length), sets[i].length === times);
   });
   const complete = l.length === rows.length && new Set(sets.flat()).size === rows.length;
-  return reading(rows, [n && countOf(rows, s, n), check(`number of ${s.label}`, String(l.length), String(rows.length), complete), ...checks], s);
+  return reading(rows, [n && countOf(rows, s, n), check(`number of ${s.label}`, String(l.length), String(rows.length), complete), ...checks], exact(...l.map(([said]) => said)) && s, true);
 });
 form("[the] {s:set} ranged from {a:num} to {b:num}", (w, { s, a, b }) => {
   const rows = w.rows(s), amounts = rows.length ? w.amounts(s, rows) : (w.amounts(s, []), [ZERO]);
@@ -1062,30 +1241,42 @@ form("the {pick:measure} {c:numcol} [of {s:set}] was {x:num}", (w, { pick, c, s,
   s ??= everyRow(w);
   const all = w.rows(s), rows = all.filter((r) => r.values[c] !== null), derived = pick === "average" || pick === "median";
   if (derived && rows.length < all.length) throw new CannotShow(`${all.length - rows.length} of these rows have no ${w.table.columns[c]}. Define a word for the rows that are meant.`);
-  const values = w.numbers(c, rows), value = derived ? middle(values, pick) : pick === "total" ? sum(values) : values.length ? (pick === "highest" ? most : least)(values) : ZERO;
-  return reading(rows, [w.compare(`${pick} ${w.table.columns[c]} of ${s.label}`, x, value, c, derived)], pick === "total" && s);
+  const values = w.numbers(c, rows);
+  if (derived && some(w.table.nouns[c], STATES)) throw new CannotShow(`The ${pick} of ${w.table.columns[c]} depends on how long each one stood, and the rows do not say that.`);
+  if (pick === "highest" || pick === "lowest") stillSo(w, c, (v) => values.length > 0 && (pick === "highest" ? v.cmp(most(values)) > 0 : v.cmp(least(values)) < 0));
+  const value = derived ? middle(values, pick) : pick === "total" ? w.added(c, values) : values.length ? (pick === "highest" ? most : least)(values) : ZERO;
+  return reading(rows, [asMany(rows, s), w.compare(`${pick} ${w.table.columns[c]} of ${s.label}`, x, value, c, derived)], pick === "total" && exact(x) && s, true);
 });
 form("the {pick:edge} {c:numcol} [of {s:set}] was {x:num} {m:there}", (w, { pick, c, s, x, m }) => {
+  const sold = w.words.names.find((y) => y.amount === c);
+  if (!s && m.shape.includes("time") && sold) throw new CannotShow(`Of what? Write "The ${pick} ${w.table.columns[c]} of ${sold.name} was ...".`); // the highest single one, or the best day?
   s ??= everyRow(w);
   const rows = w.rows(s).filter((r) => r.values[c] !== null), values = w.numbers(c, rows), edge = values.length ? (pick === "highest" ? most : least)(values) : ZERO;
+  stillSo(w, c, (v) => rows.length > 0 && (pick === "highest" ? v.cmp(edge) > 0 : v.cmp(edge) < 0));
   const holders = rows.filter((_, i) => values[i].cmp(edge) === 0), there = w.rows(m), inside = holders.filter((r) => there.includes(r)).length;
   return reading(holders, [w.compare(`${pick} ${w.table.columns[c]} of ${s.label}`, x, edge, c), check(m.label, `the ${pick}`, `${inside} of ${holders.length} that have it`, inside === holders.length)]);
 });
 form("by {pick:way} , [the] {s:set} made up {p:pct} of [all] [the] {t:set}", (w, { pick, s, p, t }) => {
   const part = w.rows(s), whole = w.rows(t);
-  if (pick === "amount" && s.word.amount !== t.word.amount) throw new CannotShow(`The amounts of "${s.label}" and "${t.label}" are in different columns.`);
-  const [a, b] = [[s, part], [t, whole]].map(([x, rows]) => (pick === "amount" ? sum(w.amounts(x, rows)) : q(rows.length)));
+  if (!t.shape.every((x) => s.shape.includes(x)) || s.shape.includes("time") !== t.shape.includes("time")) throw new CannotShow(BOTH);
+  if (pick === "amount" && (s.word.amount === null || s.word.amount !== t.word.amount)) throw new CannotShow(`"${s.label}" and "${t.label}" need their amounts in the same column.`);
+  const [a, b] = [[s, part], [t, whole]].map(([x, rows]) => (pick === "amount" ? w.added(s.word.amount, w.amounts(x, rows)) : q(rows.length)));
   if (b.n <= 0n) throw new CannotShow(`"${t.label}" come to nothing.`);
+  if (part.length === whole.length) w.doubt ||= w.onlyNames(s.word, t.word);
   const inside = part.filter((r) => whole.includes(r)).length, share = a.over(b).times(HUNDRED);
   return reading(part, [check(`${s.label} that are ${t.label}`, "all", `${comma(inside)} of ${comma(part.length)}`, inside === part.length), check(`share of ${s.label}`, told(p), say(rounded(share, 2), 0, "%"), fits(p, share, true))]);
 });
-form("there were {pick:size} {s:set} than {t:set}", (w, { pick, s, t }) => { const a = w.rows(s), b = w.rows(t); return { checks: [check(`${s.label} against ${t.label}`, pick, `${comma(a.length)} against ${comma(b.length)}`, pick === "more" ? a.length > b.length : a.length < b.length)], rows: [...a, ...b], told: [] }; });
-form("there were as many {s:set} as {t:set}", (w, { s, t }) => { const a = w.rows(s), b = w.rows(t); return reading([...a, ...b], [check(`${s.label} against ${t.label}`, "as many", `${comma(a.length)} against ${comma(b.length)}`, a.length === b.length)]); });
+form("there were {pick:size} {s:set} than {t:set}", (w, { pick, s, t }) => {
+  const a = w.rows(s), b = w.rows(t);
+  if (key([...s.shape].sort()) !== key([...t.shape].sort())) throw new CannotShow(BOTH);
+  return { checks: [check(`${s.label} against ${t.label}`, pick, `${comma(a.length)} against ${comma(b.length)}`, pick === "more" ? a.length > b.length : a.length < b.length)], rows: [...a, ...b], told: [] };
+});
 form("the {how:middle} {s:one} {pick:turn} from {x:num} {a:period} to {y:num} {b:period} [, or {q:pct}]", (w, e) => change(w, e, (rows) => middle(w.amounts(e.s, rows), e.how), e.s.word.amount, true));
-form("the total of [the] {s:set} {pick:turn} from {x:num} {a:period} to {y:num} {b:period} [, or {q:pct}]", (w, e) => change(w, e, (rows) => sum(w.amounts(e.s, rows)), e.s.word.amount));
+form("the total of [the] {s:set} {pick:turn} from {x:num} {a:period} to {y:num} {b:period} [, or {q:pct}]", (w, e) => change(w, e, (rows) => w.added(e.s.word.amount, w.amounts(e.s, rows)), e.s.word.amount));
 form("the number of {s:set} {pick:turn} from {x:count} {a:period} to {y:count} {b:period} [, or {q:pct}]", (w, e) => change(w, e, (rows) => q(rows.length), null));
 function change(w, { s, pick, x, a, y, b, q: percent }, measure, column, derived = false) {
   if (w.frame || a[0] === null || a[1] === null || b[0] === null || b[1] === null || a[1] >= b[0]) throw new CannotShow("A change needs two periods, the earlier one first.");
+  w.dated(s);
   const [before, after] = [a, b].map((p) => w.rows(s, w.inTime(p)));
   if (derived && !(before.length && after.length)) throw new CannotShow("One of the two periods has none of these rows.");
   const first = measure(before), second = measure(after), way = second.cmp(first);
@@ -1095,12 +1286,14 @@ function change(w, { s, pick, x, a, y, b, q: percent }, measure, column, derived
     const by = second.minus(first).abs().over(first).times(HUNDRED);
     checks.push(check("change in percent", told(percent), say(rounded(by, 2), 0, "%"), fits(percent, by, true)));
   }
-  return { checks, rows: [...before, ...after], told: [...toldOf(before, s), ...toldOf(after, s)] };
+  const much = column !== null && !derived;
+  return { checks, rows: [...before, ...after], told: exact(x, y) ? [...toldOf(before, s, much), ...toldOf(after, s, much)] : [] };
 }
 form("the {g:group} had the {pick:rank} {s:set} [, {n:count}]", (w, { g, pick, s, n }) => leader(w, g, pick === "most", s, n, null, "number"));
 form("the most common {c:col} [among {s:set}] was {v:cell} [, {n:count}]", (w, { c, s, v, n }) => leader(w, [c, v], true, s ?? everyRow(w), n, null, "number"));
-form("the month with the {pick:rank} {s:set} was {m:month} [, {n:count}]", (w, { pick, s, m, n }) => {
+form("the month with the {pick:rank} {s:set} was {m:month} [, {n:times}]", (w, { pick, s, m, n }) => {
   if (w.frame || !w.covers || m[1] < w.covers[0] || m[0] > w.covers[1]) throw new CannotShow("The table does not cover this month.");
+  w.dated(s);
   const months = [];
   for (let [year, month] = partsOf(w.covers[0]); dayOf(year, month, 1) <= w.covers[1]; month === 12 ? (year++, month = 1) : month++) {
     const a = dayOf(year, month, 1), b = lastOfMonth(year, month);
@@ -1111,37 +1304,50 @@ form("the month with the {pick:rank} {s:set} was {m:month} [, {n:count}]", (w, {
   if (unsure.length || (n && !own.whole)) throw new CannotShow(`The table does not cover all of ${(unsure[0] ?? own).name}, so this can still change.`);
   if (!others.length) throw new CannotShow("The table covers one month only.");
   const rival = others.reduce((x, y) => (pick === "most" ? (y.size > x ? y.size : x) : y.size < x ? y.size : x), others[0].size), mine = w.rows(s, w.inTime(m));
-  return reading(mine, [check(`${s.label} in ${m[2]}`, `the ${pick}`, `${comma(own.size)}, and the next has ${comma(rival)}`, pick === "most" ? own.size > rival : own.size < rival), n && countOf(mine, s, n)], n && s);
+  return reading(mine, [check(`${s.label} in ${m[2]}`, `the ${pick}`, `${comma(own.size)}, and the next has ${comma(rival)}`, pick === "most" ? own.size > rival : own.size < rival), n && countOf(mine, s, n)], n && exact(n) && s);
 });
 form("the {g:group} had the {pick:edge} {how:sum} {c:numcol} [of {s:set}] [, {n:num}]", (w, { g, pick, how, c, s, n }) => leader(w, g, pick === "highest", s ?? everyRow(w), n, c, how));
 function leader(w, [column, cell], top, s, n, c, how) {
+  if (c !== null && some(w.table.nouns[c], STATES)) throw new CannotShow(`The ${how} of ${w.table.columns[c]} means nothing.`);
   const by = new Map([...w.table.texts[column].values()].map((x) => [key(x), []]));
   for (const r of w.rows(s)) if (r.cells[column]) by.get(key(w.table.texts[column].get(r.cells[column]))).push(r);
-  const of = (rows) => (c === null ? q(rows.length) : how === "average" ? middle(w.numbers(c, rows), "average") : sum(w.numbers(c, rows)));
+  const of = (rows) => (c === null ? q(rows.length) : how === "average" ? middle(w.numbers(c, rows), "average") : w.added(c, w.numbers(c, rows)));
   const mine = by.get(key(cell)), own = of(mine), others = [...by].filter(([k, rows]) => k !== key(cell) && (rows.length || how !== "average")).map(([, rows]) => of(rows));
   if (!others.length) throw new CannotShow(`${w.table.columns[column]} holds nothing to compare it with.`);
   const name = [...w.table.texts[column]].filter(([, x]) => key(x) === key(cell)).map(([text]) => text).sort((x, y) => (x < y ? -1 : 1))[0], rival = (top ? most : least)(others), ok = top ? own.cmp(rival) > 0 : own.cmp(rival) < 0;
   const ahead = check(`${how} for ${name}`, top ? "ahead of all others" : "behind all others", `${w.show(own, c, how === "average")}, and the next has ${w.show(rival, c, how === "average")}`, ok);
-  return reading(mine, [ahead, n && w.compare(`${how} for ${name}`, n, own, c, how === "average")], n && how !== "average" && { ...s, about: [...s.about, column] });
+  return reading(mine, [ahead, n && w.compare(`${how} for ${name}`, n, own, c, how === "average")], n && exact(n) && how !== "average" && { ...s, label: `${s.label} of ${name}`, about: [...s.about, column] }, c !== null);
 }
 form("every|each {s:one} was [{v:verb}] within {k:count} day|days after a|an {t:one}", (w, { s, k, t }) => {
   if (k.op !== "=" || w.frame) throw new CannotShow("Say the number of days without more or less, and without a period in front.");
+  w.dated(s, true);
+  w.dated(t, true);
   const rows = w.rows(s), days = new Set(w.rows(t).map((r) => w.day(r))), reach = Math.min(Number(k.num.value.n), 3650);
-  const late = rows.find((r) => { const d = w.dayOf(r); for (let n = 1; n <= reach; n++) if (days.has(d - n)) return false; return true; });
+  const all = rows.filter((r) => { const d = w.dayOf(r); for (let n = 1; n <= reach; n++) if (days.has(d - n)) return false; return true; }), late = all[0];
+  if (late && all.every((r) => days.has(w.dayOf(r)))) throw new CannotShow(`Row ${late.number} is from the same day as one of these, and the days do not say which came first.`);
   return reading(rows, [check(`${t.label} 1 to ${told(k)} days before each ${s.label}`, "always", late ? `not for row ${late.number}` : "always", !late)]);
 });
-form("the [{n:count}] {s:set} was|were [{v:verb}] on {k:count} different days", (w, { n, s, k }) => { const rows = w.rows(s), days = new Set(rows.map((r) => w.dayOf(r))); return reading(rows, [n && countOf(rows, s, n), check(`different days of ${s.label}`, told(k), String(days.size), fits(k, q(days.size)))], n && s); });
+form("the [{n:count}] {s:set} was|were [{v:verb}] on {k:count} different days", (w, { n, s, k, v }) => {
+  w.dated({ ...s, verb: v || s.verb });
+  const rows = w.rows(s), days = new Set(rows.map((r) => w.dayOf(r)));
+  return reading(rows, [n ? countOf(rows, s, n) : asMany(rows, s), check(`different days of ${s.label}`, told(k), String(days.size), fits(k, q(days.size)))], n && exact(n) && s);
+});
 form("the {c:numcol} was {x:num} at the end of {d:when}", (w, { c, x, d }) => {
-  const dated = w.table.rows.map((r) => [r.values[c] === null ? null : w.day(r), r]).filter(([day]) => day !== null);
-  const up = dated.every(([day], i) => !i || dated[i - 1][0] <= day), down = dated.every(([day], i) => !i || dated[i - 1][0] >= day);
-  if (w.frame || !w.covers || !(up || down)) throw new CannotShow("This needs a table in the order of its dates, and no period in front.");
+  w.dated(everyRow(w));
+  const dated = w.table.rows.map((r) => [r.values[c] === null ? null : w.day(r), r]).filter(([day]) => day !== null), at = dated.map(([day, r]) => day * 86_400 + readClock(r.cells[w.words.when]));
+  const up = at.every((x, i) => !i || at[i - 1] <= x), down = at.every((x, i) => !i || at[i - 1] >= x);
+  if (w.frame || !w.covers || !(up || down) || (up && down && dated.length > 1)) throw new CannotShow("This needs a table in the order of its dates, and no period in front.");
   const upto = (up ? dated : [...dated].reverse()).filter(([day]) => day <= d).map(([, r]) => r);
   if (!upto.length || d > w.covers[1]) throw new CannotShow(`The table does not reach ${sayDay(d)}.`);
+  w.spoke.add(c);
   return reading(upto.slice(-1), [w.compare(`${w.table.columns[c]} at the end of ${sayDay(d)}`, x, upto.at(-1).values[c].value, c)]);
 });
 form("the {c:numcol} was never {x:cmp}", (w, { c, x }) => {
   const rows = w.rows(everyRow(w)).filter((r) => r.values[c] !== null), problem = w.unitProblem(x, c);
   if (problem) throw new CannotShow(problem);
+  if (!rows.length && w.frame) throw new CannotShow("No row is from that time.");
+  stillSo(w, c, (v) => fits(x, v));
+  w.spoke.add(c);
   const hit = rows.find((r) => fits(x, r.values[c].value));
   return reading(rows, [check(`${w.table.columns[c]} ${told(x)}`, "never", hit ? `${w.show(hit.values[c].value, c)} in row ${hit.number}` : "never", !hit)]);
 });
@@ -1152,7 +1358,7 @@ form("there were {n:count} different {c:col} values [among {s:set}]", (w, { n, c
 
 const RESERVED = new Set([
   ...FORMS.flatMap((f) => f.parts.flat()).filter((p) => !p.startsWith("{")).flatMap((p) => p.match(/[a-z]+/g) ?? []), ...Object.values(CHOICES).flatMap((c) => c.split(" ")), ...OPS.flatMap(([p]) => p.split(" ")),
-  ...SPELLED.keys(), ...Object.keys(TIMES), ...MONTHS.keys(), "percent", "with", "whose", "had", "is", "through", "between", "before", "not", "without", "except", "other", "never", "about"]);
+  ...SPELLED.keys(), ...Object.keys(TIMES), ...MONTHS.keys(), ..."percent with whose had is through between before not without except other never about and but as many some few several any both half".split(" ")]);
 RESERVED.delete("day");
 RESERVED.delete("days");
 
@@ -1171,7 +1377,8 @@ function* match(slots, parts, i, env) {
 // ── Judging a sentence ─────────────────────────────────────────────────────────────────────────────────────────────
 
 function judgeSentence(world, text, start = 0) {
-  const answer = (status, why, r = { checks: [], rows: [], told: [] }) => ({ text, start, end: start + text.length, status, why, checks: r.checks, rows: unique(r.rows.map((x) => x.number)).sort((a, b) => a - b), told: status === "PROVEN" ? r.told : [] });
+  const answer = (status, why, r = { checks: [], rows: [], told: [] }) => ({ text, start, end: start + text.length, status, why, checks: r.checks, rows: unique(r.rows.map((x) => x.number)).sort((a, b) => a - b), told: status === "PROVEN" ? r.told : [], spoke: status === "PROVEN" ? world.spoke : new Set() });
+  world.spoke = new Set();
   let tokens = tokensOf(text);
   if (tokens.at(-1)?.text === ".") tokens = tokens.slice(0, -1);
   const slots = new Slots(world, text, tokens), readings = [];
@@ -1184,7 +1391,11 @@ function judgeSentence(world, text, start = 0) {
     for (const [env, stop] of found) {
       if (stop !== tokens.length || stop <= at) continue;
       world.frame = frame;
-      try { readings.push(f.meaning(world, env)); } catch (why) { if (!(why instanceof CannotShow)) throw why; problem = why.message; } finally { world.frame = null; }
+      world.doubt = "";
+      try {
+        readings.push(f.meaning(world, env));
+        if (world.doubt && readings.at(-1).checks.every((c) => c.ok)) throw new CannotShow(world.doubt);
+      } catch (why) { if (!(why instanceof CannotShow)) throw why; problem = why.message; } finally { world.frame = null; }
     }
   }
   if (problem) return answer("PERSON", problem);
@@ -1196,12 +1407,16 @@ function judgeSentence(world, text, start = 0) {
   }
   const proven = readings.map((r) => r.checks.length > 0 && r.checks.every((c) => c.ok));
   if (unique(proven).length > 1) return answer("PERSON", "It can be read in two ways, and only one of them is true.");
-  if (proven[0]) return answer("PROVEN", "The table shows it.", readings[0]);
+  if (proven[0]) {
+    const vague = readings[0].checks.filter((c) => /^(?:over|under|at) /.test(c.said) && c.found !== "1").map((c) => `${c.what}: ${c.found}`);
+    return answer("PROVEN", `The table shows it.${vague.length ? ` Exactly: ${vague.join("; ")}.` : ""}`, readings[0]);
+  }
   return answer("WRONG", readings[0].checks.filter((c) => !c.ok).map((c) => `${c.what.slice(0, 1).toUpperCase()}${c.what.slice(1)}: ${c.found}, not ${c.said}.`).join(" "), readings[0]);
 }
 
 // ── Judging a report ───────────────────────────────────────────────────────────────────────────────────────────────
 
+const ANSWERS = /[\u221a\u2611\u2612\u2705\u2713-\u2718\u274c\u274e\u{1f5f4}-\u{1f5f9}]/u; // marks that would look like an answer of this program
 const ABBREVIATIONS = new Set("mr mrs ms dr st no vs inc ltd co corp jr sr etc approx e.g i.e u.s".split(" "));
 const WORDS_TITLE = /^#{0,6}\s*\**(?:the )?(?:words|definitions|what the words mean)\**:?$/i;
 
@@ -1249,6 +1464,8 @@ function readReport(report) {
   report = clean(report);
   for (const m of [new RegExp(UNSEEN.source, "u").exec(report), /<(?:!--|\/?[A-Za-z])/.exec(report), /^ {0,3}\[[^\]\n]+\]:/m.exec(report)])
     if (m) throw new CannotRead(`The report holds something that its reader may not see, near "${report.slice(Math.max(0, m.index - 20), m.index + m[0].length + 20).replace(UNSEEN, " ").split(/\s+/).filter(Boolean).join(" ")}". Take out comments, HTML and hidden characters.`);
+  const mark = ANSWERS.exec(report);
+  if (mark) throw new CannotRead(`The report itself holds "${mark[0]}". Take it out: here such a mark is the answer of the program.`);
   return report;
 }
 /** Definitions that stand outside the report, one on each line. */
@@ -1262,11 +1479,11 @@ function judge(report, table, words = "") {
     const found = judgeSentence(world, report.slice(a, b), a);
     return title && found.status === "PERSON" && !digit(found.text) && !tokensOf(found.text).some((t) => SPELLED.has(t.low)) ? { ...found, status: "HEADING", why: "A title. Nobody has checked it." } : found;
   });
-  const { by, left, silent } = whatIsMissing(world.table, sentences.flatMap((s) => s.told)), size = world.table.rows.length;
+  const { by, left, kinds, silent } = theOtherWay(world, sentences), size = world.table.rows.length;
   const count = (status) => sentences.filter((s) => s.status === status).length;
   return {
-    version: VERSION, counts: { PROVEN: count("PROVEN"), WRONG: count("WRONG"), PERSON: count("PERSON") }, rows: size, rows_accounted_for: size - left.reduce((n, g) => n + g.rows.length, 0), by, left_out: left, silent,
-    sentences: sentences.map(({ told: _, ...s }) => s), words: world.words.names.filter((x) => x.line).map((x) => defined(world, x)), titles: sentences.filter((s) => s.status === "HEADING").map((s) => s.text), settings: settingsIn(lines), notes: world.table.notes, table: world.table,
+    version: VERSION, counts: { PROVEN: count("PROVEN"), WRONG: count("WRONG"), PERSON: count("PERSON") }, rows: size, rows_accounted_for: size - left.reduce((n, g) => n + g.rows.length, 0), by, left_out: left, kinds, silent,
+    sentences: sentences.map(({ told: _, spoke: __, ...s }) => s), words: world.words.names.filter((x) => x.line).map((x) => defined(world, x)), titles: sentences.filter((s) => s.status === "HEADING").map((s) => s.text), settings: settingsIn(lines), notes: [...world.table.notes, ...aboutTime(world)], table: world.table,
   };
 }
 
@@ -1274,35 +1491,80 @@ function defined(w, word) {
   const rows = w.table.rows.filter((r) => holds(word, r) === true), oneSum = word.amount !== null && !w.table.unclear[word.amount] && unique(rows.map((r) => w.table.money.get(r.number))).length < 2;
   const known = oneSum ? w.numbers(word.amount, rows.filter((r) => r.values[word.amount] !== null), word.sign) : [];
   const texts = w.table.kinds.flatMap((k, i) => (k === "text" ? [i] : [])), text = texts.length ? texts.reduce((a, b) => (w.table.texts[b].size > w.table.texts[a].size ? b : a)) : null;
-  return { name: word.name, line: word.line, rows: rows.length, total: oneSum ? w.show(sum(known), word.amount) : "", examples: text === null ? [] : unique(rows.map((r) => r.cells[text]).filter(Boolean)).slice(0, 3), near: nearMisses(w, word, rows) };
+  return { name: word.name, line: word.line, rows: rows.length, total: oneSum ? w.show(sum(known), word.amount) : "", examples: text === null ? [] : unique(rows.map((r) => r.cells[text]).filter(Boolean)).slice(0, 3), near: nearMisses(w, word), own: ownWords(w, word.name) };
 }
 
-/** Texts that are not counted although they hold the same letters: CASHIERS CHECK for CASH. */
-function nearMisses(w, word, rows) {
+const stems = (words) => new Set([...words].map(singular));
+/** What the writer added: words of a name that neither its rows nor the names of the columns have. */
+function ownWords(w, name) {
+  const used = stems(w.table.columns.flatMap(wordsOf)), held = w.held.get(name), rows = w.table.rows.filter((r) => held.has(r.number));
+  w.table.kinds.forEach((k, i) => { if (k === "text") for (const text of new Set(rows.map((r) => r.cells[i]).filter(Boolean))) for (const x of w.table.texts[i].get(text)) used.add(singular(x)); });
+  const rowsAre = new Set(w.words.names.filter((x) => !x.tests.length).map((x) => x.name)); // "test runs", where the report calls all rows runs
+  return wordsOf(name).filter((x) => !used.has(singular(x)) && !LINKS.has(singular(x)) && x !== "out" && !(rowsAre.has(x) && x !== name && name.endsWith(x)));
+}
+
+/** That the table covers more than its rows show is said by the report, so the rows are shown beside it. */
+function aboutTime(w) {
+  const { covers, when } = w.words, days = covers && when !== null && !w.table.unclear[when] ? unique(w.table.rows.map((r) => r.values[when]).filter((d) => d !== null)).sort((a, b) => a - b) : [];
+  if (!days.length || (covers[0] === days[0] && covers[1] === days.at(-1))) return [];
+  const beyond = Math.max(days[0] - covers[0], covers[1] - days.at(-1)), gap = days.reduce((most, d, i) => (i ? Math.max(most, d - days[i - 1]) : most), 0);
+  return [`The report says that the table covers ${sayDay(covers[0])} to ${sayDay(covers[1])}. Its rows are from ${sayDay(days[0])} to ${sayDay(days.at(-1))}.`
+    + (beyond > gap ? ` That leaves ${beyond} days without a row, and nowhere else are there more than ${gap} between two rows. Ask whether the file is complete.` : "")];
+}
+
+/** Texts that are not counted although they hold the same letters or the name: CASHIERS CHECK for CASH. */
+function nearMisses(w, word) {
   if (w.table.rows.length > 20_000) return [];
-  const held = new Set(rows.map((r) => r.number));
-  return unique(word.seeks.flatMap(([i, run]) => w.table.rows.filter((r) => !held.has(r.number) && (w.table.texts[i].get(r.cells[i]) ?? []).join("").includes(run.join(""))).map((r) => r.cells[i]))).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).slice(0, 3);
+  const own = w.held.get(word.name), others = w.table.rows.filter((r) => !own.has(r.number)), texts = w.table.kinds.flatMap((k, i) => (k === "text" ? [i] : []));
+  return unique([...word.seeks.flatMap(([i, run]) => others.filter((r) => (w.table.texts[i].get(r.cells[i]) ?? []).join("").includes(run.join(""))).map((r) => r.cells[i])),
+    ...calledSo(word, w.table, texts).flatMap(([i, called]) => others.filter((r) => called.has(r.cells[i])).map((r) => r.cells[i]))]).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).slice(0, 3);
 }
 
-function whatIsMissing(table, sets) {
+/** Every row against the sentences: which rows no sentence tells, and what the large parts of the table are called in its own words and in the report. */
+function theOtherWay(w, sentences) {
+  const { table } = w, told = sentences.filter((s) => s.status !== "HEADING").flatMap((s, n) => s.told.map((t) => [n + 1, t])), spoke = new Set(sentences.flatMap((s) => [...s.spoke]));
   const kinds = table.columns.map((_, i) => kindsOf(table, i)), many = kinds.map((k) => new Set(k.values()).size);
-  const covered = new Set(), spoken = many.map(() => 0), mentioned = new Set(sets.flatMap(([, about]) => [...about]));
-  if (Math.max(0, ...many) < 2) for (const [rows] of sets) for (const r of rows) covered.add(r.number); // nothing divides the rows, so to count them all is all there is to say
-  for (const [rows, about] of sets) for (const i of about) {
-    const few = kinds[i].size ? new Set(rows.map((r) => kinds[i].get(r.number))).size <= Math.min(3, many[i] - 1) : table.kinds[i] === "text" && 2 * rows.length <= table.rows.length;
-    if (few) { for (const r of rows) covered.add(r.number); spoken[i] += rows.length; }
+  const covered = new Set(), spoken = many.map(() => 0), mentioned = new Set(told.flatMap(([, t]) => [...t.by])), clear = many.map(() => []);
+  for (const [n, t] of told) {
+    if (Math.max(0, ...many) < 2) for (const r of t.rows) covered.add(r.number); // nothing divides the rows, so to count them all is all there is to say
+    for (const i of t.by) {
+      const few = kinds[i].size ? new Set(t.rows.map((r) => kinds[i].get(r.number))).size <= Math.min(3, many[i] - 1) : table.kinds[i] === "text" && 2 * t.rows.length <= table.rows.length;
+      if (few) { for (const r of t.rows) covered.add(r.number); spoken[i] += t.rows.length; clear[i].push([n, t]); }
+    }
   }
   let by = null;
   many.forEach((n, i) => { if (n > 1 && (by === null || spoken[i] > spoken[by] || (spoken[i] === spoken[by] && n > many[by]))) by = i; });
   const groups = new Map();
   for (const r of table.rows) if (!covered.has(r.number)) { const kind = by === null ? "rows" : kinds[by].get(r.number); if (!groups.has(kind)) groups.set(kind, []); groups.get(kind).push(r.number); }
   const left = [...groups].map(([label, rows]) => ({ label, rows })).sort((a, b) => b.rows.length - a.rows.length || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
-  return { by: by === null ? "" : table.columns[by], left, silent: table.columns.filter((_, i) => many[i] > 1 && !mentioned.has(i)) };
+  const order = many.flatMap((n, i) => (n > 1 ? [i] : [])).sort((a, b) => (a !== by) - (b !== by) || a - b);
+  return { by: by === null ? "" : table.columns[by], left, kinds: order.flatMap((i) => largeKinds(w, i, kinds[i], clear[i])), silent: table.columns.filter((_, i) => (many[i] > 1 && !mentioned.has(i)) || (w.words.money.has(i) && !spoke.has(i))) };
+}
+
+/** The kinds that hold a quarter of the rows, or a tenth of a column of amounts. */
+function largeKinds(w, column, kindOf, told) {
+  const { table, words } = w, groups = new Map(), found = [];
+  for (const r of table.rows) { const kind = kindOf.get(r.number); if (!groups.has(kind)) groups.set(kind, []); groups.get(kind).push(r); }
+  const amounts = table.kinds.flatMap((k, i) => (k === "number" && !some(table.nouns[i], STATES) && !some(table.nouns[i], RATES) && words.names.some((x) => x.amount === i) ? [i] : []));
+  const size = (rows, i) => sum(rows.filter((r) => r.values[i] !== null).map((r) => r.values[i].value.abs())), whole = new Map(amounts.map((i) => [i, size(table.rows, i)]));
+  for (const [label, rows] of [...groups].sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))) {
+    const own = new Set(rows.map((r) => r.number)), parts = amounts.map((i) => [i, size(rows, i)]).filter(([i, part]) => part.n && whole.get(i).n);
+    if (4 * rows.length < table.rows.length && !parts.some(([i, part]) => part.times(q(10)).cmp(whole.get(i)) >= 0)) continue;
+    const mine = stems(wordsOf(label)), named = (t) => { const its = stems(wordsOf(`${t.name} ${t.said}`)); return [...mine].every((x) => its.has(x)); };
+    const sets = told.map(([n, t]) => ({ n, t, held: new Set(t.rows.map((r) => r.number)) })).filter((x) => [...x.held].some((k) => own.has(k)));
+    for (const x of sets) { x.same = named(x.t); x.both = [...x.held].filter((k) => own.has(k)).length; }
+    // by its own name first, then the sentence that tells most of it with the fewest others
+    const best = sets.sort((a, b) => b.same - a.same || b.both - a.both || a.held.size - b.held.size || a.n - b.n)[0];
+    const counted = new Set(sets.filter((x) => x.t.much && x.both === x.held.size).flatMap((x) => [...x.held])), paid = parts.some(([i]) => words.money.has(i));
+    found.push({ column: table.columns[column], label, rows: rows.length, share: parts.map(([i, part]) => `${say(rounded(part.over(whole.get(i)).times(HUNDRED), 0))}% of ${table.columns[i]}`), called: best?.t.name ?? "", same: best?.same ?? false, added: best ? ownWords(w, best.t.name) : [], whole: best?.both === rows.length,
+      among: best ? unique([...best.held].map((k) => kindOf.get(k))).filter((k) => k !== label).sort((a, b) => (a < b ? -1 : 1)) : [], much: !paid || [...own].every((k) => counted.has(k)), sentence: best?.n ?? 0 });
+  }
+  return found;
 }
 
 function kindsOf(table, column) {
   if (table.kinds[column] !== "text") return new Map();
-  const kinds = new Map([...table.texts[column].keys()].map((text) => [text, (text.match(/[\p{L}\p{Nl}\p{No}]+/gu) ?? []).slice(0, 2).join(" ")]));
+  const kinds = new Map([...table.texts[column].keys()].map((text) => [text, (text.match(/[\p{L}\p{Nl}\p{No}]+/gu) ?? []).slice(0, 2).join(" ") || text]));
   const names = new Map([...kinds.values()].map((kind) => [plain(kind), kind]));
   if (names.size > Math.max(2, Math.min(20, Math.floor(table.rows.length / 2)))) return new Map();
   return new Map(table.rows.map((r) => [r.number, r.cells[column] ? names.get(plain(kinds.get(r.cells[column]))) : "(empty)"]));
@@ -1313,7 +1575,7 @@ function kindsOf(table, column) {
 const DATA = JSON.parse(document.getElementById("data").textContent);
 const SITE = DATA.site === true;
 const $ = (id) => document.getElementById(id);
-const MARK = { PROVEN: "✓", WRONG: "✗", PERSON: "?" }, NAMED = { PROVEN: "proven", WRONG: "wrong", PERSON: "for you to judge" };
+const MARK = { PROVEN: "✓", WRONG: "✗", PERSON: "?", HEADING: "?" }, NAMED = { PROVEN: "proven", WRONG: "wrong", PERSON: "for you to judge", HEADING: "not checked" }, PENCIL = { PROVEN: "proven", WRONG: "wrong", PERSON: "person", HEADING: "person" };
 const MOST_ROWS = 400;
 
 /** An element with its text and children. Text always goes in as text, never as HTML. */
@@ -1327,6 +1589,7 @@ function make(tag, attributes = {}, ...children) {
   return el;
 }
 const plural = (n, one, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+const and = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 // ── What is being looked at ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -1354,8 +1617,8 @@ function judgeAll() {
       const found = { ...state.known.get(text), start, end, title };
       return title && found.status === "PERSON" && !/[0-9]/.test(text) && !tokensOf(text).some((t) => SPELLED.has(t.low)) ? { ...found, status: "HEADING" } : found;
     });
-    const missing = whatIsMissing(table, sentences.flatMap((s) => s.told));
-    state.result = { sentences, table, missing, words: state.world.words.names.filter((w) => w.line).map((w) => defined(state.world, w)), settings: settingsIn(lines) };
+    const missing = theOtherWay(state.world, sentences);
+    state.result = { sentences, table, missing, words: state.world.words.names.filter((w) => w.line).map((w) => defined(state.world, w)), settings: settingsIn(lines), notes: [...table.notes, ...aboutTime(state.world)] };
   } catch (problem) {
     if (!(problem instanceof CannotRead)) throw problem;
     state.trouble = problem.message;
@@ -1371,12 +1634,13 @@ function drawVerdict() {
   const box = $("verdict");
   if (!state.result) { box.replaceChildren(make("span", { class: "trouble" }, `The check cannot begin. ${state.trouble}`)); return; }
   const { sentences, missing, table } = state.result, count = (s) => sentences.filter((x) => x.status === s).length;
-  const left = missing.left.reduce((n, g) => n + g.rows.length, 0), wrong = count("WRONG"), yours = count("PERSON");
+  const left = missing.left.reduce((n, g) => n + g.rows.length, 0), wrong = count("WRONG"), yours = count("PERSON"), titles = count("HEADING"), odd = oddParts().length;
   box.replaceChildren(
     make("span", { class: "proven" }, make("b", {}, `✓ ${plural(count("PROVEN"), "sentence")}`), " proven"),
     make("span", { class: wrong ? "wrong" : "quiet" }, make("b", {}, `✗ ${wrong}`), " wrong"),
-    make("span", { class: yours ? "person" : "quiet" }, make("b", {}, `? ${yours}`), " for you to judge"),
-    make("span", { class: left ? "wrong" : "proven" }, left ? make("b", {}, `${plural(left, "row")} left out`) : make("b", {}, `All ${plural(table.rows.length, "row")}`), left ? ` of ${table.rows.length.toLocaleString("en-US")}` : " accounted for"));
+    make("span", { class: yours ? "person" : "quiet" }, make("b", {}, `? ${yours}`), ` for you to judge${titles ? `, and ${titles === 1 ? "the title" : `${titles} titles`}` : ""}`),
+    make("span", { class: left ? "wrong" : "proven" }, left ? make("b", {}, `${plural(left, "row")} left out`) : make("b", {}, `All ${plural(table.rows.length, "row")}`), left ? ` of ${table.rows.length.toLocaleString("en-US")}` : " accounted for"),
+    ...(odd ? [make("a", { class: "person", href: "#missing" }, make("b", {}, `? ${plural(odd, "large part")}`), " of the table to look at")] : []));
 }
 
 /** Sentences that stand in one paragraph, in the order of the report. */
@@ -1414,13 +1678,18 @@ function sentenceIn(i) {
   text.addEventListener("dblclick", () => { for (const chosen = getSelection(); /\s$/.test(chosen.toString()); ) chosen.modify("extend", "backward", "character"); }); // Windows takes the space behind a word too
   text.addEventListener("input", () => edited(text));
   text.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); text.blur(); } });
-  return s.status === "HEADING" ? [text] : [text, markOf(i), whyOf(i)];
+  return [text, markOf(i), whyOf(i)];
 }
 function markOf(i) {
   const s = state.result.sentences[i];
-  return make("button", { class: `mark ${NAMED[s.status].split(" ")[0].replace("for", "person")}`, type: "button", "data-mark": i, title: NAMED[s.status], "aria-label": `${NAMED[s.status]}: show what was compared`, onclick: (e) => choose(+e.currentTarget.dataset.mark) }, MARK[s.status]);
+  return make("button", { class: `mark ${PENCIL[s.status]}`, type: "button", "data-mark": i, title: NAMED[s.status], "aria-label": `${NAMED[s.status]}: show what was compared`, onclick: (e) => choose(+e.currentTarget.dataset.mark) }, MARK[s.status]);
 }
-const whyOf = (i) => (state.result.sentences[i].status === "WRONG" ? make("span", { class: "why", "data-why": i }, state.result.sentences[i].why) : null);
+/** Under a wrong sentence what the table shows, and behind a vague one ("over $5,000") the number itself. */
+function whyOf(i) {
+  const { status, why } = state.result.sentences[i], exactly = why.indexOf("Exactly: ");
+  if (status === "WRONG") return make("span", { class: "why", "data-why": i }, why);
+  return status === "PROVEN" && exactly >= 0 ? make("span", { class: "why exactly", "data-why": i }, `The table says it more exactly: ${why.slice(exactly + 9)}`) : null;
+}
 
 /** Somebody typed into a sentence. The caret stays where it is as long as the number of sentences does. */
 function edited(text) {
@@ -1450,7 +1719,7 @@ function choose(i, scroll = true) {
   state.chosen = i;
   const s = state.result?.sentences[i], slip = $("slip");
   for (const el of document.querySelectorAll(".said.now")) el.classList.remove("now");
-  if (!s || s.status === "HEADING") { slip.replaceChildren(make("span", { class: "quiet" }, "A tick beside a row means that a proven sentence counts it, adds it up or describes it.")); lightRows([]); return; }
+  if (!s || s.status === "HEADING") { slip.replaceChildren(make("span", { class: "quiet" }, s ? "Nobody has checked this title. It is for you to judge." : "A tick beside a row means that a proven sentence counts it, adds it up or describes it.")); lightRows([]); return; }
   document.querySelector(`[data-i="${i}"]`)?.classList.add("now");
   slip.replaceChildren(...[s.checks.length
     ? make("table", {}, make("tbody", {}, s.checks.map((c) => make("tr", { class: c.ok ? "" : "wrong" }, make("td", {}, `${c.ok ? "✓" : "✗"} ${c.what}`), make("td", {}, c.ok || c.found === c.said ? c.found : `${c.found}, not ${c.said}`)))))
@@ -1479,11 +1748,46 @@ function drawTable(only = null) {
     make("thead", {}, make("tr", {}, make("th", { class: "n" }, "Row"), make("th", { "aria-label": "Accounted for" }, "✓"), table.columns.map((c, i) => make("th", { class: numeric[i] ? "n" : "" }, c)))),
     make("tbody", {}, shown.map((r) => make("tr", { "data-row": r.number, onclick: () => speaksOf(r.number) }, make("td", {}, String(r.number)),
       make("td", { class: untold.has(r.number) ? "untold" : "told", title: untold.has(r.number) ? "Left out of the report" : "Accounted for" }, untold.has(r.number) ? "○" : "✓"), r.cells.map((c, i) => make("td", { class: numeric[i] ? "n" : "" }, c)))))));
-  const parts = [];
+  const parts = tableItself();
   if (missing.left.length) parts.push(make("h3", { class: "wrong" }, "What the report leaves out"), make("dl", {}, missing.left.slice(0, 12).flatMap((g) => [make("dt", {}, g.label), make("dd", {}, make("button", { class: "plain", type: "button", onclick: () => { choose(-1); lightRows(g.rows, true); } }, plural(g.rows.length, "row")))])));
-  if (missing.silent.length) parts.push(make("p", { class: "quiet" }, `The report never speaks of: ${missing.silent.join(", ")}.`));
   if (table.rows.length > shown.length) parts.push(make("p", { class: "quiet" }, `${plural(shown.length, "row")} of ${table.rows.length.toLocaleString("en-US")} are shown. Click a sentence to see its own.`));
   $("missing").replaceChildren(...parts);
+}
+
+/** What became of a large part of the table in the report, or nothing when it is told in full under its own name. */
+function toldAs(k, sentences) {
+  if (!k.sentence) return "not told";
+  const said = k.same && !k.added.length ? [] : [`called “${k.called}”${k.same ? ` (the table does not say ${and(k.added)})` : ""}`];
+  if (k.among.length) said.push(`together with ${and(k.among)}`);
+  if (!k.whole) said.push("only in parts");
+  if (!k.much) said.push("and not how much it comes to");
+  if (k.sentence > 9 && 3 * k.sentence > sentences && k.share.some((x) => parseInt(x, 10) >= 50)) said.push(`first told in sentence ${k.sentence} of ${sentences}`);
+  return said.join(", ");
+}
+
+/** The large parts of the table that the report does not tell in full under their own name. */
+function oddParts() {
+  const { missing: { kinds, silent, by }, sentences } = state.result, n = sentences.filter((s) => s.status !== "HEADING").length;
+  return kinds.map((k) => [k, toldAs(k, n)]).filter(([k, odd]) => odd && !silent.includes(k.column) && (k.column === by || !k.sentence || !k.same));
+}
+
+/** The large parts of the table by the table's own words, and what the report calls them. No writer can change this list. */
+function tableItself() {
+  const { table, missing } = state.result, { kinds, silent, by } = missing, columns = [...new Set(kinds.map((k) => k.column))], lines = [], told = new Map(oddParts());
+  const size = (k) => [plural(k.rows, "row"), ...k.share].join(", ");
+  const rowsOf = (k) => { const i = table.columns.indexOf(k.column), kind = kindsOf(table, i); return table.rows.filter((r) => kind.get(r.number) === k.label).map((r) => r.number); };
+  const named = (k) => make("button", { class: "link", type: "button", onclick: () => { choose(-1); lightRows(rowsOf(k), true); } }, k.label);
+  for (const column of columns) {
+    const mine = kinds.filter((k) => k.column === column), head = columns.length > 1 ? make("span", { class: "quiet" }, `${column}: `) : null;
+    if (silent.includes(column)) { lines.push(make("tr", {}, make("td", { colspan: 2 }, head, mine.map((k, i) => [i ? ", " : "", named(k), ` (${size(k)})`])), make("td", { class: "wrong" }, "never spoken of"))); continue; }
+    for (const k of mine) {
+      const odd = told.get(k);
+      if (!odd && column !== by) continue;
+      lines.push(make("tr", {}, make("td", {}, head, named(k)), make("td", {}, size(k)), make("td", { class: !k.sentence ? "wrong" : odd ? "person" : "quiet" }, odd || "told by its own name")));
+    }
+  }
+  for (const column of silent.filter((c) => !columns.includes(c))) lines.push(make("tr", {}, make("td", { colspan: 2 }, column), make("td", { class: "wrong" }, "never spoken of")));
+  return lines.length ? [make("h3", {}, "What the table holds, in its own words"), make("p", { class: "quiet" }, "Its large parts, and what the report calls them. No writer can change this list."), make("table", { class: "kinds" }, make("tbody", {}, lines))] : [];
 }
 
 /** From a row back to the sentences that speak of it. */
@@ -1497,14 +1801,14 @@ function speaksOf(row) {
 function drawRest() {
   const r = state.result;
   if (!r) { $("yours").replaceChildren(); $("words").replaceChildren(); return; }
-  const open = r.sentences.map((s, i) => [i, s]).filter(([, s]) => s.status === "PERSON"), titles = r.sentences.filter((s) => s.status === "HEADING");
+  const open = r.sentences.map((s, i) => [i, s]).filter(([, s]) => s.status === "PERSON");
   $("yours").replaceChildren(...(open.length ? [make("h3", { id: "yours-title", class: "person" }, `For you to judge: ${open.length}`), make("p", { class: "quiet" }, "No row shows these. Tick what you stand by."),
-    make("ul", {}, open.map(([i, s]) => { const text = state.report.slice(s.start, s.end); return make("li", {}, make("input", { type: "checkbox", id: `own${i}`, checked: state.settled.has(text), onchange: (e) => (e.target.checked ? state.settled.add(text) : state.settled.delete(text)) }), make("span", {}, make("label", { for: `own${i}` }, text))); }))] : []),
-    ...(titles.length ? [make("p", { class: "quiet" }, `Nobody has checked ${titles.length === 1 ? "the title" : "the titles"}: ${titles.map((s) => `“${state.report.slice(s.start, s.end)}”`).join(", ")}.`)] : []));
-  $("words").replaceChildren(make("h3", { id: "words-title" }, "What the words mean"), make("p", { class: "quiet" }, "The report defines them. Check that each means what its name says: everything above rests on it."),
-    make("dl", {}, r.settings.flatMap((l) => { const [name, ...rest] = l.replace(/^\s*[-*•]\s*/, "").split(":"); return [make("dt", {}, name.trim()), make("dd", {}, rest.join(":").trim())]; }),
-      r.words.flatMap((w) => [make("dt", {}, w.name), make("dd", {}, make("b", {}, `${plural(w.rows, "row")}${w.total ? `, ${w.total}` : ""}`), `: ${w.line.slice(w.line.indexOf(":") + 1).trim()}`, w.examples.length ? make("span", { class: "quiet" }, ` (${w.examples.join("; ")})`) : null, w.near.length ? make("span", { class: "wrong" }, ` Not counted: ${w.near.join("; ")}.`) : null)])),
-    ...r.table.notes.map((note) => make("p", { class: "quiet" }, note)));
+    make("ul", {}, open.map(([i, s]) => { const text = state.report.slice(s.start, s.end); return make("li", {}, make("input", { type: "checkbox", id: `own${i}`, checked: state.settled.has(text), onchange: (e) => (e.target.checked ? state.settled.add(text) : state.settled.delete(text)) }), make("span", {}, make("label", { for: `own${i}` }, text))); }))] : []));
+  $("words").replaceChildren(make("h3", { id: "words-title" }, "What the words mean"), make("p", { class: "quiet" }, "The writer of the report chose these names. Check that each is a fair name for its rows: everything above rests on it, and no program can judge it."),
+    make("dl", {}, r.words.flatMap((w) => [make("dt", {}, w.name), make("dd", {}, make("b", {}, `${plural(w.rows, "row")}${w.total ? `, ${w.total}` : ""}`), `: ${w.line.slice(w.line.indexOf(":") + 1).trim()}`, w.examples.length ? make("span", { class: "quiet" }, ` (${w.examples.join("; ")})`) : null,
+      w.own.length ? make("span", { class: "person" }, ` The table does not say ${and(w.own.map((x) => `“${x}”`))}.`) : null, w.near.length ? make("span", { class: "wrong" }, ` Not counted: ${w.near.join("; ")}.`) : null)])),
+    ...(r.settings.length ? [make("h3", {}, "What the report says about the table"), make("dl", {}, r.settings.flatMap((l) => { const [name, ...rest] = l.replace(/^\s*[-*•]\s*/, "").split(":"); return [make("dt", {}, name.trim()), make("dd", {}, rest.join(":").trim())]; }))] : []),
+    ...r.notes.map((note) => make("p", { class: "quiet" }, note)));
 }
 
 // ── Around it ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1525,7 +1829,7 @@ function drawFrame() {
       make("p", { class: "lead" }, "Every sentence with a ✓ is proven by rows of the table. The page uses no AI and sends nothing: its second line forbids it. Click a sentence to see its rows, or change a number and see what happens."));
   }
   $("foot").append(
-    make("p", {}, "A ✓ means that the sentence has one meaning and the table shows it, given what the words mean. It does not mean that the table is right, that the report is fair, or that nothing else matters."),
+    make("p", {}, "A ✓ means that the table shows the sentence, in every fair way to read it, given what the words mean. It does not mean that the table is right, or that the names are fair. A report can be proven in every sentence, leave no row out, and still not say what matters. That is for you to see: read what the table holds in its own words, and look at the rows."),
     SITE ? make("p", {}, "The examples are an invented bank account and the real history of the software project that this program belongs to. Nothing you open here leaves this tab.")
       : make("p", {}, "Whoever sent you this page could have changed it. If it matters, take the two files out and check them with your own copy of the program: ",
         make("button", { class: "plain", type: "button", onclick: () => save("report.md", state.report + (state.words ? `\n\n## Words\n\n${state.words}\n` : ""), "text/markdown") }, "report.md"), " ", make("button", { class: "plain", type: "button", onclick: () => save(DATA.items[0].name, state.table, "text/csv") }, DATA.items[0].name)),

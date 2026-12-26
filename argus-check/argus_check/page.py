@@ -31,7 +31,7 @@ def _fill(title: str, data: dict[str, Any]) -> str:
 def make_page(report: str, table: str, words: str = "", name: str = "table.csv") -> str:
     """One file that anybody can open, without a network, to check the report again."""
     title = next((line.lstrip("# ").strip() for line in report.splitlines() if line.startswith("#") and "words" not in line.lower()), "A report")
-    return _fill(f"{title} (checked)", {"items": [{"report": report, "table": table, "words": words, "name": name}], "home": HOME})
+    return _fill(f"Check of: {title}", {"items": [{"report": report, "table": table, "words": words, "name": name}], "home": HOME})
 
 
 def make_site(items: list[dict[str, str]]) -> str:

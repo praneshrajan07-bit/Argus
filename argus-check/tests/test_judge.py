@@ -58,7 +58,7 @@ def test_the_example_report() -> None:
     "There were 3 orders in the North region.", "Two orders had Status Returned.", "Every order had a Quantity of at least 1.", "No order had Quantity over 6.",
     "The North region had the most orders, 3.", "The North region had the highest total Revenue, $1,175.50.", "The total Revenue of orders in the East region was $450.00.",
     "There was one order with Ship Date in March 2025.", "By number, returned orders made up 33.3 percent of orders.", "In January 2025, there were 3 orders totaling $395.50.",
-    "There were three orders with Product Desk.", "50 percent of the orders had Product Desk.", "Four of the six orders had a Quantity under 3.", "The median Quantity of orders was 2.",
+    "There were three orders with Product Desk.", "50 percent of the six orders had Product Desk.", "Four of the six orders had a Quantity under 3.", "The median Quantity of orders was 2.",
     "Of the 6 orders, three were placed in January 2025 and three in February 2025.",
 ])
 def test_a_table_of_orders(sentence: str) -> None:
@@ -117,6 +117,21 @@ There were ~~5~~ 20 cash deposits.
 There were 20 cash deposits [see note 4].
 There were 20 cash deposits\u202e.
 There were 20\x1fcash deposits.
+27.3 percent of the money out was bank fees.
+There were more checks than outgoing wires in February 2025.
+30 percent of the cash deposits were made at Station Plaza in March 2025.
+There were no cash deposits at Station Plaza, at Mill Pond.
+The cash deposit on March 13, 2025 totaled $16,650.
+The outgoing wire to Quayside Freight FZE totaled $35,300.
+Between April 1 and April 14, 2025, the Balance was never under $60,000.
+In April 2025, the lowest Balance was $65,651.40.
+The total Balance was $1,962,354.60.
+The average Balance was $41,752.23.
+There were no cash deposits after April 14, 2025.
+No cash deposit had a Date in May 2025.
+The cash deposits were under $10,000.
+The longest cash deposit was $9,850.
+No cash deposit at Station Plaza over $9,900 was made in March 2025.
 """.strip("\n").splitlines()
 
 
@@ -160,7 +175,7 @@ def test_a_name_with_two_owners_is_not_read() -> None:
 
 
 def test_two_readings_that_disagree_go_to_a_person() -> None:
-    table = "Date,Receiver,Note,Amount\n2025-01-02,Orvanta,for Mirel,5\n2025-01-03,Mirel,,6\n2025-01-04,Mirel,,7\n"
+    table = "Date,Receiver,Note,Amount\n2025-01-02,Orvanta,Mirel,5\n2025-01-03,Mirel,,6\n2025-01-04,Mirel,,7\n"
     words = 'Payments: any row, amount in Amount, "to" in Receiver, "to" in Note, verb "sent"'
     assert status("Two payments were sent to Mirel.", table, words) == "PERSON"
     assert status("One payment was sent to Orvanta.", table, words) == "PROVEN"
@@ -183,9 +198,13 @@ def test_whole_words() -> None:
 
 
 def test_negative_numbers_are_turned_around() -> None:
-    table = "Date,Description,Amount\n2025-01-02,WIRE OUT,-5.00\n2025-01-03,WIRE BACK,2.00\n"
-    assert status("There were 2 wires totaling 3.", table, 'Wires: Description begins with "WIRE", amount in minus Amount') == "PROVEN"
-    assert status("There were 2 wires totaling 7.", table, 'Wires: Description begins with "WIRE", amount in minus Amount') == "WRONG"
+    table = "Date,Description,Amount\n2025-01-02,WIRE OUT,-5.00\n2025-01-03,WIRE OUT,-2.00\n2025-01-04,WIRE BACK,2.00\n"
+    words = 'Outgoing wires: Description is "WIRE OUT", amount in minus Amount'
+    assert status("There were 2 outgoing wires totaling 7.", table, words) == "PROVEN"
+    assert status("The largest outgoing wire was 5.", table, words) == "PROVEN"
+    for way in ("", "minus "):  # with money in and money out in one word, "over" and "largest" can mean two things
+        mixed = f'Movements: Description contains "WIRE", amount in {way}Amount'
+        assert {status(s, table, mixed) for s in ("There were 3 movements totaling 5.", "No movement was over 3.", "The largest movement was 5.")} == {"PERSON"}
 
 
 def test_a_currency_the_table_does_not_name_has_to_be_stated() -> None:
@@ -259,4 +278,4 @@ def test_lines_that_are_no_rows_are_named() -> None:
 def test_random_sentences(seed: int) -> None:
     seen, mistakes, _ = oracle.run(seed, 5_000)
     assert not mistakes, "\n".join(mistakes[:5])
-    assert seen["true", "PROVEN"] > 0.95 * (seen["true", "PROVEN"] + seen["true", "PERSON"])
+    assert seen["true", "PROVEN"] > 0.85 * (seen["true", "PROVEN"] + seen["true", "PERSON"])  # the rest is true, but can be read in more than one way

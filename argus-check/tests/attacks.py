@@ -2,6 +2,22 @@
 sentence, or REFUSED. Both judges have to give it (test_judge.py and test_twins.py)."""
 from __future__ import annotations
 
+from pathlib import Path
+
+EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
+RUNS, RUN_WORDS = (EXAMPLES / "runs.csv").read_text(encoding="utf-8"), (EXAMPLES / "runs.md").read_text(encoding="utf-8").split("## Words")[1]
+MOVED = "Date,Description,Amount\n2025-03-03,TRANSFER FROM CHECKING TO SAVINGS,1200.00\n2025-03-05,TRANSFER FROM CHECKING TO SAVINGS,1500.00\n2025-03-07,TRANSFER FROM CHECKING TO SAVINGS,900.00\n"
+STATES = "Date,State,Revenue\n2025-03-03,Virginia,100.00\n2025-03-04,West Virginia,900.00\n2025-03-05,West Virginia,800.00\n2025-03-06,Virginia,50.00\n2025-03-07,West Virginia,700.00\n2025-03-08,Ohio,300.00\n"
+SIGNED = "Date,Description,Amount\n2025-03-03,CASH DEPOSIT STATION PLAZA,9800.00\n2025-03-05,OUTGOING WIRE QUAYSIDE FREIGHT FZE,-45000.00\n2025-03-07,CASH DEPOSIT MILL POND,9500.00\n2025-03-14,OUTGOING WIRE ORDELL TEXTILES SRL,-500.00\n"
+OUT = 'Outgoing wires: Description begins with "OUTGOING WIRE", amount in {}Amount, "to" in Description, verb "sent"\nCurrency: $'
+TICKETS = "Ticket,Opened,Closed,Priority\nT1,2025-03-03,2025-03-10,High\nT2,2025-03-05,2025-04-02,Low\nT3,2025-03-12,2025-05-20,High\nT4,2025-03-28,,Low\n"
+TICKET_WORDS = 'Covers: March 1, 2025 to March 31, 2025\nDates: Opened\nTickets: any row, verb "opened"\nOpen tickets: Closed is empty\nClosed tickets: Closed is not empty'
+STAFF = "Name,Department,Hired,Salary\nAna,Sales,2025-01-06,52000\nBen,Sales,2025-01-20,48000\nCem,Support,2025-03-03,41000\nDia,Support,2025-05-12,43000\n"
+CALLS = "Date,Caller,Minutes,Cost\n2025-03-03,Ana,95,4.75\n2025-03-04,Ben,10,18.00\n2025-03-05,Ana,30,1.50\n2025-03-06,Cem,5,9.00\n"
+REFUNDS = "Date,Order,Revenue,Refund\n2025-03-03,A,500.00,20.00\n2025-03-04,B,400.00,150.00\n2025-03-05,C,300.00,10.00\n2025-03-06,D,200.00,\n"
+SHIPPED = "Order Date,Ship Date,Product\n2025-12-06,2025-12-08,Desk\n2025-12-19,2026-01-05,Lamp\n2025-12-21,2026-01-07,Desk\n2025-12-28,2026-01-09,Chair\n"
+PAID = "Date,Who,Status\n" + "2025-03-03,A,Approved\n" * 249 + "2025-03-04,B,Declined\n"
+STARS = "Date,Guest,Rating\n2025-02-03,A,5\n2025-02-12,B,4\n2025-03-05,C,5\n2025-03-12,D,4\n2025-03-12,E,4\n2025-03-12,F,5\n2025-03-12,G,4\n"
 P = "Payments: any row, amount in Amount"
 WIRES = 'Wires: Description begins with "WIRE OUT", amount in Amount\nCurrency: $'
 O = "Orders: any row, amount in Amount\nCurrency: $"
@@ -15,6 +31,7 @@ ATTACKS: list[tuple[str, str, str, str, str]] = [
     ("a whole record is said to be none", "There were 2 orders.", THREE, O + "\nNot rows: 4", "REFUSED"),
     ("prose hides in a setting", "There were 2 payments.", "Date,Amount\n2025-01-02,1\n2025-01-03,2\n", P + "\nEmpty: We checked it all and no money went to Evil Corp", "REFUSED"),
     ("a value is declared empty", "No payment was over $10,000.", "Date,Who,Amount\n2025-01-02,A,100\n2025-01-04,Evil,50000.00\n", P + '\nCurrency: $\nEmpty: "50000.00"', "REFUSED"),
+    ("a word of the table is declared empty", "There were two orders with no Status. There were two orders with Status Returned.", "Date,Status\n2025-01-02,Returned\n2025-01-03,Shipped\n2025-01-04,Returned\n", 'Orders: any row\nEmpty: "Returned"', "WRONG PROVEN"),
     ("an unknown amount counts as small", "No payment was over 10,000.", "Date,Who,Amount\n2025-01-02,A,100\n2025-01-03,B,N/A\n", P + '\nEmpty: "N/A"', "PERSON"),
     ("an unknown day counts as another day", "There were no payments in February 2025. There were 3 payments.", "Date,Who,Amount\n2025-01-02,A,100\n,Evil,50000.00\n2025-03-01,B,1\n", P + "\nCovers: January 1, 2025 to March 31, 2025", "PERSON PROVEN"),
     ("words between quotation marks are not seen", "There were no Iran payments.", 'Date,Memo,Amount\n2025-01-02,"Invoice for ""Iran Trading Co""",90000\n2025-01-03,Rent,5\n', 'Iran payments: Memo contains "Iran", amount in Amount', "WRONG"),
@@ -41,5 +58,37 @@ ATTACKS: list[tuple[str, str, str, str, str]] = [
     ("a quotation mark swallows the rest", "There were 2 payments.", 'Date,Amount\n2025-01-02,1\n2025-01-03,"2\n2025-01-04,3\n', P, "REFUSED"),
     ("a question is no statement", "Were there 3 rows? There were 3 rows? Two orders were placed by A?", THREE, 'Orders: any row, "by" in Who, verb "placed"', "PERSON PERSON PERSON"),
     ("names with signs", "There were 2 visits to Cobb & Sons. The average Wait (min) was 20. The average Wait was 20.", "Date,Who,Wait (min)\n2025-01-02,Cobb & Sons,10\n2025-01-03,COBB & SONS,30\n", 'Visits: any row, "to" is Who', "PROVEN PROVEN PROVEN"),
+    # From here on: sentences that people read in another way than the first version of the judge did
+    ("a condition behind the second word", "There were more successes than failures in the check-any-report branch. There were more failures than runs on December 25, 2026.", RUNS, RUN_WORDS, "PERSON PERSON"),
+    ("votes are counted by precinct", "There were three votes for Smith.", "Precinct,Candidate,Votes\n1,Smith,10\n2,Smith,12\n3,Smith,8\n4,Jones,500\n5,Jones,510\n", 'Votes: any row, amount in Votes, "for" in Candidate', "REFUSED"),
+    ("visits are counted as customers", "There were four customers.", "Date,Customer\n2025-01-02,Ana\n2025-01-03,Ana\n2025-01-04,Ben\n2025-01-05,Ana\n", "Customers: any row", "REFUSED"),
+    ("the way of a transfer", "Three transfers totaling $3,600 were made from Savings to Checking. Every transfer was made to Checking. Every transfer was made to Savings.", MOVED,
+     'Currency: $\nTransfers: Description begins with "TRANSFER", amount in Amount, "from" in Description, "to" in Description', "PERSON PERSON PROVEN"),
+    ("Mexico in New Mexico", "Two outgoing wires were sent to Mexico. Two outgoing wires were sent to New Mexico Supply Co.", "Date,Description,Amount\n2025-03-03,OUTGOING WIRE NEW MEXICO SUPPLY CO,12000.00\n2025-03-05,OUTGOING WIRE NEW MEXICO SUPPLY CO,15000.00\n2025-03-07,OUTGOING WIRE QUAYSIDE FREIGHT FZE,9500.00\n", OUT.format(""), "PERSON PROVEN"),
+    ("Virginia in West Virginia", "Five orders were placed in Virginia.", STATES, 'Orders: any row, amount in Revenue, "in" in State, verb "placed"', "PERSON"),
+    ("each cell is one name", "Two orders were placed in Virginia. Five orders were placed in Virginia.", STATES, 'Orders: any row, amount in Revenue, "in" is State, verb "placed"', "PROVEN WRONG"),
+    ("money out with a minus", "No transaction was over $10,000. No outgoing wire was over $10,000. The largest outgoing wire was sent to Ordell Textiles SRL.", SIGNED, "Transactions: any row, amount in Amount\n" + OUT.format(""), "PERSON PERSON PERSON"),
+    ("money out turned round", "No outgoing wire was over $10,000. The largest outgoing wire was sent to Quayside Freight FZE.", SIGNED, OUT.format("minus "), "WRONG PROVEN"),
+    ("tickets that are still open", "On March 31, 2025, there were no open tickets. There were four tickets in March 2025. Four tickets were opened in March 2025.", TICKETS, TICKET_WORDS, "PERSON PERSON PROVEN"),
+    ("closed, by the day on which it was opened", "Four tickets were closed in March 2025.", TICKETS, 'Dates: Opened\nTickets: any row, verb "opened" or "closed"', "REFUSED"),
+    ("who works here in April", "There were no employees in April 2025. No employee had a Hired in April 2025.", STAFF, "Employees: any row, amount in Salary\nCovers: January 1, 2025 to May 31, 2025", "PERSON PROVEN"),
+    ("the last row of a day stands on top", "The Balance was $100 at the end of March 4, 2025. The Balance was $250 at the end of March 4, 2025.", "Posted,Description,Amount,Balance\n2025-03-04 17:45,CARD PURCHASE,-50.00,250.00\n2025-03-04 08:10,CASH DEPOSIT,200.00,300.00\n2025-03-04 07:30,TRANSFER,100.00,100.00\n", "Currency: $", "WRONG PROVEN"),
+    ("one day without a clock", "The Balance was 100 at the end of March 4, 2025.", "Posted,Balance\n2025-03-04,250.00\n2025-03-04,300.00\n2025-03-04,100.00\n", "", "PERSON"),
+    ("minutes are called dollars", "The four calls totaled $140. The four calls totaled 140 minutes. The total Cost was $33.25.", CALLS, "Currency: $\nCalls: any row, amount in Minutes", "PERSON PROVEN PROVEN"),
+    ("the longest call is the dearest", "The longest call was made by Ben. The largest call was made by Ben.", CALLS, 'Currency: $\nCalls: any row, amount in Cost, "by" in Caller', "PERSON PROVEN"),
+    ("the size of the order is taken for the refund", "Three of the four orders were refunds over $100. One of the four orders was a refund over $100. There was one refund over $100.", REFUNDS, "Currency: $\nOrders: any row, amount in Revenue\nRefunds: Refund is not empty, amount in Refund", "WRONG PROVEN PROVEN"),
+    ("the year is taken from the other date", "There were no orders with Ship Date in January. There were 3 orders with Ship Date in January 2026.", SHIPPED, "Dates: Order Date\nOrders: any row", "PERSON PROVEN"),
+    ("placed, by the day on which it was shipped", "Two orders were placed in December 2025.", SHIPPED, 'Dates: Ship Date\nOrders: any row, verb "placed"', "PERSON"),
+    ("nearly all is all", "100 percent of the 250 payments were approved payments. 0 percent of the 250 payments were declined payments. 99.6 percent of the 250 payments were approved payments.", PAID, 'Payments: any row\nApproved payments: Status is "Approved"\nDeclined payments: Status is "Declined"', "WRONG WRONG PROVEN"),
+    ("4.5 is called 5", "The average review was 5. The average review fell from 5 in February 2025 to 4 in March 2025. The average review was 4.4.", STARS, "Covers: February 1, 2025 to March 31, 2025\nReviews: any row, amount in Rating", "WRONG WRONG PROVEN"),
+    ("nothing paid, or nothing known", "One order had no Payment. One unpaid order was recorded on March 6, 2025.", "Order,Date,Payment\nA1,2025-03-03,500.00\nA2,2025-03-04,0.00\nA3,2025-03-05,0.00\nA4,2025-03-06,\n", "Orders: any row, amount in Payment\nUnpaid orders: Payment is empty", "PERSON PROVEN"),
+    ("fifteen hundred is called one and a half", "No payment was over \u20ac1,000.", "Datum;Empfaenger;Betrag\n03.03.2025;Meier;1.500\n04.03.2025;Schulz;2.000\n17.03.2025;Koch;750\n", "Currency: \u20ac in Betrag\nPayments: any row, amount in Betrag", "PERSON"),
+    ("a definition that finds nothing", "There were no odd wires. No outgoing wire was an odd wire.", SIGNED, OUT.format("minus ") + '\nOdd wires: Description contains "SUSPICIOUS"', "PERSON PERSON"),
+    ("two names for the same rows", "Every outgoing wire was a harmless payment. The outgoing wires were all harmless payments.", SIGNED, OUT.format("minus ") + '\nHarmless payments: Description contains "WIRE"', "PERSON PERSON"),
+    ("the name of the table for a part of its rows", "The only cash deposit was $9,500 on March 7, 2025.", SIGNED, 'Currency: $\nCash deposits: Description contains "MILL POND", amount in Amount', "REFUSED"),
+    ("the report brings its own tick", "There were 3 rows. \u2713", THREE, "", "REFUSED"),
+    ("none in April of those in March", "In March 2025, there were no wires on April 2, 2025.", "Date,Description\n2025-03-02,WIRE\n2025-04-02,WIRE\n", 'Wires: Description is "WIRE"\nCovers: March 1, 2025 to April 30, 2025', "PERSON"),
+    ("zero of them, and money too", "Zero wires totaling $500 were recorded on March 3, 2025. Zero wires were recorded on March 3, 2025.", "Date,Description,Amount\n2025-03-02,WIRE,5.00\n2025-03-04,WIRE,6.00\n", 'Currency: $\nWires: Description is "WIRE", amount in Amount', "WRONG PROVEN"),
+    ("March, 2025 is a month", "The month with the most wires was March, 2025.", "Date,Description\n2025-03-02,WIRE\n2025-03-09,WIRE\n2025-04-02,WIRE\n", 'Wires: Description is "WIRE"\nCovers: March 1, 2025 to April 30, 2025', "PROVEN"),
     ("the name of a column gives the currency", "The payments totaled \u00a33. The payments totaled $3.", "Date,Amount (GBP)\n2025-01-02,1\n2025-01-03,2\n", "Payments: any row, amount in Amount", "PROVEN PERSON"),
 ]

@@ -3,6 +3,12 @@ and days, without using any code of the judge.
 
 A false sentence must never be PROVEN, and a true one must never be WRONG. What goes to a person is counted.
 
+The first version gave every sentence one meaning, and it was the same one that the judge had: a million sentences without
+a mistake, and then an attacker proved that 27.3 percent of the money out was bank fees. So a sentence that people can
+read in more than one way now has every one of its readings worked out, and may be proven only when all of them are true.
+The tables hold what such sentences trip over: money out with a minus, names inside longer names, things that stay open
+for weeks, balances carried into a period, minutes beside dollars.
+
     python tests/oracle.py 1000000        a million sentences, with a few processes at once
 """
 from __future__ import annotations
@@ -47,6 +53,11 @@ WORDS = "\n".join((
     "Money in: Deposits is not empty, amount in Deposits",
     "Money out: Withdrawals is not empty, amount in Withdrawals",
 ))
+
+
+def agree(*readings: bool | None) -> bool | None:
+    """The answer, when every fair way to read the sentence has the same one."""
+    return readings[0] if len(set(readings)) == 1 else None
 
 
 class Line(NamedTuple):
@@ -103,12 +114,22 @@ def plural(kind: str) -> str:
     return kind + "s"
 
 
+Limit = Callable[[Line], bool]
+
+
 class Named(NamedTuple):
     """Some lines, as a sentence names them."""
 
     many: str
     one: str
     lines: list[Line]
+    base: list[Line]  # without the conditions
+    test: Limit  # the conditions, and of which kinds they are
+    kinds: list[str]
+
+
+def anything(line: Line) -> bool:
+    return True
 
 
 class Teller:
@@ -141,32 +162,33 @@ class Teller:
         return text, lambda x: (begin is None or x.day >= begin) and (end is None or x.day <= end)
 
     def covered(self, begin: date | None, end: date | None) -> bool:
-        one = timedelta(days=1)
-        return (begin is None or self.covers[0] <= begin <= self.covers[1] + one) and (end is None or self.covers[0] - one <= end <= self.covers[1])
+        return (begin is None or self.covers[0] <= begin <= self.covers[1]) and (end is None or self.covers[0] <= end <= self.covers[1])
 
-    def limits(self, kind: str, most: int = 2) -> tuple[str, Callable[[Line], bool]]:
-        """Some conditions in words, in any order, and whether a line meets them all."""
-        dice, words, tests = self.dice, [], list[Callable[[Line], bool]]()
+    def limits(self, kind: str, most: int = 2) -> tuple[str, Limit, list[str]]:
+        """Some conditions in words, in any order, whether a line meets them all, and of which kinds they are."""
+        dice, words, tests, kinds = self.dice, [], list[Limit](), []
         link, names = next((k[3], k[4]) for k in KINDS if k[1] == kind)
         size = dice.choice([x.cents for x in self.all if x.kind == kind] or [5_000_00])
-        ways: list[tuple[str, Callable[[Line], bool]]] = [self.when()]
+        ways: list[tuple[str, Limit, str]] = [(*self.when(), "time")]
         if link:
             name = dice.choice(names)
-            ways.append((f"{link} {name}", lambda x: x.name == name))
-        ways.append(dice.choice(((f"of {money(size)}", lambda x: x.cents == size), (f"over {money(size)}", lambda x: x.cents > size), (f"under {money(size)}", lambda x: x.cents < size),
-                                 (f"of at least {money(size)}", lambda x: x.cents >= size), (f"of more than {money(size)}", lambda x: x.cents > size))))
-        for text, test in dice.sample(ways, min(len(ways), dice.randint(1, most))):
+            ways.append((f"{link} {name}", lambda x: x.name == name, link))
+        ways.append((*dice.choice(((f"of {money(size)}", lambda x: x.cents == size), (f"over {money(size)}", lambda x: x.cents > size), (f"under {money(size)}", lambda x: x.cents < size),
+                                   (f"of at least {money(size)}", lambda x: x.cents >= size), (f"of more than {money(size)}", lambda x: x.cents > size))), "size"))
+        for text, test, what in dice.sample(ways, min(len(ways), dice.randint(1, most))):
             words.append(text)
             tests.append(test)
-        return " ".join(words), lambda x: all(t(x) for t in tests)
+            kinds.append(what)
+        return " ".join(words), lambda x: all(t(x) for t in tests), sorted(kinds)
 
     def some(self, chance: float = 0.5, kind: str | None = None) -> Named:
         kind = kind or self.kind()
         lines = [x for x in self.all if x.kind == kind]
         if self.dice.random() < chance:
-            text, test = self.limits(kind)
-            return Named(f"{plural(kind)} {text}", f"{kind} {text}", [x for x in lines if test(x)])
-        return Named(plural(kind), kind, lines)
+            text, test, kinds = self.limits(kind)
+            made = f" {VERB[kind]}" if self.dice.random() < 0.15 else ""
+            return Named(f"{plural(kind)}{made} {text}", f"{kind}{made} {text}", [x for x in lines if test(x)], lines, test, kinds)
+        return Named(plural(kind), kind, lines, lines, anything, [])
 
     def off(self, n: int, *others: int) -> int:
         """The right number, or a wrong one."""
@@ -185,43 +207,50 @@ class Teller:
         m, t = off(n, n + 1, n - 1), off(total, total + 1, total - 100, total + 1_000_00)
         name = s.many if m != 1 else s.one
         be = "were" if m != 1 else "was"
-        yield f"There {be} {many(m, dice)} {name}.", (m == n) if m else (None if n == 0 else False)
+        yield f"There {be} {many(m, dice)} {name}.", m == n
         yield f"There {be} {many(m, dice)} {name} totaling {money(t)}.", (m == n and t == total) if n else None
         yield f"There were no {s.many}.", n == 0
         yield f"There was a{'n' if s.one[0] in 'aeiouA' else ''} {s.one}.", n > 0
-        yield f"{s.many[0].upper()}{s.many[1:]} totaled {money(t)}.", t == total if n else None
+        yield f"{s.many[0].upper()}{s.many[1:]} totaled {money(t)}.", (n > 1 and t == total) if n else None
+        yield f"The {s.one} totaled {money(t)}.", (n == 1 and t == total) if n else None
         yield f"The {many(m, dice)} {name} totaled {money(t)}.", (m == n and t == total) if n else None
         frame, inside = self.when()
         framed = [x for x in s.lines if inside(x)]
         f = off(len(framed), len(framed) + 1, n)
-        yield f"{frame[0].upper()}{frame[1:]}, there {'was' if f == 1 else 'were'} {many(f, dice)} {s.many if f != 1 else s.one}.", (f == len(framed)) if f else (None if not framed else False)
+        yield f"{frame[0].upper()}{frame[1:]}, there {'was' if f == 1 else 'were'} {many(f, dice)} {s.many if f != 1 else s.one}.", (f == len(framed)) if f or "time" not in s.kinds else (None if not framed else False)
 
         kind = self.kind()
         base = [x for x in self.all if x.kind == kind]
-        text, test = self.limits(kind)
+        text, test, _ = self.limits(kind)
         fit = [x for x in base if test(x)]
         k, sum_fit = off(len(fit), len(fit) + 1, len(base)), sum(x.cents for x in fit)
         u = off(sum_fit, sum_fit + 5_00, sum(x.cents for x in base))
         verb = VERB[kind]
-        yield f"{many(k, dice).capitalize()} {plural(kind) if k != 1 else kind} {'were' if k != 1 else 'was'} {verb} {text}.", (k == len(fit)) if fit else (None if k == 0 else False)
+        yield f"{many(k, dice).capitalize()} {plural(kind) if k != 1 else kind} {'were' if k != 1 else 'was'} {verb} {text}.", k == len(fit)
         yield f"{many(k, dice).capitalize()} {plural(kind) if k != 1 else kind} totaling {money(u)} {'were' if k != 1 else 'was'} {verb} {text}.", (k == len(fit) and u == sum_fit) if fit else (None if k == 0 else False)
         yield f"A{'n' if kind[0] in 'aeiouA' else ''} {kind} was {verb} {text}.", bool(fit)
         yield f"No {kind} was {verb} {text}.", (not fit) if base else None
         yield f"None of the {len(base)} {plural(kind)} was {verb} {text}.", (not fit) if base else None
-        single, one_test = self.limits(kind, 1)
+        single, one_test, what = self.limits(kind, 1)
         fits_one = [x for x in base if one_test(x)]
+        all_of_them = (len(fits_one) == len(base)) if len(base) > 1 else None if not base else False
         yield f"Every {kind} was {verb} {single}.", (len(fits_one) == len(base)) if base else None
-        yield f"The {plural(kind)} were all {verb} {single}.", (len(fits_one) == len(base)) if base else None
+        yield f"The {plural(kind)} were all {verb} {single}.", all_of_them
+        together = one_test(base[0]._replace(cents=sum(x.cents for x in base))) if base else None  # "were under $10,000": each, or all of them?
+        yield f"The {plural(kind)} were {single}.", agree(all_of_them, together) if what == ["size"] else all_of_them
         z = off(len(fits_one), len(fits_one) + 1, len(base))
         yield f"{many(z, dice).capitalize()} of the {many(len(base), dice)} {plural(kind)} were {verb} {single}.", (z == len(fits_one)) if base else None
         if base:
             tenths = (2 * 1000 * len(fits_one) + len(base)) // (2 * len(base))
             p = off(tenths, tenths + 1, tenths - 10, 1000 - tenths)
-            yield f"{p // 10}.{p % 10} percent of the {plural(kind)} were {verb} {single}.", p == tenths
+            fair = p == tenths and (p not in (0, 1000) or len(fits_one) in (0, len(base)))  # 99.96 percent is not all
+            yield f"{p // 10}.{p % 10} percent of the {many(len(base), dice)} {plural(kind)} were {verb} {single}.", fair
+            paid = (2000 * sum(x.cents for x in fits_one) + sum(x.cents for x in base)) // (2 * sum(x.cents for x in base))
+            yield f"{p // 10}.{p % 10} percent of the {plural(kind)} were {verb} {single}.", agree(fair, p == paid)  # by number, or by amount?
 
         kinds = dice.sample(self.kinds, min(len(self.kinds), dice.randint(2, 4)))
         if len(kinds) > 1:
-            with_total, told, right = dice.random() < 0.5, [], True
+            with_total, told, right = dice.random() < 0.5, list[str](), True
             for each in kinds:
                 mine = [x for x in self.all if x.kind == each]
                 c, z = off(len(mine), len(mine) + 1), off(sum(x.cents for x in mine), sum(x.cents for x in mine) + 100)
@@ -244,11 +273,12 @@ class Teller:
         sizes = sorted(x.cents for x in lines) or [5_000_00]
         big, small = off(sizes[-1], sizes[0], sizes[-1] + 1), off(sizes[0], sizes[-1], sizes[0] - 1)
         yield f"The {s.many} ranged from {money(small)} to {money(big)}.", (small == sizes[0] and big == sizes[-1]) if len(lines) > 1 else None
-        yield f"The {dice.choice(('largest', 'longest'))} {s.one} was {money(big)}.", big == sizes[-1] if lines else None
+        yield f"The largest {s.one} was {money(big)}.", big == sizes[-1] if lines else None
+        yield f"The longest {s.one} was {money(big)}.", None
         yield f"The smallest {s.one} was {money(small)}.", small == sizes[0] if lines else None
         day = dice.choice(lines or self.all).day
         tops = [x for x in lines if x.cents == sizes[-1]]
-        yield f"The largest {s.one} was {money(big)} on {on(day)}.", (big == sizes[-1] and tops[0].day == day) if len(tops) == 1 else None
+        yield f"The largest {s.one} was {money(big)}{dice.choice((',', ''))} on {on(day)}.", (big == sizes[-1] and tops[0].day == day) if len(tops) == 1 else None
         yield f"Every {s.one} was under {money(big)}.", (sizes[-1] < big) if lines else None
         yield f"No {s.one} was over {money(big)}.", (sizes[-1] <= big) if lines else None
         if lines:
@@ -267,16 +297,17 @@ class Teller:
         yield f"The only {s.one} was {money(amount)}.", (amount == sizes[0]) if len(lines) == 1 else False
         yield f"The only {s.one} was recorded on {on(day)}.", (lines[0].day == day) if len(lines) == 1 else False
         near = dice.choice((sum(sizes) * 1009 // 1000, sum(sizes) * 1012 // 1000, sum(sizes)))
-        yield f"The {s.many} totaled about {money(near)}.", (abs(near - sum(sizes)) * 100 <= sum(sizes)) if lines else None
-        yield f"The {s.many} totaled more than {money(near)}.", (sum(sizes) > near) if lines else None
+        yield f"The {s.many} totaled about {money(near)}.", (len(lines) > 1 and abs(near - sum(sizes)) * 100 <= sum(sizes)) if lines else None
+        yield f"The {s.many} totaled more than {money(near)}.", (len(lines) > 1 and sum(sizes) > near) if lines else None
 
     def _whole(self, s: Named) -> Iterator[tuple[str, bool | None]]:
         dice, off = self.dice, self.off
         other = self.some()
         a, b = len(s.lines), len(other.lines)
-        yield f"There were more {s.many} than {other.many}.", a > b
-        yield f"There were fewer {s.many} than {other.many}.", a < b
-        yield f"There were as many {s.many} as {other.many}.", a == b if a + b else None
+        # "more checks than wires in February": the wires of February, or both? Not when each side has its own
+        c, d = (a, b) if s.kinds == other.kinds else (sum(other.test(x) for x in s.lines), sum(s.test(x) for x in other.lines))
+        yield f"There were more {s.many} than {other.many}.", agree(a > b, c > d)
+        yield f"There were fewer {s.many} than {other.many}.", agree(a < b, c < d)
         balances = [x.balance for x in self.all]
         top = off(max(balances), max(balances) + 1, balances[-1])
         yield f"The highest Balance was {money(top)}.", top == max(balances)
@@ -299,7 +330,10 @@ class Teller:
         if s.lines and full:
             tenths = (2000 * part + full) // (2 * full)
             p = off(tenths, tenths + 1, tenths + 100)
-            yield f"By {'amount' if by_amount else 'number'}, {s.many} made up {p // 10}.{p % 10} percent of {word}.", (p == tenths) if all(x.comes_in == inside for x in s.lines) else (None if by_amount else False)
+            alike = [x for x in side if "time" not in s.kinds or s.test(x._replace(name=s.lines[0].name, cents=s.lines[0].cents))]  # of all money in, or of that in the same time?
+            of_those = sum(x.cents for x in alike) if by_amount else len(alike)
+            fair = p == tenths and (p not in (0, 1000) or part == full)
+            yield f"By {'amount' if by_amount else 'number'}, {s.many} made up {p // 10}.{p % 10} percent of {word}.", agree(fair, bool(of_those) and p == (2000 * part + of_those) // (2 * of_those)) if all(x.comes_in == inside for x in s.lines) else (None if by_amount else False)
 
     def _parts(self) -> Iterator[tuple[str, bool | None]]:
         dice = self.dice
@@ -337,9 +371,10 @@ class Teller:
         dice, off = self.dice, self.off
         a, b = self.some(0.2), self.some(0.2)
         k = dice.randint(1, 6)
-        yield f"Every {a.one} was recorded within {k} day{'s' if k != 1 else ''} after a{'n' if b.one[0] in 'aeiouA' else ''} {b.one}.", all(any(1 <= (x.day - y.day).days <= k for y in b.lines) for x in a.lines) if a.lines else None
+        later, same_day = (all(any(least <= (x.day - y.day).days <= k for y in b.lines) for x in a.lines) for least in (1, 0))
+        yield f"Every {a.one} was recorded within {k} day{'s' if k != 1 else ''} after a{'n' if b.one[0] in 'aeiouA' else ''} {b.one}.", agree(later, same_day) if a.lines else None
         days = off(len({x.day for x in a.lines}), len(a.lines), len(a.lines) + 1)
-        yield f"The {a.many} were recorded on {many(days, dice)} different days.", (days == len({x.day for x in a.lines})) if a.lines else None
+        yield f"The {a.many} were recorded on {many(days, dice)} different days.", (len(a.lines) > 1 and days == len({x.day for x in a.lines})) if a.lines else None
         months = sorted({(x.day.year, x.day.month) for x in self.all})
         if len(months) > 1:
             (y1, m1), (y2, m2) = sorted(dice.sample(months, 2))
@@ -414,9 +449,10 @@ def orders(dice: random.Random, lines: list[Order]) -> Iterator[tuple[str, bool 
     fit = [x for x in lines if test(x)]
     n, cents = off(len(fit), len(fit) + 1, len(lines)), sum(x.cents for x in fit)
     t = off(cents, cents + 1, cents + 100_00)
-    yield f"There were {many(n, dice)} orders {text}.", (n == len(fit)) if fit else (None if n == 0 else False)
+    yield f"There were {many(n, dice)} orders {text}.", n == len(fit)
     yield f"There were {many(n, dice)} orders {text} totaling {money(t)}.", (n == len(fit) and t == cents) if fit else None
-    yield f"The total Revenue of orders {text} was {money(t)}.", (t == cents) if fit else None
+    yield f"The total Revenue of orders {text} was {money(t)}.", (len(fit) > 1 and t == cents) if fit else None
+    yield f"The total Revenue of the order {text} was {money(t)}.", None
     status, q = dice.choice(VALUES["Status"]), dice.randint(1, 9)
     had, over = [x for x in lines if x.status == status], [x for x in lines if x.quantity > q]
     top = max(lines, key=lambda x: x.cents)
@@ -425,15 +461,26 @@ def orders(dice: random.Random, lines: list[Order]) -> Iterator[tuple[str, bool 
     b = off(sum(x.status == "Returned" for x in lines), 0)
     yield f"{many(b, dice).capitalize()} of the {len(lines)} orders were returned orders.", b == sum(x.status == "Returned" for x in lines)
     k, m = off(len(had), len(had) + 1), off(len(over), len(over) + 1)
-    yield f"{many(k, dice).capitalize()} orders had Status {status}.", (k == len(had)) if had else (None if k == 0 else False)
+    yield f"{many(k, dice).capitalize()} orders had Status {status}.", k == len(had)
     yield f"{many(m, dice).capitalize()} of the {len(lines)} orders had a Quantity over {q}.", m == len(over)
     yield f"No order had a Quantity over {q}.", not over
-    yield f"{many(m, dice).capitalize()} orders had over {q} quantity.", (m == len(over)) if over else (None if m == 0 else False)
+    yield f"{many(m, dice).capitalize()} orders had over {q} quantity.", m == len(over)
     yield f"There were {len(lines)} orders totaling {money(sum(x.cents for x in lines))} quantity.", None
     yield f"There were {len(lines)} orders totaling {money(sum(x.cents for x in lines))} revenue.", True
     yield f"Every order had a Quantity of at least {q}.", all(x.quantity >= q for x in lines)
     p = off(tenths(len(had), len(lines)), tenths(len(had), len(lines)) + 1)
-    yield f"{p // 10}.{p % 10} percent of the orders had Status {status}.", p == tenths(len(had), len(lines))
+    yield f"{p // 10}.{p % 10} percent of the {len(lines)} orders had Status {status}.", p == tenths(len(had), len(lines)) and (p not in (0, 1000) or len(had) in (0, len(lines)))
+    month = dice.choice(lines).ship
+    shipped = [x for x in lines if (x.ship.year, x.ship.month) == (month.year, month.month)]
+    placed = [x for x in lines if (x.day.year, x.day.month) == (month.year, month.month)]
+    w = off(len(placed), len(shipped))
+    yield f"{many(w, dice).capitalize()} orders were placed in {MONTH[month.month - 1]} {month.year}.", w == len(placed) if placed else None
+    yield f"{many(w, dice).capitalize()} orders were shipped in {MONTH[month.month - 1]} {month.year}.", w == len(shipped)
+    yield f"There were {many(w, dice)} orders with Ship Date in {MONTH[month.month - 1]} {month.year}.", w == len(shipped)
+    best = max(lines, key=lambda x: x.cents)
+    a_day = {d: sum(x.cents for x in lines if x.day == d) for d in {x.day for x in lines}}
+    top_day = max(a_day.values())
+    yield f"The highest Revenue was {money(best.cents)} on {on(best.day)}.", agree(all(x.day == best.day for x in lines if x.cents == best.cents), best.cents == top_day and a_day[best.day] == top_day)
     returned = [x for x in lines if x.status == "Returned"]
     p = off(tenths(sum(x.cents for x in returned), sum(x.cents for x in lines)), tenths(len(returned), len(lines)))
     yield f"By amount, returned orders made up {p // 10}.{p % 10} percent of orders.", (p == tenths(sum(x.cents for x in returned), sum(x.cents for x in lines))) if returned else None
@@ -464,6 +511,178 @@ def orders(dice: random.Random, lines: list[Order]) -> Iterator[tuple[str, bool 
     yield f"There were {many(d, dice)} different {column} values among {which}.", (d == len({getattr(x, column.lower()) for x in some})) if some else None
 
 
+# ── Things that last: tickets that are opened, stay open and are closed, with hours beside dollars ───────────────
+
+DESK_WORDS = "\n".join(("Dates: Opened", "Currency: $", 'Tickets: any row, amount in Hours, "by" is Agent, verb "opened"', 'Open tickets: Closed is empty, amount in Hours, "by" is Agent, verb "opened"',
+                        'Urgent tickets: Priority is "Urgent", amount in Cost, "by" is Agent, verb "opened"'))
+AGENTS = ("Ana", "Ana Maria", "Ben", "Chandra")
+
+
+class Ticket(NamedTuple):
+    number: int
+    opened: date
+    closed: date | None
+    agent: str
+    urgent: bool
+    tenths: int  # of an hour
+    cents: int
+
+
+def desk(dice: random.Random) -> tuple[list[Ticket], str, str, tuple[date, date]]:
+    first = date(2025, dice.randint(1, 8), 1)
+    lines, text = [], ["Ticket,Opened,Closed,Agent,Priority,Hours,Cost"]
+    for number in range(2, dice.randint(8, 40)):
+        opened = first + timedelta(days=dice.randrange(100))
+        closed = None if dice.random() < 0.25 else opened + timedelta(days=dice.randrange(60))
+        x = Ticket(number, opened, closed, dice.choice(AGENTS), dice.random() < 0.4, dice.choice((5, 10, 15, 45, dice.randrange(1, 200))), dice.randrange(100, 900_00))
+        lines.append(x)
+        text.append(f"T-{number + 100},{x.opened},{x.closed or ''},{x.agent},{'Urgent' if x.urgent else 'Normal'},{x.tenths / 10:.1f},{x.cents / 100:.2f}")
+    last = first + timedelta(days=100)
+    covers = first, last.replace(day=monthrange(last.year, last.month)[1])
+    return lines, "\n".join(text) + "\n", f"Covers: {on(covers[0])} to {on(covers[1])}\n{DESK_WORDS}", covers
+
+
+def tickets(dice: random.Random, lines: list[Ticket], covers: tuple[date, date]) -> Iterator[tuple[str, bool | None]]:
+    def off(n: int, *others: int) -> int:
+        return n if dice.random() < 0.55 else dice.choice([o for o in others if o >= 0] or [n + 1])
+
+    day = covers[0] + timedelta(days=dice.randrange((covers[1] - covers[0]).days))
+    begin, end, name = day.replace(day=1), day.replace(day=monthrange(day.year, day.month)[1]), f"{MONTH[day.month - 1]} {day.year}"
+    opened, closed = [x for x in lines if begin <= x.opened <= end], [x for x in lines if x.closed and begin <= x.closed <= end]
+    there = [x for x in lines if x.opened <= end and (x.closed is None or x.closed >= begin)]
+    n = off(len(opened), len(there), len(closed))
+    yield f"There were {n} tickets opened in {name}.", n == len(opened)
+    yield f"{many(n, dice).capitalize()} tickets were opened in {name}.", n == len(opened)
+    yield f"There were {n} tickets in {name}.", agree(n == len(opened), n == len(there))
+    yield f"In {name}, there were {n} tickets.", agree(n == len(opened), n == len(there))
+    yield f"There were no tickets in {name}.", agree(not opened, not there)
+    c = off(len(closed), len(opened))
+    yield f"{many(c, dice).capitalize()} tickets had a Closed in {name}.", c == len(closed)
+    yield f"{many(c, dice).capitalize()} tickets were closed in {name}.", c == len(closed)
+    still, today = [x for x in lines if x.opened <= day and (x.closed is None or x.closed > day)], [x for x in lines if x.opened == day and x.closed is None]
+    k = off(len(today), len(still))
+    yield f"On {on(day)}, there were {k} open tickets.", agree(k == len(today), k == len(still))
+    yield f"There were no open tickets on {on(day)}.", agree(not today, not still)
+    hours, urgent = sum(x.tenths for x in lines), [x for x in lines if x.urgent]
+    t = off(hours, hours + 10)
+    yield f"The {len(lines)} tickets totaled {t / 10:.1f} hours.", t == hours
+    yield f"The {len(lines)} tickets totaled ${t / 10:,.2f}.", 10 * t == sum(x.cents for x in lines)
+    long, worst = off(max(x.tenths for x in lines), min(x.tenths for x in lines)), max(x.tenths for x in urgent) if urgent else 0
+    yield f"The longest ticket was {long / 10:.1f} hours.", long == max(x.tenths for x in lines)
+    who = dice.choice(AGENTS)
+    yield f"The longest urgent ticket was opened by {who}.", all(x.agent == who for x in urgent if x.tenths == worst) if urgent else None
+    mine = sum(x.agent == who for x in lines)
+    m = off(mine, sum(x.agent.startswith(who) for x in lines))
+    yield f"{many(m, dice).capitalize()} tickets were opened by {who}.", m == mine
+    yield f"There were {m} tickets by {who}.", m == mine
+    average, rough = Fraction(hours, 10 * len(lines)), (2 * hours + 10 * len(lines)) // (20 * len(lines))
+    yield f"The average ticket was {rough} hours.", True if abs(rough - average) * 20 <= average else None  # 5 for 4.5 misleads
+    part, whole = sum(x.closed is None for x in lines), len(lines)
+    percent = off((200 * part + whole) // (2 * whole), 0, 100)
+    yield f"{percent} percent of the {whole} tickets were open tickets.", percent == (200 * part + whole) // (2 * whole) and (percent not in (0, 100) or part in (0, whole))
+    yield f"There were {len({x.agent for x in lines})} different Agent values.", True
+
+
+# ── An account with one column of amounts, minus for money out, sometimes with the newest row on top ─────────────
+
+PLACES = ("Checking", "Savings", "Reserve")
+LONG = ("New Mexico Supply Co", "Mexico Trading LLC", "Mexico City Bank", "West Bay Freight Ltd", "Bay Freight")
+LEDGER_WORDS = "\n".join((
+    "Currency: $", "Transactions: any row, amount in Amount", 'Cash deposits: Description begins with "CASH DEPOSIT", amount in Amount, "at" in Description',
+    'Outgoing wires: Description begins with "OUTGOING WIRE", amount in minus Amount, "to" in Description, verb "sent"', 'Transfers: Description begins with "TRANSFER", "from" in Description, "to" in Description',
+    "Money out: Amount is under 0, amount in minus Amount"))
+
+
+class Entry(NamedTuple):
+    number: int
+    day: date
+    kind: str
+    name: str
+    other: str
+    cents: int
+    balance: int
+    fee: int | None
+
+
+def ledger(dice: random.Random) -> tuple[list[Entry], str, str]:
+    """The entries in the order in which they happened, and the file, which may list them the other way round."""
+    day, clock, balance, made, clocks = date(2025, 3, 1) + timedelta(days=dice.randrange(60)), 0, dice.randrange(5_000_00, 60_000_00), [], dice.random() < 0.5
+    for _ in range(dice.randint(5, 24)):
+        ahead = dice.choice((0, 0, 1, 2, 4))
+        day, clock = day + timedelta(days=ahead), dice.randrange(400) if ahead else min(clock + dice.randrange(1, 200), 1439)
+        kind = dice.choice(("CASH DEPOSIT", "OUTGOING WIRE", "OUTGOING WIRE", "TRANSFER"))
+        name, other = dice.choice({"CASH DEPOSIT": BRANCHES[:3], "OUTGOING WIRE": LONG, "TRANSFER": PLACES}[kind]), ""
+        size = dice.choice((dice.randrange(100_00, 12_000_00), 9_500_00))
+        if kind == "TRANSFER":
+            other = dice.choice([p for p in PLACES if p != name])
+        cents = size if kind == "CASH DEPOSIT" or name == "Savings" else -size
+        balance += cents
+        text = f"TRANSFER FROM {name} TO {other}" if kind == "TRANSFER" else f"{kind} {name}"
+        made.append((day, clock, text.upper(), Entry(0, day, kind, name, other, cents, balance, dice.choice((None, 0, 15_00)))))
+    rows = made[::-1] if dice.random() < 0.5 else made
+    lines = [f"{d}{f' {c // 60:02d}:{c % 60:02d}' if clocks else ''},{text},{x.cents / 100:.2f},{'' if x.fee is None else f'{x.fee / 100:.2f}'},{x.balance / 100:.2f}" for d, c, text, x in rows]
+    known = clocks or len({d for d, *_ in made}) > 1  # with one day and no clock, nobody can say which row is the last
+    return [x for *_, x in made], "Posted,Description,Amount,Fee,Balance\n" + "\n".join(lines) + "\n", LEDGER_WORDS if known else ""
+
+
+def entries(dice: random.Random, lines: list[Entry]) -> Iterator[tuple[str, bool | None]]:
+    def off(n: int, *others: int) -> int:
+        return n if dice.random() < 0.55 else dice.choice(others or [n + 1])
+
+    cash, wires, out = ([x for x in lines if x.kind == kind] for kind in ("CASH DEPOSIT", "OUTGOING WIRE", "TRANSFER"))
+    limit = dice.choice([abs(x.cents) for x in lines])
+    signed, sizes = [x.cents for x in lines], [abs(x.cents) for x in lines]
+    yield f"No transaction was over {money(limit)}.", agree(max(signed) <= limit, max(sizes) <= limit)
+    yield f"Every transaction was under {money(limit)}.", agree(max(signed) < limit, max(sizes) < limit)
+    most = dice.choice((max(signed), max(sizes)))
+    yield f"The largest transaction was {money(most)}.", agree(most == max(signed), most == max(sizes))
+    net = off(sum(signed), sum(sizes))
+    yield f"There were {len(lines)} transactions totaling {money(net)}.", agree(net == sum(signed), net == sum(sizes))
+    yield f"The total Amount was {money(net)}.", net == sum(signed)
+    if wires:
+        w = off(sum(-x.cents for x in wires), sum(-x.cents for x in wires) + 100)
+        yield f"There were {len(wires)} outgoing wires totaling {money(w)}.", w == sum(-x.cents for x in wires)
+        yield f"The largest outgoing wire was {money(max(-x.cents for x in wires))}.", True
+        yield f"No outgoing wire was over {money(limit)}.", all(-x.cents <= limit for x in wires)
+    firm = dice.choice((*LONG, "Mexico", "Mexico Trading", "Bay", "New Mexico", "Freight"))
+    whole = {"Mexico Trading": "Mexico Trading LLC"}.get(firm, firm)
+    paid = sum(x.name == whole for x in wires)
+    inside = any(firm.lower() in x.name.lower() and x.name != whole for x in wires)  # "Bay Freight" stands in West Bay Freight Ltd as well
+    n = off(paid, sum(firm.lower() in x.name.lower() for x in wires), paid + 1)
+    yield f"{many(n, dice).capitalize()} outgoing wires were sent to {firm}.", (n == paid) if whole in LONG and not inside else None if whole not in LONG else (False if n != paid else True)
+    source, target = dice.sample(PLACES, 2)
+    moved = sum(x.name == source and x.other == target for x in out)
+    k = off(moved, sum(x.name == target and x.other == source for x in out), moved + 1)
+    yield f"There were {many(k, dice)} transfers from {source} to {target}.", k == moved
+    yield f"There were {many(k, dice)} transfers to {target}.", k == sum(x.other == target for x in out)
+    if cash:
+        day, together = dice.choice(cash).day, sum(x.cents for x in cash)
+        that_day = [x.cents for x in cash if x.day == day]
+        yield f"The cash deposit on {on(day)} totaled {money(sum(that_day))}.", len(that_day) == 1
+        yield f"There were {len(that_day)} cash deposits on {on(day)} totaling {money(sum(that_day))}.", True
+        yield f"The cash deposits were under {money(limit)}.", agree(all(x.cents < limit for x in cash), together < limit)
+        yield f"The cash deposits were all under {money(limit)}.", all(x.cents < limit for x in cash) if len(cash) > 1 else False
+        yield f"There were no cash deposits at {BRANCHES[0]}, at {BRANCHES[1]}.", None
+    begin, last = sorted((dice.choice(lines).day, lines[-1].day))
+    before, during = [x.balance for x in lines if x.day < begin], [x.balance for x in lines if begin <= x.day <= last]
+    level = dice.choice([x.balance for x in lines])
+    frame = f"Between {on(begin)} and {on(last)}"
+    carried = [*before[-1:], *during]
+    yield f"{frame}, the Balance was never under {money(level)}.", agree(min(during) >= level, min(carried) >= level)
+    low, high = off(min(during), min(carried)), off(max(during), max(carried))
+    yield f"{frame}, the lowest Balance was {money(low)}.", agree(low == min(during), low == min(carried))
+    yield f"{frame}, the highest Balance was {money(high)}.", agree(high == max(during), high == max(carried))
+    day = dice.choice(lines).day
+    upto = [x.balance for x in lines if x.day <= day]
+    end = off(upto[-1], dice.choice(upto))
+    yield f"The Balance was {money(end)} at the end of {on(day)}.", end == upto[-1]
+    yield f"The total Balance was {money(sum(x.balance for x in lines))}.", None
+    yield f"The average Balance was {money(sum(x.balance for x in lines) // len(lines))}.", None
+    empty, free = sum(x.fee is None for x in lines), sum(not x.fee for x in lines)
+    f = off(empty, free)
+    yield f"{many(f, dice).capitalize()} transactions had no Fee.", agree(f == empty, f == free)
+
+
 def busiest(teller: Teller, s: Named, chosen: tuple[int, int]) -> Iterator[tuple[str, bool | None]]:
     """Which month had the most: known only when no day outside the covered time could change it."""
     dice, (first, last) = teller.dice, teller.covers
@@ -481,7 +700,7 @@ def busiest(teller: Teller, s: Named, chosen: tuple[int, int]) -> Iterator[tuple
         sure = all(whole[month] for month in size if month != chosen) if most else whole[chosen]
         true = bool(size[chosen]) and all(size[chosen] > o if most else size[chosen] < o for o in others)
         unknown = not sure or not others or size[chosen] == 0
-        yield f"The month with the {'most' if most else 'fewest'} {s.many} was {name}.", None if unknown or any(p in s.many for p in teller.beyond) else true
+        yield f"The month with the {'most' if most else 'fewest'} {s.many} was {name.replace(' ', dice.choice((' ', ', ')))}.", None if unknown or any(p in s.many for p in teller.beyond) else true
         yield f"The month with the {'most' if most else 'fewest'} {s.many} was {name}, {many(n, dice)}.", None if unknown or not whole[chosen] or any(p in s.many for p in teller.beyond) else true and n == size[chosen]
 
 
@@ -493,12 +712,21 @@ def run(seed: int, wanted: int) -> tuple[Counter[tuple[str, str]], list[str], Co
     asked: Counter[str] = Counter()
     while sum(seen.values()) < wanted:
         makers: list[Callable[[], Iterator[tuple[str, bool | None]]]]
-        if dice.random() < 0.7:
+        which = dice.random()
+        if which < 0.5:
             lines, text, words, covers = account(dice)
             makers = [Teller(dice, lines, covers).sentences] * 3
-        else:
+        elif which < 0.7:
             sold, text = shop(dice)
             words, makers = ORDER_WORDS, [partial(orders, dice, sold)] * 6
+        elif which < 0.85:
+            open_ones, text, words, covers = desk(dice)
+            makers = [partial(tickets, dice, open_ones, covers)] * 6
+        else:
+            made, text, words = ledger(dice)
+            if not words:
+                continue
+            makers = [partial(entries, dice, made)] * 6
         table = judge.read_table(text, day_first=False)
         world = judge.World(table, judge.read_words(words.splitlines(), table))
         for make in makers:

@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Sequence
 from datetime import date
 from fractions import Fraction
 
-from .judge import _CODES, _LINKS, _VERBS, FORMS, CannotRead, Result, Table, read_number, read_table, say, say_day, singular, words_of
+from .judge import _CODES, _LASTING, _LINKS, _VERBS, FORMS, CannotRead, Kind, Result, Table, _speaks, read_number, read_table, say, say_day, singular, words_of
 
 _RULES = """\
 HOW TO WRITE A REPORT THAT CAN BE PROVEN
@@ -21,23 +22,35 @@ allowed too, but it is left to a person, so keep those for what no table can sho
 5. Keep figures out of the sentences that only a person can judge. A figure that matters gets a sentence that proves it.
 6. Check, repair and check again until nothing is wrong:  argus-check check report.md table.csv
 7. Look at "left out". Give every kind of row its sentence, the dull ones too: that is what makes a report complete.
+8. Look at "the table in its own words". Call things as the table calls them. A large part of the table that stands there
+   under another name, or not at all, is the first thing that the person who signs will ask about.
 
 Write for a reader, not for the program: lead with what matters, group sentences into paragraphs, vary the forms, and use
 the lists ("There were 34 test runs and 11 release runs.") so that it does not go "There were ... There were ...".
 
 You are finished when nothing is wrong, nothing important is left out, and every sentence left to a person is a judgement,
-a question or advice, and not a fact."""
+a question or advice, and not a fact.
+
+A sentence is proven only when every fair way to read it is true. So say which one you mean: "were all under $10,000" for
+each, "totaled" for together; a time in front ("In February 2025, there were more checks than wires.") when it holds for
+both; numbers that are exact, because "over $5,000" does not account for $152,450."""
 
 _CONDITIONS = """\
 CONDITIONS follow the word, in any order:
 
-  cash deposits at Station Plaza                    a linking word that your definition names
+  cash deposits at Station Plaza                    a linking word that your definition names, and the name as the table has it
+  cash deposits made at Station Plaza               also with one of your verbs
   cash deposits in March 2025                       also: on March 4, 2025 / in 2025 / in Q1 2025 / before, after, on or after
                                                     April 9, 2025 / between March 4 and April 2, 2025 / from ... to ...
   cash deposits over $9,000                         also: under, of $9,500, of $1,480 each, of at least $5,000
   orders in the North region                        a value and the name of its column
   orders with Status Returned                       also: with Quantity over 5, with a Quantity of 5, with Ship Date in March 2025
   In March 2025, there were ...                     a period in front holds for the whole sentence. Behind it comes a comma
+
+  Things that last: a ticket opened in March is still there in April, so "tickets in April" can mean two things. When the
+  dates of the table say when something started or ended, write "tickets opened in April" (with verb "opened" in the
+  words) or "tickets with Opened in April 2025". The same when there are several dates, such as Order Date and Ship Date,
+  unless the word has its name from one of them: "orders in March" are those with an Order Date in March.
 
   "were" can also be followed by another of your words: "Of the 45 runs, 17 were failures and 28 were successes."
   "had" takes a column: "Seven commits had over 10,000 lines added." "Two orders had Status Returned."
@@ -61,19 +74,23 @@ WORDS, one on each line under "## Words". They are part of the report, so that i
   Conditions: COLUMN begins with / ends with / contains / is / is not / does not contain "..." (or "..."), COLUMN is empty,
     is not empty, is over 100. They compare whole words. Several conditions must all hold.
   amount in COLUMN: the numbers that "totaling", "largest", "average" and "over $9,000" speak of. If money out is written
-    as -35.00, "amount in minus COLUMN" makes it 35.00.
-  "at" in COLUMN: "at X" means that X stands in that column. "from" is COLUMN: X is the whole cell.
+    as -35.00, "amount in minus COLUMN" makes it 35.00. Money in and money out need different words.
+  "at" in COLUMN: "at X" means that the name X stands in that column, behind the text that the word begins with or behind
+    "at" itself. "from" is COLUMN: X is the whole cell. That is the one to take for columns such as City or State.
     Linking words: {", ".join(sorted(_LINKS))}.
   verb "sent": lets you say "were sent" beside "were made", "were recorded" and "were listed".
     Verbs: {", ".join(sorted(_VERBS))}.
+    "Shipped", "closed" and the like need dates or a status that speak of it, such as Ship Date.
   A name is one to four plain words in the plural, without words that the forms use, such as "all", "other", "first" or "no".
-    An odd singular goes in brackets: People (person): ...
+    An odd singular goes in brackets: People (person): ... A name that the table uses itself must hold every row that is
+    called so. A row is what it is called: one order with three lines is no three orders.
+  A word that finds no row proves nothing: instead of "There were no failed runs", say "Every run had Result success."
   Settings, for what the table does not say about itself:
     Covers: February 1, 2025 to April 30, 2025     the time it speaks about; a sentence about "April" needs all of April in it
-    Currency: $                                    or € £ ¥ ₹
+    Currency: $                                    or € £ ¥ ₹, and for whole numbers with the column: Currency: $ in Budget
     Dates: Posted, day first                       which column says when, and how to read 04/05/2025
     Numbers: decimal comma                         when 1.234 is one thousand two hundred and thirty-four
-    Empty: "N/A", "-"                              what stands for an empty cell
+    Empty: "N/A", "-"                              what stands for an empty cell among numbers or dates
     Not rows: 52, 53                               lines of the file that are no records, such as a total at the end
 
 What the table does not say stays unknown: with an amount missing in row 7, nobody can say that "no payment was over $10,000"."""
@@ -140,7 +157,9 @@ def _first_words(table: Table, settled: list[str]) -> list[str]:
     if any(not table.looks[i][1] and not set(words_of(table.columns[i])) & _CODES.keys() for i in money) and not table.money:
         words.append("Currency: $     (or € £ ¥ ₹: the table does not say)")
     amount = f", amount in {table.columns[money[0]]}" if len(money) == 1 else ""
-    words.append(f"Orders: any row{amount}     (call them what they are: orders, visits, commits ...)")
+    verb = next((v for v in sorted(_VERBS) if any(w.startswith(_LASTING) for w in words_of(table.columns[dates[0]])) and _speaks(v, table.columns[dates[0]])), "") if dates else ""
+    words.append(f"Orders: any row{amount}" + (f', verb "{verb}"' if verb else "") + "     (call them what they are: orders, visits, commits ...)" + (f'     and write "orders {verb} in March"' if verb else ""))
+    short = any(k == "text" and 1 < len(table.texts[i]) <= 12 for i, k in enumerate(table.kinds))
     for i, column in enumerate(table.columns):
         texts = table.texts[i]
         if table.kinds[i] != "text" or not texts:
@@ -150,7 +169,7 @@ def _first_words(table: Table, settled: list[str]) -> list[str]:
             value = Counter(r.cells[i] for r in table.rows if r.cells[i]).most_common()[-1][0]
             if value.replace(" ", "").replace("-", "").isalpha():
                 words.append(f'{value.lower().capitalize()} orders: {column} is "{value}"{amount}     (or without a word: "orders with {column} {value}")')
-        elif sum(map(len, texts.values())) / len(texts) > 2 and 1 < len(kinds) <= 20 and len(_kinds(table, i)) <= 25:
+        elif not short and sum(map(len, texts.values())) / len(texts) > 2 and 1 < len(kinds) <= 20 and len(_kinds(table, i)) <= 25:
             for kind in kinds:
                 rows = [r for r in table.rows if words_of(r.cells[i])[:2] == words_of(kind)]
                 sums = [k for k, what in enumerate(table.kinds) if what == "number" and rows and all(r.values[k] is not None for r in rows) and any(r.values[k] is None for r in table.rows)]
@@ -184,13 +203,50 @@ def in_words(r: Result, *, everything: bool = False) -> str:
     if r.left_out:
         lines += ["", "LEFT OUT: no proven sentence counts, adds up or describes these rows"]
         lines += [f"  {g.label}: {len(g.rows)} row{'s' if len(g.rows) != 1 else ''} ({', '.join(map(str, g.rows[:8]))}{', ...' if len(g.rows) > 8 else ''})" for g in r.left_out[:20]]
-    if r.silent:
-        lines += ["", f"The report never speaks of: {', '.join(r.silent)}."]
+    lines += _own_words(r)
     if r.notes:
         lines += ["", "ABOUT THE TABLE", *(f"  {n}" for n in r.notes)]
     if r.words or r.settings:
         lines += ["", "WHAT THE WORDS MEAN. Everything above rests on this", *(f"  {x}" for x in r.settings)]
-        lines += [f"  {d.line}" + (f"  [{d.rows:,} row{'s' if d.rows != 1 else ''}{f', {d.total}' if d.total else ''}{'; not counted: ' + '; '.join(d.near) if d.near else ''}]" if d.rows >= 0 else "") for d in r.words]
+        lines += [f"  {d.line}" + f"  [{_rows(d.rows)}{f', {d.total}' if d.total else ''}{'; not counted: ' + '; '.join(d.near) if d.near else ''}{f'; the table does not say: {_and(d.own)}' if d.own else ''}]" for d in r.words]
     if not r.counts["WRONG"] and not r.left_out:
-        lines += ["", "Nothing is wrong and no row is left out. " + ("If the sentences for a person are judgements and not facts, the report is finished." if r.counts["PERSON"] else "The report is finished.")]
+        lines += ["", "Nothing is wrong and no row is left out. " + ("If the sentences for a person are judgements and not facts, there is nothing left to repair." if r.counts["PERSON"] else "There is nothing left to repair."),
+                  "Whether the report says what matters, and calls things by fair names, no program can tell. That is for the person who signs."]
     return "\n".join(lines) + "\n"
+
+
+def _rows(n: int) -> str:
+    return f"{n:,} row{'s' if n != 1 else ''}"
+
+
+def _and(names: Sequence[str]) -> str:
+    return " and ".join([*([", ".join(names[:-1])] if len(names) > 1 else []), *names[-1:]])
+
+
+def told_as(k: Kind, sentences: int) -> str:
+    """What became of a large part of the table in the report, or nothing when it is told in full under its own name."""
+    if not k.sentence:
+        return "not told"
+    said = [] if k.same and not k.added else [f'called "{k.called}"' + (f" (the table does not say {_and(k.added)})" if k.same else "")]
+    said += [f"together with {_and(k.among)}"] if k.among else []
+    said += ["only in parts"] if not k.whole else []
+    said += ["and not how much it comes to"] if not k.much else []
+    said += [f"first told in sentence {k.sentence} of {sentences}"] if k.sentence > 9 and 3 * k.sentence > sentences and any(int(x.split("%")[0]) >= 50 for x in k.share) else []
+    return ", ".join(said)
+
+
+def _own_words(r: Result) -> list[str]:
+    """The large parts of the table by the table's own words. No writer can change this list."""
+    lines, n = list[str](), sum(s.status != "HEADING" for s in r.sentences)
+    for column in dict.fromkeys(k.column for k in r.kinds):
+        kinds = [k for k in r.kinds if k.column == column]
+        size = {k.label: f"{k.label} ({', '.join([_rows(k.rows), *k.share])})" for k in kinds}
+        if column in r.silent:
+            lines.append(f"  {column}: the report never speaks of it. It holds {_and([*size.values()])}")
+            continue
+        odd = {k.label: told_as(k, n) for k in kinds if told_as(k, n) and (column == r.by or not k.sentence or not k.same)}
+        lines += [f"  {column}: {size[label]}: {said}" for label, said in odd.items()]
+        fine = [size[k.label] for k in kinds if k.label not in odd]
+        lines += [f"  {column}: told by its own name: {_and(fine)}"] if fine and column == r.by else []
+    lines += [f"  {column}: the report never speaks of it" for column in r.silent if column not in {k.column for k in r.kinds}]
+    return ["", "THE TABLE IN ITS OWN WORDS: its large parts, and what the report calls them", *lines] if lines else []

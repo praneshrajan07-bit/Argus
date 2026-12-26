@@ -103,12 +103,19 @@ def damaged(table: str, dice: random.Random) -> str:
 def cases(seed: int, wanted: int) -> list[dict[str, str]]:
     dice, made, count = random.Random(seed), list[dict[str, str]](), 0
     while count < wanted:
-        if dice.random() < 0.7:
+        which = dice.random()
+        if which < 0.5:
             lines, table, words, covers = oracle.account(dice)
             make = oracle.Teller(dice, lines, covers).sentences
-        else:
+        elif which < 0.7:
             sold, table = oracle.shop(dice)
             words, make = oracle.ORDER_WORDS, partial(oracle.orders, dice, sold)
+        elif which < 0.85:
+            open_ones, table, words, covers = oracle.desk(dice)
+            make = partial(oracle.tickets, dice, open_ones, covers)
+        else:
+            made_up, table, words = oracle.ledger(dice)
+            make, words = partial(oracle.entries, dice, made_up), words or oracle.LEDGER_WORDS
         said = [s for s, _ in make()]
         said += [bent(s, dice) for s in said]
         dice.shuffle(said)
