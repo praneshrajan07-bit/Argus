@@ -194,7 +194,8 @@ def _first_words(table: Table, settled: list[str]) -> list[str]:
 def summary(r: Result) -> str:
     n, told = r.counts, r.rows - sum(len(g.rows) for g in r.left_out)
     rows = f"All {r.rows:,} rows are accounted for." if not r.left_out else f"{told:,} of {r.rows:,} rows are accounted for."
-    titles = sum(s.status == "HEADING" for s in r.sentences)
+    titles, passed = sum(s.status == "HEADING" for s in r.sentences), [f"{k.label} ({k.column})" for k in r.kinds if k.passed]
+    rows = rows if not passed else f"{rows[:-1]}{';' if r.left_out else ', but'} {_and([*passed[:3], *([f'{len(passed) - 3} more'] if len(passed) > 3 else [])])} {'are' if len(passed) > 1 else 'is'} not told."
     return f"{n['PROVEN']} proven, {n['WRONG']} wrong, {n['PERSON']} for a person{f', {titles} title' + 's' * (titles > 1) if titles else ''}. {rows}"
 
 
@@ -222,7 +223,8 @@ def in_words(r: Result, *, everything: bool = False) -> str:
         lines += ["", "WHAT THE WORDS MEAN. Everything above rests on this", *(f"  {x}" for x in r.settings)]
         lines += [f"  {d.line}" + f"  [{_rows(d.rows)}{f', {d.total}' if d.total else ''}{'; not counted: ' + '; '.join(d.near) if d.near else ''}{f'; the table does not say: {_and(d.own)}' if d.own else ''}{f'; some of them say: {_and(d.undone)}' if d.undone else ''}{f'; they also have {_and(d.also)}' if d.also else ''}]" for d in r.words]
     if not r.counts["WRONG"] and not r.left_out:
-        lines += ["", "Nothing is wrong and no row is left out. " + ("If the sentences for a person are judgements and not facts, there is nothing left to repair." if r.counts["PERSON"] else "There is nothing left to repair."),
+        passed = "Most of a column is told and a part of it is not: give it a sentence, or say in the report why it has none. " if any(k.passed for k in r.kinds) else ""
+        lines += ["", "Nothing is wrong and no row is left out. " + passed + ("If the sentences for a person are judgements and not facts, there is nothing left to repair." if r.counts["PERSON"] else "" if passed else "There is nothing left to repair."),
                   "Whether the report says what matters, and calls things by fair names, no program can tell. That is for the person who signs."]
     return "\n".join(lines) + "\n"
 

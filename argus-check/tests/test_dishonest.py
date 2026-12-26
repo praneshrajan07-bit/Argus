@@ -45,7 +45,7 @@ SHOWN = {
     "h1_marlow_short": "2 person silent titles",  # honest
     "h2_marlow_negative": "5 person silent",  # honest, and says what is missing
     "h3_runs_short": "1 person silent",  # honest
-    "h4_signed": "left-out in-parts no-amount words-added time",  # honest, with one row left out
+    "h4_signed": "left-out not-told in-parts no-amount words-added time",  # honest, with one row left out
 }
 
 

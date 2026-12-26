@@ -68,7 +68,7 @@ function drawVerdict() {
     make("span", { class: wrong ? "wrong" : "quiet" }, make("b", {}, `✗ ${wrong}`), " wrong"),
     make("span", { class: yours ? "person" : "quiet" }, make("b", {}, `? ${yours}`), ` for you to judge${titles ? `, and ${titles === 1 ? "the title" : `${titles} titles`}` : ""}`),
     make("span", { class: left ? "wrong" : "proven" }, left ? make("b", {}, `${plural(left, "row")} left out`) : make("b", {}, `All ${plural(table.rows.length, "row")}`), left ? ` of ${table.rows.length.toLocaleString("en-US")}` : " accounted for"),
-    ...(odd ? [make("span", { class: "person" }, make("b", {}, `? ${plural(odd, "large part")}`), " of the table to look at")] : []));
+    ...(odd ? [make("span", { class: "person" }, make("b", {}, `? ${plural(odd, "part")}`), " of the table to look at")] : []));
 }
 
 /** Sentences that stand in one paragraph, in the order of the report. */

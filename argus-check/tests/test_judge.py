@@ -270,6 +270,12 @@ def test_the_reader_is_told_what_a_word_leaves_open() -> None:
     assert wires.own == ("transfers",) and wires.undone == () and others.rows == 0
 
 
+def test_the_few_filled_cells_of_a_column_are_shown() -> None:
+    table = "Item,Fraud,Sales\n" + "".join(f"{'Pen' if n % 2 else 'Cup'},{'yes' if n in (3, 4) else ''},10\n" for n in range(40))
+    found = judge.check("There were 40 orders totaling $400.", table, "Currency: $ in Sales\nOrders: any row, amount in Sales")
+    assert "Fraud" in found.silent and ("Fraud", "yes", 2) in {(k.column, k.label, k.rows) for k in found.kinds}
+
+
 def test_lines_that_are_no_rows_are_named() -> None:
     table = "Bank of Nowhere\nAccount,123\nDate,Description,Amount\n2025-01-02,A,5\n2025-01-03,B,6\nClosing balance,11\n"
     with pytest.raises(judge.CannotRead, match="Not rows: 6"):

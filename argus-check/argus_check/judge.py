@@ -245,9 +245,9 @@ class Table:
         found = []
         for texts in self.texts:
             whole = set(texts.values())
-            parts = {t: [words_of(p) for p in re.split(r"[;|]" if re.search(r"[;|]", t) else ",", t)] for t in texts if re.search(r"[;|,]", t)}
+            parts = {t: answers for t in texts if (answers := _answers(t))}
             often = Counter(p for ps in parts.values() for p in set(ps))
-            found.append(next((t for t, ps in parts.items() if len(ps) > 1 and all(ps) and (any(p in whole for p in ps) or (";" in t or "|" in t) and any(often[p] > 1 for p in ps))), ""))
+            found.append(next((t for t, ps in parts.items() if all(ps) and (any(p in whole for p in ps) or (";" in t or "|" in t) and any(often[p] > 1 for p in ps))), ""))
         return tuple(found)
 
     def unit_in(self, column: int) -> tuple[tuple[str, ...], ...]:
@@ -733,13 +733,26 @@ def _with_clause(word: Word, clause: str, table: Table) -> Word:
             denied = next((t for t, words in table.texts[index].items() if yes and how == "contains" for q in quoted for at in _places(q, words) if at and words[at - 1] in _DENIALS), None)
             if denied is not None and not any(f'"{x}' in word.line.lower() for x in _DENIALS):
                 raise CannotRead(f'"{clause}" also finds "{denied}". Leave that out with: {table.columns[index]} does not contain "{words_of(denied)[max(0, _places(quoted[0], words_of(denied))[0] - 1) if _places(quoted[0], words_of(denied)) else 0]} {" ".join(quoted[0])}".')
-            return replace(word, about=word.about | {index}, seeks=seeks, tests=(*word.tests, _text_test(index, how, quoted, yes)))
+            test = _text_test(index, how, quoted, yes)
+            torn = next((r.cells[index] for r in table.rows if test(r) is not yes and any(q in _answers(r.cells[index]) for q in quoted)), None) if table.lists[index] else None
+            if torn is not None:  # who knows "SQL; Go" is one of the people who know SQL
+                raise CannotRead(f'"{clause}": "{torn}" holds several answers at once, and this one is among them. Write: {table.columns[index]} {"contains" if yes else "does not contain"} "{_QUOTED.findall(clause)[0]}".')
+            return replace(word, about=word.about | {index}, seeks=seeks, tests=(*word.tests, test))
     if (m := re.fullmatch(r"is(?: (over|under|at least|at most))? (\S+)", shape)) and (number := read_number(m[2])) and table.kinds[index] == "number":
         if table.unclear[index]:
             raise CannotRead(table.unclear[index])
         value, than = number.value, _THAN[m[1] or "="]
         return replace(word, about=word.about | {index}, tests=(*word.tests, lambda r: None if r.values[index] is None else than(r.values[index].value, value)))
     raise CannotRead(f'I cannot read "{clause}". Write for example: Description begins with "CASH DEPOSIT".')
+
+
+def _answers(text: str) -> list[tuple[str, ...]]:
+    """The answers in a cell that holds several at once, such as "Java; SQL"."""
+    return [words_of(p) for p in re.split(r"[;|]" if re.search(r"[;|]", text) else ",", text)] if re.search(r"[;|,]", text) else []
+
+
+def _several(column: str, example: str) -> str:
+    return f'Some cells of {column} hold several answers at once, such as "{example}". Define a word with: {column} contains "...".'
 
 
 def _text_test(index: int, how: str, runs: Sequence[tuple[str, ...]], yes: bool = True) -> Test:
@@ -1321,7 +1334,7 @@ class Slots:
                 break
             if how == "is":
                 if run in cells and self.w.table.lists[column]:
-                    self.reached(j, f'Some cells of {name} hold several answers at once, such as "{self.w.table.lists[column]}". Define a word with: {name} contains "...".')
+                    self.reached(j, _several(name, self.w.table.lists[column]))
                 elif run in cells:
                     yield run, j
                 continue
@@ -1341,8 +1354,11 @@ class Slots:
             if kind == "text":
                 cells = set(self.w.table.texts[index].values())
                 for run, j in self.runs(i):
-                    if run in cells:
-                        yield from (((index, run), end) for end in (self.run_at(j, name) for name in self.w.table.called[index]) if end is not None)
+                    for end in [end for name in self.w.table.called[index] if (end := self.run_at(j, name)) is not None] if run in cells else []:
+                        if example := self.w.table.lists[index]:
+                            self.reached(end, _several(self.w.table.columns[index], example))
+                        else:
+                            yield (index, run), end
 
     # sets of rows
 
@@ -2021,8 +2037,6 @@ def _leader(w: World, g: tuple[int, tuple[str, ...]], top: bool, s: Set, n: Said
     """One value of a column against every other value of it, among the rows of the set. A tie has no leader."""
     if c is not None and w.table.nouns[c] & _STATES:
         raise CannotShow(f"The {how} of {w.table.columns[c]} means nothing.")
-    if example := w.table.lists[g[0]]:
-        raise CannotShow(f'Some cells of {w.table.columns[g[0]]} hold several answers at once, such as "{example}".')
     by: dict[tuple[str, ...], list[Row]] = {cell: [] for cell in w.table.texts[g[0]].values()}
     blank = [r for r in w.rows(s) if not r.cells[g[0]]]
     for r in w.rows(s):
@@ -2130,7 +2144,7 @@ def _still_so(w: World, c: int, breaks: Callable[[Fraction], bool]) -> None:
       "The number of different values is exact.")
 def _(w: World, n: Said, c: int, s: Set | None = None) -> Reading:
     if w.table.lists[c]:
-        raise CannotShow(f'Some cells of {w.table.columns[c]} hold several answers at once, such as "{w.table.lists[c]}".')
+        raise CannotShow(_several(w.table.columns[c], w.table.lists[c]))
     rows = [r for r in w.rows(s or Set(w.words.every, "")) if r.cells[c]]
     different = {words_of(r.cells[c]) if w.table.kinds[c] == "text" else r.values[c].value if w.table.kinds[c] == "number" else r.values[c] for r in rows}  # 5 and 5.00 are one
     return replace(_reading(rows, Check(f"different {w.table.columns[c]} values", str(n), str(len(different)), n.fits(Fraction(len(different))))), rows=())
@@ -2243,6 +2257,7 @@ class Kind:
     among: tuple[str, ...]  # what else stands under the same name
     much: bool  # whether the report says how much money it comes to
     sentence: int  # the first that tells it, counted from 1
+    passed: bool  # whether the report goes through its column, and no sentence tells of this one
 
 
 @dataclass(frozen=True)
@@ -2441,16 +2456,21 @@ def _the_other_way(w: World, told: Sequence[tuple[int, Told]], spoke: Collection
 
 
 def _large_kinds(w: World, column: int, kind_of: dict[int, str], told: Sequence[tuple[int, Told]]) -> Iterator[Kind]:
-    """The kinds that hold a quarter of the rows, or a tenth of a column of amounts."""
+    """The kinds that hold a quarter of the rows, or a tenth of a column of amounts. And when the report goes through a
+    column, telling of three departments and not of the fourth, then the fourth as well, however small it is. Where most
+    cells are empty the filled ones count: "Fraud: yes" in 3 rows of 500 is all that such a column has to say."""
     table, groups = w.table, dict[str, list[Row]]()
     for r in table.rows:
         groups.setdefault(kind_of[r.number], []).append(r)
     sizes = {i: [(r.number, abs(r.values[i].value)) for r in table.rows if r.values[i] is not None] for i, k in enumerate(table.kinds)
              if k == "number" and not table.nouns[i] & (_STATES | _RATES) and any(x.amount == i for x in w.words.names) and (i in w.words.money or table.nouns[i] & _LENGTHS)}
+    spoken = {kind_of[r.number] for _, t in told for r in t.rows}
+    filled = len(table.rows) - len(groups.get("(empty)", ()))
+    through = 2 * sum(len(rows) for label, rows in groups.items() if label in spoken - {"(empty)"}) >= filled
     for label, rows in sorted(groups.items(), key=lambda g: (-len(g[1]), g[0])):
         own = {r.number for r in rows}
         share = [(sum(v for n, v in values if n in own), sum((v for _, v in values), Fraction(0)), table.columns[i]) for i, values in sizes.items()]
-        if 4 * len(rows) < len(table.rows) and not any(whole and 10 * part >= whole for part, whole, _ in share):
+        if 4 * len(rows) < (filled if label != "(empty)" else len(table.rows)) and not any(whole and 10 * part >= whole for part, whole, _ in share) and (not through or label in spoken):
             continue
         sets = [(n, t, {r.number for r in t.rows}) for n, t in told if any(r.number in own for r in t.rows)]
         stems = _stems(words_of(label))
@@ -2460,7 +2480,7 @@ def _large_kinds(w: World, column: int, kind_of: dict[int, str], told: Sequence[
         paid = any(r.values[i] is not None and r.values[i].value for i in sizes if i in w.words.money for r in rows)
         yield Kind(table.columns[column], label, len(rows), tuple(f"{say(rounded(100 * part / whole, 0))}% of {name}" for part, whole, name in share if whole and part),
                    best[1].name if best else "", best is not None and stems <= _stems(words_of(f"{best[1].name} {best[1].said}")), _own_words(w, best[1].name, itself=False) if best else (), best is not None and own <= best[2],
-                   tuple(sorted({kind_of[n] for n in best[2]} - {label})) if best else (), not paid or own <= counted, best[0] if best else 0)
+                   tuple(sorted({kind_of[n] for n in best[2]} - {label})) if best else (), not paid or own <= counted, best[0] if best else 0, through and label not in spoken | {"(empty)"})
 
 
 def _kinds_of(table: Table, column: int) -> dict[int, str]:
