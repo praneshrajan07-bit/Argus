@@ -68,8 +68,8 @@ orders was taken out of a shop's report, the line still said so, because other s
 the measure this project had set itself, that leap had failed.
 
 Now the first line names a group that is passed over while its neighbours are told. The test takes every group that eight
-reports tell out of them, one at a time, with all its sentences ([test_corpora.py](tests/test_corpora.py)): 114 gaps. 90 are
-named in the first line, 18 more by name in the list below it, and for 6 small ones the reader sees that their column is hardly
+reports tell out of them, one at a time, with all its sentences ([test_corpora.py](tests/test_corpora.py)): 114 gaps. 89 are
+named in the first line, 20 more by name in the list below it, and for 5 small ones the reader sees that their column is hardly
 told. None goes without a sign.
 
 ### Reports that are true in every sentence and still deceive
@@ -117,7 +117,27 @@ see that the rise falls on weekends.
 
 ## Against an AI that checks
 
-{{JUDGES}}
+The likeliest replacement is a strong AI that is asked to check the report. So three fresh ones of the largest model available
+here got 18 reports to sign or not: the six of the exam, each once as it was, once with one figure changed, and once without any
+sentence about one group of rows. They could write and run code, and were asked for both kinds of fault. Written down before:
+"it finds 6 of 6 changed figures and 3 or 4 of 6 omissions, and calls a few right sentences wrong."
+
+| 18 reports | The AI with its own code | argus-check |
+|---|---|---|
+| 6 changed figures | 6 found | 6 found (it had written them itself, so this proves nothing) |
+| 6 omissions | 6 found | 5 found. The sixth is found since the AI had pointed at it |
+| 6 complete reports | 6 signed | 6 without a false alarm |
+| For each report | 33,000 tokens, 69 seconds | no tokens, under a second |
+| Beyond the question | saw that a rise falls on weekends, that a fall in the averages came from the mix of tickets, and that a cost was held against the wrong sales | nothing. It cannot |
+
+**The expectation was wrong, and in the rival's favour.** Whoever only wants to know whether a report is right can ask a strong AI
+and will be served as well, or better. What the AI gives is its word, though: who doubts it has to ask another one, or do the
+work again. What this program gives is the rows behind every sentence, the same answer every time, on a computer without a
+network, for whoever wants to look, also years later. That is the whole difference, and whether it is worth something to
+the people who sign is not known.
+
+Two limits of this comparison: some omissions had left traces in the text ("both teams", an empty line in a list), and the
+AI had been asked for omissions by name. Others have measured that AI judges miss them when they are not (see below).
 
 ## Reports that were not written for it
 

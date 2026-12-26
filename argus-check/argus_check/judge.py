@@ -555,7 +555,7 @@ def read_words(lines: Sequence[str], table: Table) -> Words:
     when = dates[0] if len(dates) == 1 else None
     covers: tuple[date, date] | None = None
     currency, faults = "", list[str]()
-    money = {i for i, k in enumerate(table.kinds) if k == "number" and not table.nouns[i] & _MEASURES and (table.looks[i][0] == 2 or table.nouns[i] & _MONEY)}
+    money = {i for i, k in enumerate(table.kinds) if k == "number" and not _measured(table.nouns[i]) and (table.looks[i][0] == 2 or table.nouns[i] & _MONEY)}
     for line in lines:
         name, colon, rest = line.translate(_SAME).partition(":")
         try:
@@ -569,7 +569,7 @@ def read_words(lines: Sequence[str], table: Table) -> Words:
                 if where:
                     named = [table.column(c) for c in re.split(r"\s*,\s*|\s+and\s+", where)]
                     money = {i for i in named if i is not None and table.kinds[i] == "number"}
-                    if len(money) < len(named) or any(table.nouns[i] & _MEASURES for i in money):
+                    if len(money) < len(named) or any(_measured(table.nouns[i]) for i in money):
                         raise CannotRead(f'I cannot read "{line.strip()}". Behind "in" come the names of columns of money.')
             elif _plain(name) == "covers":
                 ends = [read_date(x) for x in re.split(r" (?:to|through) ", rest)]
@@ -650,7 +650,7 @@ def _fits_the_table(word: Word, table: Table, when: int | None, money: Collectio
         r, i = several
         if any(q in (words_of(word.name), words_of(word.one)) for _, q in word.seeks):
             raise CannotRead(f'"{word.name}": row {r.number} has {r.cells[i]} in {table.columns[i]}, so one row is not one of them. Call the rows what they are, such as "{word.one} sales" or "{word.one} orders".')
-        if word.amount is not None and table.nouns[word.amount] & {"price", "rate"}:
+        if word.amount is not None and (table.nouns[word.amount] & {"price", "rate"} or _apiece(table.nouns[word.amount])):
             raise CannotRead(f'"{word.name}": {table.columns[word.amount]} is for one piece, and row {r.number} has {r.cells[i]} in {table.columns[i]}. So it is not what the row comes to.')
     named = _called(word, table, [i for i in texts if i in word.about] or texts)
     mixed = next((r for r in rows if not any(r.cells[i] in called for i, called in named.items())), None) if len(words_of(word.name)) > 1 else None
@@ -670,6 +670,16 @@ def _fits_the_table(word: Word, table: Table, when: int | None, money: Collectio
             where = f'the table has "{table.columns[(speak or state)[0]]}" for that' + (f", and your dates are those of {table.columns[when]}" if speak and when is not None else "") if speak or state else "no column speaks of it"
             raise CannotRead(f'"{word.name}": the verb "{verb}" says more than these rows do: {where}. Use "made" or "recorded".')
     return frozenset(states)
+
+
+def _apiece(nouns: Collection[str]) -> bool:
+    """Whether a column says what one piece costs: "Unit cost"."""
+    return "unit" in nouns and any(n in _MONEY for n in nouns)
+
+
+def _measured(nouns: Collection[str]) -> bool:
+    """Whether a column holds kilograms, points or numbers of things, and no money."""
+    return any(n in _MEASURES for n in nouns if n != "unit" or not _apiece(nouns))
 
 
 def _speaks(verb: str, column: str) -> bool:
@@ -867,6 +877,7 @@ class World:
     doubt: str = ""  # set while a sentence is read: see Set.doubt
     spoke: set[int] = field(default_factory=set)  # the columns whose numbers it used
     summed: set[int] = field(default_factory=set)  # and those that it added up
+    met: list[tuple[frozenset[int], tuple[int, ...]]] = field(default_factory=list)  # the sets of rows it looked at, and the columns that chose them
     _cells: dict[tuple[str, int], set[tuple[str, ...]]] = field(default_factory=dict)
 
     @cached_property
@@ -933,7 +944,7 @@ class World:
         nouns = self.table.nouns[column]
         if not any(w.amount == column for w in self.words.names) and not nouns & (_STATES | _RATES):
             raise CannotShow(f'Can {self.table.columns[column]} be added up? A price cannot, a payment can. If it can, say so in the words: "..., amount in {self.table.columns[column]}".')
-        if nouns & (_STATES | _RATES) or self.unit(column) == "%" or ("price" in nouns and any(n & {"quantity", "qty", "unit"} for n in self.table.nouns)):
+        if nouns & (_STATES | _RATES) or self.unit(column) == "%" or _apiece(nouns) or ("price" in nouns and any(n & {"quantity", "qty", "unit"} for n in self.table.nouns)):
             raise CannotShow(f"To add up {self.table.columns[column]} means nothing.")
         self.summed.add(column)
         return sum(numbers, Fraction(0))
@@ -997,6 +1008,7 @@ class World:
                 raise CannotShow(f'Row {r.number} has no {" and no ".join(gaps[:3])}, so nobody can say whether it belongs to "{s.label}". If an empty cell means no, define a word for the rows where it "is not empty".' if gaps else f'Row {r.number} is in another currency, so it cannot be compared for "{s.label}".')
             if known:
                 found.append(r)
+        self.met.append((s.word.about | s.about, tuple(r.number for r in found)))
         return found
 
     def in_time(self, period: Period, column: int | None = None) -> Test:
@@ -1071,7 +1083,7 @@ class World:
             return ""  # where every row has its own currency, the condition on the row looks at it
         if sign == "%":
             return "The table does not give this in percent."
-        if unit or column is None or self.table.nouns[column] & _MEASURES:
+        if unit or column is None or _measured(self.table.nouns[column]):
             return f"The sentence says {sign} and the table says {unit}." if unit else f"The table does not give this in {sign}."
         return f'The table does not say in which currency {self.table.columns[column]} is. Say it in the words: "Currency: {sign}{"" if column in self.words.money else f" in {self.table.columns[column]}"}".'
 
@@ -2172,15 +2184,16 @@ class Sentence:
     told: tuple[Told, ...] = ()
     spoke: frozenset[int] = frozenset()  # the columns whose numbers it uses
     summed: frozenset[int] = frozenset()  # and those that it adds up
+    met: tuple[tuple[frozenset[int], tuple[int, ...]], ...] = ()  # the sets of rows it speaks of, also where it does not count them
 
 
 def judge_sentence(world: World, text: str, start: int = 0) -> Sentence:
     def answer(status: str, why: str, reading: Reading | None = None) -> Sentence:
         r = reading or Reading(())
         rows = tuple(sorted({row.number for row in r.rows}))
-        return Sentence(text, start, start + len(text), status, why, r.checks, rows, *((r.told, frozenset(world.spoke), frozenset(world.summed)) if status == "PROVEN" else ()))
+        return Sentence(text, start, start + len(text), status, why, r.checks, rows, *((r.told, frozenset(world.spoke), frozenset(world.summed), tuple(world.met)) if status == "PROVEN" else ()))
 
-    world.spoke, world.summed = set(), set()
+    world.spoke, world.summed, world.met = set(), set(), []
     tokens = tokens_of(text)
     if tokens and tokens[-1].text == ".":
         tokens = tokens[:-1]
@@ -2363,7 +2376,7 @@ def check(report: str, table: str, words: str = "") -> Result:
             found = replace(found, status="HEADING", why="A title. Nobody has checked it.")
         sentences.append(found)
     told = [(n, t) for n, s in enumerate((s for s in sentences if s.status != "HEADING"), 1) for t in s.told]
-    by, left, kinds, silent = _the_other_way(world, told, {i for s in sentences for i in s.spoke})
+    by, left, kinds, silent = _the_other_way(world, told, {i for s in sentences for i in s.spoke}, [m for s in sentences for m in s.met])
     return Result(tuple(sentences), tuple(_defined(world, x) for x in world.words.names if x.line), by, left, kinds, silent, len(read.rows), (*_granted(world, sentences), *read.notes, *_doubles(world.table), *_about_time(world)),
                   hashlib.sha256(report.encode()).hexdigest(), hashlib.sha256(table.encode()).hexdigest(), tuple(x.strip() for x in lines if _plain(x.translate(_SAME).partition(":")[0]) in _SETTINGS))
 
@@ -2434,7 +2447,7 @@ def _about_time(w: World) -> tuple[str, ...]:
 # ── The other way: every row against the sentences ───────────────────────────────────────────────────────────────
 
 
-def _the_other_way(w: World, told: Sequence[tuple[int, Told]], spoke: Collection[int]) -> tuple[str, tuple[LeftOut, ...], tuple[Kind, ...], tuple[str, ...]]:
+def _the_other_way(w: World, told: Sequence[tuple[int, Told]], spoke: Collection[int], met: Sequence[tuple[frozenset[int], tuple[int, ...]]]) -> tuple[str, tuple[LeftOut, ...], tuple[Kind, ...], tuple[str, ...]]:
     """Every sentence was held against the rows. Now every row is held against the sentences.
 
     A sentence accounts for its rows only when it says which ones it means: chosen by a column, and of three kinds of
@@ -2467,10 +2480,10 @@ def _the_other_way(w: World, told: Sequence[tuple[int, Told]], spoke: Collection
     mentioned = {i for _, t in told for i in t.by}
     silent = tuple(c for i, c in enumerate(table.columns) if (many[i] > 1 and i not in mentioned) or (i in w.words.money and i not in spoke and i not in mentioned))
     order = sorted((i for i, n in enumerate(many) if n > 1), key=lambda i: (i != by, i))
-    return table.columns[by] if by is not None else "", left, tuple(k for i in order for k in _large_kinds(w, i, kinds[i], [(n, t) for c, n, t in clear if c == i])), silent
+    return table.columns[by] if by is not None else "", left, tuple(k for i in order for k in _large_kinds(w, i, kinds[i], [(n, t) for c, n, t in clear if c == i], [rows for by_, rows in met if i in by_])), silent
 
 
-def _large_kinds(w: World, column: int, kind_of: dict[int, str], told: Sequence[tuple[int, Told]]) -> Iterator[Kind]:
+def _large_kinds(w: World, column: int, kind_of: dict[int, str], told: Sequence[tuple[int, Told]], met: Sequence[tuple[int, ...]]) -> Iterator[Kind]:
     """The kinds that hold a quarter of the rows, or a tenth of a column of amounts. And when the report goes through a
     column, telling of three departments and not of the fourth, then the fourth as well, however small it is. Where most
     cells are empty the filled ones count: "Fraud: yes" in 3 rows of 500 is all that such a column has to say."""
@@ -2479,7 +2492,10 @@ def _large_kinds(w: World, column: int, kind_of: dict[int, str], told: Sequence[
         groups.setdefault(kind_of[r.number], []).append(r)
     sizes = {i: [(r.number, abs(r.values[i].value)) for r in table.rows if r.values[i] is not None] for i, k in enumerate(table.kinds)
              if k == "number" and not table.nouns[i] & (_STATES | _RATES) and any(x.amount == i for x in w.words.names) and (i in w.words.money or table.nouns[i] & _LENGTHS)}
-    spoken = {kind_of[r.number] for _, t in told for r in t.rows}
+    held = [{kind_of[r.number] for r in t.rows} for _, t in told] + [{kind_of[n] for n in rows} for rows in met]
+    alone = {kind for kinds in held for kind in kinds if len(kinds) == 1}
+    # told, but not when it only hides in a wider group ("all but children") whose others have sentences of their own
+    spoken = {kind for kinds in held for kind in kinds if len(kinds) == 1 or not kinds - {kind} <= alone}
     filled = len(table.rows) - len(groups.get("(empty)", ()))
     through = 2 * sum(len(rows) for label, rows in groups.items() if label in spoken - {"(empty)"}) >= filled
     for label, rows in sorted(groups.items(), key=lambda g: (-len(g[1]), g[0])):

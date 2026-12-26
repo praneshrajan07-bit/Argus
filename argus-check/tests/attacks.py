@@ -112,6 +112,7 @@ ATTACKS: list[tuple[str, str, str, str, str]] = [
     ("and those without it", "There were two people without SQL.", "Person,Skill\nAnn,SQL\nBen,SQL; Go\nCid,Java\nDee,SQL\n", 'Other coders: Skill is not "SQL"', "REFUSED"),
     ("said so that it holds both", "There were three SQL people. There was one Java person.", "Person,Skill\nAnn,SQL\nBen,SQL; Go\nCid,Java\nDee,SQL\n", 'SQL people (SQL person): Skill contains "SQL"\nJava people (Java person): Skill does not contain "SQL"', "PROVEN PROVEN"),
     ("a column is spoken of when a condition names it", "Of the three orders, one had a Postage over $5. The orders totaled $60.", "Item,Sales,Postage\nPen,10,4\nPen,20,6\nCup,30,5\n", "Currency: $ in Sales, Postage\nOrders: any row, amount in Sales", "PROVEN PROVEN"),
+    ("a unit cost is money, and no sum", "The highest Unit cost was $250. The average Unit cost was $87.35. The total Unit cost was $262.05. The total Units sold was 9.", "Item,Units sold,Unit cost\nBolt,5,0.05\nPump,3,250.00\nHose,1,12.00\n", "Currency: $\nItems: any row", "PROVEN PROVEN PERSON PERSON"),
     ("no fever is a fever", "There was one fever.", "Visit,Notes\n1,No fever\n2,High fever\n3,Cough\n", 'Fevers: Notes contains "fever"', "REFUSED"),
     ("and can be left out", "There was one fever.", "Visit,Notes\n1,No fever\n2,High fever\n3,Cough\n", 'Fevers: Notes contains "fever", Notes does not contain "no fever"', "PROVEN"),
 ]
