@@ -709,7 +709,7 @@ class Slots {
     const [op, j] = this.op(i);
     for (const [num, k] of this.bare(j)) {
       if (num.unit === "%") yield [{ num, op }, k];
-      else if (!num.unit && this.isAt(k, "percent") !== null) yield [{ num: { ...num, unit: "%" }, op }, k + 1];
+      else if (!num.unit) { const after = this.isAt(k, "percent", "per cent"); if (after !== null) yield [{ num: { ...num, unit: "%" }, op }, after]; }
     }
   }
 
@@ -899,7 +899,7 @@ class Slots {
   *counted(i) {
     for (const [n, j] of this.count(i)) for (const [s, k] of this.set(j)) {
       yield [[n, null, s], k];
-      if (this.isAt(k, "totaling") !== null) for (const [x, end] of this.num(k + 1)) yield [[n, x, s], end];
+      if (this.isAt(k, "totaling", "totalling") !== null) for (const [x, end] of this.num(k + 1)) yield [[n, x, s], end];
     }
   }
   *items(i, env) {
@@ -915,7 +915,7 @@ class Slots {
   }
   *part(i, env) { for (const [n, j] of this.count(i)) yield* this.partAfter(n, j, env); }
   *partAfter(n, i, env, mustBe = false) {
-    const totals = [[null, i], ...(this.isAt(i, "totaling") !== null ? this.num(i + 1) : [])];
+    const totals = [[null, i], ...(this.isAt(i, "totaling", "totalling") !== null ? this.num(i + 1) : [])];
     for (const [total, j] of totals) {
       const be = this.isAt(j, "were", "was");
       const had = be === null ? this.isAt(j, "had") : null;
@@ -1027,13 +1027,13 @@ const isNone = (n, x) => n.op === "=" && n.num.value.n === 0n && !x;
 const stillSo = (w, c, breaks) => { for (const [r, value] of w.carried(c)) if (breaks(value)) throw new CannotShow(`Before that time, in row ${r.number}, ${w.table.columns[c]} was ${w.show(value, c)}, and it may still have been so when the time began.`); };
 const oneIs = (w, m) => check(m.label, "it", w.rows(m).length ? "it" : "not it", w.rows(m).length > 0);
 
-form("there was|were {n:count} {s:set} [totaling {x:num}]", (w, { n, s, x }) => { const rows = w.rows(s); return isNone(n, x) ? none(w, rows, s, n) : reading(rows, [countOf(rows, s, n), x && totalOf(w, rows, s, x)], exact(n, x) && s, Boolean(x)); });
+form("there was|were {n:count} {s:set} [totaling|totalling {x:num}]", (w, { n, s, x }) => { const rows = w.rows(s); return isNone(n, x) ? none(w, rows, s, n) : reading(rows, [countOf(rows, s, n), x && totalOf(w, rows, s, x)], exact(n, x) && s, Boolean(x)); });
 form("there was|were {l:tally}", (w, { l }) => partsRead(w, l));
 form("there was|were no {s:set}", (w, { s }) => none(w, w.rows(s), s, { num: { value: ZERO, places: 0, unit: "" }, op: "=" }));
 form("there was a|an {s:one}", (w, { s }) => { const rows = w.rows(s); return reading(rows, [check(`number of ${s.label}`, "at least 1", String(rows.length), rows.length > 0)], rows.length === 1 && s); });
-form("{n:count} {s:set} [totaling {x:num}] {m:did}", (w, { n, m, x }) => { const rows = w.rows(m); return isNone(n, x) ? none(w, rows, m, n) : reading(rows, [countOf(rows, m, n), x && totalOf(w, rows, m, x)], exact(n, x) && m, Boolean(x)); });
+form("{n:count} {s:set} [totaling|totalling {x:num}] {m:did}", (w, { n, m, x }) => { const rows = w.rows(m); return isNone(n, x) ? none(w, rows, m, n) : reading(rows, [countOf(rows, m, n), x && totalOf(w, rows, m, x)], exact(n, x) && m, Boolean(x)); });
 form("a|an {s:one} {m:did}", (w, { m }) => { const rows = w.rows(m); return reading(rows, [check(`number of ${m.label}`, "at least 1", String(rows.length), rows.length > 0)], rows.length === 1 && m); });
-form("[the] [{n:count}] {s:set} totaled {x:num}", (w, { n, s, x }) => { const rows = w.rows(s); return reading(rows, [n ? countOf(rows, s, n) : asMany(rows, s), totalOf(w, rows, s, x)], exact(n, x) && s, true); });
+form("[the] [{n:count}] {s:set} totaled|totalled {x:num}", (w, { n, s, x }) => { const rows = w.rows(s); return reading(rows, [n ? countOf(rows, s, n) : asMany(rows, s), totalOf(w, rows, s, x)], exact(n, x) && s, true); });
 form("[{every:all}] the [{n:count}] {s:set} {m:all_did}", (w, { every, n, s, m }) => {
   const rows = w.rows(s);
   if (m.shape.slice(s.shape.length).includes("amount") && !(every || m.each || s.single)) throw new CannotShow('Each of them, or all of them together? Write "were all over ...", or "totaled ...".');

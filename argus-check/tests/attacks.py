@@ -96,6 +96,7 @@ ATTACKS: list[tuple[str, str, str, str, str]] = [
     ("two shops on one day are two days", "There were three days.", "Date,Shop,Takings\n2025-03-01,A,10\n2025-03-01,B,20\n2025-03-02,A,15\n", "Days: any row", "REFUSED"),
     ("the most sales, by number and not by money", "The North region had the most sales. There were more sales in the North region than sales in the South region. The North region had the most sales, 3.", "Region,Revenue\nNorth,10\nNorth,10\nNorth,10\nSouth,900\n",
      "Sales: any row, amount in Revenue", "PERSON PERSON PROVEN"),
+    ("written the British way", "There were 3 orders totalling $1,000. The orders totalled $1,000. 33.3 per cent of the three orders were over $400.", THREE, O, "PROVEN PROVEN PROVEN"),
     ("March, 2025 is a month", "The month with the most wires was March, 2025.", "Date,Description\n2025-03-02,WIRE\n2025-03-09,WIRE\n2025-04-02,WIRE\n", 'Wires: Description is "WIRE"\nCovers: March 1, 2025 to April 30, 2025', "PROVEN"),
     ("the name of a column gives the currency", "The payments totaled \u00a33. The payments totaled $3.", "Date,Amount (GBP)\n2025-01-02,1\n2025-01-03,2\n", "Payments: any row, amount in Amount", "PROVEN PERSON"),
 ]

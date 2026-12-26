@@ -134,6 +134,7 @@ footer p { max-width: 78ch; margin-top: .6rem; }
 @media (max-width: 34rem) {
   dl { grid-template-columns: minmax(0, 1fr); gap: .1rem; } dd { margin-bottom: .6rem; }
   .try { flex-direction: column; }
+  .kinds tr { display: block; border-top: 1px solid var(--line); padding: .45rem 0; } .kinds td { display: block; border: 0; padding: 0; }
 }
 @media (prefers-reduced-motion: no-preference) { .said, #scroll tr { transition: background-color .15s; } }
 @media print {

@@ -1061,8 +1061,8 @@ class Slots:
         for n, k in self._bare(j):
             if n.unit == "%":
                 yield Said(n, op), k
-            elif not n.unit and self.is_at(k, "percent"):
-                yield Said(replace(n, unit="%"), op), k + 1
+            elif not n.unit and (after := self.is_at(k, "percent", "per cent")) is not None:
+                yield Said(replace(n, unit="%"), op), after
 
     # dates
 
@@ -1336,7 +1336,7 @@ class Slots:
         for n, j in self.count(i):
             for s, k in self.set(j):
                 yield (n, None, s), k
-                yield from (((n, x, s), end) for x, end in (self.num(k + 1) if self.is_at(k, "totaling") else ()))
+                yield from (((n, x, s), end) for x, end in (self.num(k + 1) if self.is_at(k, "totaling", "totalling") else ()))
 
     def items(self, i: int, env: Any) -> Found:
         """`$20,300 on February 14 and $15,000 on February 28`: an amount with its conditions, again and again."""
@@ -1361,7 +1361,7 @@ class Slots:
             yield from self._part_after(n, j, env)
 
     def _part_after(self, n: Said, i: int, env: Any, must_be: bool = False) -> Iterator[tuple[tuple[Said, Said | None, Set], int]]:
-        totals: list[tuple[Said | None, int]] = [(None, i), *(self.num(i + 1) if self.is_at(i, "totaling") else ())]
+        totals: list[tuple[Said | None, int]] = [(None, i), *(self.num(i + 1) if self.is_at(i, "totaling", "totalling") else ())]
         for total, j in totals:
             be = self.is_at(j, "were", "was")
             if be is not None or not must_be:
@@ -1454,7 +1454,7 @@ def _match(slots: Slots, parts: Sequence[Any], i: int, env: dict[str, Any]) -> I
 # "about", "over", "at least" and so on.
 
 
-@form("there was|were {n:count} {s:set} [totaling {x:num}]", "There were 20 cash deposits totaling $152,450.",
+@form("there was|were {n:count} {s:set} [totaling|totalling {x:num}]", "There were 20 cash deposits totaling $152,450.",
       "There are exactly so many, and together they come to exactly that.")
 def _(w: World, n: Said, s: Set, x: Said | None = None) -> Reading:
     rows = w.rows(s)
@@ -1489,7 +1489,7 @@ def _(w: World, s: Set) -> Reading:
     return _reading(rows, Check(f"number of {s.label}", "at least 1", str(len(rows)), bool(rows)), told=s if len(rows) == 1 else None)
 
 
-@form("{n:count} {s:set} [totaling {x:num}] {m:did}", "Nine cash deposits totaling $67,200 were made at Station Plaza.",
+@form("{n:count} {s:set} [totaling|totalling {x:num}] {m:did}", "Nine cash deposits totaling $67,200 were made at Station Plaza.",
       "Exactly so many of them are so, and those come to exactly that.")
 def _(w: World, n: Said, s: Set, m: Set, x: Said | None = None) -> Reading:
     rows = w.rows(m)
@@ -1505,7 +1505,7 @@ def _(w: World, s: Set, m: Set) -> Reading:
     return _reading(rows, Check(f"number of {m.label}", "at least 1", str(len(rows)), bool(rows)), told=m if len(rows) == 1 else None)
 
 
-@form("[the] [{n:count}] {s:set} totaled {x:num}", "Cash deposits totaled $152,450.",
+@form("[the] [{n:count}] {s:set} totaled|totalled {x:num}", "Cash deposits totaled $152,450.",
       "All of them together come to exactly that, and there are exactly so many.")
 def _(w: World, s: Set, x: Said, n: Said | None = None) -> Reading:
     rows = w.rows(s)
