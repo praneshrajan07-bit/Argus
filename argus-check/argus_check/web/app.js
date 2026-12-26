@@ -215,12 +215,12 @@ function tableItself() {
   const rowsOf = (k) => { const i = table.columns.indexOf(k.column), kind = kindsOf(table, i); return table.rows.filter((r) => kind.get(r.number) === k.label).map((r) => r.number); };
   const named = (k) => make("button", { class: "link", type: "button", onclick: () => { choose(-1); lightRows(rowsOf(k), true); } }, k.label);
   for (const column of columns) {
-    const mine = kinds.filter((k) => k.column === column), head = columns.length > 1 ? make("span", { class: "quiet" }, `${column}: `) : null;
-    if (silent.includes(column)) { lines.push(make("tr", {}, make("td", { colspan: 2 }, head, mine.map((k, i) => [i ? ", " : "", named(k), ` (${size(k)})`])), make("td", { class: "wrong" }, "never spoken of"))); continue; }
+    const mine = kinds.filter((k) => k.column === column), head = () => (columns.length > 1 ? make("span", { class: "quiet" }, `${column}: `) : null); // a new one for every row
+    if (silent.includes(column)) { lines.push(make("tr", {}, make("td", { colspan: 2 }, head(), mine.map((k, i) => [i ? ", " : "", named(k), ` (${size(k)})`])), make("td", { class: "wrong" }, "never spoken of"))); continue; }
     for (const k of mine) {
       const odd = told.get(k);
       if (!odd && column !== by) continue;
-      lines.push(make("tr", {}, make("td", {}, head, named(k)), make("td", {}, size(k)), make("td", { class: !k.sentence ? "wrong" : odd ? "person" : "quiet" }, odd || "told by its own name")));
+      lines.push(make("tr", {}, make("td", {}, head(), named(k)), make("td", {}, size(k)), make("td", { class: !k.sentence ? "wrong" : odd ? "person" : "quiet" }, odd || "told by its own name")));
     }
   }
   for (const column of silent.filter((c) => !columns.includes(c))) lines.push(make("tr", {}, make("td", { colspan: 2 }, column), make("td", { class: "wrong" }, "never spoken of")));

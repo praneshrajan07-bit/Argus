@@ -153,6 +153,7 @@ def test_both_judges_agree() -> None:
 def fixed() -> list[dict[str, str]]:
     """The examples, everything attackers tried, and what the words may not say."""
     from tests.attacks import ATTACKS
+    from tests.second_attack import CASES
     from tests.test_judge import FALSE_OR_UNPROVABLE, REFUSED
     folder = HERE.parent / "examples" if (HERE.parent / "examples").is_dir() else Path(judge.__file__).resolve().parent.parent / "examples"
     table, report = (folder / "marlow.csv").read_text(encoding="utf-8"), (folder / "marlow.md").read_text(encoding="utf-8")
@@ -160,7 +161,8 @@ def fixed() -> list[dict[str, str]]:
     return [{"report": report, "table": table, "words": ""}, {"report": (folder / "runs.md").read_text(encoding="utf-8"), "table": (folder / "runs.csv").read_text(encoding="utf-8"), "words": ""},
             {"report": "There were 47 movements. There were 46 movements after February 3, 2025.", "table": table, "words": words + "\n- Movements: Description is not empty"},
             *({"report": x, "table": table, "words": words} for x in FALSE_OR_UNPROVABLE), *({"report": r, "table": t, "words": w} for _, r, t, w, _ in ATTACKS),
-            *({"report": "There were 20 cash deposits.", "table": table, "words": line} for line in REFUSED)]
+            *({"report": "There were 20 cash deposits.", "table": table, "words": line} for line in REFUSED),
+            *({"report": "\n\n".join(x for x, _ in said), "table": t, "words": w} for _, _, t, w, said in CASES)]
 
 
 @pytest.mark.skipif(NODE is None, reason="Node is not installed")

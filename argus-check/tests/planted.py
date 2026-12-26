@@ -23,8 +23,8 @@ IN_PYTHON = [
     ("sums are taken without the sign", "return [sign * r.values[column].value for r in rows]", "return [abs(r.values[column].value) for r in rows]"),
     ("averages are cut, not rounded", "whole += rest >= Fraction(1, 2)", "whole += 0"),
     ("about allows ten percent", 'self.op == "about" and 100 * off <= abs(actual)', 'self.op == "about" and 10 * off <= abs(actual)'),
-    ("99.6 percent is all", 'fair = value not in (0, 100) if self.num.unit == "%"', 'fair = True if self.num.unit == "%"'),
-    ("4.5 may be called 5", "else 20 * off <= abs(actual)", "else True"),
+    ("99.6 percent is all", "fair = (value not in (0, 100) or not share) and", "fair = True and"),
+    ("4.5 may be called 5", "near, whole = 20 * off <= abs(actual),", "near, whole = True,"),
     ("the last day of a period is left out", "(period[1] is None or day <= period[1])\n", "(period[1] is None or day < period[1])\n"),
     ("time that the table does not cover counts as covered", "if covers is None or ((a is None", "if True or ((a is None"),
     ("Station means Station Plaza and Station Road", "if not part or (not own and len(part) < len(hits)):", "if True:"),
@@ -38,26 +38,26 @@ IN_PYTHON = [
     ("each or together", 'and not (every or m.each or s.single):', "and False:"),
     ("minus 45,000 is not over 10,000", "        if problem := self.below_zero(s.word):\n            raise CannotShow(problem)", "        if False:\n            raise CannotShow(\"\")"),
     ("minus 45,000 is under 10,000", "                if problem:\n                    self.reached(k, problem)", "                if False:\n                    pass"),
-    ("no tickets in April because none was opened", "lasting = not order and any(", "lasting = False and any("),
-    ("orders in March by either date", "if not lasting and (len(dates) == 1 or named == [i]):", "if not lasting:"),
+    ("no tickets in April because none was opened", "if (plain or order) and (len(dates) == 1 or named == [i]):", "if len(dates) == 1 or named == [i]:"),
+    ("orders in March by either date", "if (plain or order) and (len(dates) == 1 or named == [i]):", "if plain or order:"),
     ("the year comes from the other date", "i = self.w.words.when if column is None else column\n", "i = self.w.words.when\n"),
     ("the balance before the period is forgotten", "        if breaks(value):", "        if False:"),
     ("balances are added up", 'if nouns & (_STATES | _RATES) or', "if False or"),
-    ("the newest row stands on top, and nobody asks", "for (day, _), r in (dated if up else reversed(dated))", "for (day, _), r in dated"),
+    ("the newest row stands on top, and nobody asks", "len(dated) > 1) else dated if up else dated[::-1]", "len(dated) > 1) else dated"),
     ("minutes are dollars", 'if column in self.words.money else "")', 'if True else "")'),
     ("the longest call is the dearest", 'if pick in ("longest", "shortest") and s.word.amount is not None and not', "if False and s.word.amount is not None and not"),
     ("a refund over $100 is an order over $100", "nowhere, word = frozenset[int](), s.then or s.word", "nowhere, word = frozenset[int](), s.word"),
-    ("no payment, when it was 0", "if any(isinstance(r.values[column], Num) and not r.values[column].value for r in self.w.table.rows):", "if False:"),
+    ("no payment, when it was 0", "            if nothing is not None:", "            if False:"),
     ("the day after the table ends counts as covered", "covers[0] <= a <= covers[1])", "covers[0] <= a <= covers[1] + timedelta(days=1))"),
     ("a definition that finds nothing proves that there is nothing", 'return "" if self.held[word.name] else f\'No row is a', 'return "" if True else f\'No row is a'),
     ("two names for the same rows are a fact", "by_name = self.held[a.name] <= self.held[b.name] and", "by_name = False and"),
     ("a name of the table may mean fewer rows", "        if cell is not None:\n            raise CannotRead(", "        if False:\n            raise CannotRead("),
-    ("visits are customers", "        if len(set(cells)) < len(cells):", "        if False:"),
-    ("votes are precincts", '        if table.kinds[i] == "number" and thing != [singular(w) for w in thing]:', "        if False:"),
+    ("visits are customers", "        if i not in money and len(set(cells)) < len(cells):", "        if False:"),
+    ("votes are precincts", '        if table.kinds[i] == "number" and i not in money and (thing[-1] != noun', "        if False and (thing[-1] != noun"),
     ("closed, by the day on which it was opened", "        if speak or state or verb in _ACTS:", "        if False:"),
     ("the report may print ticks", "    if mark := _ANSWERS.search(report):", "    if mark := None:"),
     ("over $5,000 accounts for $152,450", 'return all(x is None or x.op in ("=", "about") for x in said)', "return True"),
-    ("a word is empty when the report says so", '        if as_empty[0] != "text":', "        if True:"),
+    ("any word can be declared empty", "or not {_plain(q) for q in _QUOTED.findall(rest)} <= _NOTHING:", ":"),
     ("zero of them may come to $500", "    if n.op == \"=\" and not n.num.value and x is None:\n        return _none(w, rows, s, n)", "    if n.op == \"=\" and not n.num.value:\n        return _none(w, rows, s, n)"),
     ("sentences about nothing are proven", 'some = () if rows else (Check("rows it speaks of", "some", "none", False),)', "some: tuple[Check, ...] = ()"),
     ("time behind every is read either way", 'if wanted and len(m.shape) - len(s.shape) > 1', "if False and len(m.shape) - len(s.shape) > 1"),
@@ -75,8 +75,28 @@ IN_PYTHON = [
     ("a line with one comma too many vanishes", "        elif not fits:\n            faults.append(", "        elif not fits:\n            notes.append("),
     ("a total counts as a record", "elif is_sum and n not in rows:", "elif False:"),
     ("a record can be left out by the words", "if any(read_date(c) or read_date(c, True) for c in line) if dated else fits and not is_sum:", "if False:"),
-    ("a value can be declared empty", """if not re.fullmatch(r'\\s*"[^"0-9]{1,12}\"""", """if not re.search(r'\\s*"[^"]{1,12}\""""),
-    ("dollars and yen are added", "        if len(codes) > 1:\n            raise CannotShow(", "        if False:\n            raise CannotShow("),
+    ("A+ and A are one grade", 'return tuple("".join(w.split()) for w in _WORD.findall(', 'return tuple("".join(c for c in w if c.isalnum()) for w in _WORD.findall('),
+    ("dollars and yen are added", "        if len(units) > 1:", "        if False:"),
+    ("a total is a record, whatever its numbers say", "        elif sums.get(n):", "        elif False:"),
+    ("Total Wine is a sum in a table of shops", "    named = [(n, line) for n, line in lines if any(", "    named = [(n, line) for n, line in lines if False and any("),
+    ("a remark under the table is a record", "n in sums or n in notes_below", "n in sums"),
+    ("two lines of laptops are two laptops", "        if any(q in (words_of(word.name), words_of(word.one)) for _, q in word.seeks):", "        if False:"),
+    ("a price is what the row comes to", 'if word.amount is not None and table.nouns[word.amount] & {"price", "rate"}:', "if False:"),
+    ("check deposits are cash deposits", "    if mixed is not None and any(", "    if False and any("),
+    ("no fever is a fever", "            if denied is not None and not any(", "            if False and not any("),
+    ("from means to", "        if any((_plain(m[1]),) == words_of(c) for k, c in enumerate(table.columns) if k != index):", "        if False:"),
+    ("a store without a region is not in the North", "    return lambda row: test(row) if row.cells[index] else None", "    return test"),
+    ("several answers in one cell are one answer", "    if example := w.table.lists[g[0]]:", "    if False:"),
+    ("the highest of a column with a gap", "    if gap is not None:\n        raise CannotShow(f'Row {gap.number} has no {w.table.columns[c]}, and nobody", "    if False:\n        raise CannotShow(f'Row {gap.number} has no {w.table.columns[c]}, and nobody"),
+    ("the largest house is the dearest", "        if not any(r.values[i].value == edge for r in chosen):", "        if False:"),
+    ("the last order is the revenue at the end of March", "    if not w.runs_on(c) and not (", "    if False and not ("),
+    ("a refund after any purchase is one after its own", "w.table.looks[i][0] == 0 and kept != (not late):", "w.table.looks[i][0] == 0 and False:"),
+    ("cents are dollars", '{name}".\' if scaled else ""', '{name}".\' if False else ""'),
+    ("nothing was over 10,000, but 45,000 went out", '(self.w.two_ways(column) if by_name and said.op != "=" else "")', '""'),
+    ("the same two refunds are counted twice", "        raise CannotShow(_IN_BOTH)", "        pass"),
+    ("not shipped is shipped", "(lambda r: None if r.values[when or 0] is None else True),)", "(lambda r: True),)"),
+    ("Kansas City 64101 is Kansas", "and rest[0] in _REFS)", "and len(rest[0]) <= 4)"),
+    ("what is closed today was closed in March", "        if now is not None and not s.verb and not order", "        if False and not s.verb and not order"),
     ("12.500 is always twelve and a half", 'if comma is None and odd else ""', 'if False else ""'),
     ("a sheet without names loses its first record", "    if record is not None:", "    if False:"),
     ("any currency will do", "if not sign or sign == unit or (", "if True or ("),
@@ -96,11 +116,15 @@ IN_JAVASCRIPT = [
     ("time that the table does not cover counts as covered", "if (!c || ((a === null", "if (true || ((a === null"),
     ("a tie has a leader", "ok = top ? own.cmp(rival) > 0 : own.cmp(rival) < 0", "ok = top ? own.cmp(rival) >= 0 : own.cmp(rival) <= 0"),
     ("Station means Station Plaza and Station Road", "if (!part.length || (!own.length && part.length < hits.length)) yield [run, j];", "if (true) yield [run, j];"),
-    ("no tickets in April because none was opened", "lasting = !order && wordsOf(name)", "lasting = false && wordsOf(name)"),
+    ("no tickets in April because none was opened", "if ((plainly || order) && (dates.length === 1", "if ((true || order) && (dates.length === 1"),
     ("minus 45,000 is not over 10,000", "    const problem = this.belowZero(s.word);\n    if (problem)", "    const problem = this.belowZero(s.word);\n    if (false)"),
     ("over $5,000 accounts for $152,450", 'said.every((x) => !x || x.op === "=" || x.op === "about")', "true"),
     ("customer receipts are cash deposits", "return [...mine].every((x) => its.has(x)); };", "return true; };"),
     ("one sentence about everything accounts for all rows", "<= Math.min(3, many[i] - 1)", "<= 1000"),
+    ("the highest of a column with a gap", "    if (gap) throw new CannotShow(`Row ${gap.number} has no ${this.table.columns[column]}, and nobody", "    if (false) throw new CannotShow(`Row ${gap.number} has no ${this.table.columns[column]}, and nobody"),
+    ("the largest house is the dearest", "if (!chosen.some((r) => r.values[i].value.cmp(edge) === 0)) throw", "if (false) throw"),
+    ("dollars and yen are added", "    if (units.length > 1) throw", "    if (false) throw"),
+    ("what is closed today was closed in March", "    if (now !== undefined && !s.verb && !order", "    if (false && !s.verb && !order"),
 ]
 
 
@@ -108,6 +132,7 @@ def notice_in_python(fault: tuple[str, str, str]) -> tuple[str, str]:
     """What noticed the fault, or nothing."""
     from tests import oracle, test_dishonest, test_judge
     from tests.attacks import ATTACKS
+    from tests.second_attack import CASES
     name, right, wrong = fault
     source = PYTHON.read_text(encoding="utf-8")
     if source.count(right) != 1:
@@ -129,6 +154,10 @@ def notice_in_python(fault: tuple[str, str, str]) -> tuple[str, str]:
     for what, report, table, words, wanted in ATTACKS:
         if says(report, table, words) != wanted:
             return name, f"an old attack: {what}"
+    for number, title, table, words, said in CASES:
+        found = says("\n\n".join(x for x, _ in said), table, words).split()
+        if any(status == ("WRONG" if true else "PROVEN") for status, (_, true) in zip(found, said)):  # noqa: B905
+            return name, f"the second attack: {number} {title}"
     for line in test_judge.REFUSED:
         try:
             broken.check("There were 20 cash deposits.", test_judge.TABLE, line)

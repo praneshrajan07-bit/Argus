@@ -175,7 +175,7 @@ def test_a_name_with_two_owners_is_not_read() -> None:
 
 
 def test_two_readings_that_disagree_go_to_a_person() -> None:
-    table = "Date,Receiver,Note,Amount\n2025-01-02,Orvanta,Mirel,5\n2025-01-03,Mirel,,6\n2025-01-04,Mirel,,7\n"
+    table = "Date,Receiver,Note,Amount\n2025-01-02,Orvanta,Mirel,5\n2025-01-03,Mirel,Rent,6\n2025-01-04,Mirel,Food,7\n"
     words = 'Payments: any row, amount in Amount, "to" in Receiver, "to" in Note, verb "sent"'
     assert status("Two payments were sent to Mirel.", table, words) == "PERSON"
     assert status("One payment was sent to Orvanta.", table, words) == "PROVEN"
@@ -275,7 +275,8 @@ def test_lines_that_are_no_rows_are_named() -> None:
     with pytest.raises(judge.CannotRead, match="Not rows: 6"):
         judge.check("There were 2 rows.", table)
     notes = judge.check("There were 2 rows.", table, "Not rows: line 6").notes
-    assert len(notes) == 3 and "Closing balance 11" in notes[2]
+    said = [n for n in notes if n.startswith("Line")]
+    assert len(said) == 3 and "Closing balance 11" in said[2] and any(n.startswith("Taken for granted") for n in notes)
 
 
 # ── Random sentences whose truth is worked out elsewhere ─────────────────────────────────────────────────────────

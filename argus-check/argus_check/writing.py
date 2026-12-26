@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from datetime import date
 from fractions import Fraction
 
-from .judge import _CODES, _LASTING, _LINKS, _VERBS, FORMS, CannotRead, Kind, Result, Table, _speaks, read_number, read_table, say, say_day, singular, words_of
+from .judge import _CODES, _LINKS, _PLAIN, _VERBS, FORMS, CannotRead, Kind, Result, Table, _name_words, _speaks, read_number, read_table, say, say_day, singular, words_of
 
 _RULES = """\
 HOW TO WRITE A REPORT THAT CAN BE PROVEN
@@ -31,9 +31,10 @@ the lists ("There were 34 test runs and 11 release runs.") so that it does not g
 You are finished when nothing is wrong, nothing important is left out, and every sentence left to a person is a judgement,
 a question or advice, and not a fact.
 
-A sentence is proven only when every fair way to read it is true. So say which one you mean: "were all under $10,000" for
-each, "totaled" for together; a time in front ("In February 2025, there were more checks than wires.") when it holds for
-both; numbers that are exact, because "over $5,000" does not account for $152,450."""
+A sentence is proven only when every fair way to read it is true, and when it is plain what the table means. So say which
+one you mean: "were all under $10,000" for each, "totaled" for together; a time in front ("In February 2025, there were
+more checks than wires.") when it holds for both; numbers that are exact, because "over $5,000" does not account for
+$152,450. When the program asks "this or that?", it has found two fair ways to read you, or two columns that differ."""
 
 _CONDITIONS = """\
 CONDITIONS follow the word, in any order:
@@ -47,17 +48,22 @@ CONDITIONS follow the word, in any order:
   orders with Status Returned                       also: with Quantity over 5, with a Quantity of 5, with Ship Date in March 2025
   In March 2025, there were ...                     a period in front holds for the whole sentence. Behind it comes a comma
 
-  Things that last: a ticket opened in March is still there in April, so "tickets in April" can mean two things. When the
-  dates of the table say when something started or ended, write "tickets opened in April" (with verb "opened" in the
-  words) or "tickets with Opened in April 2025". The same when there are several dates, such as Order Date and Ship Date,
-  unless the word has its name from one of them: "orders in March" are those with an Order Date in March.
+  WHEN something was has to be plain. A bare "in March" is taken only where the table has one date with a plain name (Date,
+  Posted, Transaction Date), or where your word has its name from the column: "orders in March" and Order Date.
+    Another date              its verb or its name: "tickets opened in April" (with verb "opened" in the words), "tickets
+                              with Opened in April 2025". A ticket opened in March is still there in April.
+    A status                  says how things are now. Say what happened then: "returned orders placed in March" (with verb
+                              "placed"), or "returned orders recorded in March".
+    A part of every row       with "Visits: any row" and a column Visit Date, "walk-in visits in March" is plain too.
 
   "were" can also be followed by another of your words: "Of the 45 runs, 17 were failures and 28 were successes."
   "had" takes a column: "Seven commits had over 10,000 lines added." "Two orders had Status Returned."
 
 NUMBERS are exact: 20, nine, $152,450.00, 86.8 percent. Averages and shares are rounded as you write them. You may say
 "about" (within one percent), "over", "more than", "under", "less than", "at least", "at most". The name of the column can
-stand behind a number as its unit, or its last word: with a column "Use kWh", "56 readings totaling 512.6 kWh"."""
+stand behind a number as its unit, and so can a unit in it: with a column "Use kWh", "56 readings totaling 512.6 kWh".
+"Largest" and "smallest" go by the amount of the word. When another column of numbers says something else, name the column:
+"The highest Lines added of commits was 20,000." No sentence can work with two columns, such as revenue less costs."""
 
 _WORDS = f"""\
 WORDS, one on each line under "## Words". They are part of the report, so that its reader sees what they mean:
@@ -83,15 +89,19 @@ WORDS, one on each line under "## Words". They are part of the report, so that i
     "Shipped", "closed" and the like need dates or a status that speak of it, such as Ship Date.
   A name is one to four plain words in the plural, without words that the forms use, such as "all", "other", "first" or "no".
     An odd singular goes in brackets: People (person): ... A name that the table uses itself must hold every row that is
-    called so. A row is what it is called: one order with three lines is no three orders.
+    called so, and no row that is called something else. One row is one of them: an order with three lines is no three
+    orders, and a row with Quantity 5 is one sale and not one laptop.
+  When a word also finds what it should not, as with "fever" in "No fever", leave that out:
+    Fevers: Notes contains "fever", Notes does not contain "no fever"
   A word that finds no row proves nothing: instead of "There were no failed runs", say "Every run had Result success."
   Settings, for what the table does not say about itself:
     Covers: February 1, 2025 to April 30, 2025     the time it speaks about; a sentence about "April" needs all of April in it
     Currency: $                                    or € £ ¥ ₹, and for whole numbers with the column: Currency: $ in Budget
     Dates: Posted, day first                       which column says when, and how to read 04/05/2025
     Numbers: decimal comma                         when 1.234 is one thousand two hundred and thirty-four
-    Empty: "N/A", "-"                              what stands for an empty cell among numbers or dates
+    Empty: "N/A", "-"                              what stands for an empty cell. Only signs and words that say nothing
     Not rows: 52, 53                               lines of the file that are no records, such as a total at the end
+    Rows: 14                                       lines that look like a sum or a note, and are records all the same
 
 What the table does not say stays unknown: with an amount missing in row 7, nobody can say that "no payment was over $10,000"."""
 
@@ -157,7 +167,7 @@ def _first_words(table: Table, settled: list[str]) -> list[str]:
     if any(not table.looks[i][1] and not set(words_of(table.columns[i])) & _CODES.keys() for i in money) and not table.money:
         words.append("Currency: $     (or € £ ¥ ₹: the table does not say)")
     amount = f", amount in {table.columns[money[0]]}" if len(money) == 1 else ""
-    verb = next((v for v in sorted(_VERBS) if any(w.startswith(_LASTING) for w in words_of(table.columns[dates[0]])) and _speaks(v, table.columns[dates[0]])), "") if dates else ""
+    verb = next((v for v in sorted(_VERBS) if not set(_name_words(table.columns[dates[0]])) <= _PLAIN and _speaks(v, table.columns[dates[0]])), "") if dates else ""
     words.append(f"Orders: any row{amount}" + (f', verb "{verb}"' if verb else "") + "     (call them what they are: orders, visits, commits ...)" + (f'     and write "orders {verb} in March"' if verb else ""))
     short = any(k == "text" and 1 < len(table.texts[i]) <= 12 for i, k in enumerate(table.kinds))
     for i, column in enumerate(table.columns):

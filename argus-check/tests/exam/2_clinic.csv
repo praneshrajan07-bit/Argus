@@ -1,0 +1,154 @@
+VisitDate,Arrived,VisitRef,Department,Visit Type,Wait (min),Outcome
+09/02/2024,08:20,V20418,General Practice,Vaccination,5,Seen - discharged
+09/02/2024,09:40,V20423,General Practice,Follow-up,17,Seen - follow-up booked
+09/02/2024,13:40,V20426,General Practice,Follow-up,20,Referred
+09/02/2024,14:50,V20421,Physiotherapy,Walk-in,10,Seen - discharged
+09/02/2024,15:10,V20417,General Practice,Walk-in,17,Seen - follow-up booked
+09/03/2024,08:30,V20431,Paediatrics,Vaccination,9,Seen - discharged
+09/03/2024,10:20,V20434,Dermatology,Follow-up,20,Seen - discharged
+09/03/2024,12:50,V20429,General Practice,Walk-in,23,Seen - discharged
+09/03/2024,13:00,V20436,Dermatology,Follow-up,8,Seen - discharged
+09/03/2024,13:50,V20439,General Practice,New,15,Seen - discharged
+09/03/2024,14:00,V20437,Paediatrics,New,19,Seen - discharged
+09/03/2024,16:40,V20435,General Practice,Follow-up,18,Seen - discharged
+09/04/2024,09:00,V20450,General Practice,New,13,Seen - discharged
+09/04/2024,09:30,V20445,Paediatrics,Walk-in,18,Seen - discharged
+09/04/2024,10:50,V20451,General Practice,Walk-in,13,Seen - discharged
+09/04/2024,11:50,V20442,Physiotherapy,Follow-up,17,Seen - follow-up booked
+09/04/2024,15:30,V20447,Dermatology,Follow-up,17,Seen - follow-up booked
+09/05/2024,08:10,V20456,Dermatology,Follow-up,26,Seen - follow-up booked
+09/05/2024,09:20,V20458,Dermatology,Walk-in,11,Referred
+09/05/2024,09:40,V20453,General Practice,Follow-up,19,Seen - follow-up booked
+09/05/2024,11:40,V20452,Physiotherapy,New,13,Referred
+09/05/2024,13:00,V20461,General Practice,New,20,Seen - follow-up booked
+09/05/2024,15:50,V20457,General Practice,Follow-up,18,Seen - discharged
+09/06/2024,08:10,V20464,General Practice,Follow-up,,No-show
+09/06/2024,09:10,V20468,Physiotherapy,Walk-in,,No-show
+09/06/2024,13:20,V20471,Paediatrics,Walk-in,13,Seen - discharged
+09/06/2024,16:30,V20467,General Practice,New,11,Seen - follow-up booked
+09/06/2024,16:30,V20472,General Practice,Walk-in,17,Seen - follow-up booked
+09/09/2024,09:00,V20480,Physiotherapy,Follow-up,21,Referred
+09/09/2024,13:00,V20475,Paediatrics,Follow-up,14,Seen - discharged
+09/09/2024,13:10,V20476,Dermatology,New,17,Seen - discharged
+09/09/2024,13:30,V20482,Paediatrics,Follow-up,9,Seen - discharged
+09/09/2024,13:40,V20477,General Practice,New,13,Seen - discharged
+09/10/2024,11:00,V20487,General Practice,New,13,Referred
+09/10/2024,11:40,V20485,General Practice,Walk-in,16,Seen - discharged
+09/10/2024,12:40,V20493,Dermatology,New,39,Seen - follow-up booked
+09/10/2024,13:10,V20490,Paediatrics,Walk-in,14,Referred
+09/10/2024,13:10,V20494,Paediatrics,Follow-up,22,Seen - discharged
+09/10/2024,15:20,V20488,General Practice,Vaccination,29,Seen - discharged
+09/10/2024,15:20,V20492,Dermatology,Follow-up,28,Seen - discharged
+09/11/2024,10:40,V20501,Physiotherapy,Walk-in,13,Seen - discharged
+09/11/2024,11:20,V20499,Paediatrics,Walk-in,19,Referred
+09/11/2024,13:50,V20504,Physiotherapy,Follow-up,8,Seen - discharged
+09/11/2024,15:00,V20500,General Practice,New,9,Seen - follow-up booked
+09/11/2024,15:30,V20496,General Practice,Follow-up,26,Seen - follow-up booked
+09/12/2024,09:10,V20515,Physiotherapy,Walk-in,10,Seen - discharged
+09/12/2024,09:20,V20516,General Practice,Follow-up,17,Seen - discharged
+09/12/2024,10:40,V20518,General Practice,Follow-up,17,Seen - follow-up booked
+09/12/2024,14:20,V20506,Physiotherapy,Walk-in,10,Seen - discharged
+09/12/2024,14:20,V20513,General Practice,New,17,Seen - follow-up booked
+09/12/2024,15:20,V20510,General Practice,Vaccination,14,Seen - discharged
+09/12/2024,16:20,V20507,General Practice,Walk-in,10,Seen - discharged
+09/13/2024,08:50,V20534,General Practice,Follow-up,28,Seen - discharged
+09/13/2024,09:20,V20526,General Practice,New,21,Referred
+09/13/2024,10:10,V20520,General Practice,Walk-in,14,Seen - follow-up booked
+09/13/2024,13:10,V20523,Paediatrics,Walk-in,8,Seen - follow-up booked
+09/13/2024,13:40,V20531,General Practice,Follow-up,25,Referred
+09/13/2024,14:50,V20529,Dermatology,New,14,Referred
+09/16/2024,11:20,V20539,General Practice,Follow-up,19,Seen - discharged
+09/16/2024,13:50,V20542,Paediatrics,Follow-up,46,Left before seen
+09/16/2024,14:30,V20536,Paediatrics,New,36,Seen - discharged
+09/16/2024,14:50,V20540,General Practice,Walk-in,22,Seen - follow-up booked
+09/16/2024,16:10,V20538,General Practice,Vaccination,,No-show
+09/17/2024,10:10,V20550,Dermatology,New,29,Seen - follow-up booked
+09/17/2024,12:20,V20544,General Practice,Walk-in,25,Seen - discharged
+09/17/2024,13:10,V20548,General Practice,New,27,Seen - discharged
+09/17/2024,13:10,V20553,Paediatrics,Follow-up,41,Seen - discharged
+09/17/2024,13:20,V20554,Dermatology,Follow-up,20,Seen - discharged
+09/17/2024,16:30,V20546,Paediatrics,New,56,Left before seen
+09/18/2024,08:20,V20563,General Practice,New,8,Seen - discharged
+09/18/2024,09:00,V20559,General Practice,Walk-in,20,Seen - discharged
+09/18/2024,09:40,V20569,General Practice,Walk-in,21,Seen - discharged
+09/18/2024,09:50,V20558,General Practice,New,24,Seen - follow-up booked
+09/18/2024,11:50,V20556,Dermatology,New,23,Seen - discharged
+09/18/2024,15:30,V20562,Physiotherapy,Follow-up,7,Seen - follow-up booked
+09/18/2024,16:40,V20566,Paediatrics,Follow-up,52,Seen - follow-up booked
+09/19/2024,08:40,V20576,Dermatology,Follow-up,23,Seen - follow-up booked
+09/19/2024,09:30,V20581,Physiotherapy,New,16,Seen - discharged
+09/19/2024,12:20,V20578,Physiotherapy,Walk-in,,No-show
+09/19/2024,12:50,V20580,Dermatology,Follow-up,19,Seen - discharged
+09/19/2024,13:30,V20572,General Practice,Follow-up,,No-show
+09/19/2024,14:10,V20575,Dermatology,New,20,Seen - follow-up booked
+09/20/2024,09:20,V20582,Physiotherapy,Follow-up,,No-show
+09/20/2024,13:30,V20584,General Practice,New,12,Seen - discharged
+09/20/2024,14:30,V20589,Dermatology,New,16,Seen - discharged
+09/20/2024,15:20,V20591,Dermatology,Follow-up,15,Seen - discharged
+09/20/2024,16:40,V20586,Dermatology,Follow-up,3,Seen - follow-up booked
+09/23/2024,08:30,V20594,Physiotherapy,Follow-up,9,Seen - discharged
+09/23/2024,09:50,V20602,General Practice,New,26,Seen - follow-up booked
+09/23/2024,11:30,V20596,General Practice,Follow-up,,No-show
+09/23/2024,14:40,V20599,Physiotherapy,Walk-in,8,Seen - follow-up booked
+09/23/2024,16:00,V20600,Paediatrics,Walk-in,51,Seen - discharged
+09/23/2024,16:20,V20598,General Practice,New,23,Seen - discharged
+09/24/2024,08:00,V20613,General Practice,Follow-up,11,Referred
+09/24/2024,10:20,V20606,General Practice,Follow-up,20,Seen - discharged
+09/24/2024,12:50,V20608,General Practice,New,25,Seen - follow-up booked
+09/24/2024,13:40,V20609,Dermatology,Follow-up,32,Seen - discharged
+09/24/2024,14:50,V20607,General Practice,Follow-up,10,Seen - discharged
+09/24/2024,15:10,V20612,General Practice,Walk-in,19,Seen - discharged
+09/24/2024,16:50,V20605,General Practice,Walk-in,22,Seen - discharged
+09/25/2024,10:20,V20618,General Practice,Follow-up,13,Seen - discharged
+09/25/2024,11:30,V20627,Dermatology,Walk-in,18,Seen - discharged
+09/25/2024,12:00,V20616,Paediatrics,Walk-in,31,Seen - discharged
+09/25/2024,12:30,V20617,Dermatology,Follow-up,30,Seen - follow-up booked
+09/25/2024,12:50,V20624,Paediatrics,Follow-up,47,Seen - discharged
+09/25/2024,14:40,V20629,General Practice,Walk-in,22,Seen - discharged
+09/25/2024,15:50,V20621,Paediatrics,Walk-in,59,Seen - follow-up booked
+09/26/2024,10:00,V20642,General Practice,New,13,Seen - discharged
+09/26/2024,14:10,V20634,Dermatology,Follow-up,22,Seen - discharged
+09/26/2024,14:40,V20638,Dermatology,Walk-in,17,Referred
+09/26/2024,15:40,V20635,Dermatology,New,11,Seen - follow-up booked
+09/26/2024,16:00,V20637,Paediatrics,New,46,Seen - discharged
+09/26/2024,16:30,V20631,Paediatrics,New,46,Seen - discharged
+09/26/2024,16:50,V20640,General Practice,Vaccination,23,Referred
+09/27/2024,08:30,V20648,General Practice,Walk-in,13,Seen - follow-up booked
+09/27/2024,09:30,V20645,General Practice,Follow-up,21,Seen - discharged
+09/27/2024,10:10,V20656,General Practice,Follow-up,10,Seen - discharged
+09/27/2024,10:40,V20649,Dermatology,New,21,Seen - discharged
+09/27/2024,13:00,V20657,General Practice,Follow-up,15,Seen - follow-up booked
+09/27/2024,15:00,V20651,Physiotherapy,New,4,Seen - follow-up booked
+09/27/2024,15:00,V20653,Dermatology,New,,No-show
+09/30/2024,10:40,V20665,Dermatology,Walk-in,21,Referred
+09/30/2024,11:30,V20662,General Practice,Follow-up,18,Seen - follow-up booked
+09/30/2024,12:00,V20659,General Practice,Follow-up,20,Seen - follow-up booked
+09/30/2024,12:10,V20670,General Practice,New,16,Seen - follow-up booked
+09/30/2024,12:20,V20672,General Practice,Follow-up,28,Seen - follow-up booked
+09/30/2024,15:10,V20658,Physiotherapy,Walk-in,14,Seen - follow-up booked
+09/30/2024,16:00,V20667,Dermatology,Follow-up,17,Seen - discharged
+10/01/2024,08:00,V20682,General Practice,Follow-up,19,Seen - discharged
+10/01/2024,08:00,V20684,Paediatrics,Follow-up,32,Seen - discharged
+10/01/2024,08:10,V20675,General Practice,New,15,Seen - discharged
+10/01/2024,10:10,V20677,Paediatrics,Walk-in,23,Referred
+10/01/2024,12:00,V20685,Physiotherapy,Follow-up,2,Seen - discharged
+10/01/2024,13:10,V20678,Dermatology,Walk-in,31,Referred
+10/01/2024,15:40,V20681,Physiotherapy,New,2,Seen - follow-up booked
+10/02/2024,08:00,V20699,General Practice,Follow-up,21,Seen - discharged
+10/02/2024,08:20,V20688,Physiotherapy,Follow-up,16,Referred
+10/02/2024,11:10,V20690,Dermatology,Follow-up,20,Seen - discharged
+10/02/2024,12:20,V20693,General Practice,Walk-in,14,Seen - discharged
+10/02/2024,16:40,V20696,Paediatrics,Walk-in,64,Seen - discharged
+10/03/2024,08:40,V20708,Physiotherapy,Follow-up,2,Seen - discharged
+10/03/2024,10:30,V20707,Dermatology,Walk-in,20,Seen - discharged
+10/03/2024,10:40,V20702,Paediatrics,Follow-up,29,Seen - discharged
+10/03/2024,12:00,V20706,General Practice,New,21,Seen - discharged
+10/03/2024,14:20,V20711,General Practice,Follow-up,16,Seen - discharged
+10/03/2024,15:20,V20705,Paediatrics,Walk-in,53,Left before seen
+10/04/2024,08:00,V20713,Paediatrics,Walk-in,27,Seen - discharged
+10/04/2024,09:00,V20724,General Practice,Follow-up,23,Seen - follow-up booked
+10/04/2024,09:30,V20721,General Practice,New,20,Seen - follow-up booked
+10/04/2024,11:20,V20718,Dermatology,Follow-up,26,Referred
+10/04/2024,11:50,V20725,General Practice,Walk-in,23,Seen - discharged
+10/04/2024,13:30,V20727,General Practice,Walk-in,,No-show
+10/04/2024,14:40,V20716,General Practice,Follow-up,23,Seen - follow-up booked
