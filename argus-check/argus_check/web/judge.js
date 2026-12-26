@@ -1496,7 +1496,7 @@ export function judge(report, table, words = "") {
   const count = (status) => sentences.filter((s) => s.status === status).length;
   return {
     version: VERSION, counts: { PROVEN: count("PROVEN"), WRONG: count("WRONG"), PERSON: count("PERSON") }, rows: size, rows_accounted_for: size - left.reduce((n, g) => n + g.rows.length, 0), by, left_out: left, kinds, silent,
-    sentences: sentences.map(({ told: _, spoke: __, summed: ___, ...s }) => s), words: world.words.names.filter((x) => x.line).map((x) => defined(world, x)), titles: sentences.filter((s) => s.status === "HEADING").map((s) => s.text), settings: settingsIn(lines), notes: [...granted(world, sentences), ...world.table.notes, ...aboutTime(world)], table: world.table,
+    sentences: sentences.map(({ told: _, spoke: __, summed: ___, ...s }) => s), words: world.words.names.filter((x) => x.line).map((x) => defined(world, x)), titles: sentences.filter((s) => s.status === "HEADING").map((s) => s.text), settings: settingsIn(lines), notes: [...granted(world, sentences), ...world.table.notes, ...doubles(world.table), ...aboutTime(world)], table: world.table,
   };
 }
 
@@ -1530,6 +1530,19 @@ export function granted(w, sentences) {
   const said = [...names.slice(0, -1).filter((x) => !x.tests.length).map((x) => `one row is one ${x.one}`), ...(when === null ? [] : [`${w.table.columns[when]} says when it was`]),
     ...(sums.length ? [`${sums.length > 1 ? `${sums.slice(0, -1).join(", ")} and ${sums.at(-1)}` : sums[0]} can be added up`] : [])];
   return said.length ? [`Taken for granted: ${said.join("; ")}.`] : [];
+}
+
+/** Rows that say the same, and numbers of one thing that come twice. With one of them too many, every count and sum is wrong. */
+export function doubles(t) {
+  const said = [], again = (rows, of) => { const first = new Map(), twice = []; for (const r of rows) { const k = of(r); if (first.has(k)) twice.push([r, first.get(k)]); else first.set(k, r.number); } return [twice, first.size]; };
+  const [twice] = again(t.rows, (r) => r.cells.join(JOIN));
+  if (twice.length) said.push(`Rows ${twice[0][1]} and ${twice[0][0].number} are the same in every cell${twice.length > 1 ? `, and so are ${twice.length - 1} more` : ""}. Nobody can tell from the table whether that was one thing or two.`);
+  t.columns.forEach((column, i) => {
+    if (!some(t.nouns[i], setOf("id no nr number ref reference"))) return;
+    const own = t.rows.filter((r) => r.cells[i]), [more, different] = again(own, (r) => r.cells[i]);
+    if (more.length && 5 * different >= 4 * own.length) said.push(`${column} ${more[0][0].cells[i]} stands in rows ${more[0][1]} and ${more[0][0].number}${more.length > 1 ? `, and ${more.length - 1} more come again` : ""}.`);
+  });
+  return said;
 }
 
 /** That the table covers more than its rows show is said by the report, so the rows are shown beside it. */

@@ -42,9 +42,35 @@ read English the way the judge does. A million tries with one's own understandin
 So the rule was changed, and not only the twelve cases: a sentence is proven only when **every fair way to read it** is true.
 Each or together, by number or by amount, opened or still open: where English leaves it open, the sentence goes to a person
 with a hint how to say it. The oracle now works out several readings, on tables that hold what such sentences trip over.
-Held against the old judge it finds 2,778 wrongly proven sentences in 40,391. {{SECOND_ATTACK}}
+Held against the old judge it finds 2,778 wrongly proven sentences in 40,391.
+
+**A second attack** went at the repaired judge. It came back with 61 cases: 83 false sentences proven, and 35 true ones called
+wrong. The arithmetic had held, and so had the reading of English. What broke was something else: **what a row, a cell or a
+date stands for.** A line "Total" was counted as one more record. A row with 5 laptops was one laptop. "Returned orders in
+March" were ordered in March and came back in May. Its best sentence was about the way the first repair had been made: a list
+of dangerous words closes the example and not the class.
+
+So the rule was turned round. A word was allowed unless it looked dangerous; now a sentence is proven only when it is plain
+what the table means, or when the report says it. Two date columns, a status of today, a sum among the records, cents under
+the name of dollars, several answers in one cell: the program asks. It also says what its proofs take for granted, such as "one
+row is one order", because no cell says that. All 61 cases are tests now ([second_attack.py](tests/second_attack.py)). The price:
+of the 44 true sentences in them, 16 are proven, and the others need a word of explanation first. So a second collection
+pulls the other way: six reports by AI writers ([exam](tests/exam)) have to stay proven.
+
+{{THIRD_ATTACK}}
 
 Every sentence that ever got through is kept in [attacks.py](tests/attacks.py), and both judges have to answer it rightly.
+
+### What a report leaves out
+
+"All rows are accounted for" was the first answer to this, and it was not enough. When every sentence about the returned
+orders was taken out of a shop's report, the line still said so, because other sentences had counted the same rows by item. By
+the measure this project had set itself, that leap had failed.
+
+Now the first line names a group that is passed over while its neighbours are told. The test takes every group that eight
+reports tell out of them, one at a time, with all its sentences ([test_corpora.py](tests/test_corpora.py)): 114 gaps. 90 are
+named in the first line, 18 more by name in the list below it, and for 6 small ones the reader sees that their column is hardly
+told. None goes without a sign.
 
 ### Reports that are true in every sentence and still deceive
 
@@ -61,7 +87,33 @@ find that without knowing what matters to the reader.** The page says so.
 
 ## Can AI writers use it?
 
-{{EXAM}}
+Six fresh AIs, two small, two middle and two large, each got a table they had never seen, this program and its own guide, and
+a reader to write for. (The program was an earlier version of the same day.)
+
+| Table | Writer | First draft: proven, wrong, open | In the end | Checks needed |
+|---|---|---|---|---|
+| A club's bank account, 80 rows | small | 21, 0, 11 | 36 proven, 0 wrong | 4 |
+| Visits to a clinic, 153 rows | middle | refused: a word was not clear | 24 proven, 0 wrong | 9 |
+| Support tickets, 174 rows | large | 8, 0, 36 | 22 proven, 0 wrong | 14 |
+| Electricity meters, 224 rows | small | 1, 0, 21 | 29 proven, 0 wrong | 6 |
+| Payments by a town, 69 rows | middle | 34, 2, 10 | 36 proven, 0 wrong | 6 |
+| Orders of a shop, 214 rows | large | 10, 0, 47 | 35 proven, 0 wrong | 17 |
+
+Together 182 sentences are proven, and every row is accounted for. Of the sentences left to a person, about eight state a fact
+("The balance is running down"), so about 96 of 100 facts are proven; the mark to reach was 90. The program caught one real
+error on the way, a median of 18.5 that is 19. What the writers missed most: working with two columns (what is left after
+costs), comparing two sums, and "the lowest month". After the second attack, two of the six reports needed clearer names, and
+one the word "placed".
+
+**Are the proven sentences true?** Two other helpers, one of the large and one of the middle size, worked all 182 out with code
+of their own. They did not know that 36 altered sentences had been mixed in. They found all 36, called none of the 182 false,
+and two of them unfair by their names: "time per urgent ticket" was the time to solve it, and "total postage" left out the
+postage of returns, which has a column of its own.
+
+**Is there a story in them?** Each table held something that a reader should know, and the writers were not told so. All
+six reports lead to it: cash taken out in a club, long waits in one department, one product whose support collapsed, one
+building whose use rose, 14 payments just below £10,000, and a glass carafe that loses money. The one on electricity did not
+see that the rise falls on weekends.
 
 ## Against an AI that checks
 

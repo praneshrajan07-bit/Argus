@@ -276,6 +276,13 @@ def test_the_few_filled_cells_of_a_column_are_shown() -> None:
     assert "Fraud" in found.silent and ("Fraud", "yes", 2) in {(k.column, k.label, k.rows) for k in found.kinds}
 
 
+def test_what_may_be_there_twice_is_named() -> None:
+    table = "Invoice No,Item,Sales\n1,Pen,10\n2,Cup,20\n3,Pen,30\n3,Pen,30\n4,Cup,40\n5,Cup,50\n5,Pen,60\n6,Pen,5\n7,Pen,5\n8,Pen,5\n9,Pen,5\n10,Pen,5\n"
+    notes = judge.check("There were 12 rows.", table).notes
+    assert any(n.startswith("Rows 4 and 5 are the same in every cell. ") for n in notes) and "Invoice No 3 stands in rows 4 and 5, and 1 more come again." in notes
+    assert not any("same in every cell" in n or "stands in rows" in n for n in judge.check("There were 47 rows.", TABLE).notes)
+
+
 def test_lines_that_are_no_rows_are_named() -> None:
     table = "Bank of Nowhere\nAccount,123\nDate,Description,Amount\n2025-01-02,A,5\n2025-01-03,B,6\nClosing balance,11\n"
     with pytest.raises(judge.CannotRead, match="Not rows: 6"):

@@ -16,7 +16,7 @@ In the table's own words:  CASH DEPOSIT (20 rows, 87% of Deposits) is called "cu
 ```
 
 The trick is not to understand whatever somebody wrote. It is to have the writer, which is a machine now, say facts in
-sentences that have exactly one meaning. There are 38 forms of them, and they read like English.
+sentences that have exactly one meaning. There are 39 forms of them, and they read like English.
 
 ## Try it in two minutes
 

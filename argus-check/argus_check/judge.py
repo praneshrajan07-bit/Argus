@@ -2364,7 +2364,7 @@ def check(report: str, table: str, words: str = "") -> Result:
         sentences.append(found)
     told = [(n, t) for n, s in enumerate((s for s in sentences if s.status != "HEADING"), 1) for t in s.told]
     by, left, kinds, silent = _the_other_way(world, told, {i for s in sentences for i in s.spoke})
-    return Result(tuple(sentences), tuple(_defined(world, x) for x in world.words.names if x.line), by, left, kinds, silent, len(read.rows), (*_granted(world, sentences), *read.notes, *_about_time(world)),
+    return Result(tuple(sentences), tuple(_defined(world, x) for x in world.words.names if x.line), by, left, kinds, silent, len(read.rows), (*_granted(world, sentences), *read.notes, *_doubles(world.table), *_about_time(world)),
                   hashlib.sha256(report.encode()).hexdigest(), hashlib.sha256(table.encode()).hexdigest(), tuple(x.strip() for x in lines if _plain(x.translate(_SAME).partition(":")[0]) in _SETTINGS))
 
 
@@ -2404,6 +2404,21 @@ def _granted(w: World, sentences: Sequence[Sentence]) -> tuple[str, ...]:
     said = [f"one row is one {x.one}" for x in w.words.names[:-1] if not x.tests] + ([f"{w.table.columns[w.words.when]} says when it was"] if w.words.when is not None else [])
     said += [f"{' and '.join([*([', '.join(sums[:-1])] if len(sums) > 1 else []), sums[-1]])} can be added up"] if sums else []
     return (f"Taken for granted: {'; '.join(said)}.",) if said else ()
+
+
+def _doubles(t: Table) -> tuple[str, ...]:
+    """Rows that say the same, and numbers of one thing that come twice. With one of them too many, every count and sum is wrong."""
+    said, first = list[str](), dict[tuple[str, ...], int]()
+    twice = [(first[r.cells], r.number) for r in t.rows if first.setdefault(r.cells, r.number) != r.number]
+    if twice:
+        said.append(f"Rows {twice[0][0]} and {twice[0][1]} are the same in every cell{f', and so are {len(twice) - 1} more' if len(twice) > 1 else ''}. Nobody can tell from the table whether that was one thing or two.")
+    for i, column in enumerate(t.columns):
+        if t.nouns[i] & {"id", "no", "nr", "number", "ref", "reference"}:
+            own, seen = [r for r in t.rows if r.cells[i]], dict[str, int]()
+            again = [(r.cells[i], seen[r.cells[i]], r.number) for r in own if seen.setdefault(r.cells[i], r.number) != r.number]
+            if again and 5 * len(seen) >= 4 * len(own):
+                said.append(f"{column} {again[0][0]} stands in rows {again[0][1]} and {again[0][2]}{f', and {len(again) - 1} more come again' if len(again) > 1 else ''}.")
+    return tuple(said)
 
 
 def _about_time(w: World) -> tuple[str, ...]:

@@ -46,7 +46,7 @@ function judgeAll() {
       return title && found.status === "PERSON" && !/[0-9]/.test(text) && !tokensOf(text).some((t) => SPELLED.has(t.low)) ? { ...found, status: "HEADING" } : found;
     });
     const missing = theOtherWay(state.world, sentences);
-    state.result = { sentences, table, missing, words: state.world.words.names.filter((w) => w.line).map((w) => defined(state.world, w)), settings: settingsIn(lines), taken: granted(state.world, sentences), notes: [...table.notes, ...aboutTime(state.world)] };
+    state.result = { sentences, table, missing, words: state.world.words.names.filter((w) => w.line).map((w) => defined(state.world, w)), settings: settingsIn(lines), taken: granted(state.world, sentences), notes: [...table.notes, ...doubles(table), ...aboutTime(state.world)] };
   } catch (problem) {
     if (!(problem instanceof CannotRead)) throw problem;
     state.trouble = problem.message;
