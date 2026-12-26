@@ -1,0 +1,94 @@
+# argus-check
+
+**Put your name only under what is proven.**
+
+An AI writes a report about your data in a minute. Whoever signs it still has to know that it is true. `argus-check` is a
+small program without any AI. It holds every sentence of a report against the rows of a table, and every row of the table
+against the sentences:
+
+```
+There were 20 cash deposits totaling $152,450.                     ✓  the table shows it
+The largest cash deposit was $9,850 on March 7, 2025.              ✗  it was on March 5
+That pattern is consistent with structuring.                       ?  no row can show this: it is yours to judge
+
+Left out:  CHECK, 3 rows
+In the table's own words:  CASH DEPOSIT (20 rows, 87% of Deposits) is called "customer receipts" here
+```
+
+The trick is not to understand whatever somebody wrote. It is to have the writer, which is a machine now, say facts in
+sentences that have exactly one meaning. There are 38 forms of them, and they read like English.
+
+## Try it in two minutes
+
+Open [`site/index.html`](site/index.html) in a browser. Change a number and watch the mark change. Then try to get a false
+sentence past it: if you find one, that is the most useful thing you can send.
+
+## Use it
+
+**With an AI that can use tools** (Claude Code, or anything that speaks the Model Context Protocol):
+
+```
+git clone https://github.com/praneshrajan07-bit/Argus
+pip install ./Argus/argus-check
+claude mcp add argus-check -- argus-check mcp
+```
+
+Then ask for a report about a CSV file. The AI reads the guide, writes, checks and repairs, and hands you a **proof page**:
+one HTML file with the report, the table and the judge in it. Anybody can open it and check again, without a network.
+
+**By hand:**
+
+```
+argus-check look  account.csv                       what is in the table, and words to start with
+argus-check guide                                   the sentence forms, on one page
+argus-check check report.md account.csv             what is proven, wrong, left to a person, and left out
+argus-check page  report.md account.csv -o proof.html
+```
+
+Python 3.11 or newer, and nothing else. Your files never leave your computer.
+
+## What a ✓ means, and what it does not
+
+It means: the sentence is true of the table, in every fair way to read it, given what the report says its words mean.
+"Every cash deposit was under $10,000" gets one. "The cash deposits were under $10,000" does not, because it could mean
+each of them or all together.
+
+It does not mean that the table is right, that the names are fair, or that the report says what matters. An AI that was told
+to deceive wrote reports in which every sentence was proven and every row accounted for, and which still hid the one thing
+the reader needed to know. So the program also lists the large parts of the table in the table's own words, with the name
+the report gives them. No writer can change that list. It catches hidden things. It cannot tell you that an honest report
+has missed the point: that stays with you.
+
+## How it was tested
+
+{{TESTS}}
+
+All of it, with what went wrong on the way, stands in [EVIDENCE.md](EVIDENCE.md).
+
+## What it cannot do
+
+- It reads only its own sentence forms. A report that was not written for it gets almost nothing proven.
+- It reads one table at a time, as CSV. It does not join tables, and it knows nothing of the world outside the file.
+- It knows no trade: not what structuring is, and not whether a bill is too high.
+- English only.
+- Nobody outside this project has used it yet. No person who signs reports for a living has been asked.
+
+## How it works
+
+[`argus_check/judge.py`](argus_check/judge.py) decides everything. It uses nothing but Python's standard library and exact
+fractions, and is written to be read from top to bottom. [`web/judge.js`](argus_check/web/judge.js) is the same judge written
+a second time, for the browser. The two are held against each other in the tests. Everything else only helps to write a
+report or to show the answer.
+
+| | |
+|---|---|
+| [NORTH_STAR.md](NORTH_STAR.md) | why this exists, how it chooses, and what would end it |
+| [EVIDENCE.md](EVIDENCE.md) | what was measured, what attackers found, who else works on this, what failed |
+| [examples](examples) | an invented bank account, and the real test runs of this project, each with its report |
+| [plugin](plugin) | the same for Claude Code, as a plugin with a skill |
+| [tests](tests) | the oracle, the attacks, the dishonest reports, the planted faults |
+
+To run the tests: `pip install -e ".[dev]"`, then `pytest`, `python tests/oracle.py 100000`, `python tests/test_twins.py 50000`
+and `python tests/planted.py`.
+
+Apache 2.0.

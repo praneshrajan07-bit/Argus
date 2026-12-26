@@ -228,15 +228,38 @@ function speaksOf(row) {
 
 function drawRest() {
   const r = state.result;
-  if (!r) { $("yours").replaceChildren(); $("words").replaceChildren(); return; }
-  const open = r.sentences.map((s, i) => [i, s]).filter(([, s]) => s.status === "PERSON");
+  if (!r) { $("yours").replaceChildren(); $("words").replaceChildren(); $("record").replaceChildren(); return; }
+  $("record").replaceChildren(make("h3", { id: "record-title" }, "When you have judged it"), make("p", { class: "quiet" }, "A record of what the table shows, what you have ticked, and the names you accept, to keep with your signature."),
+    make("p", { class: "row" }, make("button", { class: "solid", type: "button", onclick: async () => save("record.txt", record(await sums()), "text/plain") }, "Save the record")));
+  const open = r.sentences.map((s, i) => [i, s]).filter(([, s]) => s.status === "PERSON" || s.status === "HEADING");
   $("yours").replaceChildren(...(open.length ? [make("h3", { id: "yours-title", class: "person" }, `For you to judge: ${open.length}`), make("p", { class: "quiet" }, "No row shows these. Tick what you stand by."),
     make("ul", {}, open.map(([i, s]) => { const text = state.report.slice(s.start, s.end); return make("li", {}, make("input", { type: "checkbox", id: `own${i}`, checked: state.settled.has(text), onchange: (e) => (e.target.checked ? state.settled.add(text) : state.settled.delete(text)) }), make("span", {}, make("label", { for: `own${i}` }, text))); }))] : []));
   $("words").replaceChildren(make("h3", { id: "words-title" }, "What the words mean"), make("p", { class: "quiet" }, "The writer of the report chose these names. Check that each is a fair name for its rows: everything above rests on it, and no program can judge it."),
-    make("dl", {}, r.words.flatMap((w) => [make("dt", {}, w.name), make("dd", {}, make("b", {}, `${plural(w.rows, "row")}${w.total ? `, ${w.total}` : ""}`), `: ${w.line.slice(w.line.indexOf(":") + 1).trim()}`, w.examples.length ? make("span", { class: "quiet" }, ` (${w.examples.join("; ")})`) : null,
+    make("dl", {}, r.words.flatMap((w) => [make("dt", {}, written(w)), make("dd", {}, make("b", {}, `${plural(w.rows, "row")}${w.total ? `, ${w.total}` : ""}`), `: ${w.line.slice(w.line.indexOf(":") + 1).trim()}`, w.examples.length ? make("span", { class: "quiet" }, ` (${w.examples.join("; ")})`) : null,
       w.own.length ? make("span", { class: "person" }, ` The table does not say ${and(w.own.map((x) => `“${x}”`))}.`) : null, w.near.length ? make("span", { class: "wrong" }, ` Not counted: ${w.near.join("; ")}.`) : null)])),
     ...(r.settings.length ? [make("h3", {}, "What the report says about the table"), make("dl", {}, r.settings.flatMap((l) => { const [name, ...rest] = l.replace(/^\s*[-*•]\s*/, "").split(":"); return [make("dt", {}, name.trim()), make("dd", {}, rest.join(":").trim())]; }))] : []),
     ...r.notes.map((note) => make("p", { class: "quiet" }, note)));
+}
+
+/** The name of a word as the report writes it: ATM withdrawals. */
+const written = (w) => w.line.slice(0, w.line.indexOf(":")).trim();
+
+/** What somebody takes on by signing: what the table shows, what they have judged themselves, and the names they accept. */
+function record(sums = []) {
+  const r = state.result, count = (s) => r.sentences.filter((x) => x.status === s).length, text = (s) => state.report.slice(s.start, s.end).replace(/\s+/g, " ");
+  const title = r.sentences.find((s) => s.title), left = r.missing.left.reduce((n, g) => n + g.rows.length, 0), day = new Date();
+  const judged = r.sentences.filter((s) => s.status === "PERSON" || s.status === "HEADING").map((s) => `  [${state.settled.has(state.report.slice(s.start, s.end)) ? "x" : " "}] ${text(s)}`), wrong = r.sentences.filter((s) => s.status === "WRONG").map((s) => `  ${text(s)}\n      ${s.why}`);
+  return [`${title ? `“${text(title)}”` : "A report"}, checked against ${state.name}`, `argus-check ${VERSION}, ${day.getDate()} ${MONTH_NAMES[day.getMonth()]} ${day.getFullYear()}`, ...sums, "",
+    `Proven by the table: ${plural(count("PROVEN"), "sentence")}. Wrong: ${count("WRONG")}. ${left ? `Left out: ${plural(left, "row")} of ${r.table.rows.length}.` : `All ${plural(r.table.rows.length, "row")} are accounted for.`}`,
+    ...(wrong.length ? ["", "The table shows something else:", ...wrong] : []), ...(judged.length ? ["", "No row shows these. I have judged those with an x myself:", ...judged] : []),
+    "", "I take these names to be fair for their rows:", ...r.words.map((w) => `  ${written(w)}: ${plural(w.rows, "row")}${w.total ? `, ${w.total}` : ""}`), ...r.settings.map((s) => `  ${s}`),
+    ...(oddParts().length ? ["", "Large parts of the table that the report does not tell in full under their own name:", ...oddParts().map(([k, odd]) => `  ${k.label} (${[plural(k.rows, "row"), ...k.share].join(", ")}): ${odd}`)] : []), "", "Name and date: ____________________", ""].join("\n");
+}
+/** The fingerprints of both files, where the browser can make them, so that nobody can swap one later. */
+async function sums() {
+  if (!globalThis.crypto?.subtle) return [];
+  const of = async (text) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return [`SHA-256 of the report: ${await of(state.report)}`, `SHA-256 of the table:  ${await of(state.table)}`];
 }
 
 // ── Around it ──────────────────────────────────────────────────────────────────────────────────────────────────────

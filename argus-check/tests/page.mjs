@@ -19,5 +19,6 @@ byId("data").textContent = scripts[0];
 globalThis.document = { getElementById: byId, createElement: (tag) => new Element(tag), createElementNS: (_, tag) => new Element(tag), querySelector: () => null, querySelectorAll: () => [], body: new Element("body") };
 globalThis.matchMedia = () => ({ matches: true });
 globalThis.getSelection = () => null;
-new Function(scripts[1])();
-for (const id of ["verdict", "report", "missing", "yours", "words", "foot"]) console.log(`${id}: ${byId(id).textContent}`);
+const { record } = new Function(`${scripts[1]}\nreturn { record };`)();
+for (const id of ["verdict", "report", "missing", "yours", "words", "record", "foot"]) console.log(`${id}: ${byId(id).textContent}`);
+console.log(`saved: ${JSON.stringify(record())}`);
