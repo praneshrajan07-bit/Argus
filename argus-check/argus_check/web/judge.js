@@ -1287,7 +1287,7 @@ export function splitReport(text) {
     at += line.length;
   }
   close(text.length);
-  return { pieces: pieces.filter(([a, b]) => text.slice(a, b).trim()), words };
+  return { pieces: pieces.filter(([a, b]) => wordsOf(text.slice(a, b)).length), words }; // a line of dashes says nothing
 }
 
 function* sentencesIn(text, start, end) {

@@ -2062,7 +2062,7 @@ class Result:
 
 
 def split_report(text: str) -> tuple[list[tuple[int, int, bool]], list[str]]:
-    """`(start, end, whether it is a title)` for every sentence, and the lines under "Words". Nothing is skipped."""
+    """`(start, end, whether it is a title)` for every sentence, and the lines under "Words". No word is skipped."""
     pieces: list[tuple[int, int, bool]] = []
     words: list[str] = []
     in_words, begun = False, -1  # where the paragraph began
@@ -2090,7 +2090,7 @@ def split_report(text: str) -> tuple[list[tuple[int, int, bool]], list[str]]:
             if begun < 0:
                 begun = m.start() + (bullet.end() if bullet else len(line) - len(line.lstrip()))
     close(len(text))
-    return [p for p in pieces if text[p[0] : p[1]].strip()], words
+    return [p for p in pieces if words_of(text[p[0] : p[1]])], words  # a line of dashes says nothing
 
 
 def _sentences(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:

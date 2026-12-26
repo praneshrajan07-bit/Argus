@@ -89,6 +89,7 @@ function drawReport() {
   const box = $("report");
   if (!state.result) { box.replaceChildren(make("p", {}, state.report)); return; }
   const drawn = [];
+  strong = false;
   for (const block of blocks()) {
     const inside = block.items.flatMap((i) => [sentenceIn(i), " "]);
     if (block.kind === "li") {
@@ -100,8 +101,16 @@ function drawReport() {
   $("hint").textContent = "Click a sentence to see its rows. Change a number in it, and the mark changes as you type.";
 }
 
+let strong = false; // bold type can begin in one sentence and end in the next
+/** The text with its **bold** parts in bold. The stars stay in it, out of sight, so that the report is not changed. */
+function inBold(text) {
+  return text.split(/(\*\*|__)/).filter(Boolean).map((part) => {
+    if (part === "**" || part === "__") { strong = !strong; return make("span", { hidden: true }, part); }
+    return strong ? make("b", {}, part) : part;
+  });
+}
 function sentenceIn(i) {
-  const s = state.result.sentences[i], text = make("span", { class: `said ${s.status}`, contenteditable: "plaintext-only", spellcheck: "false", "data-i": i, role: "textbox", "aria-label": `Sentence, ${NAMED[s.status] ?? "a title"}` }, state.report.slice(s.start, s.end));
+  const s = state.result.sentences[i], text = make("span", { class: `said ${s.status}`, contenteditable: "plaintext-only", spellcheck: "false", "data-i": i, role: "textbox", "aria-label": `Sentence, ${NAMED[s.status] ?? "a title"}` }, inBold(state.report.slice(s.start, s.end)));
   text.addEventListener("focus", () => choose(+text.dataset.i));
   text.addEventListener("dblclick", () => { for (const chosen = getSelection(); /\s$/.test(chosen.toString()); ) chosen.modify("extend", "backward", "character"); }); // Windows takes the space behind a word too
   text.addEventListener("input", () => edited(text));
