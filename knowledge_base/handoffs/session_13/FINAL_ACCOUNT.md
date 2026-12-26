@@ -70,7 +70,7 @@ Written on 26 December 2026, as section 7 of the mandate asks. Figures were meas
 
 In the last two days: one sentence in a test said "wire" where its own record said cash, one test became stricter, and planted faults were pointed at the new lines. I changed no bar. Twice in these days an existing test stood against an idea of mine, and I changed the idea.
 
-**What existing users will notice.** `argus verify` on a case now ends with 0, 1 or 3. The 3 is new and means that a person is needed. A script that expects only 0 or 1 has to be adapted. Drafts with unproven sentences that used to pass are no longer sealed without somebody answering for them.
+**What existing users will notice.** `argus verify` on a case now ends with 0, 1 or 3. The 3 is new and means that a person is needed. A script that expects only 0 or 1 has to be adapted. Drafts with unproven sentences that used to pass are no longer sealed without somebody answering for them. The rule `BSA-UBO-SPLIT-STRUCTURING` is now called `BSA-UBO-SPLIT-AMOUNTS`, and `GOAML_SUBMISSION_READY` is gone. A report that names structuring without citing cash is refused. An exported page is one file, without an `assets` folder.
 
 **Taken out:** the page's three typed-in cases, its figures and badges, and a second copy of the server settings, which the export writes itself. No other file was deleted; everything else is kept behind the front, described in `docs/MODULES.md`.
 
