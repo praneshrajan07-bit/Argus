@@ -1981,7 +1981,7 @@ def judge_sentence(world: World, text: str, start: int = 0) -> Sentence:
     if proven[0]:
         vague = [f"{c.what}: {c.found}" for c in readings[0].checks if c.said.split(" ")[0] in ("over", "under", "at") and c.found != "1"]
         return answer("PROVEN", "The table shows it." + (f" Exactly: {'; '.join(vague)}." if vague else ""), readings[0])
-    return answer("WRONG", " ".join(f"{c.what[:1].upper()}{c.what[1:]}: {c.found}{f", not {c.said}" if c.said else ""}." for c in readings[0].checks if not c.ok), readings[0])
+    return answer("WRONG", " ".join(f"{c.what[:1].upper()}{c.what[1:]}: {c.found}{', not ' * bool(c.said)}{c.said}." for c in readings[0].checks if not c.ok), readings[0])
 
 
 # ── Judging a report ─────────────────────────────────────────────────────────────────────────────────────────────
