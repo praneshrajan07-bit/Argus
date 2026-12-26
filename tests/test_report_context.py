@@ -514,3 +514,58 @@ def test_payments_that_brought_in_a_sum() -> None:
     app = Records(read_records(Path("tests/fixtures/report_sentences/exam_n5.csv").read_bytes()).ledger)
     for says, status in (("Four payments came in during July 2023, bringing in $2,285.00.", "MATCHES"), ("Four payments came in during July 2023, bringing in $2,385.00.", "CONTRADICTS"), ("Three payments came in during July 2023, bringing in $2,285.00.", "CONTRADICTS")):
         assert check_text(says, app).statements[0].status == status
+
+
+def test_the_only_check_and_its_number() -> None:
+    account = Records(read_records(Path("tests/fixtures/report_sentences/exam_o2.csv").read_bytes()).ledger)
+    assert check_text("The only check to clear the account was number 302, for $875.00, on July 25, 2023.", account).statements[0].status != "CONTRADICTS"
+    assert check_text("The only check to clear the account was number 302, for $875.00, on July 26, 2023.", account).statements[0].status == "CONTRADICTS"
+    assert check_text("The only check to clear the account was number 303, for $975.00, on July 25, 2023.", account).statements[0].status != "MATCHES"
+
+
+def test_a_wire_that_went_out_is_outgoing_once() -> None:
+    account = Records(read_records(Path("tests/fixtures/report_sentences/exam_o3.csv").read_bytes()).ledger)
+    for says, status in (
+        ("was debited a total of $44,300.00 through a cashier's check and an outgoing wire.", "MATCHES"), ("was debited a total of $45,300.00 through a cashier's check and an outgoing wire.", "CONTRADICTS"),
+        ("was credited a total of $44,300.00 through a cashier's check and an outgoing wire.", "CONTRADICTS"), ("was debited a total of $44,300.00 through a cashier's check and an incoming wire.", "CONTRADICTS"),
+    ):
+        assert check_text(f"On October 13, 2021, the account {says}", account).statements[0].status == status, says
+
+
+def test_that_day_after_a_sentence_that_was_not_understood() -> None:
+    account = Records(read_records(Path("tests/fixtures/report_paragraphs/exam_t3.csv").read_bytes()).ledger)
+    before = "Halvorsen Medical Supply Inc wired $62,000 to the account on June 10, 2024."
+    assert check_text(f"{before} On June 11, the whole amount was wired out. The wires sent that day went to Northglen Trading Co and Petra Lindqvist-Ames.", account).statements[-1].status == "NEEDS_A_PERSON"
+    assert check_text("On June 11, 2024, two wires were sent. The wires sent that day went to Northglen Trading Co and Petra Lindqvist-Ames.", account).statements[-1].status == "MATCHES"
+
+
+@pytest.mark.parametrize(("name", "says", "status"), [
+    ("u4", "The cash was brought to three different branches of the bank, namely Elm Street, Rivergate and Northfield.", "MATCHES"), ("u4", "The cash was brought to two different branches of the bank, namely Elm Street and Rivergate.", "CONTRADICTS"),
+    ("u5", "On average, the incoming payments were worth about $1,052 each.", "MATCHES"), ("u5", "On average, the incoming payments were worth about $1,152 each.", "CONTRADICTS"),
+    ("u6", "Stateline Payroll Services was paid $2,145.60 by ACH on six occasions, or $12,873.60 in all.", "MATCHES"), ("u6", "Stateline Payroll Services was paid $2,145.60 by ACH on six occasions, or $12,973.60 in all.", "CONTRADICTS"),
+])
+def test_everyday_wordings_of_the_eighth_exam(name: str, says: str, status: str) -> None:
+    account = Records(read_records(Path(f"tests/fixtures/report_sentences/exam_{name}.csv").read_bytes()).ledger)
+    assert check_text(says, account).statements[0].status == status
+
+
+@pytest.mark.parametrize(("says", "green"), [
+    ("The cash was brought to three different branches: four deposits were made at Millbrook, three at Harlan Street and two at Depot Road.", True),
+    ("The cash was brought to three different branches: five deposits were made at Millbrook, three at Harlan Street and two at Depot Road.", False),
+    ("The cash was brought to three different branches: four deposits were made at Millbrook, four at Harlan Street and two at Depot Road.", False),
+    ("Nine cash deposits were made, and five deposits were made at Millbrook.", False), ("Nine cash deposits were made, and four deposits were made at Millbrook.", True),
+])
+def test_deposits_after_cash_are_cash_deposits(says: str, green: bool) -> None:
+    """Millbrook had four cash deposits and one check: "five deposits" is true of all of them, and not of the cash the sentence speaks of."""
+    account = Records(read_records(Path("tests/fixtures/report_sentences/exam_o1.csv").read_bytes()).ledger)
+    status = check_text(says, account).statements[0].status
+    assert status == "MATCHES" if green else status != "MATCHES"
+
+
+@pytest.mark.parametrize("before", ["The customer deposited cash nine times.", "Cash was brought to three branches.", "Nine cash deposits were made between February 4 and March 20, 2019."])
+def test_deposits_in_the_sentence_after_cash_are_cash_deposits_too(before: str) -> None:
+    account = Records(read_records(Path("tests/fixtures/report_sentences/exam_o1.csv").read_bytes()).ledger)
+    assert check_text(f"{before} Four deposits were made at Millbrook.", account).statements[-1].status != "CONTRADICTS"  # there are five with the check
+    assert check_text(f"{before} Six deposits were made at Millbrook.", account).statements[-1].status == "CONTRADICTS"
+    assert check_text(f"{before} Five deposits were made at Millbrook.", account).statements[-1].status == "NEEDS_A_PERSON"
+    assert check_text("Five deposits were made at Millbrook.", account).statements[-1].status == "MATCHES"

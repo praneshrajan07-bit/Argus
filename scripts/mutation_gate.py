@@ -4672,6 +4672,46 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
         replacement='    ("drawn by", "drawn by"),',
         fast_tests=("tests/test_report_context.py::test_a_check_drawn_by_somebody_came_from_them",),
     ),
+    ComplianceMutant(
+        mutant_id="M491",
+        module="argus_verify.report_check",
+        description="Take that day for the day of an earlier sentence",
+        target='    if since and any(c.kind == "rel" and c.value.anchor is None for claim in verdict.claims for c in _every_cond(claim)):',
+        replacement='    if False:',
+        fast_tests=("tests/test_report_context.py::test_that_day_after_a_sentence_that_was_not_understood",),
+    ),
+    ComplianceMutant(
+        mutant_id="M492",
+        module="argus_verify.report_check",
+        description="Read the number and the amount of one check as a list of two",
+        target='        of_one = group.number == 1 and len(items.items) > 1',
+        replacement='        of_one = False and len(items.items) > 1',
+        fast_tests=("tests/test_report_context.py::test_the_only_check_and_its_number",),
+    ),
+    ComplianceMutant(
+        mutant_id="M493",
+        module="argus_verify.report_check",
+        description="Drop the direction of a wire when the money went the other way",
+        target='        if by is not None and i - by <= 9 and same & set(text[:by]) and not (_WENT_OUT | _CAME_IN) - same & set(text[:i]):',
+        replacement='        if by is not None:',
+        fast_tests=("tests/test_report_context.py::test_a_wire_that_went_out_is_outgoing_once",),
+    ),
+    ComplianceMutant(
+        mutant_id="M494",
+        module="argus_verify.report_check",
+        description="Count a check among the cash deposits a sentence speaks of",
+        target='            if named and judge.claim(replace(claim, group=replace(group, conds=(*group.conds, Cond("method", CASH_KINDS))))).truth is not True:',
+        replacement='            if False:',
+        fast_tests=("tests/test_report_context.py::test_deposits_after_cash_are_cash_deposits",),
+    ),
+    ComplianceMutant(
+        mutant_id="M495",
+        module="argus_verify.report_check",
+        description="Count a check among the cash of the sentence before",
+        target='                    if (of_the_cash := _of_the_cash_before(judge, verdict, around[-1])) is not None and of_the_cash is not (verdict.status == "MATCHES"):',
+        replacement='                    if False:',
+        fast_tests=("tests/test_report_context.py::test_deposits_in_the_sentence_after_cash_are_cash_deposits_too",),
+    ),
 )
 
 _WORKER_SCRIPT = r"""

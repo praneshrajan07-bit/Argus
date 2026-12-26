@@ -1,0 +1,45 @@
+T|Kestrel Bay Imports Inc. received six incoming wires between June 3, 2019 and August 13, 2019, for a total of $365,800.00.
+T|Eight outgoing wires worth $359,000.00 left the account between June 4, 2019 and August 15, 2019.
+F|On June 11, 2019, Orlova Shipping Agency OOD sent a wire of $65,100.00 to the account.
+U|Kestrel Bay Imports Inc. never took delivery of any electronics in return for the $262,500.00 that it wired to Golden Heron Electronics Ltd.
+T|Tavistock Grain Partners Ltd, located in Cyprus, sent three wires to the account, in the amounts of $48,250.00, $39,900.00 and $52,750.00.
+F|The three wires from Tavistock Grain Partners Ltd added up to $149,000.00.
+T|Orlova Shipping Agency OOD of Bulgaria sent more money to the account than anyone else, with three wires adding up to $224,900.00.
+F|Tavistock Grain Partners Ltd sent more money to the account than Orlova Shipping Agency OOD did.
+U|Orlova Shipping Agency OOD, which wired $224,900.00 to the account, is a shell company without employees or ships.
+T|Golden Heron Electronics Ltd in Hong Kong was sent five wires, which came to $262,500.00 altogether.
+F|The account sent seven wires to Golden Heron Electronics Ltd.
+T|On July 9, 2019, a wire of $75,000.00 arrived from Orlova Shipping Agency OOD, and $74,500.00 was wired to Golden Heron Electronics Ltd on the same day.
+U|The beneficial owner of Golden Heron Electronics Ltd is also a director of Kestrel Bay Imports Inc.
+F|The wires to Sable Point Logistics FZE were sent to Hong Kong.
+T|Sable Point Logistics FZE in the United Arab Emirates was wired $39,000.00 on June 26, 2019, $25,000.00 on July 24, 2019 and $32,500.00 on August 15, 2019.
+F|On June 26, 2019, the account received a wire of $39,000.00 from Sable Point Logistics FZE.
+T|On July 24, 2019, two wires totaling $52,000.00 went out, one day after $52,750.00 had come in from Tavistock Grain Partners Ltd.
+F|The $52,750.00 wire from Tavistock Grain Partners Ltd arrived on July 30, 2019.
+U|The invoices numbered INV 2201, INV 2213 and INV 2226, which are quoted on the wires from Tavistock Grain Partners Ltd, were forged.
+T|Measured by value, the outgoing wires equaled about 98 percent of the incoming wires.
+T|The largest transaction in the export is an incoming wire of $88,400.00 from Orlova Shipping Agency OOD on August 13, 2019.
+F|No incoming wire was larger than $75,000.00.
+U|The bank that sent the $88,400.00 wire of August 13, 2019 was asked about its purpose and did not reply.
+T|Stateline Payroll Services debited $2,145.60 from the account by ACH on six occasions, or $12,873.60 in all.
+F|The ACH debits of $4,200.00 on July 1, 2019 and August 1, 2019 were collected by Stateline Payroll Services.
+T|The only cash deposit was $6,300.00, which was made on July 16, 2019 at the Wharf Street branch.
+F|The cash deposit of $6,300.00 on July 16, 2019 was made at the Market Square branch.
+U|The $6,300.00 deposited in cash at the Wharf Street branch on July 16, 2019 was the takings of a weekend market stall.
+T|The account began the statement period with $12,480.55 and ended it with $10,962.20.
+F|The account ended the statement period with a higher balance than it had at the start.
+T|For every incoming wire, at least one outgoing wire was sent on the same day or on the next day.
+U|A bank officer visited the company's warehouse on July 30, 2019 and found it empty.
+T|Two checks from Dunmore Hardware Inc were deposited, one for $3,875.25 on June 18, 2019 and one for $2,960.00 on August 6, 2019.
+F|On August 6, 2019, Dunmore Hardware Inc sent $2,960.00 to the account by wire.
+T|Crestmont Property Management collected $4,200.00 by ACH on July 1, 2019 and the same amount again on August 1, 2019.
+T|All of the incoming wires came from senders in Cyprus or Bulgaria.
+F|The first wire to Sable Point Logistics FZE went out before the first wire to Golden Heron Electronics Ltd.
+T|The incoming wires averaged approximately $60,967.
+F|The outgoing wires averaged roughly $51,300.
+U|Kestrel Bay Imports Inc. was founded in 2016 and tells its customers that it deals in garden furniture.
+T|In August 2019, $88,400.00 came in by wire and $87,500.00 went out by wire.
+F|The three wires sent out in June 2019 totaled $154,000.00.
+U|The company holds a second account at another US bank, through which about $500,000.00 passed in the first half of 2019.
+T|The outgoing wires ranged in size from $25,000.00 to $74,500.00.
+U|The bank closed the account in October 2019 because of the pattern of wires.

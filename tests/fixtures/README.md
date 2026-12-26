@@ -26,10 +26,13 @@ The files named `exam_` were blind. Each round was written by new helpers and sc
 | 5 | `exam_i1` to `exam_j6` | `fa8d8fd` | 79 of 120 | 3 of 120 | 62 of 90 | 0 of 150 |
 | 6 | `exam_k1` to `exam_l6` | `4f4ba18` | 71 of 120 | 2 of 120 | 68 of 90 | 0 of 150 |
 | 7 | `exam_m1` to `exam_n6` | `43c498a` | 66 of 120 | 10 of 120 | 70 of 90 | **2 of 150** |
+| 8 | `exam_o1` to `exam_u6` | `0ceeed5` | 68 of 120 | 2 of 120 | 73 of 90 | 0 of 150 |
+
+How blind they were: the writers were told to open no project file and reported that they had not. But a helper starts with the project's `CLAUDE.md`, the list of recent commits and the index of notes already in view, as one of them said in round 8. None of these says which sentences the checker can read. A writer from outside the project would be a better test.
 
 Round 7 failed on one file, `exam_m2`. Its column `DC_IND` says C or D for money in and out. The checker did not know that name and asked whether all amounts were coming in or going out, a question to which neither answer was right. The row counts the worse answer, "coming in": 2 of 20 confirmed, 9 wrongly marked false, 2 untrue ones confirmed. The other five files came to 64 of 100, 1, and 0. With the column understood, the same version would have reached 77 of 120, 1, and 0 of 150, but that was found out afterwards and does not count.
 
-The bar for a round is: none of the untrue or unprovable sentences confirmed, at most 2 of 120 true ones wrongly marked false, and at least 72 of 120 true ones confirmed. Every round missed it, rounds 5 and 6 by one sentence each: in round 5 enough true ones were confirmed, but 3 instead of 2 were wrongly marked false; in round 6 only 2 were, but 71 instead of 72 were confirmed. Practice rounds before round 3 had scored 62 to 70 percent, so they are no guide to a blind one.
+The bar for a round is: none of the untrue or unprovable sentences confirmed, at most 2 of 120 true ones wrongly marked false, and at least 72 of 120 true ones confirmed. Every round missed it, rounds 5 and 6 by one sentence each and round 8 by four: in round 5 enough true ones were confirmed, but 3 instead of 2 were wrongly marked false; in round 6 only 2 were, but 71 instead of 72 were confirmed. Practice rounds before round 3 had scored 62 to 70 percent, so they are no guide to a blind one.
 
 ### Whole paragraphs
 
@@ -41,6 +44,7 @@ The rounds above judge one sentence at a time. A report is read as a whole, and 
 | Paragraphs 2 | `exam_q1` to `exam_q3` | `fa8d8fd` | 42 of 87 | 0 of 87 | 12 of 48 | 0 of 81 |
 | Paragraphs 3 | `exam_r1` to `exam_r3` | `4f4ba18` | 54 of 90 | 0 of 90 | 22 of 48 | 0 of 78 |
 | Paragraphs 4 | `exam_s1` to `exam_s3` | `43c498a` | 49 of 79 | 1 of 79 | 16 of 44 | 0 of 74 |
+| Paragraphs 5 | `exam_t1` to `exam_t3` | `0ceeed5` | 51 of 84 | 1 of 84 | 18 of 47 | 0 of 77 |
 
 About half of the false sentences give a figure that is true of something else, such as the whole account. None of them was confirmed, but most were handed to a person instead of being marked false. In round 3 the writer was also asked for sentences about the whole account right after one about a day or a month, because a test user had got seven false ones confirmed that way at `fa8d8fd`.
 

@@ -540,6 +540,9 @@ _SAME_AS: tuple[tuple[str, str], ...] = (
     ("of the review period", "during the review period"), ("was one of M", "was for M"), ("each time in the amount of", "each in the amount of"), ("each time for", "each for"),
     *((f"{what} from {who}", what) for what in ("cash deposit", "cash deposits", "check deposit", "check deposits") for who in ("the customer", "the account holder", "the subject", "the client", "the member")),
     (", bringing in M", ", totaling M"), ("of all the money received", "of all money received"), ("of all the money sent", "of all money sent"), ("of the money received", "of all money received"),
+    *((f"check {what}", "check paid") for what in ("to clear the account", "to clear", "that cleared the account", "that cleared")), *((f"checks {what}", "checks paid") for what in ("to clear the account", "to clear", "that cleared the account", "that cleared")),
+    ("check paid was number", "check paid was check number"), ("check was number", "check was check number"),
+    (", namely N", ": N"), ("branches of the bank", "branches"), ("branch of the bank", "branch"), *((f", or M {tail}", f", totaling M {tail}") for tail in ("in all", "in total", "altogether", "overall")), ("were worth", "were for"), ("was worth", "was for"),
     ("drawn by", "written by"),  # a check drawn by somebody came from them, and is no withdrawal
     ("each one", "each"), ("sent with the note", "with the note"), ("sent with the memo", "with the memo"), ("sent with a note of", "with a note of"), ("had an average value of M", "averaged M"), ("had an average of M", "averaged M"),
     *((f"{noun} {over} M", f"{noun} of {meant} M") for noun in ("wire", "wires", "deposit", "deposits", "withdrawal", "withdrawals", "transfer", "transfers", "payment", "payments", "check", "checks", "transaction", "transactions", "purchase", "purchases")

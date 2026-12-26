@@ -1,0 +1,22 @@
+Transaction ID,Datetime,Type,Status,Note,From,To,Amount (total),Fee
+4182110635,2024-10-18T21:36:20,Standard Transfer,Complete,,Marisol Quenby,Calder Valley Bank x2209,- $650.00,$0.00
+4182004617,2024-10-16T08:27:54,Payment,Complete,thx,Marisol Quenby,Evander Stroud,"- $1,300.00",$0.00
+4181900425,2024-10-15T11:03:38,Payment,Complete,deposit unit 4B,Ines Corwen,Marisol Quenby,"+ $1,350.00",$0.00
+4181798059,2024-10-09T17:52:10,Payment,Complete,balance,Curtis Wexmoor,Marisol Quenby,+ $225.00,$0.00
+4181697519,2024-10-03T10:15:47,Instant Transfer,Failed,,Marisol Quenby,Calder Valley Bank x2209,"- $1,500.00",$0.00
+4181598805,2024-10-02T09:31:02,Payment,Complete,both,Marisol Quenby,Evander Stroud,"- $2,400.00",$0.00
+4181501917,2024-10-01T15:07:36,Payment,Complete,deposit unit 4B,Rosalind Thackeray,Marisol Quenby,"+ $1,600.00",$0.00
+4181406855,2024-10-01T08:48:51,Payment,Complete,oct rent,Gareth Pinnock,Marisol Quenby,"+ $1,250.00",$0.00
+4181313619,2024-09-27T19:22:15,Payment,Complete,key fee,Tobin Ashgrove,Marisol Quenby,+ $300.00,$0.00
+4181222209,2024-09-24T12:59:30,Instant Transfer,Complete,,Marisol Quenby,Calder Valley Bank x2209,"- $1,400.00",$24.50
+4181132625,2024-09-24T12:18:44,Payment,Complete,Unit 4B,Noelle Brackett,Marisol Quenby,"+ $1,450.00",$0.00
+4181044867,2024-09-20T16:33:08,Payment,Complete,nails,Marisol Quenby,Bluebell Nail Studio,- $65.00,$0.00
+4180958935,2024-09-18T09:05:26,Payment,Complete,as agreed,Marisol Quenby,Evander Stroud,"- $1,250.00",$0.00
+4180874829,2024-09-17T10:40:12,Payment,Complete,application + deposit,Hank Ostrander,Marisol Quenby,"+ $1,300.00",$0.00
+4180792549,2024-09-12T20:11:48,Instant Transfer,Complete,,Marisol Quenby,Calder Valley Bank x2209,- $500.00,$8.75
+4180712095,2024-09-11T07:55:33,Payment,Complete,thx,Marisol Quenby,Evander Stroud,"- $1,500.00",$0.00
+4180633467,2024-09-10T13:26:57,Payment,Complete,sublet deposit,Priya Dallimore,Marisol Quenby,"+ $1,100.00",$0.00
+4180556665,2024-09-10T08:02:19,Payment,Complete,apartment hold,Curtis Wexmoor,Marisol Quenby,+ $950.00,$0.00
+4180481689,2024-09-06T18:30:41,Instant Transfer,Complete,,Marisol Quenby,Calder Valley Bank x2209,"- $2,000.00",$35.00
+4180408539,2024-09-06T11:47:05,Payment,Complete,first month,Lena Farrowby,Marisol Quenby,"+ $1,200.00",$0.00
+4180337215,2024-09-06T09:14:22,Payment,Complete,deposit for apartment,Tobin Ashgrove,Marisol Quenby,+ $850.00,$0.00

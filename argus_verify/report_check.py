@@ -1367,7 +1367,11 @@ class _Judge:
                     named = "; ".join(f"{say_money(r.amount, r.currency)} on {say_day(r.day)}" for r in stray[:5])
                     return _Finding(False, (), (self._problem("LEFT_OUT", items.start, items.end, f"The list leaves out {say_count(len(stray), label)} in your records: {named}{say_rows(stray)}.", stray),))
                 return _Finding(True, tuple(rows), counted=True) if not stray else _UNKNOWN
-        if group.number is not None and not group.bound and group.whole is None and len(items.items) != group.number and not (only_when_or_where and len(items.items) < group.number):
+        # "The only check was number 302, for $875.00": two things said of one check, and no list of two
+        of_one = group.number == 1 and len(items.items) > 1 and all(len(item) == 1 for item in items.items) and len({item[0].kind for item in items.items}) == len(items.items)
+        if of_one and not any(p.code == "DATE_DIFFERS" for p in problems):
+            return _UNKNOWN
+        if not of_one and group.number is not None and not group.bound and group.whole is None and len(items.items) != group.number and not (only_when_or_where and len(items.items) < group.number):
             problems.append(self._problem("LIST_MISCOUNTED", group.start, group.head[1], f"The list has {len(items.items)} {'entry' if len(items.items) == 1 else 'entries'}."))
         elif left and not unmet and (universal or items.complete) and not self.narrowed:
             days = [c.value for item in items.items for c in item if c.kind == "day"]
@@ -2389,7 +2393,7 @@ def _judge_reading(judge: _Judge, claims: Sequence[Claim]) -> tuple[bool | None,
         rows += finding.rows
         problems += finding.problems
     truth = False if False in truths else None if None in truths else True
-    if truth and len(claims) > 1 and not _within_the_last_dates(judge, claims):
+    if truth and len(claims) > 1 and not (_within_the_last_dates(judge, claims) and _of_the_kind_just_named(judge, claims)):
         truth = None
     if truth and (short := _not_the_total(judge, claims[0])) is not None:
         return False, [], [short], [False, *truths[1:]]
@@ -2425,6 +2429,48 @@ def _not_the_total(judge: _Judge, claim: Claim) -> Problem | None:
         return None
     found = f"Your records show {say_count(len(rows), 'transaction')} of this kind, adding up to {say_money(_sum(rows), rows[0].currency)}{say_rows(rows)}."
     return judge._problem("TOTAL_DIFFERS", sizes[0].start, sizes[0].end, found, rows)
+
+
+def _of_the_kind_just_named(judge: _Judge, claims: Sequence[Claim]) -> bool:
+    """ "The cash was brought to three branches: five deposits were made at Millbrook": five cash deposits, and not four and a check.
+
+    When only the kinder meaning is true, nothing is made false by it, but it is not confirmed either.
+    """
+    keep = judge.before, set(judge.used), judge.event, judge.by_figures, list(judge.sums)
+    try:
+        for index, claim in enumerate(claims):
+            group = claim.group
+            if index == 0 or group is None or group.label not in ("deposit", "withdrawal") or any(c.kind == "method" for c in (*group.conds, *claim.scope.conds)):
+                continue
+            inward = group.label == "deposit"
+            named = [c for c in claims[:index] if c.group is not None and c.group.label in ("cash", f"cash {group.label}") and not any(k.kind == "way" and k.value is not inward for k in (*c.scope.conds, *c.group.conds))]
+            if named and judge.claim(replace(claim, group=replace(group, conds=(*group.conds, Cond("method", CASH_KINDS))))).truth is not True:
+                return False
+    finally:
+        judge.before, judge.used, judge.event, judge.by_figures, judge.sums = keep
+    return True
+
+
+def _of_the_cash_before(judge: _Judge, verdict: _Verdict, before: _Said) -> bool | None:
+    """ "Cash was brought to three branches. Five deposits were made at Millbrook.": whether it is true of the cash alone. None when nothing in it could mean that."""
+    rows = judge._rows_of(before.rows)
+    if len(rows) < 2 or not all(r.kind in CASH_KINDS for r in rows) or verdict.status not in ("MATCHES", "CONTRADICTS"):
+        return None
+    asked = False
+    keep = judge.before, set(judge.used), judge.event, judge.by_figures, list(judge.sums)
+    try:
+        for claim in verdict.claims:
+            group = claim.group
+            if group is None or group.label not in ("deposit", "withdrawal") or group.number is None or group.pick or any(c.kind == "method" for c in (*group.conds, *claim.scope.conds)):
+                continue
+            if not all((r.inflow is True) is (group.label == "deposit") for r in rows):
+                continue
+            asked = True
+            if judge.claim(replace(claim, group=replace(group, conds=(*group.conds, Cond("method", CASH_KINDS))))).truth is not True:
+                return False
+    finally:
+        judge.before, judge.used, judge.event, judge.by_figures, judge.sums = keep
+    return True if asked else None
 
 
 def _within_the_last_dates(judge: _Judge, claims: Sequence[Claim]) -> bool:
@@ -2718,6 +2764,7 @@ class _Said:
     stated: bool = False  # it says "in March" or "between ... and ...", and does not only tell of single days
     label: str = ""  # what its transactions are called, when it speaks of one kind only: "cash deposit"
     right: bool = False  # the records bear it out, so what points back to it stands on firm ground
+    another_day: bool = False  # it gives a day of its own and was not understood: "that day" after it is not the day of the sentence before it
 
 
 def _about_a_set(claims: Sequence[Claim]) -> bool:
@@ -2980,6 +3027,22 @@ def _share_in_full(tokens: list[Token]) -> list[Token]:
     return [*lead, Token("w", "from" if sets[0].text in ("incoming", "inbound") else "to", at, at), *tokens]
 
 
+_WENT_OUT, _CAME_IN = frozenset("debited withdrawn sent left paid disbursed".split()), frozenset("credited received deposited arrived".split())
+
+
+def _way_said_once(tokens: list[Token]) -> list[Token]:
+    """ "$44,300 was debited through a cashier's check and an outgoing wire": the wire is outgoing already, and saying it again tells nothing new."""
+    text = [t.text for t in tokens]
+    for i in range(3, len(tokens) - 1):
+        same = _WENT_OUT if text[i] in ("outgoing", "outbound") else _CAME_IN if text[i] in ("incoming", "inbound") else None
+        if same is None or text[i - 1] not in ("a", "an") or text[i - 2] != "and" or text[i + 1] not in ("wire", "transfer"):
+            continue
+        by = next((k for k in range(i - 3, 0, -1) if text[k] in ("through", "by", "via")), None)
+        if by is not None and i - by <= 9 and same & set(text[:by]) and not (_WENT_OUT | _CAME_IN) - same & set(text[:i]):
+            return [*tokens[: i - 1], replace(tokens[i - 1], text="a"), *tokens[i + 1 :]]
+    return tokens
+
+
 def _in_full(tokens: Sequence[Token]) -> list[Token]:
     """ "The first deposit was for $9,700 and the second for $9,600": the second deposit was for $9,600."""
     text = [t.text for t in tokens]
@@ -3084,6 +3147,7 @@ def _from_before(judge: _Judge, own_judge: _Judge | None, tokens: Sequence[Token
     last = next((s for s in reversed(said) if s.block == block and (s.rows or not s.sure)), None)
     if last is None or not last.rows or not last.sure:
         return None
+    since = any(s.another_day for s in said[max(i for i, s in enumerate(said) if s is last) + 1 :])
     rows = judge._rows_of(last.rows)
     for each in (judge, own_judge):
         if each is not None:
@@ -3103,6 +3167,8 @@ def _from_before(judge: _Judge, own_judge: _Judge | None, tokens: Sequence[Token
         for each in (judge, own_judge):
             if each is not None:
                 each.told = ()
+    if since and any(c.kind == "rel" and c.value.anchor is None for claim in verdict.claims for c in _every_cond(claim)):
+        return None  # "that day" is the day of a sentence that was not understood
     if verdict.status == "MATCHES" or (verdict.status == "CONTRADICTS" and last.right):
         return verdict
     return None
@@ -3267,7 +3333,7 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
         if records is None or judge is None:
             results.append(_without_records(reading, body, problems))
             continue
-        tokens = _in_full(_came_from(_times_as_much(_share_in_full(_without_what_is_known(tokenize(flat, piece.start, piece.end, facts, records))))))
+        tokens = _in_full(_came_from(_times_as_much(_share_in_full(_way_said_once(_without_what_is_known(tokenize(flat, piece.start, piece.end, facts, records)))))))
         under = lead if piece.item and lead is not None and piece.lead == lead[0] else None
         parser = Parser(tokens, printed=records.printed, home_known=records.home_known, pronoun_safe=pronoun_safe, memo_words=records.memo_words, inherited=under[1] if under else None, period=under[2] if under else None,
                         account_words=records.account_words)
@@ -3286,6 +3352,8 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
                     verdict = _Context(judge, around, block, partial(_judge_within, judge, own_judge, tokens, parser, piece)).settle(verdict, any(f.kind in ("DAY", "SPAN") for f in facts) or any(c.dated() for c in verdict.claims))
                     if verdict.status == "NEEDS_A_PERSON":
                         verdict = _from_before(judge, own_judge, tokens, parser, piece, around, block) or verdict
+                    if (of_the_cash := _of_the_cash_before(judge, verdict, around[-1])) is not None and of_the_cash is not (verdict.status == "MATCHES"):
+                        verdict = _open(verdict, "Whether this is true depends on whether only the cash is meant that the report has just spoken of. Check which is meant.")
                 elif _only_an_amount(judge, verdict):
                     verdict = _open(verdict, "The sentence does not say which transactions the amount is about.")
                 if verdict.status == "CONTRADICTS" and any(t.text in ("fees", "fee") for t in tokens) and not any(g.label.endswith("fee") for g in _groups_of(verdict.claims)) and "fee" not in {k for c in verdict.claims for x in _every_cond(c) if x.kind == "method" for k in x.value}:
@@ -3306,6 +3374,8 @@ def check_text(text: str, records: Records | None, *, by_figures_only: bool = Fa
                 said = replace(remembered[2], block=block)
         except Exception:  # one sentence that trips the checker must not cost the user the rest of the report
             verdict, said = _Verdict("NEEDS_A_PERSON", TRIPPED, (), (), (), ((piece.start, piece.end),)), _Said(0, False, None, block)
+        if not said.rows and any(f.kind in ("DAY", "SPAN") for f in reading.facts):
+            said = replace(said, another_day=True)
         near.append(said)
         if piece.item and piece.lead is not None:
             listed.setdefault(piece.lead, []).extend(verdict.rows)

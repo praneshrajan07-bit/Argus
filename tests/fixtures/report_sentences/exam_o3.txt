@@ -1,0 +1,45 @@
+T| Four incoming wires totaling $199,650.00 were credited to the account between October 4 and November 1, 2021.
+U| Bristol Fenn Holdings Ltd shares a mailing address with the customer.
+T| Bristol Fenn Holdings Ltd originated three of the four incoming wires, for a combined $161,750.00, and the remaining $37,900.00 came from Calder & Wisp Imports LLC on October 20.
+F| The second wire from Bristol Fenn Holdings Ltd, for $52,250.00, arrived on October 21, 2021.
+T| The day after the first wire of $48,500.00 arrived, $37,000.00 left the account by way of a $22,000.00 cashier's check and a $15,000.00 online transfer.
+F| Cashier's checks drawn on the account totaled $67,500.00.
+T| Nolan Quillfeather was the payee of two cashier's checks, issued on October 5 and October 13, 2021, worth $46,500.00 in all.
+U| Nolan Quillfeather, the payee of cashier's checks worth $46,500.00, is the brother-in-law of the company's president.
+F| On October 20, 2021, the customer wired $37,900.00 to Calder & Wisp Imports LLC.
+T| On October 13, 2021, the account was debited a total of $44,300.00 through a cashier's check and an outgoing wire.
+T| Meridew Auto Exports Inc received three wires in steadily declining amounts: $19,800.00, $14,600.00 and $11,750.00.
+F| The cashier's check issued to Nolan Quillfeather on October 13, 2021 was for $25,400.00.
+T| Cash of $9,500.00 was withdrawn at branch 014 on October 21, and a further $9,000.00 was withdrawn at branch 022 the next day.
+U| The customer split the October 21 and October 22 cash withdrawals so that neither would trigger a currency report.
+F| All three cash withdrawals took place at branch 014.
+T| The ledger balance peaked at $88,605.89 on November 1, 2021, once the $61,000.00 wire had posted.
+F| Meridew Auto Exports Inc received four wires from the account between October 13 and November 9, 2021.
+U| The $61,000.00 wire of November 1 was an advance payment for used vehicles that were never shipped.
+T| The largest cashier's check, for $30,000.00, was made payable to Odette Vargrave on November 2, 2021.
+F| On November 3, 2021, $18,000.00 was withdrawn from the account in cash.
+T| Within two days of the $61,000.00 wire, $48,000.00 had been moved out by cashier's check and online transfer.
+F| Following the online transfer of November 3, the ledger balance was $42,605.89.
+T| Payroll debits by Tandem Payserve rose from $6,214.77 each in October to $6,480.10 each in November.
+U| The teller at branch 014 reported that the customer asked how much cash could be taken out without paperwork before withdrawing the $9,500.00.
+T| Cash withdrawals over the period came to $23,300.00, and none of them was for more than $10,000.00.
+F| The $30,000.00 cashier's check issued on November 2 was made payable to Nolan Quillfeather.
+T| The customer moved $33,000.00 online to the account ending in 5519, and $2,500.00 came back from it on November 12.
+U| The account ending in 5519 belongs to a shell company controlled by the same signer.
+F| The four incoming wires ranged from $37,900.00 to $52,250.00.
+T| The ledger balance stood at $13,595.69 after the November 19 payroll debit, its lowest point on the export.
+F| The $14,600.00 wire to Meridew Auto Exports Inc was sent before the $9,000.00 cash withdrawal at branch 022.
+T| The only check deposited to the account was a mobile deposit of $3,180.25 on October 15, 2021.
+U| The relationship manager visited the business premises in October 2021 and found an empty warehouse.
+F| At no point between October 4 and November 19, 2021 did the ledger balance exceed $80,000.00.
+T| Total credits of $205,330.25 were nearly matched by total debits of $204,374.74.
+F| The three wires to Meridew Auto Exports Inc averaged $16,383.33.
+T| Incoming wires made up about 97 percent of all money credited to the account.
+U| Two earlier alerts on this account were closed without further action in the first half of 2021.
+F| The four payroll debits by Tandem Payserve came to $24,859.08.
+T| The four incoming wires averaged $49,912.50.
+U| The money wired by Calder & Wisp Imports LLC on October 20 originated from a loan obtained under a federal relief program.
+T| Each of the three wires from Bristol Fenn Holdings Ltd was followed the next day by the issuance of a cashier's check.
+F| More money left the account in wires to Meridew Auto Exports Inc than in cashier's checks.
+U| The payroll debits, which came to $25,389.74 over the period, covered wages for employees who do not exist.
+T| No outgoing wire was sent on the same day that an incoming wire was received.
