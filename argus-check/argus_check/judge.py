@@ -1794,12 +1794,14 @@ def _what_is_missing(table: Table, told: Sequence[Told]) -> tuple[str, tuple[Lef
 
     A sentence accounts for its rows only when it says which ones it means: chosen by a column, and of three kinds of
     that column at most, and not of all kinds there are. "There were 47 transactions" says how many there are, and
-    nothing about any of them. What is left is shown by kinds, and so are the columns of which the report never speaks.
+    nothing about any of them, unless the table has no kinds. What is left is shown by kinds, and so are the columns of which the report never speaks.
     """
     kinds = [_kinds_of(table, i) for i in range(len(table.columns))]
     many = [len(set(k.values())) for k in kinds]
     covered, spoken = set[int](), Counter[int]()
     for rows, about in told:
+        if max(many, default=0) < 2:  # nothing divides the rows, so to count them all is all there is to say
+            covered |= {r.number for r in rows}
         for i in about:
             few = len({kinds[i][r.number] for r in rows}) <= min(3, many[i] - 1) if kinds[i] else table.kinds[i] == "text" and 2 * len(rows) <= len(table.rows)
             if few:

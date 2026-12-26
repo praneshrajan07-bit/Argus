@@ -1125,6 +1125,7 @@ function nearMisses(w, word, rows) {
 function whatIsMissing(table, sets) {
   const kinds = table.columns.map((_, i) => kindsOf(table, i)), many = kinds.map((k) => new Set(k.values()).size);
   const covered = new Set(), spoken = many.map(() => 0), mentioned = new Set(sets.flatMap(([, about]) => [...about]));
+  if (Math.max(0, ...many) < 2) for (const [rows] of sets) for (const r of rows) covered.add(r.number); // nothing divides the rows, so to count them all is all there is to say
   for (const [rows, about] of sets) for (const i of about) {
     const few = kinds[i].size ? new Set(rows.map((r) => kinds[i].get(r.number))).size <= Math.min(3, many[i] - 1) : table.kinds[i] === "text" && 2 * rows.length <= table.rows.length;
     if (few) { for (const r of rows) covered.add(r.number); spoken[i] += rows.length; }

@@ -223,6 +223,12 @@ def test_one_sentence_about_everything_accounts_for_nothing() -> None:
         assert found.sentences[0].status == "PROVEN" and sum(len(g.rows) for g in found.left_out) == 47
 
 
+def test_a_table_without_kinds_is_accounted_for_by_its_total() -> None:
+    table = "Day,Visitors\n2025-05-01,120\n2025-05-02,95\n2025-05-03,240\n"
+    assert judge.check("There were 3 days totaling 455 visitors.", table, "Days: any row, amount in Visitors").left_out == ()
+    assert len(judge.check("The highest Visitors was 240.", table).left_out[0].rows) == 3
+
+
 def test_a_part_of_a_kind_does_not_account_for_the_rest() -> None:
     left = judge.check("Nine cash deposits were made at Station Plaza.", TABLE, WORDS).left_out
     assert ("CASH DEPOSIT", 11) in [(g.label, len(g.rows)) for g in left]
