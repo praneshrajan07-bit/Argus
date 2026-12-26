@@ -671,7 +671,7 @@ function withClause(word, clause, table) {
   if ((m = /^amount in (minus )?(.+)$/i.exec(clause))) {
     const [index, rest] = columnAtStart(m[2], table);
     if (rest || table.kinds[index] !== "number") throw new CannotRead(`"${clause}": the amount must be in a column of numbers.${whyNoNumbers(table, index)}`);
-    if (some(table.nouns[index], STATES)) throw new CannotRead(`"${clause}": ${table.columns[index]} says how things stood after a row, and not how much the row was.`);
+    if (some(table.nouns[index], STATES)) throw new CannotRead(`"${clause}": ${table.columns[index]} says how things stood. Over time it must not be added up, and no program can tell a statement from a list of accounts. "The highest ${table.columns[index]} was ..." needs no word.`);
     return { ...word, amount: index, sign: m[1] ? -1 : 1 };
   }
   if ((m = /^verbs? ((?:"[a-z]+"(?: or )?)+)$/.exec(low))) {
@@ -1305,6 +1305,7 @@ const picked = (w, s, pick) => {
   if (pick !== "first" && pick !== "last") {
     const keys = w.amounts(s, rows), column = s.word.amount;
     if ((pick === "longest" || pick === "shortest") && !some(w.table.nouns[column], LENGTHS)) throw new CannotShow(`"${pick === "longest" ? "Longest" : "Shortest"}" is for times and lengths, and the amount of "${s.word.name}" is ${w.table.columns[column]}.`);
+    if ((pick === "largest" || pick === "smallest") && column !== null && some(w.table.nouns[column], RATES)) throw new CannotShow(`${w.table.columns[column]} is no size. Write "The ${pick === "largest" ? "highest" : "lowest"} ${w.table.columns[column]} of ${s.word.name} was ...".`); // the largest student is not the one with 90 points
     if (!rows.length) return [];
     const edge = pick === "largest" || pick === "longest" ? most(keys) : least(keys), chosen = rows.filter((_, i) => keys[i].cmp(edge) === 0);
     ofWhat(w, s, pick, rows, chosen);

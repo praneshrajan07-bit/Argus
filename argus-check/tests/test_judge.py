@@ -276,6 +276,15 @@ def test_the_few_filled_cells_of_a_column_are_shown() -> None:
     assert "Fraud" in found.silent and ("Fraud", "yes", 2) in {(k.column, k.label, k.rows) for k in found.kinds}
 
 
+def test_a_group_that_hides_in_a_wider_one_is_named() -> None:
+    """The report tells of heart and skin, and of the feet only as "adult visits". But two kinds of fees may share a word."""
+    table = "Department,Wait\n" + "".join(f"{d},{n}\n" for d, n in [("Heart", 10), ("Heart", 20), ("Heart", 30), ("Skin", 5), ("Skin", 15), ("Children", 40), ("Children", 50), ("Feet", 25)])
+    words = 'Child visits: Department is "Children", amount in Wait\nAdult visits: Department is not "Children", amount in Wait\nHeart visits: Department is "Heart", amount in Wait\nSkin visits: Department is "Skin", amount in Wait'
+    report = "There were two child visits. There were six adult visits. The average heart visit was 20. The average skin visit was 10."
+    assert [k.label for k in judge.check(report, table, words).kinds if k.passed] == ["Feet"]
+    assert not [k for k in judge.check("There were two child visits. There were six adult visits.", table, words).kinds if k.passed]
+
+
 def test_what_may_be_there_twice_is_named() -> None:
     table = "Invoice No,Item,Sales\n1,Pen,10\n2,Cup,20\n3,Pen,30\n3,Pen,30\n4,Cup,40\n5,Cup,50\n5,Pen,60\n6,Pen,5\n7,Pen,5\n8,Pen,5\n9,Pen,5\n10,Pen,5\n"
     notes = judge.check("There were 12 rows.", table).notes

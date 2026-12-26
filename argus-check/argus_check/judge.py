@@ -719,7 +719,7 @@ def _with_clause(word: Word, clause: str, table: Table) -> Word:
         if rest or table.kinds[index] != "number":
             raise CannotRead(f'"{clause}": the amount must be in a column of numbers.{_why_no_numbers(table, index)}')
         if table.nouns[index] & _STATES:
-            raise CannotRead(f'"{clause}": {table.columns[index]} says how things stood after a row, and not how much the row was.')
+            raise CannotRead(f'"{clause}": {table.columns[index]} says how things stood. Over time it must not be added up, and no program can tell a statement from a list of accounts. "The highest {table.columns[index]} was ..." needs no word.')
         return replace(word, amount=index, sign=-1 if m[1] else 1)
     if m := re.fullmatch(r'verbs? ((?:"[a-z]+"(?: or )?)+)', low):
         verbs = set(_QUOTED.findall(m[1]))
@@ -1820,6 +1820,8 @@ def _picked(w: World, s: Set, pick: str) -> list[Row]:
         keys: list[Any] = list(w.amounts(s, rows))
         if pick in ("longest", "shortest") and s.word.amount is not None and not w.table.nouns[s.word.amount] & _LENGTHS:
             raise CannotShow(f'"{pick.capitalize()}" is for times and lengths, and the amount of "{s.word.name}" is {w.table.columns[s.word.amount]}.')
+        if pick in ("largest", "smallest") and s.word.amount is not None and w.table.nouns[s.word.amount] & _RATES:  # the largest student is not the one with 90 points
+            raise CannotShow(f'{w.table.columns[s.word.amount]} is no size. Write "The {"highest" if pick == "largest" else "lowest"} {w.table.columns[s.word.amount]} of {s.word.name} was ...".')
     else:
         w.dated(s, order=True)
         keys = [w.day_of(r) for r in rows]
