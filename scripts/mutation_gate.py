@@ -4467,9 +4467,9 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
     ComplianceMutant(
         mutant_id="M465",
         module="argus_verify.report_check",
-        description="Take the two for the three just named",
-        target='            if rows and counted_before and group_count is not None and rows.bit_count() != group_count:',
-        replacement='            if False:',
+        description="Leave the three wires just named to a person",
+        target="settle(verdict, True, counted_before=True)",
+        replacement="settle(verdict, True, counted_before=False)",
         fast_tests=("tests/test_report_context.py::test_the_three_are_the_three_just_named",),
     ),
     ComplianceMutant(

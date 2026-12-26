@@ -379,3 +379,34 @@ def test_the_bank_of_a_transfer_is_not_the_apps_own_balance() -> None:
 def test_nobody_is_a_source_of_outgoing_funds() -> None:
     assert check_text("Castlebray Holdings Ltd was the largest source of incoming funds.", BANK).verdict == "MATCHES"
     assert check_text("Castlebray Holdings Ltd was the largest source of outgoing funds.", BANK).verdict == "NEEDS_A_PERSON"
+
+
+@pytest.mark.parametrize(("follows", "status"), [
+    ("The larger one was for $9,200.", "MATCHES"), ("The larger one was for $8,900.", "CONTRADICTS"), ("The smaller, for $8,900, was made on February 1, 2024.", "MATCHES"), ("The later one was for $9,200.", "MATCHES"),
+    ("The later one was for $8,900.", "CONTRADICTS"),
+])
+def test_the_larger_and_the_later_of_two(follows: str, status: str) -> None:
+    assert last(f"{TWO} {follows}").status == status
+
+
+def test_some_of_them_went_here_and_one_there() -> None:
+    before = "Three wires went out in January 2024."
+    for says, status in (("Two went to Vespera Motors and one to Dellwood Imports Inc.", "MATCHES"), ("One went to Vespera Motors.", "NEEDS_A_PERSON"), ("Two went to Dellwood Imports Inc and one to Vespera Motors.", "CONTRADICTS")):
+        assert check_text(f"{before} {says}", BANK).statements[-1].status in (status, "NEEDS_A_PERSON"), says
+
+
+def test_a_street_ends_a_sentence() -> None:
+    assert len(check_text("He withdrew $400 at Linden Ave. The customer made three withdrawals.", RECORDS).statements) == 2
+    assert len(check_text("The branch at 12 Linden Ave. in Elmhurst was used.", RECORDS).statements) == 1
+
+
+def test_the_review_period_as_a_whole() -> None:
+    for lead in ("Over the review period as a whole,", "For the entire review period,", "Over the full review period,"):
+        assert last(f"{lead} there were 28 cash deposits.").status == "MATCHES"
+        assert last(f"{lead} there were 27 cash deposits.").status == "CONTRADICTS"
+
+
+def test_a_cash_deposit_from_the_customer_came_in() -> None:
+    assert last("The Downtown branch took in 28 cash deposits from the customer.").status == "CONTRADICTS"
+    assert last("The bank took in 28 cash deposits from the customer.").status != "CONTRADICTS"
+    assert last("There were 28 cash deposits from the customer.").status == "MATCHES"

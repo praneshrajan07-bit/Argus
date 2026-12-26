@@ -74,7 +74,7 @@ _ABBREVIATIONS = frozenset(
     "mr mrs ms dr prof no nos inc ltd corp co llc st jr sr vs etc approx acct ave blvd rd dept est fig sec "
     "jan feb mar apr jun jul aug sep sept oct nov dec a.m p.m u.s u.k e.g i.e n.a d.b.a dba esq ref".split()
 )
-_CAN_END = frozenset("inc ltd corp co llc st jr sr etc a.m p.m u.s u.k n.a esq".split())
+_CAN_END = frozenset("inc ltd corp co llc st ave blvd rd jr sr etc a.m p.m u.s u.k n.a esq".split())
 _STARTERS = frozenset(
     "the on in at he she it they this these those between from all after before during when while there our we his her "
     "its their a an no as each both following additionally furthermore subsequently however bank funds account customer "

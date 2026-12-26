@@ -2741,7 +2741,6 @@ class _Context:
         nearest, sure, wider = everything, True, [everything]
         left_out = 0  # rows of the same kind that the sentence before was not about
         found = False
-        group_count = next((g.number for g in groups if g.number is not None and g.quant in ("the", "those") and not g.pick), None)
         if counted_before and len(pointing) != 1:
             return first
         for fits, several in pointing:
@@ -2752,8 +2751,6 @@ class _Context:
                     rows, still, unions = 0, True, []  # "The cash deposits ..." opens a paragraph: they may well be all there are
                 certain = certain and still
             sure = sure and certain
-            if rows and counted_before and group_count is not None and rows.bit_count() != group_count:
-                return first  # three were spoken of, and this says "the two"
             if rows:
                 found = True
                 nearest &= ~fits | rows
@@ -2949,6 +2946,7 @@ _DOES = frozenset(
     "arrived cleared originated each all both together combined collectively is are".split()
 )
 _WHICH_OF_THEM = frozenset("first second third fourth fifth sixth last latest earliest largest biggest highest smallest lowest final larger smaller earlier later".split())
+_OF_TWO = {"larger": "largest", "bigger": "largest", "smaller": "smallest", "later": "last", "earlier": "first"}
 _BEFORE_WHAT_IT_DID = frozenset("for on at in went followed posted occurred came took arrived of being from to by dated made sent received , .".split()) | _DOES
 
 
@@ -2982,6 +2980,13 @@ def _spelled_out(tokens: Sequence[Token], label: str) -> list[Token] | None:
         elif word == "each" and i == 0 and follows in _DOES:
             out.append(token)
             put(one, token.end)
+        elif word in _OF_TWO and text(i - 1) == "the" and (follows in _BEFORE_WHAT_IT_DID - {"of"} or follows == "one"):  # "the larger one, for $6,200, was made at Westbrook"
+            out.append(replace(token, text=_OF_TWO[word]))
+            put(one, token.end)
+            i += follows == "one"
+        elif token.kind == "Q" and i == 0 and follows in _DOES and word != "one":  # "Two went to Kestrel Bay and one to Bastian Orlovane"
+            out.append(token)
+            put(many, token.end)
         elif word in _WHICH_OF_THEM and text(i - 1) == "the" and follows in _BEFORE_WHAT_IT_DID and not (follows == "of" and text(i + 2) not in ("$",) and tokens[min(i + 2, len(tokens) - 1)].kind != "M"):
             out.append(token)
             put(one, token.end)
