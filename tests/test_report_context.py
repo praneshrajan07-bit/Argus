@@ -495,3 +495,22 @@ def test_the_reason_says_what_is_off_and_not_something_else_that_is_true() -> No
     ):
         judged = check_text(says, STONE).statements[0]
         assert judged.status == "CONTRADICTS" and reason in judged.reason, judged.reason
+
+
+def test_a_check_drawn_by_somebody_came_from_them() -> None:
+    drawn = Records(read_records(Path("tests/fixtures/report_paragraphs/exam_s3.csv").read_bytes()).ledger)
+    before = "Only one check was deposited into the account, for $5,200.00 on February 8, 2022."
+    assert check_text(f"{before} It was drawn by Orla Pemberwick.", drawn).statements[-1].status != "CONTRADICTS"
+    assert check_text("The check of $5,200.00 was drawn by Orla Pemberwick.", drawn).statements[0].status == "MATCHES"
+    assert check_text("The check of $5,200.00 was drawn by Kestrel Bay Holdings LLC.", drawn).statements[0].status == "CONTRADICTS"
+
+
+def test_the_same_name_again_begins_a_new_sentence() -> None:
+    assert len(check_text("$26,800.00 was wired to Ostravia Metals Ltd. Ostravia Metals Ltd is believed to be a shell company.", None).statements) == 2
+    assert len(check_text("$26,800.00 was wired to Ostravia Metals Ltd. Hamburg in May 2023.", None).statements) == 1
+
+
+def test_payments_that_brought_in_a_sum() -> None:
+    app = Records(read_records(Path("tests/fixtures/report_sentences/exam_n5.csv").read_bytes()).ledger)
+    for says, status in (("Four payments came in during July 2023, bringing in $2,285.00.", "MATCHES"), ("Four payments came in during July 2023, bringing in $2,385.00.", "CONTRADICTS"), ("Three payments came in during July 2023, bringing in $2,285.00.", "CONTRADICTS")):
+        assert check_text(says, app).statements[0].status == status

@@ -277,7 +277,8 @@ def check_request(given: Mapping[str, Any]) -> dict[str, Any]:
             roles={str(k): str(v) for k, v in columns.items()},
         )
     except StatementQuestion as question:
-        return {"checked": False, "question": question.question, "answers": [{"means": means, "send": _as_argument(question.option, value, columns)} for means, value in question.choices.items()]}
+        answers = [{"means": means, "send": _as_argument(question.option, value, columns)} for means, value in question.choices.items()]
+        return {"checked": False, "question": question.question, "answers": answers, **({"otherwise": question.otherwise} if question.otherwise else {})}
     return {"checked": True, **check.to_dict()}
 
 

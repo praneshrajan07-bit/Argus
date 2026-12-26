@@ -7,6 +7,8 @@ import pytest
 
 from argus_verify.adapters.statement import StatementError, StatementQuestion, looks_like_statement, read_statement
 from argus_verify.report_check import check_report, check_text
+from argus_verify.report_command import _how_to_answer
+from argus_verify.report_files import check_request
 from argus_verify.report_records import Records
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -224,3 +226,40 @@ def test_headers() -> None:
     assert looks_like_statement(["TransDate", "Amt"])
     assert looks_like_statement(["Sent (ET)", "Amount USD"])
     assert not looks_like_statement(["Name", "Amount"])
+
+
+SIGNED_BY_LETTER = """POST_DT,TRN_DESC,{heading},TRN_AMT
+2019-08-05,COUNTER DEPOSIT,{c},500.00
+2019-08-12,WIRE IN DOM ORIG: FERNWICK HOME GOODS INC,{c},48750.00
+2019-08-13,WIRE OUT INTL BENE: LUSTRELL FABRICS LTD,{d},45000.00
+"""
+
+
+@pytest.mark.parametrize("heading", ["DC_IND", "D/C", "CR/DR FLAG", "WAY", "TRN_TYP"])
+@pytest.mark.parametrize(("c", "d"), [("C", "D"), ("CR", "DR"), ("IN", "OUT"), ("Credit", "Debit")])
+def test_a_column_of_two_letters_says_which_way_the_money_went(heading: str, c: str, d: str) -> None:
+    """At one time "DC_IND" was unknown, and the question asked instead had no right answer."""
+    ledger = read_statement(SIGNED_BY_LETTER.format(heading=heading, c=c, d=d)).ledger
+    assert [row.inflow for row in sorted(Records(ledger).rows, key=lambda r: r.day)] == [True, True, False]
+
+
+def test_the_question_says_what_to_do_when_no_answer_is_right() -> None:
+    text = "Date,Details,Amount\n2019-08-05,FERNWICK,500.00\n2019-08-12,LUSTRELL,700.00\n"
+    with pytest.raises(StatementQuestion) as asked:
+        read_statement(text)
+    assert "neither answer is right" in asked.value.otherwise
+    assert "neither answer is right" in _how_to_answer(asked.value)
+    assert "neither answer is right" in check_request({"report": "The customer received $500.", "records": text})["otherwise"]
+
+
+def test_an_apps_own_export_belongs_to_the_name_on_every_payment() -> None:
+    """The app names nobody when its owner moves money to a bank. The sign says which way it went."""
+    head = "Datetime,Type,Note,From,To,Amount (total),Destination\n"
+    rows = ["2023-06-01T09:00:00,Payment,rent,Imelda Varro,Corwin Thale,+ $85.00,", "2023-06-02T09:00:00,Payment,thx,Tobin Askew,Corwin Thale,+ $90.00,", "2023-06-03T09:00:00,Payment,merch,Corwin Thale,Lucan Threlkeld,- $20.00,",
+            "2023-06-04T09:00:00,Instant Transfer,,,,- $100.00,Quillmere Bank Debit *4471"]
+    records = Records(read_statement(head + "\n".join(rows) + "\n").ledger)
+    assert [r.inflow for r in sorted(records.rows, key=lambda r: r.day)] == [True, True, False, False]
+    # With two people on their own payments nobody can say whose transfer it was.
+    other = [*rows, "2023-06-05T09:00:00,Payment,gift,Imelda Varro,Tobin Askew,+ $5.00,"]
+    mixed = Records(read_statement(head + "\n".join(other) + "\n").ledger)
+    assert next(r for r in mixed.rows if r.amount == 100).inflow is None

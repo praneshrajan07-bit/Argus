@@ -38,13 +38,14 @@ class StatementError(LedgerError):
 
 
 class StatementQuestion(StatementError):
-    """The file can be read in more than one way. `choices` maps an answer to the option that settles it."""
+    """The file can be read in more than one way. `choices` maps an answer to the option that settles it, and `otherwise` says what to do when none is right."""
 
-    def __init__(self, question: str, option: str, choices: Mapping[str, str]) -> None:
+    def __init__(self, question: str, option: str, choices: Mapping[str, str], otherwise: str = "") -> None:
         super().__init__(question)
         self.question = question
         self.option = option
         self.choices = dict(choices)
+        self.otherwise = otherwise
 
 
 @dataclass(frozen=True)
@@ -71,7 +72,7 @@ _HEADER_WORDS: tuple[tuple[Role, str], ...] = (
     ("status", r"(?:transaction |payment )?(?:status|state)"),
     ("branch", r"branch(?: (?:name|location|channel|or channel|atm))?|channel branch|location|office"),
     ("side", r"funding source(?: destination)?|(?:bank|destination|external) account"),
-    ("sign", r"(?:debit credit|credit debit|dr cr|cr dr|d c|c d)(?: (?:indicator|flag|code))?|direction|indicator|sign"),
+    ("sign", r"(?:debit credit|credit debit|dr cr|cr dr|db cr|cr db|drcr|crdr|d c|c d|dc|cd|code)(?: (?:indicator|ind|flag|code|type))|debit credit|credit debit|dr cr|cr dr|db cr|cr db|drcr|crdr|d c|c d|direction|indicator|sign"),
     ("kind", r"(?:transaction |txn |payment |transfer )?(?:type|method|rail|mode|activity|category)|channel"),
     ("balance", r"(?:running |closing |ledger |available |account |ending )?balance(?: usd)?"),
     ("currency", r"currency(?: code)?|ccy"),
@@ -139,8 +140,8 @@ _NOT_DONE = re.compile(r"\b(?:fail\w*|cancel\w*|declin\w*|pending|reject\w*|void
 _KIND_COLUMNS: tuple[Role, ...] = ("type", "kind")
 _SIDES: tuple[Role, ...] = ("from", "to")
 _CLOCK_COLUMNS: tuple[Role, ...] = ("time", "date")
-_OUT_WORDS = re.compile(r"^(?:d|dr|debit|withdrawal|out|outgoing|outbound|sent|payment|-)$", re.IGNORECASE)
-_IN_WORDS = re.compile(r"^(?:c|cr|credit|deposit|in|incoming|inbound|received|\+)$", re.IGNORECASE)
+_OUT_WORDS = re.compile(r"^(?:d|dr|db|dbit|debit|withdrawal|out|outgoing|outbound|sent|payment|-)$", re.IGNORECASE)
+_IN_WORDS = re.compile(r"^(?:c|cr|crdt|credit|deposit|in|incoming|inbound|received|\+)$", re.IGNORECASE)
 
 
 def _clean_header(text: str) -> str:
@@ -218,6 +219,33 @@ def _column_of_methods(headers: Sequence[str], dated: Sequence[tuple[int, list[s
     told = {h.strip().lower() for h in roles}
     best = max((i for i, h in enumerate(headers) if i not in columns.values() and h.strip().lower() not in told and not looks_like_date_or_id(h)), key=telling, default=None)
     return best if best is not None and telling(best) >= 0.8 and telling(best) > known else None
+
+
+def _whose_app(pairs: Sequence[tuple[str, str, bool | None]]) -> str:
+    """The one name on every payment of an app's own export. It leaves both names out when its owner moves money to a bank."""
+    named = [(a, b, out) for a, b, out in pairs if a or b]
+    if len(named) < 3 or len(named) == len(pairs):
+        return ""
+    everywhere = set.intersection(*({a, b} - {""} for a, b, _ in named))
+    if len(everywhere) != 1:
+        return ""
+    owner = next(iter(everywhere))
+    return owner if all(a != b and out is (a == owner) for a, b, out in named) else ""
+
+
+def _column_of_signs(headers: Sequence[str], dated: Sequence[tuple[int, list[str]]], columns: Mapping[Role, int], roles: Mapping[str, str]) -> int | None:
+    """A column that says C or D, IN or OUT on every line, whatever its heading is."""
+    if {"sign", "in", "out"} & set(columns) or {"from", "to"} <= set(columns) or not {"amount"} <= set(columns):
+        return None
+    told = {h.strip().lower() for h in roles}
+    for index, heading in enumerate(headers):
+        said = [row[index].strip() if index < len(row) else "" for _, row in dated]
+        if index == columns["amount"] or heading.strip().lower() in told or not all(said):
+            continue
+        ways = [bool(_IN_WORDS.match(v)) - bool(_OUT_WORDS.match(v)) for v in said]
+        if 0 not in ways and len(set(ways)) == 2:
+            return index
+    return None
 
 
 def looks_like_statement(headers: Sequence[str], roles: Mapping[str, str] | None = None) -> bool:
@@ -468,6 +496,8 @@ def read_statement(
         columns = {role: index for role, index in columns.items() if index != whose[0]}
     if (methods := _column_of_methods(headers, dated, columns, roles or {})) is not None:
         columns["kind"] = methods
+    if (signs_at := _column_of_signs(headers, dated, columns, roles or {})) is not None:
+        columns = {**{role: index for role, index in columns.items() if index != signs_at}, "sign": signs_at}
     _ask_about_money_nobody_read(headers, dated, columns, roles or {})
 
     two_columns = "out" in columns or "in" in columns
@@ -482,6 +512,7 @@ def read_statement(
                 raise StatementQuestion(
                     "Every amount in this file is positive. Are these amounts money coming into the account, or going out?", "positive_is",
                     {"Coming in": "in", "Going out": "out"},
+                    "If the file holds both, neither answer is right. Export it again with a column for money in and one for money out, or with a minus sign before money that went out.",
                 )
 
     # A list of wires need not say "wire" on every line: its headings do.
@@ -490,6 +521,9 @@ def read_statement(
     detail = next((i for i, h in enumerate(headers) if i not in columns.values() and "description" in columns and _DETAIL_HEADER.fullmatch(_clean_header(h))), None)
     if detail is not None:
         used_columns.add(detail)
+    app_owner = ""
+    if has_parties and signed:
+        app_owner = _whose_app([(cell(row, "from"), cell(row, "to"), None if (v := _parse_amount(cell(row, "amount"), "Amount")) is None else v < 0) for _, row in dated if not _NOT_DONE.search(cell(row, "status"))])
     entities: dict[str, dict[str, Any]] = {}
     accounts: dict[str, dict[str, Any]] = {ACCOUNT_ID: {"id": ACCOUNT_ID, "account_type": "CHECKING", "currency": currency}}
     relationships: dict[str, dict[str, Any]] = {}
@@ -511,7 +545,7 @@ def read_statement(
 
     for number, row in lines:
         where = f"Row {number}"
-        description, other_side = cell(row, "description"), "" if has_parties else cell(row, "to") or cell(row, "from")
+        description, other_side = cell(row, "description"), "" if has_parties else re.sub(r"^(?:drawn (?:by|on)|payable to)\s+", "", cell(row, "to") or cell(row, "from"), flags=re.IGNORECASE)
         if other_side:  # one account, with the other side in a column of its own
             description = f"{description} - {other_side}" if description else other_side
         beside = row[detail].strip() if detail is not None and detail < len(row) else ""
@@ -592,8 +626,11 @@ def read_statement(
             other = next((text for text in (cell(row, "side"), "Unknown") if text and not _OF_THE_APP.search(text)), "Unknown")
             # An app leaves "To" empty for a transfer to a bank and names the bank under "Destination". "Pocketline balance" is the app's own.
             bank = next((row[i].strip() for i, h in enumerate(headers) if i < len(row) and i != columns.get("to") and _clean_header(h) == "destination" and row[i].strip() and not _OF_THE_APP.search(row[i])), "")
-            record |= {"event_type": "TRANSFER", "source_account_id": party(cell(row, "from") or other, cell(row, "country_from")),
-                       "target_account_id": party(cell(row, "to") or bank or other, cell(row, "country_to"))}
+            source, target = cell(row, "from"), cell(row, "to")
+            if app_owner and not source and not target:
+                source, target = ("", app_owner) if inflow else (app_owner, "")
+            record |= {"event_type": "TRANSFER", "source_account_id": party(source or (bank if target else "") or other, cell(row, "country_from")),
+                       "target_account_id": party(target or bank or other, cell(row, "country_to"))}
         elif method in ("Cash", "ATM"):
             record |= {"event_type": "CASH_DEPOSIT", "target_account_id": ACCOUNT_ID} if inflow else {"event_type": "CASH_WITHDRAWAL", "source_account_id": ACCOUNT_ID}
         else:

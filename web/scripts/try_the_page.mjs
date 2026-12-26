@@ -34,7 +34,7 @@ async function browser({ width = 1280, height = 900 } = {}) {
   const saved = mkdtempSync(join(tmpdir(), "argus-saved-"));
   const child = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", ...(process.env.CI ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore" });
   const portFile = join(profile, "DevToolsActivePort");
-  for (let i = 0; i < 200 && !existsSync(portFile); i++) await wait(50);
+  for (let i = 0; i < 1200 && !existsSync(portFile); i++) await wait(50); // Chrome's very first start on a fresh machine can take half a minute
   await wait(100);
   const [port, path] = readFileSync(portFile, "utf8").split("\n");
   const socket = new WebSocket(`ws://127.0.0.1:${port}${path}`);

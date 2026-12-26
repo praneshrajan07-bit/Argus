@@ -71,7 +71,7 @@ export type Told = Record<string, unknown>;
 
 export type Answer =
   | { ok: false; problem: string; why?: string }
-  | { ok: true; check?: Check | null; changes?: Change[]; text?: string; notes?: string[]; records?: Records; question?: string; answers?: { means: string; told: Told }[]; sealed?: string; sheet?: string; code?: string; review?: SealedReview; xml?: string; ready?: boolean; missing?: string[] };
+  | { ok: true; check?: Check | null; changes?: Change[]; text?: string; notes?: string[]; records?: Records; question?: string; otherwise?: string; answers?: { means: string; told: Told }[]; sealed?: string; sheet?: string; code?: string; review?: SealedReview; xml?: string; ready?: boolean; missing?: string[] };
 
 export interface SealedReview {
   sealed_at: string;

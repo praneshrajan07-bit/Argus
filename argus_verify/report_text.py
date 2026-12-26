@@ -209,6 +209,8 @@ def _ends_sentence(flat: str, dot: int, after: int, block_start: int) -> bool:
     if word in _ABBREVIATIONS or (len(word) == 1 and word.isalpha()):
         if word in _CAN_END and next_word.isdigit():  # "... to Orchid Bay Trading Co. 2 cash deposits were made ..."
             return _COUNTS_RE.match(flat, after) is not None
+        if word in _CAN_END and next_word[:1].isupper() and len(next_word) > 2 and re.search(rf"\b{next_word}\b", flat[max(block_start, dot - 60) : dot]):
+            return True  # "... was wired to Ostravia Metals Ltd. Ostravia Metals Ltd is ...": the same name again begins a sentence
         if word in _CAN_END and following is not None and "\n" in following.group(0) and next_word[:1].isupper():
             return True  # "... to Pellworth Homes Inc." ends a line, and "Stellan Payroll Services was paid ..." begins the next
         return word in _CAN_END and next_word[:1].isupper() and next_word.lower() in _STARTERS | _SETS

@@ -23,6 +23,7 @@ interface OpenRecords {
 
 interface Question {
   text: string;
+  otherwise: string;
   answers: { means: string; told: Told }[];
   name: string;
   file: string;
@@ -184,7 +185,7 @@ export function CheckPage() {
     const answer = await engine.current?.ask({ do: "open_records", file, told });
     if (!answer) return;
     if (!answer.ok) setTrouble(`${name}: ${answer.problem}`);
-    else if (answer.question) setQuestion({ text: answer.question, answers: answer.answers ?? [], name, file });
+    else if (answer.question) setQuestion({ text: answer.question, otherwise: answer.otherwise ?? "", answers: answer.answers ?? [], name, file });
     else if (answer.records) {
       const key = `opened ${++counted.current}`;
       held.current = key;
@@ -401,7 +402,7 @@ export function CheckPage() {
       {question && (
         <section className="question" aria-label="A question about your file">
           <p>
-            <b>{question.name}</b> can be read in two ways. {question.text}
+            <b>{question.name}</b> can be read in two ways. {question.text} {question.otherwise}
           </p>
           {question.answers.map((a) => (
             <button key={a.means} type="button" onClick={() => void openRecords(question.name, question.file, a.told)}>

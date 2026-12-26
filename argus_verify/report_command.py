@@ -159,6 +159,8 @@ def _ask(question: StatementQuestion, ask: Callable[[str], str], out: TextIO) ->
     print(f"One question first. {question.question}", file=out)
     for number, (answer, _) in enumerate(choices, 1):
         print(f"  {number}. {answer}", file=out)
+    if question.otherwise:
+        print(question.otherwise, file=out)
     for _ in range(3):
         try:
             said = ask(f"Type a number from 1 to {len(choices)}: ").strip()
@@ -173,7 +175,7 @@ def _how_to_answer(question: StatementQuestion) -> str:
     options = {_as_option(question, value): answer for answer, value in question.choices.items()}
     width = max(map(len, options))
     lines = [f"One question first. {question.question}", "Add one of these to the command:"]
-    return "\n".join([*lines, *(f"  {option:<{width}}   {answer}" for option, answer in options.items())])
+    return "\n".join([*lines, *(f"  {option:<{width}}   {answer}" for option, answer in options.items()), *filter(None, [question.otherwise])])
 
 
 # ── The command ──────────────────────────────────────────────────────────────────────────────────

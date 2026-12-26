@@ -91,7 +91,7 @@ class ReportSession:
                 currency=str(told.get("currency") or "USD").upper(), roles={str(k): str(v) for k, v in columns.items()},
             )
         except StatementQuestion as question:
-            return {"question": question.question, "answers": [{"means": means, "told": {**told, **_answer_of(question.option, value, columns)}} for means, value in question.choices.items()]}
+            return {"question": question.question, "otherwise": question.otherwise, "answers": [{"means": means, "told": {**told, **_answer_of(question.option, value, columns)}} for means, value in question.choices.items()]}
         self._records, self._ledger, self._sha256 = Records(read.ledger, holder=told.get("holder") or None), read.ledger, sha256_hex(raw)
         self._notes = read.notes
         return {"records": self._shown(self._records), "notes": list(read.notes)}
