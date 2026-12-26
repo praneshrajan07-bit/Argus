@@ -47,9 +47,9 @@ def make_server(folder: Path, port: int, slow: int = 0, flaky: bool = False) -> 
                 self.send_header(name, value)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            if flaky and path.startswith("/engine/") and path.endswith((".gz", ".whl", ".zip")) and path not in asked:
+            if flaky and path.startswith("/engine/") and path.endswith((".gz", ".whl", ".zip", "/files.json")) and path not in asked:
                 asked.add(path)
-                if len(asked) % 2:
+                if len(asked) % 2 or path.endswith("/files.json"):
                     self.wfile.write(body[: len(body) // 2])
                     self.close_connection = True
                     return

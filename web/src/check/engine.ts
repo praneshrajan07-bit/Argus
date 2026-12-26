@@ -54,6 +54,7 @@ export interface RecordRow {
   in: string | null;
   out: string | null;
   between: string | null;
+  place?: string | null;
   currency: string;
   balance: string | null;
 }

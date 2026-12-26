@@ -109,7 +109,10 @@ export function Sign(props: {
         wrong > 0 ? `${wrong} wrong ${wrong === 1 ? "statement has" : "statements have"} to be corrected, or somebody has to stand by ${wrong === 1 ? "it" : "them"} with a name and evidence` : "",
         others > 0 ? `${others} ${others === 1 ? "statement still needs" : "statements still need"} a name and where the evidence is` : "",
       ].filter(Boolean);
-      return setTrouble(`${said.join(". ")}.`);
+      const first = missing[0];
+      const given = first ? (signing.settled[first.text]?.evidence ?? "").trim() : "";
+      const which = first ? ` ${missing.length === 1 ? "It is" : "The first is"} “${first.text.length > 70 ? `${first.text.slice(0, 70).trimEnd()}...` : first.text}”${given && !isAPlace(given) ? `, where “${given}” does not say where to look` : ""}.` : "";
+      return setTrouble(`${said.join(". ")}.${which}`);
     }
     if (signing.name.trim().length < 3) return setTrouble("Type your name.");
     const settled = Object.fromEntries(open.map((s) => [s.number, { by: signing.settled[s.text]?.by || signing.name, evidence: signing.settled[s.text]?.evidence ?? "" }]));
@@ -237,6 +240,12 @@ export function Sign(props: {
           {wantsFiling && (
             <form
               className="filing"
+              ref={(form) => {
+                if (form && !form.dataset.seen) {
+                  form.dataset.seen = "yes";
+                  form.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+                }
+              }}
               onSubmit={(event) => {
                 event.preventDefault();
                 void makeFiling();

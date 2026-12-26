@@ -402,6 +402,11 @@ const parts = {
     await b.click("No");
     await wait(100);
     must("a no is remembered", !/Is Doe's Auto Sales the customer/.test(await b.run("return document.querySelector('.question')?.innerText ?? ''")));
+    must("after a no the right name can be typed", await b.run("return !!document.querySelector('.question input[name=holder]')"));
+    await b.run("const field = document.querySelector('.question input[name=holder]'); field.value = 'Doe Auto'; field.form.requestSubmit()");
+    await b.until("the name", "/account of Doe Auto, as you said/.test(document.querySelector('.records h2').innerText)");
+    await b.click("Change this");
+    await b.until("the question again", "!!document.querySelector('.question input[name=holder]') && !/as you said/.test(document.querySelector('.records h2').innerText)");
     await b.give(1, unclear);
     await b.until("the question", "document.querySelector('.question')?.innerText.includes('mean June 3')");
     await b.click("June 3 (month first)");

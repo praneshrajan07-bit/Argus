@@ -58,7 +58,7 @@ Six times, AI helpers who had never seen this project wrote new accounts with la
 
 So today it leaves about four true sentences in ten for you to compare, and about one in 60 was marked wrong. (The round before: 79 confirmed and 3 marked wrong.) Sentences that depend on the one before them ("These deposits totaled ...") are harder: in the latest round of whole paragraphs it confirmed 54 of 90 true ones, marked none of them wrong, and confirmed none of the 78 others.
 
-The exams do not find everything. At the version before, a test user (an AI helper, not a person) wrote cunning sentences about their own statement and got **seven false ones marked as agreeing**: "The customer sent only one wire", after a sentence about one day, was checked against that day alone. The cause is fixed and the seven are tests now. So read what is green too, above all where it says "only", "all" or "in total". All rounds: [tests/fixtures/README.md](tests/fixtures/README.md#practice-and-exams).
+The exams do not find everything. At the version before, a test user (an AI helper, not a person) wrote cunning sentences about their own statement and got **seven false ones marked as agreeing**: "The customer sent only one wire", after a sentence about one day, was checked against that day alone. The cause is fixed and the seven are tests now. Another one, two versions later, got **three false percentages marked as agreeing** (37.7 percent where it was 38.1) and four true sums marked wrong. Those are fixed and tests too. So read what is green too, above all where it says "only", "all", "percent" or "in total". All rounds: [tests/fixtures/README.md](tests/fixtures/README.md#practice-and-exams).
 
 ## What it does not do
 

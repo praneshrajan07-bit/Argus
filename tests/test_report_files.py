@@ -416,6 +416,17 @@ def test_help_begins_with_the_job(capsys: pytest.CaptureFixture[str]) -> None:
     assert "check a suspicious activity report against the bank's records" in first and "argus verify report.docx --ledger statement.csv" in first
 
 
+def test_a_newcomers_word_and_excel_files() -> None:
+    """Invented by another test user, as a bank would export them: names above the table and a balance below it. Their four mistakes are wrong, and nothing else."""
+    own = Path("tests/fixtures/newcomer_excel")
+    check = check_report(own / "report.docx", own / "statement.xlsx")
+    wrong = {s.number: s.reason for s in check.statements if s.status == "CONTRADICTS"}
+    assert sorted(wrong) == [5, 11, 13, 14]
+    for number, says in ((5, "$75,500.00"), (11, "4 wires to Oskarsen Trading"), (13, "Calder Brook Holdings"), (14, "March 26, 2025")):
+        assert says in wrong[number], wrong[number]
+    assert check.statements[0].status == "NO_CLAIM" and check.unknown_names == ()  # its title, and nobody else's account
+
+
 def test_a_newcomers_own_report() -> None:
     """Invented by a test user with four planted mistakes: a total, a date, a sender and a count. Those four are wrong, and nothing else."""
     own = Path("tests/fixtures/newcomer_own")

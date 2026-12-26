@@ -108,7 +108,7 @@ class ReportSession:
             {
                 "id": r.record_id, "row": r.row_number, "date": r.day.isoformat(), "text": r.memo or " to ".join(filter(None, (_name(records, r.source), _name(records, r.target)))),
                 "in": str(r.amount) if r.inflow is True else None, "out": str(r.amount) if r.inflow is False else None, "between": str(r.amount) if r.inflow is None else None,
-                "currency": r.currency, "balance": None if r.balance is None else str(r.balance),
+                "place": records.branches.get(r.record_id), "currency": r.currency, "balance": None if r.balance is None else str(r.balance),
             }
             for r in shown.rows[:_MAX_ROWS_SHOWN]
         ]

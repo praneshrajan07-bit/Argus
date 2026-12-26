@@ -12,6 +12,7 @@ function money(value: string | null, currency: string): string {
 export function RecordsTable({ records, lit }: { records: Records; lit: string[] }) {
   const box = useRef<HTMLDivElement>(null);
   const balances = records.rows.some((r) => r.balance !== null);
+  const branches = records.rows.some((r) => r.place);
   const first = lit[0];
   useEffect(() => {
     const row = first ? box.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(first)}"]`) : null;
@@ -25,6 +26,7 @@ export function RecordsTable({ records, lit }: { records: Records; lit: string[]
             <th scope="col">Row</th>
             <th scope="col">Date</th>
             <th scope="col">Description</th>
+            {branches && <th scope="col">Branch</th>}
             <th scope="col" className="figure">Out</th>
             <th scope="col" className="figure">In</th>
             {balances && <th scope="col" className="figure">Balance</th>}
@@ -36,6 +38,7 @@ export function RecordsTable({ records, lit }: { records: Records; lit: string[]
               <td>{r.row}</td>
               <td className="date">{r.date}</td>
               <td className="words">{r.text}</td>
+              {branches && <td className="words">{r.place}</td>}
               <td className="figure">{money(r.out ?? r.between, r.currency)}</td>
               <td className="figure">{money(r.in, r.currency)}</td>
               {balances && <td className="figure">{money(r.balance, r.currency)}</td>}

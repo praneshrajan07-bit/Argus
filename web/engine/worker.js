@@ -31,6 +31,24 @@ async function bytesOf(file) {
   }
 }
 
+/** The list of files and the script have no fingerprint to go by here. They are asked for again when the connection breaks off, too. */
+async function insist(name, ask) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await ask(attempt === 1 ? "default" : "reload");
+    } catch (error) {
+      if (attempt === TRIES) throw new Error(`The connection broke off while ${name} was on its way. ${error?.message ?? error}`);
+      await pause(400 * 2 ** (attempt - 1));
+    }
+  }
+}
+
+async function listOfFiles(how) {
+  const response = await networkFetch(new URL("files.json", here).href, { credentials: "omit", cache: how, signal: AbortSignal.timeout(SILENCE) });
+  if (!response.ok) throw new Error(`The server answered ${response.status}.`);
+  return await response.json();
+}
+
 /** What is kept on this device for the next visit. A private window may keep nothing, and that is no reason to stop. */
 async function kept(act) {
   try {
@@ -83,7 +101,7 @@ self.fetch = async (asked) => {
 };
 
 async function start() {
-  const manifest = await (await networkFetch(new URL("files.json", here).href, { credentials: "omit" })).json();
+  const manifest = await insist("files.json", listOfFiles);
   const fetched = manifest.files.filter((file) => !file.script); // the two scripts are loaded by `import`
   total = fetched.reduce((sum, file) => sum + file.bytes, 0);
   for (const file of fetched) known.set(file.name, bytesOf(file));
@@ -93,7 +111,7 @@ async function start() {
     for (const old of await cache.keys()) if (!old.url.startsWith(here.href)) await cache.delete(old); // an earlier version
   });
 
-  const { loadPyodide } = await import(new URL("pyodide.mjs", here).href);
+  const { loadPyodide } = await insist("pyodide.mjs", () => import(new URL("pyodide.mjs", here).href));
   const python = await loadPyodide({ indexURL: here.href });
   await python.loadPackage(["pydantic", "cryptography", "tzdata"], { messageCallback: () => {}, errorCallback: () => {} });
   const libraries = python.runPython("import site; site.getsitepackages()[0]");

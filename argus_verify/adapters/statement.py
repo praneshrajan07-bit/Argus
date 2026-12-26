@@ -97,6 +97,12 @@ _HEADER_SHORT = {
     "run": "running", "typ": "type", "eff": "effective", "pstd": "posted", "proc": "processed", "cpty": "counterparty", "loc": "location", "ldgr": "ledger", "num": "number", "nbr": "number", "no": "number",
 }
 _NO_MOVEMENT_RE = re.compile(r"\b(?:opening|beginning|starting|previous|closing|ending|final|brought forward|carried forward)\b.*\bbalance\b|\bbalance\s+(?:brought|carried)\s+forward\b|^\s*(?:opening|closing|beginning|ending)\s+balance\s*$|^\s*totals?\s*$", re.IGNORECASE)
+# What banks print below a table: "Totals:", "Closing balance:", "End of report". Only asked of a line whose first cell is not a date.
+_BELOW_THE_TABLE_RE = re.compile(r"^\W*(?:(?:grand|sub)[- ]?)?totals?\b[^0-9]*$", re.IGNORECASE)
+_WORDS_FOR_AN_ACCOUNT = frozenset(
+    "account accounts advantage basic business checking chequing classic commercial current deposit escrow essential everyday free general interest joint main market money operating operations payroll personal "
+    "plus preferred premier primary regular reserve savings share simple small standard student trust".split()
+)
 _METHODS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("Fee", re.compile(
         # Only words about banking may stand before it: "CONSULTING FEES" is what a wire was for, not a fee.
@@ -343,8 +349,26 @@ def _above_the_table(lines: Sequence[Sequence[str]]) -> dict[str, str]:
             continue
         label = m.group(1).lower()
         role = "holder" if re.search(r"name|title|holder|owner|customer|member|client|business|company", label) else "type" if "type" in label else "number"
-        found.setdefault(role, m.group(2).strip()[:120])
+        value = m.group(2).strip()[:120]
+        both = re.match(r"([^0-9*]*?[A-Za-z][^0-9*]*?)[\s(#*.\-]*([Xx*.]*\d{3,}[\d\- ]*)\)?$", value) if role == "number" else None
+        words = re.findall(r"[a-z]+", both.group(1).lower()) if both is not None else []
+        if both is not None and len(words) > 1 and not _WORDS_FOR_AN_ACCOUNT & set(words):  # "Account: BRANNOCK TILE & STONE LLC ...4471" says whose it is as well
+            found.setdefault("holder", both.group(1).strip(" ,-."))
+            value = both.group(2).strip()
+        found.setdefault(role, value)
+    if lines:
+        found["heading"] = " ".join(" ".join(cells) for cells in lines)[:2000]
     return found
+
+
+def _is_below_the_table(row: Sequence[str], dated: str, money: Sequence[str], day_first: bool) -> bool:
+    """A footer the bank printed under its table. A line with money in it counts as one only when it calls itself a total."""
+    try:
+        _parse_date(dated, day_first, "")
+    except StatementError:
+        label = next((c.strip() for c in row if re.search(r"[A-Za-z]", c)), "")
+        return not any(re.search(r"\d", v) for v in money) or _BELOW_THE_TABLE_RE.match(label) is not None or _NO_MOVEMENT_RE.search(label) is not None
+    return False
 
 
 def _table(raw: bytes, roles: Mapping[str, str]) -> tuple[list[str], list[tuple[int, list[str]]], dict[str, str]]:
@@ -501,6 +525,9 @@ def read_statement(
         if not cell(row, "date"):
             skipped.append(f"Row {number} has no date.")
             continue
+        if _is_below_the_table(row, cell(row, "date"), [cell(row, role) for role in ("out", "in", "amount")], starts_with_day):
+            skipped.append(f'Row {number} is not a transaction: "{" ".join(" ".join(row).split())[:80]}".')
+            continue
         if _NOT_DONE.search(cell(row, "status")):
             skipped.append(f'Row {number} did not go through: its status is "{cell(row, "status")}".')
             continue
@@ -606,4 +633,6 @@ def read_statement(
         ledger.reconciliation["statement_account"] = stated_account
     if (holder := above.get("holder") or (whose[1] if whose is not None else "")) and (not has_parties or any(e["name"] == holder for e in entities.values())):
         ledger.reconciliation["statement_holder"] = holder
+    if above.get("heading"):
+        ledger.reconciliation["statement_heading"] = above["heading"]
     return StatementRead(ledger, {role: headers[i] for role, i in columns.items()}, len(transactions), tuple(skipped), starts_with_day)

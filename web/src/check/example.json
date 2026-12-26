@@ -11,6 +11,7 @@
     "in": "3000",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "3000"
    },
@@ -22,6 +23,7 @@
     "in": "4450",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "7450"
    },
@@ -33,6 +35,7 @@
     "in": "6000",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "13450"
    },
@@ -44,6 +47,7 @@
     "in": null,
     "out": "84.17",
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "13365.83"
    },
@@ -55,6 +59,7 @@
     "in": "8900",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "22265.83"
    },
@@ -66,6 +71,7 @@
     "in": "9200",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "31465.83"
    },
@@ -77,6 +83,7 @@
     "in": "8500",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "39965.83"
    },
@@ -88,6 +95,7 @@
     "in": "9100",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "49065.83"
    },
@@ -99,6 +107,7 @@
     "in": null,
     "out": "27000",
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "22065.83"
    },
@@ -110,6 +119,7 @@
     "in": "9400",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "31465.83"
    },
@@ -121,6 +131,7 @@
     "in": null,
     "out": "51.6",
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "31414.23"
    },
@@ -132,6 +143,7 @@
     "in": "8700",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "40114.23"
    },
@@ -143,6 +155,7 @@
     "in": "9300",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "49414.23"
    },
@@ -154,6 +167,7 @@
     "in": null,
     "out": "25000",
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "24414.23"
    },
@@ -165,6 +179,7 @@
     "in": "9250",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "33664.23"
    },
@@ -176,6 +191,7 @@
     "in": "8950",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "42614.23"
    },
@@ -187,6 +203,7 @@
     "in": "9400",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "52014.23"
    },
@@ -198,6 +215,7 @@
     "in": null,
     "out": "28000",
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "24014.23"
    },
@@ -209,6 +227,7 @@
     "in": "9500",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "33514.23"
    },
@@ -220,6 +239,7 @@
     "in": "9150",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "42664.23"
    },
@@ -231,6 +251,7 @@
     "in": "9600",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "52264.23"
    },
@@ -242,6 +263,7 @@
     "in": null,
     "out": "30000",
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "22264.23"
    },
@@ -253,6 +275,7 @@
     "in": "9300",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "31564.23"
    },
@@ -264,6 +287,7 @@
     "in": "9450",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "41014.23"
    },
@@ -275,6 +299,7 @@
     "in": "9200",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "50214.23"
    },
@@ -286,6 +311,7 @@
     "in": null,
     "out": "26000",
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "24214.23"
    },
@@ -297,6 +323,7 @@
     "in": "9350",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "33564.23"
    },
@@ -308,6 +335,7 @@
     "in": "9550",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "43114.23"
    },
@@ -319,6 +347,7 @@
     "in": "9250",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "52364.23"
    },
@@ -330,6 +359,7 @@
     "in": "9900",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "62264.23"
    },
@@ -341,6 +371,7 @@
     "in": "9800",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "72064.23"
    },
@@ -352,6 +383,7 @@
     "in": null,
     "out": "35000",
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "37064.23"
    },
@@ -363,6 +395,7 @@
     "in": "9750",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "46814.23"
    },
@@ -374,6 +407,7 @@
     "in": "9900",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "56714.23"
    },
@@ -385,6 +419,7 @@
     "in": null,
     "out": "24000",
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "32714.23"
    },
@@ -396,6 +431,7 @@
     "in": "9850",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "42564.23"
    },
@@ -407,6 +443,7 @@
     "in": "9700",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "52264.23"
    },
@@ -418,6 +455,7 @@
     "in": null,
     "out": "29000",
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "23264.23"
    },
@@ -429,6 +467,7 @@
     "in": "9900",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "33164.23"
    },
@@ -440,6 +479,7 @@
     "in": "9800",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "42964.23"
    },
@@ -451,6 +491,7 @@
     "in": null,
     "out": "31000",
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "11964.23"
    },
@@ -462,6 +503,7 @@
     "in": "9800",
     "out": null,
     "between": null,
+    "place": null,
     "currency": "USD",
     "balance": "21764.23"
    }
@@ -642,14 +684,14 @@
     "start": 370,
     "end": 516,
     "status": "CONTRADICTS",
-    "reason": "Your records show 5 wires (rows 13, 22, 26, 42, 45).",
+    "reason": "Your records show 5 wires to accounts at XYZ Bank (rows 13, 22, 26, 42, 45).",
     "problems": [
      {
       "code": "COUNT_DIFFERS",
       "start": 397,
       "end": 413,
       "said": "9 wire transfers",
-      "found": "Your records show 5 wires (rows 13, 22, 26, 42, 45).",
+      "found": "Your records show 5 wires to accounts at XYZ Bank (rows 13, 22, 26, 42, 45).",
       "record_ids": [
        "ROW-13",
        "ROW-22",
@@ -902,6 +944,6 @@
     "digest": "402db3b0d256688950779ae22652acf7f6c019ea54b69c83b7bf86e370ede67e"
    }
   ],
-  "digest": "40b68a487d03ee4f8b68d3b92318d00e13ee97c7b64d06af376d81897e35307b"
+  "digest": "bd09e8913bb3ca70cde58ee47c116d3d5617d8c6f1fb3bfc734ca41b3be03bc4"
  }
 }

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from argus_verify.adapters.statement import StatementError, read_statement
 from argus_verify.report_check import Statement, check_text
 from argus_verify.report_files import read_records
 from argus_verify.report_records import Records
@@ -410,3 +411,87 @@ def test_a_cash_deposit_from_the_customer_came_in() -> None:
     assert last("The Downtown branch took in 28 cash deposits from the customer.").status == "CONTRADICTS"
     assert last("The bank took in 28 cash deposits from the customer.").status != "CONTRADICTS"
     assert last("There were 28 cash deposits from the customer.").status == "MATCHES"
+
+
+BRANNOCK = """Harlow Creek Bank - Account Activity Export
+Account:,BRANNOCK TILE & STONE LLC  ...4471
+Period:,03/03/2025 - 04/03/2025
+
+Post Date,Type,Description,Branch,Withdrawals,Deposits,Running Balance
+03/03/2025,Cash Deposit,CASH DEPOSIT TELLER 04,Fenwick Street,,9400.00,9400.00
+03/04/2025,Cash Deposit,CASH DEPOSIT TELLER 11,Marlow Avenue,,9200.00,18600.00
+03/05/2025,Wire Out,OUTGOING WIRE OSKARSEN TRADING FZE DUBAI AE,,18000.00,,600.00
+03/07/2025,Cash Deposit,CASH DEPOSIT TELLER 02,Fenwick Street,,9650.00,10250.00
+03/17/2025,Cash Deposit,CASH DEPOSIT TELLER 11,Marlow Avenue,,9800.00,20050.00
+03/18/2025,Cash Deposit,CASH DEPOSIT TELLER 04,Fenwick Street,,9500.00,29550.00
+03/25/2025,Wire In,INCOMING WIRE CALDER BROOK HOLDINGS LLC,,,42000.00,71550.00
+03/26/2025,Wire Out,OUTGOING WIRE LINDQVIST MARINE PARTS LTD LIMASSOL CY,,41500.00,,30050.00
+04/03/2025,ATM,ATM WITHDRAWAL,Fenwick Street,400.00,,29650.00
+Closing balance:,29650.00
+"""
+STONE = Records(read_statement(BRANNOCK).ledger)
+
+
+@pytest.mark.parametrize(("says", "status"), [
+    # The cash deposits come to $47,550, of which $19,000 at Marlow Avenue: 39.96 percent. With the $400 taken out it would be 39.6.
+    ("40 percent of the cash was deposited at Marlow Avenue.", "MATCHES"), ("About 40 percent of the cash was deposited at Marlow Avenue.", "MATCHES"),
+    ("40.0 percent of the cash was deposited at Marlow Avenue.", "MATCHES"), ("39.96 percent of the cash was deposited at Marlow Avenue.", "MATCHES"),
+    ("39.6 percent of the cash was deposited at Marlow Avenue.", "NEEDS_A_PERSON"), ("Exactly 39.7 percent of the cash was deposited at Marlow Avenue.", "NEEDS_A_PERSON"),
+    ("30.5 percent of the money wired out went to Oskarsen Trading FZE.", "NEEDS_A_PERSON"), ("30.3 percent of the money wired out went to Oskarsen Trading FZE.", "MATCHES"),
+    ("60 percent of the cash was deposited at Marlow Avenue.", "CONTRADICTS"),
+    # The days say which ones are meant, and not that there were no others.
+    ("The cash deposits of March 17 and March 18, 2025 came to $19,300.00 together.", "MATCHES"), ("The cash deposits of March 17 and March 18, 2025 came to $19,400.00 together.", "CONTRADICTS"),
+    ("The wires of March 5 and March 26, 2025 came to $59,500.00 together.", "MATCHES"), ("The cash deposits at Fenwick Street on March 3 and March 7, 2025 came to $19,050.00.", "MATCHES"),
+    ("The cash deposits at Fenwick Street on March 3 and March 7, 2025 came to $19,500.00.", "CONTRADICTS"), ("The cash deposits of March 17 and March 20, 2025 came to $9,800.00.", "CONTRADICTS"),
+    # A sum, and beside it a single transaction.
+    ("The account received $47,550.00 in cash and $42,000.00 by wire.", "MATCHES"), ("The account received $47,550.00 in cash and $43,000.00 by wire.", "CONTRADICTS"),
+    ("The account received $47,650.00 in cash and $42,000.00 by wire.", "CONTRADICTS"),
+    ("On March 26, 2025, $41,500.00 was wired out to Lindqvist Marine Parts Ltd in Cyprus.", "MATCHES"), ("On March 26, 2025, $41,500.00 was wired out to Lindqvist Marine Parts Ltd in Malta.", "NEEDS_A_PERSON"),
+    ("Brannock Tile & Stone LLC made five cash deposits.", "MATCHES"), ("The account ending in 4471 is at Harlow Creek Bank.", "NEEDS_A_PERSON"),
+])
+def test_what_a_test_user_found_with_a_statement_of_their_own(says: str, status: str) -> None:
+    assert check_text(says, STONE).statements[0].status == status
+
+
+def test_the_reason_names_the_right_row_and_place() -> None:
+    found = {s: check_text(s, STONE).statements[0].problems[0].found for s in (
+        "The customer withdrew $400.00 at the Marlow Avenue branch.", "The customer deposited cash at Fenwick Street on March 3, March 7 and March 17, 2025.")}
+    assert "Fenwick Street (row 14)" in next(iter(found.values()))
+    assert "at Fenwick Street on March 17, 2025" in list(found.values())[1]
+    assert "above their table" in check_text("The account ending in 4471 is at Harlow Creek Bank.", STONE).statements[0].reason
+    assert check_text("Suspicious Activity Report - Quill Harbor Summary\n\nEdda Falk Moran deposited cash.", STONE).unknown_names == ("Edda Falk Moran",)
+
+
+@pytest.mark.parametrize(("footer", "note"), [("Closing balance:,900.00,,,", "balance"), ("Totals:,,300.00,1200.00,", "Totals"), ("End of report,,,,", "End of report"), ("Generated on 04/05/2025 10:12,,,,", "Generated")])
+def test_a_footer_is_no_transaction_and_is_said_to_be_left_out(footer: str, note: str) -> None:
+    read = read_statement(f"Date,Description,Withdrawals,Deposits,Balance\n03/14/2025,CASH DEPOSIT,,1200.00,1200.00\n03/15/2025,OUTGOING WIRE,300.00,,900.00\n{footer}\n")
+    assert read.rows_read == 2 and len(read.rows_skipped) == 1 and note in read.rows_skipped[0]
+
+
+def test_a_line_with_money_and_no_date_still_stops_the_file() -> None:
+    with pytest.raises(StatementError, match="Row 4"):
+        read_statement("Date,Description,Withdrawals,Deposits,Balance\n03/14/2025,CASH DEPOSIT,,1200.00,1200.00\n03/15/2025,OUTGOING WIRE,300.00,,900.00\nsoon,OUTGOING WIRE,300.00,,600.00\n")
+
+
+@pytest.mark.parametrize(("line", "holder"), [("Account: Jane Roe 001234567", "Jane Roe"), ("Account: ACME LLC x4471", "ACME LLC"), ("Account: Business Checking ...4471", None), ("Account: Main Operating 4471", None)])
+def test_whose_account_it_is_from_the_line_that_gives_the_number(line: str, holder: str | None) -> None:
+    ledger = read_statement(f"{line}\n\nDate,Description,Withdrawals,Deposits,Balance\n03/14/2025,CASH DEPOSIT,,1200.00,1200.00\n").ledger
+    assert ledger.reconciliation.get("statement_holder") == holder
+
+
+def test_the_largest_so_far_and_the_largest_amount_go_to_a_person() -> None:
+    """On March 7 the $9,650 was the largest cash deposit so far, though a larger one came later."""
+    for says in ("On March 7, 2025, the customer deposited $9,650.00 in cash, the largest cash deposit so far.", "On March 17, 2025, the customer deposited $9,800.00 in cash, the largest amount."):
+        assert check_text(says, STONE).statements[0].status == "NEEDS_A_PERSON", says
+    wrong = check_text("On March 7, 2025, the customer deposited $9,650.00 in cash, the largest cash deposit.", STONE).statements[0]
+    assert wrong.status == "CONTRADICTS" and "the largest cash deposit is $9,800.00 on March 17, 2025" in wrong.reason
+    assert "1 wire to Oskarsen Trading FZE" in check_text("The customer sent five wires to Oskarsen Trading FZE.", STONE).statements[0].reason
+
+
+def test_the_reason_says_what_is_off_and_not_something_else_that_is_true() -> None:
+    for says, reason in (
+        ("One of the cash deposits was for more than $10,000.00.", "Of the 5 cash deposits in your records, none fits that."),
+        ("Two cash deposits were made at the Fenwick Street branch.", "Your records show 3 cash deposits at the Fenwick Street branch (rows 6, 9, 11)."),
+    ):
+        judged = check_text(says, STONE).statements[0]
+        assert judged.status == "CONTRADICTS" and reason in judged.reason, judged.reason

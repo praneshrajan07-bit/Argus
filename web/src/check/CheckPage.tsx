@@ -72,7 +72,7 @@ function standing(check: Check | null, withRecords: boolean, sample: boolean, si
   if (settled) return { tone: "NEEDS_A_PERSON", line: `${sealed ? "Sealed. " : ""}Nothing contradicts the records. ${statements(open)} ${open === 1 ? "rests" : "rest"} on the ${open === 1 ? "person" : "people"} named below.`, more: `${matching}${sealed ? "" : " Sign it at the end of this page."}` };
   if (open > 0) return { tone: "NEEDS_A_PERSON", line: `Nothing contradicts the records, but ${statements(open)} ${open === 1 ? "is" : "are"} not confirmed.`, more: `${matching} The other ${open === 1 ? "one is" : `${open} are`} for you to settle${answered > 0 ? `, and ${answered} of them ${answered === 1 ? "has" : "have"} an answer already` : ""}.` };
   if (agree === 0) return { tone: "none", line: "No statement about the customer or the money was found.", more: "" };
-  return { tone: "MATCHES", line: `${sealed ? "Sealed. " : ""}All ${statements(agree)} agree with the records.`, more: "The records cannot say whether anything is missing from the report, or whether it should be filed." };
+  return { tone: "MATCHES", line: `${sealed ? "Sealed. " : ""}${agree === 1 ? "The one statement agrees" : `All ${statements(agree)} agree`} with the records.`, more: "The records cannot say whether anything is missing from the report, or whether it should be filed." };
 }
 
 export function CheckPage() {
@@ -298,6 +298,14 @@ export function CheckPage() {
   const changes = !stale && opened !== "" ? result.changes : [];
   const asks = check && records && records !== exampleRecords && !records.shown.holder && !records.told.holder ? check.unknown_names.find((n) => !notCustomer.includes(n)) : undefined;
 
+  const whoseIsOpen = check !== null && records !== null && records !== exampleRecords && !records.shown.holder && !records.told.holder && (asks !== undefined || notCustomer.length > 0);
+  const sayWhose = (name: string) => {
+    if (!records) return;
+    const { holder: _, ...told } = records.told;
+    if (!name.trim() && records.told.holder) setNotCustomer([...notCustomer, String(records.told.holder)]);
+    void openRecords(records.name, records.file, name.trim() ? { ...told, holder: name.trim() } : told);
+  };
+
   const select = (number: number | null) => {
     setLeftOut(false);
     setSelected(number);
@@ -402,17 +410,30 @@ export function CheckPage() {
           ))}
         </section>
       )}
-      {asks && records && (
+      {whoseIsOpen && (
         <section className="question" aria-label="Whose records these are">
           <p>
-            The records do not say whose account it is. Is <b>{asks}</b> the customer? If so, statements that use this name can be checked too.
+            The records do not say whose account it is. {asks ? <>Is <b>{asks}</b> the customer? If so, statements that use this name can be checked too.</> : "Type the customer’s name, and statements that use it can be checked too."}
           </p>
-          <button type="button" onClick={() => void openRecords(records.name, records.file, { ...records.told, holder: asks })}>
-            Yes
-          </button>
-          <button type="button" onClick={() => setNotCustomer([...notCustomer, asks])}>
-            No
-          </button>
+          {asks && (
+            <>
+              <button type="button" onClick={() => sayWhose(asks)}>
+                Yes
+              </button>
+              <button type="button" onClick={() => setNotCustomer([...notCustomer, asks])}>
+                No
+              </button>
+            </>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              sayWhose(String(new FormData(e.currentTarget).get("holder") ?? ""));
+            }}
+          >
+            <input name="holder" aria-label="The customer’s name" placeholder={asks ? "Or type the customer’s name" : "The customer’s name"} maxLength={200} autoComplete="off" />
+            <button type="submit">Use this name</button>
+          </form>
         </section>
       )}
 
@@ -452,6 +473,11 @@ export function CheckPage() {
               </button>
             </details>
           )}
+          {opened !== "" && text.trim() === "" && (
+            <button type="button" onClick={() => setText(opened)}>
+              <RotateCcw size={16} aria-hidden="true" /> Bring the report back as it was opened
+            </button>
+          )}
           {chosen && chosen.status !== "NO_CLAIM" && (
             <p className={`answer-here ${chosen.status}`} aria-hidden="true">
               {chosen.problems.length > 0 ? chosen.problems.map((p) => p.found).join(" ") : chosen.reason}
@@ -478,7 +504,12 @@ export function CheckPage() {
               {records === exampleRecords && <small>Made up to go with the sample. No real account.</small>}
               {records && records !== exampleRecords && (
                 <small>
-                  {records.shown.count} transactions{records.shown.holder ? `, account of ${records.shown.holder}` : records.told.holder ? `, account of ${String(records.told.holder)}, as you said` : ""}
+                  {records.shown.count} transactions{records.told.holder ? `, account of ${String(records.told.holder)}, as you said. ` : records.shown.holder ? `, account of ${records.shown.holder}` : ""}
+                  {records.told.holder ? (
+                    <button type="button" className="undo-name" onClick={() => sayWhose("")}>
+                      Change this
+                    </button>
+                  ) : null}
                 </small>
               )}
             </h2>

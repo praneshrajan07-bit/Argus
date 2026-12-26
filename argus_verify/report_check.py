@@ -54,6 +54,7 @@ from .report_records import (
     Row,
     core_name,
     country_name,
+    name_words,
     say_count,
     say_day,
     say_money,
@@ -260,6 +261,14 @@ _PRINTED_COUNTRIES = (("uae", "AE"), ("dubai", "AE"), ("abu dhabi", "AE"), ("usa
 _BRANCH_WORDS = frozenset({"branch", "office", "center", "centre", "teller", "counter"})
 
 
+def _the_name_in(text: str) -> str:
+    """ "The Harlan Square branch took in" -> "the Harlan Square branch": the name without the verb after it."""
+    words = text.strip(" ,.;:").split()
+    while words and not (words[-1][:1].isupper() or words[-1][:1].isdigit() or words[-1].lower().strip("'s") in ("branch", "office", "location", "bank")):
+        words.pop()
+    return " ".join([words[0].lower() if words[0] in ("The", "At", "In", "To", "From", "With", "By") else words[0], *words[1:]]) if words else ""
+
+
 class _Judge:
     """Compares the claims of one report with the records."""
 
@@ -422,8 +431,9 @@ class _Judge:
         if not found and row.inflow is not None and side in ("to", "from") and not outside and (side == "to") == row.inflow:
             return False  # it came in: it did not go to that country
         if not found and row.words and not outside:  # no column for countries, but the description may print one: "... FZE DUBAI AE"
+            told = row.words[: row.words.index("|")] if "|" in row.words else row.words  # what follows is the bank's own word for the kind of transaction
             printed = " ".join(row.words)
-            if any(re.search(rf"\b{re.escape(name)}\b", printed) for name, code in (*COUNTRY_CODES.items(), *_PRINTED_COUNTRIES) if code in codes) or any(code.lower() in row.words[-3:] for code in codes):
+            if any(re.search(rf"\b{re.escape(name)}\b", printed) for name, code in (*COUNTRY_CODES.items(), *_PRINTED_COUNTRIES) if code in codes) or any(code.lower() in told[-3:] for code in codes):
                 return True
             return False if any(re.search(rf"\b{re.escape(name)}\b", printed) for name in (*(n for n in COUNTRY_CODES if len(n) > 3), *(n for n, _ in _PRINTED_COUNTRIES))) else None  # it prints another one
         return None if not found else not (found & set(codes)) if outside else bool(found & set(codes))
@@ -609,7 +619,8 @@ class _Judge:
         for cond in stated:
             if cond.kind not in order:
                 continue
-            yes, _ = self._select(c for c in conds if c is not cond)
+            # "At the Marlow Avenue branch" is asked in two ways, and it is one thing that is off.
+            yes, _ = self._select(c for c in conds if c is not cond and not (cond.kind in _PLACES and c.kind in _PLACES and c.start < cond.end and cond.start < c.end))
             if among is not None:
                 yes &= among
             rows = self._rows_of(yes)
@@ -623,9 +634,21 @@ class _Judge:
             return _UNKNOWN
         if best is None:
             known = [c for c in conds if c.kind in ("way", "method", "to", "from", "at", "party", "words", "country", "amount")]
-            shown = f"Your records have no {label}{self._amount_words(conds)}{self._when(conds)}."
+            shown = f"Your records have no {label}{self._amount_words(conds)}{self._where_words(conds)}{self._when(conds)}."
             return _Finding(False, (), (self._problem("NOT_IN_RECORDS", *where, shown),)) if known else _UNKNOWN
         return _UNKNOWN
+
+    def _where_words(self, conds: Sequence[Cond], but: Cond | None = None) -> str:
+        """ "at Fenwick Street", so that "your records have no cash on March 17" is not said of the whole account."""
+        place = next((c for c in conds if c.kind in _PLACES and 0 <= c.start < c.end and c is not but), None)
+        said = _the_name_in(self.flat[place.start : place.end]) if place is not None else ""
+        return f" {said if said.startswith(('at ', 'in ')) else f'at {said}'}" if said else ""
+
+    def _with_whom(self, conds: Iterable[Cond]) -> str:
+        """ "to Oskarsen Trading", so that "your records show 4 wires" is not said of all the wires."""
+        cond = next((c for c in conds if c.kind in ("to", "from", "party") and c.value.key != HOME and 0 <= c.start < c.end), None)
+        said = re.sub(r"^(?:to|from|with|by)\s+", "", _the_name_in(self.flat[cond.start : cond.end])) if cond is not None else ""
+        return f" {'with' if cond.kind == 'party' else cond.kind} {said}" if cond is not None and said else ""
 
     @staticmethod
     def _amount_words(conds: Iterable[Cond]) -> str:
@@ -642,7 +665,7 @@ class _Judge:
         elif cond.kind in ("day", "rel") and self._select([*others, cond])[0]:
             found = f"Your records show others as well: {shown}{tail}."
         elif cond.kind in ("day", "rel"):
-            found = f"Your records have no {label}{self._amount_words(others)}{self._when([cond]) or ' then'}. They show {'one' if len(rows) == 1 else len(rows)}: {shown}{tail}."
+            found = f"Your records have no {label}{self._amount_words(others)}{self._where_words(others)}{self._when([cond]) or ' then'}. They show {'one' if len(rows) == 1 else len(rows)}: {shown}{tail}."
         elif cond.kind in ("at", "both"):
             places = sorted({" ".join(r.place or r.other).title() for r in rows if r.place or r.other})
             found = f"Your records show {'it' if len(rows) == 1 else 'them'} at {', '.join(places[:4])}{tail}." if places else f"Your records do not name this place{tail}."
@@ -934,6 +957,13 @@ class _Judge:
         scope = claim.scope.conds
         measures = (*group.bits.measures, *claim.scope.measures)
         lists = (*group.bits.lists, *claim.scope.lists)
+        if group.bits.lists and group.plural and group.number is None and group.quant in ("the", "bare", "whole", "every") and group.comma < 0 and any(m.role in ("total", "average", "range", "count") for m in claim.scope.measures):
+            days = [x for x in group.bits.lists if all(c.kind == "day" for item in x.items for c in item)]
+            entries = tuple(item for x in days for item in x.items)
+            if len(days) == 1 and all(self._select((*named, *item))[0] for item in entries):
+                # "The cash deposits of March 17 and March 18 came to $19,300": the days say which deposits, and do not claim to be all there were
+                named = (*named, Cond("one_of", entries, days[0].start, days[0].end))
+                lists = tuple(x for x in lists if x is not days[0])
         if group.bits.average or claim.scope.average:  # "the deposits were $8,886 each on average"
             if not any(m.role in ("each", "total", "average") for m in measures):
                 return _UNKNOWN
@@ -968,7 +998,7 @@ class _Judge:
                 return _UNKNOWN if chosen_maybe or chosen_yes else self._missing(named, label, group.head)
             if group.whole is not None and chosen_yes.bit_count() != group.whole:
                 among = self._rows_of(chosen_yes)
-                return _Finding(False, (), (self._problem("COUNT_DIFFERS", group.start, group.head[1], f"Your records show {say_count(len(among), label)}{self._when(named)}{say_rows(among)}.", among),))
+                return _Finding(False, (), (self._problem("COUNT_DIFFERS", group.start, group.head[1], f"Your records show {say_count(len(among), label)}{self._with_whom(named)}{self._when(named)}{say_rows(among)}.", among),))
             chosen = self._picked(group, self._rows_of(chosen_yes))
             if group.pick == "nth":
                 number = None
@@ -997,7 +1027,7 @@ class _Judge:
             measures = tuple(m for m in measures if m.role != "split")
         if group.whole is not None and not chosen_maybe and chosen_yes.bit_count() != group.whole:
             rows = self._rows_of(chosen_yes)
-            return _Finding(False, (), (self._problem("COUNT_DIFFERS", group.start, group.head[1], f"Your records show {say_count(len(rows), label)}{self._when(named)}{say_rows(rows)}.", rows),))
+            return _Finding(False, (), (self._problem("COUNT_DIFFERS", group.start, group.head[1], f"Your records show {say_count(len(rows), label)}{self._with_whom(named)}{self._when(named)}{say_rows(rows)}.", rows),))
 
         if quant == "next":  # "the two that followed"
             ordered = self._rows_of(chosen_yes)
@@ -1142,7 +1172,7 @@ class _Judge:
             elif group.quant == "the" and number < len(rows):
                 return _UNKNOWN  # "the two wires" may mean two that were named before
             else:
-                found = f"Your records show {say_count(len(rows), label)}{self._when(named)}{say_rows(rows)}."
+                found = f"Your records show {say_count(len(rows), label)}{self._with_whom(named)}{self._when(named)}{say_rows(rows)}."
                 return _Finding(False, (), (self._problem("COUNT_DIFFERS", group.start, group.head[1], found, rows),))
         outside = [r for r in rows if not both_yes >> self.rows.index(r) & 1]
         if outside and group.quant == "whole" and len(outside) < len(rows):
@@ -1178,7 +1208,9 @@ class _Judge:
             if whole_sum is not None and not group.bound and self._some_that_make(rows, number, whole_sum):
                 return _UNKNOWN  # two of the five do add up to that: which two is meant, or all there were, is not for a machine to say
             amounts = self._amount_words(every)
-            found = f"Your records show {say_count(len(rows), label)}{amounts}{self._when(every)}{say_rows(rows)}."
+            found = f"Your records show {say_count(len(rows), label)}{amounts}{self._with_whom(every)}{self._where_words(every)}{self._when(every)}{say_rows(rows)}."
+            if each and len(rows) > number:  # "one of the deposits was over $10,000": how many there are is not what is off
+                found = f"Of the {say_count(len(rows), label)} in your records{self._with_whom(every)}{self._where_words(every)}{self._when(every)}, {'none fits' if not fitting else f'{len(fitting)} fits' if len(fitting) == 1 else f'{len(fitting)} fit'} that{say_rows(fitting)}."
             if any(c.kind == "amount" for c in every):
                 looser = self._rows_of(self._select(c for c in every if c.kind != "amount")[0])
                 if len(looser) == number:
@@ -1298,6 +1330,16 @@ class _Judge:
         left = [r for r in rows if r.record_id not in owner]
         problems: list[Problem] = []
         unsure = False
+        for index in list(unmet):  # "received $75,500 in cash and $42,000 by wire": the first is the sum of all the cash
+            size = next((c for c in items.items[index] if c.kind == "amount" and not c.value.bound), None)
+            others = [c for c in items.items[index] if c is not size]
+            if size is None or not any(c.kind in ("method", "to", "from", "at", "words") for c in others) or any(c.kind == "same_as_before" for c in others):
+                continue
+            alike = [r for r in left if all(self._mask(c)[0] >> numbers[r.record_id] & 1 for c in others)]
+            if len(alike) > 1 and all(_money_agrees(size.value.currency, r) for r in alike) and _fits(size.value, _sum(alike), rounded=True):
+                left = [r for r in left if r not in alike]
+                owner.update({r.record_id: index for r in alike})
+                unmet.remove(index)
         for index in unmet:
             item = items.items[index]
             if any(c.kind == "same_as_before" for c in item):
@@ -1494,7 +1536,16 @@ class _Judge:
             meant = next((r for r in (self._denoted(value, m) for m in value.meanings) if r), None)
             if meant is None:
                 return None
-            return True if all(r in meant for r in rows) else self._problem("EXTREME_DIFFERS", start, end, f"In your records it is {say_money(rows[0].amount, currency)} on {say_day(rows[0].day)}{tail}.", rows)
+            if all(r in meant for r in rows):
+                return True
+            if value.pick and self.flat[value.head[0] : value.head[1]].lower() in ("amount", "sum", "figure"):
+                return None  # "$9,800 in cash, the largest amount": of the cash, or of everything
+            it_is = f"In your records it is {say_money(rows[0].amount, currency)} on {say_day(rows[0].day)}{tail}."
+            told = bool(value.pick) and (len(meant) == 1 or value.pick in ("largest", "smallest"))
+            if told:
+                on_a_day = f" on {say_day(meant[0].day)}" if len(meant) == 1 else ""
+                it_is = f"In your records the {value.pick} {value.label} is {say_money(meant[0].amount, meant[0].currency)}{on_a_day}{say_rows(meant)}."
+            return self._problem("EXTREME_DIFFERS", start, end, it_is, meant if told else rows)
         if role == "days":
             return self._days(value, rows, start, end, tail)
         if role == "trend":
@@ -1866,6 +1917,8 @@ class _Judge:
         answers: list[_Finding] = []
         for meaning in whole.meanings:
             base = (*whole.conds, *meaning)
+            if claim.other is None and not any(c.kind == "way" for c in base):
+                base = (*base, *(c for c in claim.scope.conds if c.kind == "way"))  # "38 percent of the cash was deposited at Marlow": of the cash deposited, not of that and the cash withdrawn
             yes, maybe = self._select(base)
             if maybe or not self._covered(base):
                 continue
@@ -1901,7 +1954,8 @@ class _Judge:
                         answers.append(_Finding(False, (), (self._problem("SHARE_DIFFERS", claim.start, claim.end, found, chosen),)))
                     continue
                 in_words = percent != percent.quantize(Decimal("0.01"))  # "about two thirds"
-                slack = Decimal("2.5") if near and (in_words or percent in (25, 50, 75)) else Decimal(1) if near else Decimal("0.5")
+                written = Decimal("0.5") if in_words else Decimal("0.5").scaleb(min(0, int(percent.as_tuple().exponent)))  # 38 stands for 37.5 to 38.5, and 37.7 for 37.65 to 37.75
+                slack = Decimal("2.5") if near and (in_words or percent in (25, 50, 75)) else max(Decimal(1), written) if near and written == Decimal("0.5") else written * 10 if near else written
                 if abs(share - percent) <= slack:
                     return _Finding(True, tuple(chosen or rows), counted=True)
                 if meaning == whole.meanings[0] and abs(share - percent) > 5:
@@ -2461,7 +2515,7 @@ def _judge_sentence(judge: _Judge, tokens: Sequence[Token], parser: Parser, star
         # "No wire came in", "every deposit was in cash": no figure tells which reading was meant, so none may fail.
         return _Verdict("MATCHES", "Agrees with your records.", tuple(dict.fromkeys(agreed[0][1])), (), ((start, end),), (), agreed[0][4])
     if readings and failed and len(failed) == len(readings) and all_read:  # a reading nobody got to might have agreed
-        best = min(failed, key=lambda r: (any(c.group is not None and c.group.label.isdigit() for c in r[4]), len(r[2]), len(r[4]), -len(r[1])))  # the one that comes nearest explains it best
+        best = min(failed, key=lambda r: (any(c.group is not None and c.group.label.isdigit() for c in r[4]), len(r[2]), len(r[4]), not any(p.record_ids for p in r[2]), -len(r[1])))  # the one that comes nearest explains it best
         return _Verdict("CONTRADICTS", best[2][0].found if best[2] else "", tuple(dict.fromkeys(best[1])), tuple(best[2]), (), (), best[4])
     if readings:
         best = max(readings, key=lambda r: sum(t is True for t in r[3]))
@@ -2512,6 +2566,9 @@ def _judge_parts(judge: _Judge, tokens: Sequence[Token], parser: Parser, start: 
         return _Verdict("CONTRADICTS", problems[0].found, evidence, tuple(problems), tuple(confirmed), strange_words)
     if strange_words:
         words = ", ".join(f'"{judge.flat[a:b]}"' for a, b in strange_words[:10]) + ("." if len(strange_words) <= 10 else f", and {len(strange_words) - 10} more.")
+        if all(set(name_words(judge.flat[a:b])) <= judge.records.heading_words for a, b in strange_words):
+            names = ", ".join(f'"{judge.flat[a:b]}"' for a, b in strange_words)
+            return _Verdict("NEEDS_A_PERSON", f"Your records name {names} above their table and say no more about it. Please compare this by hand.", evidence, (), tuple(confirmed), strange_words)
         lead = "Part of it agrees with your records. They" if confirmed or evidence else "Your records"
         return _Verdict("NEEDS_A_PERSON", f"{lead} say nothing about {words}", evidence, (), tuple(confirmed), strange_words)
     return _Verdict("NEEDS_A_PERSON", "I could not work out what this sentence claims. Please compare it by hand.", evidence, (), tuple(confirmed), ((start, end),))
@@ -2789,7 +2846,8 @@ class _Context:
         others_too = others_too if len(others_too) <= 5 else [*others_too[:4], others_too[-1]]  # the nearest and the widest, or a long paragraph takes seconds
         if now.status == "CONTRADICTS" and certain and all(self.again(w, True).status == "CONTRADICTS" for w in others_too):
             # What the file holds is said of the whole file: "your records have no such wire" must not be said of a part of it.
-            return now if found and now.problems and not any(p.found.startswith("Your records have no") for p in now.problems) else first
+            of_a_part = any(p.found.startswith("Your records have no") or p.code == "COUNT_DIFFERS" for p in now.problems) and not any(p.code == "COUNT_DIFFERS" for p in first.problems)
+            return now if found and now.problems and not of_a_part else first
         return _open(first, _NOT_CLEAR)
 
     def _compares_with_the_rest(self, first: _Verdict, named: Sequence[tuple[int, int]]) -> bool:
@@ -2825,6 +2883,7 @@ class _Context:
         return chosen, sure, [u for u in unions if u.bit_count() > 1 or not several]
 
 
+_PLACES = frozenset({"at", "place_is", "both"})
 _PARTIES = frozenset("senders companies people individuals parties recipients beneficiaries payees counterparties entities firms persons customers businesses originators remitters".split())
 _AS_IN_THE_RECORDS = frozenset("namely identified listed shown named in the records export statement file as".split())
 _THRESHOLD_WORDS = frozenset("reporting ctr currency transaction report federal bsa cash".split())
@@ -3323,6 +3382,8 @@ def _names_not_on_file(flat: str, piece: Piece, tokens: Sequence[Token]) -> set[
     """Names of two words or more that the records do not know, such as the holder of a statement that prints none."""
     known = [(t.start, t.end) for t in tokens if t.kind != "w"]
     out: set[str] = set()
+    if not re.search(r"[.!?:;][\"'\u201d\u2019)]*\s*$", flat[piece.start : piece.end]):
+        return out  # a title, such as "Draft Narrative"
     for m in _PROPER_RE.finditer(flat, piece.start, piece.end):
         name = re.sub(r"^(?:The|A|An|On|In|At|During|Between|From|When|After|Before|Mr|Mrs|Ms|Dr)\.?\s+", "", m.group(0)).rstrip(".")
         if " " in name and not any(a < m.end() and m.start() < b for a, b in known) and not {w.lower() for w in name.split()} <= HEADING_WORDS | VOCABULARY:

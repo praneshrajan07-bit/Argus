@@ -181,6 +181,9 @@ class Records:
         notes: Mapping[str, Any] = kept if isinstance(kept, Mapping) else {}
         printed: Mapping[str, Any] = table if isinstance(table, Mapping) else {}  # types and notes beside named parties
         self.is_statement = bool(notes)
+        self.branches = {key: re.sub(r"\s+", " ", str(note[4])).strip() for key, note in notes.items() if len(note) > 4 and note[4]}  # as the bank printed them, for a person to read
+        heading = ledger.reconciliation.get("statement_heading")
+        self.heading_words = frozenset(name_words(heading)) if isinstance(heading, str) else frozenset()
         self.home_accounts = frozenset({"STATEMENT-ACCOUNT"}) if self.is_statement and "STATEMENT-ACCOUNT" in ledger.accounts else self._find_home(ledger, subject_id, holder)
         self.home_is_a_guess = False
         if not self.home_accounts and subject_id is None:
@@ -480,7 +483,7 @@ def say_money(value: Decimal, currency: str = "USD") -> str:
 def say_count(count: int, label: str) -> str:
     special = {"money order or cashier's check": "money orders or cashier's checks", "transfer between accounts": "transfers between accounts", "cash": "cash transactions"}
     many = special.get(label) or (label + "es" if label.endswith(("ch", "sh", "x", "ss")) else label if label.endswith("s") else label + "s")
-    return f"{'no' if count == 0 else count} {label if count == 1 else many}"
+    return f"{'no' if count == 0 else count} {'cash transaction' if count == 1 and label == 'cash' else label if count == 1 else many}"
 
 
 def say_rows(rows: Sequence[Row]) -> str:

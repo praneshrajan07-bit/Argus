@@ -81,7 +81,7 @@ _STARTERS = frozenset(
     "subject deposits wires checks withdrawals based to".split()
 )
 _BULLET_RE = re.compile(r"\s*(?:[-*]\s+|\(?\d{1,2}[.)]\s+|\(?[A-Za-z]\)\s+|[A-Z]\.\)\s+)")
-_SETS = frozenset("those such several two three four five six seven eight nine ten eleven twelve every some most none cash checks wires deposits withdrawals transfers payments outgoing incoming".split())
+_SETS = frozenset("those such several one two three four five six seven eight nine ten eleven twelve every some most none cash checks wires deposits withdrawals transfers payments outgoing incoming".split())
 _COUNTS_RE = re.compile(r"\s+\d{1,4}\s+(?:[A-Za-z-]+\s+){0,3}(?:deposits?|withdrawals?|wires?|transfers?|payments?|checks?|transactions?|purchases?)\s+(?:[A-Za-z]+\s+){0,2}(?:was|were|came|went|totaled|totaling)\b")
 _END_RE = re.compile(r"[.!?]+[\"')\]]*(?=\s|$)")
 _PAGE_NUMBER_RE = re.compile(r"\s*(?:page\s+)?\d{1,4}\s*$", re.IGNORECASE)
@@ -105,7 +105,7 @@ HEADING_WORDS = frozenset(
     "additional factors concerning findings timeline law enforcement reports report parties party contact documentation "
     "supporting records pattern patterns deposits deposit withdrawals withdrawal wires wire transfers transfer checks check cash "
     "total totals amount amounts branch branches locations location period review typology analysis financial impact victim "
-    "family member statements statement relationship authorities to typical procedures discovery part section case".split()
+    "family member statements statement relationship authorities to typical procedures discovery part section case draft".split()
 )
 
 
@@ -209,6 +209,8 @@ def _ends_sentence(flat: str, dot: int, after: int, block_start: int) -> bool:
     if word in _ABBREVIATIONS or (len(word) == 1 and word.isalpha()):
         if word in _CAN_END and next_word.isdigit():  # "... to Orchid Bay Trading Co. 2 cash deposits were made ..."
             return _COUNTS_RE.match(flat, after) is not None
+        if word in _CAN_END and following is not None and "\n" in following.group(0) and next_word[:1].isupper():
+            return True  # "... to Pellworth Homes Inc." ends a line, and "Stellan Payroll Services was paid ..." begins the next
         return word in _CAN_END and next_word[:1].isupper() and next_word.lower() in _STARTERS | _SETS
     return not (next_word and next_word[0].islower())
 
