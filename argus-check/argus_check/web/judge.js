@@ -172,7 +172,7 @@ function readColumn(cells, dayFirst) {
 // ── The words a report defines ─────────────────────────────────────────────────────────────────────────────────────
 
 const LINKS = new Set("at to from in by for via through with into against per near".split(" "));
-const VERBS = new Set("made recorded listed entered booked posted placed sent received paid charged credited debited deposited withdrawn transferred issued drawn".split(" "));
+const VERBS = new Set("made recorded listed entered booked posted placed sent received paid charged credited debited deposited withdrawn transferred issued drawn started ended finished opened closed created filed reported written ordered shipped delivered sold bought held run done logged measured taken".split(" "));
 const ALWAYS = ["made", "recorded", "listed"];
 const NAME = /^[\p{L}]+(?:['-][\p{L}]+)*(?: [\p{L}]+(?:['-][\p{L}]+)*){0,3}$/u;
 const HOW = [["does not begin with", "begins", false], ["begins with", "begins", true], ["does not end with", "ends", false], ["ends with", "ends", true], ["does not contain", "contains", false], ["contains", "contains", true], ["is not", "is", false], ["is", "is", true]];
@@ -202,36 +202,33 @@ function settings(lines) {
 export function readWords(lines, table) {
   const made = [], dates = table.kinds.flatMap((k, i) => (k === "date" ? [i] : []));
   let when = dates.length === 1 ? dates[0] : null, covers = null, currency = "";
-  for (const raw of lines) {
+  const faults = [];
+  for (const raw of lines) try {
     const line = same(raw), at = line.indexOf(":"), name = plain(at < 0 ? line : line.slice(0, at)), rest = at < 0 ? "" : line.slice(at + 1);
     const clauses = [...rest.matchAll(/(?:[^",;]|"[^"]*"|(?<=[0-9]),(?=[0-9]{3}))+/g)].map((m) => m[0].trim()).filter(Boolean);
     if (at < 0 || !clauses.length) throw new CannotRead(`I cannot read this definition: "${raw.trim()}". Write a name, a colon, and what it means.`);
-    if (name === "empty") continue;
     if (name === "currency") {
       currency = rest.trim();
       if (!["$", "€", "£", "¥", "₹"].includes(currency)) throw new CannotRead(`"${currency}" is not a currency sign I know. Write for example: Currency: $`);
-      continue;
-    }
-    if (name === "covers") {
+    } else if (name === "covers") {
       const ends = rest.split(/ (?:to|through) /).map((x) => readDate(x));
       if (ends.length !== 2 || ends[0] === null || ends[1] === null || ends[0] > ends[1]) throw new CannotRead(`I cannot read "${raw.trim()}". Write for example: Covers: February 1, 2025 to April 30, 2025`);
       covers = ends;
-      continue;
-    }
-    if (name === "dates") {
+    } else if (name === "dates") {
       for (const clause of clauses) if (!["month first", "day first"].includes(plain(clause))) {
         when = columnNamed(table, clause);
-        if (when < 0 || table.kinds[when] !== "date") throw new CannotRead(`"${clause}" is not a column of dates.`);
+        if (when < 0 || table.kinds[when] !== "date") { when = null; throw new CannotRead(`"${clause}" is not a column of dates.`); }
       }
-      continue;
+    } else if (name !== "empty") {
+      let word = named(name, raw.trim());
+      for (const clause of clauses) word = withClause(word, clause, table);
+      if (made.some((w) => [w.name, w.one].some((n) => n === word.name || n === word.one))) throw new CannotRead(`"${word.name}" is defined twice.`);
+      made.push(word);
     }
-    let word = named(name, raw.trim());
-    for (const clause of clauses) word = withClause(word, clause, table);
-    if (made.some((w) => [w.name, w.one].some((n) => n === word.name || n === word.one))) throw new CannotRead(`"${word.name}" is defined twice.`);
-    made.push(word);
-  }
+  } catch (fault) { if (!(fault instanceof CannotRead)) throw fault; faults.push(fault.message); }
+  if (faults.length) throw new CannotRead(faults.join("\n"));
   const numbers = table.kinds.flatMap((k, i) => (k === "number" ? [i] : []));
-  const every = { name: "rows", one: "row", line: "", tests: [], amount: numbers.length === 1 ? numbers[0] : null, sign: 1, links: [], verbs: new Set(ALWAYS) };
+  const every = { name: "rows", one: "row", line: "", tests: [], amount: numbers.length === 1 ? numbers[0] : null, sign: 1, links: [], verbs: new Set(ALWAYS), about: [] };
   if (covers && when !== null) {
     const outside = table.rows.find((r) => r.values[when] !== null && (r.values[when] < covers[0] || r.values[when] > covers[1]));
     if (outside) throw new CannotRead(`The table is said to cover ${sayDay(covers[0])} to ${sayDay(covers[1])}, but row ${outside.number} is from ${sayDay(outside.values[when])}.`);
@@ -248,7 +245,7 @@ function named(name, line) {
   }
   const a = many.split(" "), b = one.split(" ");
   if (a.slice(0, -1).join(" ") !== b.slice(0, -1).join(" ") || a.at(-1)[0] !== b.at(-1)[0]) throw new CannotRead(`"${one}" does not look like one of the "${many}".`);
-  return { name: many, one, line, tests: [], amount: null, sign: 1, links: [], verbs: new Set(ALWAYS) };
+  return { name: many, one, line, tests: [], amount: null, sign: 1, links: [], verbs: new Set(ALWAYS), about: [] };
 }
 
 function columnAtStart(text, table) {
@@ -282,7 +279,7 @@ function withClause(word, clause, table) {
   }
   const [index, rest] = columnAtStart(clause, table);
   const quoted = quotedIn(rest).map(wordsOf), shape = plain(rest.replace(/"[^"]*"/g, '""'));
-  const and = (test) => ({ ...word, tests: [...word.tests, test] });
+  const and = (test) => ({ ...word, about: [...word.about, index], tests: [...word.tests, test] });
   if (shape === "is empty") return and((r) => r.values[index] === null);
   if (shape === "is not empty") return and((r) => r.values[index] !== null);
   for (const [phrase, how, yes] of HOW) if (quoted.every((x) => x.length) && new RegExp(`^${phrase} ""(?: or "")*$`).test(shape)) return and(textTest(index, how, quoted, yes));
@@ -359,6 +356,7 @@ class World {
     return unit || (places === 2 || this.words.names.slice(0, -1).some((w) => w.amount === column) ? this.words.currency : "");
   }
   unitProblem(said, column) {
+    if (said.of !== undefined && said.of !== column) return `This is not a number of ${this.table.columns[said.of]}.`;
     const sign = said.num.unit, unit = column === null ? "" : this.unit(column);
     if (!sign || sign === unit) return "";
     if (sign === "%") return "The table does not give this in percent.";
@@ -378,7 +376,9 @@ class World {
 
 const countOf = (rows, s, said) => check(`number of ${s.label}`, told(said), comma(rows.length), fits(said, q(rows.length)));
 const totalOf = (w, rows, s, said) => w.compare(`total of ${s.label}`, said, sum(w.amounts(s, rows)), s.word.amount);
-const reading = (rows, checks, isTold = false) => ({ checks: [...(rows.length ? [] : [check("rows it speaks of", "some", "none", false)]), ...checks.filter(Boolean)], rows, told: isTold && rows.length ? [rows] : [] });
+const toldOf = (rows, s) => (rows.length ? [[rows, new Set([...s.word.about, ...s.about])]] : []); // some rows, and the columns by which the sentence chose them
+const reading = (rows, checks, by = null) => ({ checks: [...(rows.length ? [] : [check("rows it speaks of", "some", "none", false)]), ...checks.filter(Boolean)], rows, told: by ? toldOf(rows, by) : [] });
+const everyRow = (w) => ({ word: w.words.every, label: "all rows", tests: [], shape: [], about: [] });
 
 // ── Slots: what may stand in a form ────────────────────────────────────────────────────────────────────────────────
 
@@ -387,7 +387,7 @@ const TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
 const SPELLED = new Map([...ONES.map((w, n) => [w, n]), ...TENS.map((w, n) => [w, 10 * n + 20]), ...TENS.flatMap((t, n) => ONES.slice(1, 10).map((o, k) => [`${t}-${o}`, 10 * n + 21 + k]))]);
 const TIMES = { thousand: 1_000, million: 1_000_000, billion: 1_000_000_000 };
 const OPS = [["about", "about"], ["more than", "over"], ["over", "over"], ["above", "over"], ["less than", "under"], ["fewer than", "under"], ["under", "under"], ["below", "under"], ["at least", "at least"], ["at most", "at most"], ["exactly", "="]];
-const CHOICES = { middle: "average median", which: "largest smallest first last", measure: "total average median highest lowest", way: "amount number", size: "more fewer", turn: "rose fell", rank: "most fewest", edge: "highest lowest", sum: "total average" };
+const CHOICES = { middle: "average median", which: "largest smallest longest shortest first last", measure: "total average median highest lowest", way: "amount number", size: "more fewer", turn: "rose fell", rank: "most fewest", edge: "highest lowest", sum: "total average" };
 const YEAR = /^(?:19|20)[0-9]{2}$/;
 const UNEVEN = "Give every part of the list the same conditions, or write several sentences.";
 
@@ -409,7 +409,17 @@ class Slots {
     const times = Object.hasOwn(TIMES, this.low[i + 1] ?? "") ? TIMES[this.low[i + 1]] : 0;
     yield times ? [{ value: number.value.times(q(times)), places: 0, unit: number.unit }, i + 2] : [number, i + 1];
   }
-  *num(i) { const [op, j] = this.op(i); for (const [num, k] of this.bare(j)) yield [{ num, op }, k]; }
+  *num(i) {
+    const [op, j] = this.op(i);
+    for (const [num, k] of this.bare(j)) {
+      yield [{ num, op }, k];
+      for (const [index, name] of this.w.table.columns.entries()) {
+        if (this.w.table.kinds[index] !== "number") continue;
+        const words = wordsOf(name);
+        for (let size = 1; size <= words.length && this.low[k + size - 1] === words[size - 1]; size++) yield [{ num, op, of: index }, k + size];
+      }
+    }
+  }
   *cmp(i) { if (this.op(i)[1] > i) yield* this.num(i); }
   *count(i) {
     const [op, j] = this.op(i);
@@ -519,7 +529,7 @@ class Slots {
   *set(i, env, one = null) {
     for (const word of this.w.words.names) for (const [name, single] of [[word.name, false], [word.one, true]]) {
       const j = this.isAt(i, name);
-      if (j !== null && (one === null || one === single || word.name === word.one)) yield* this.filters(j, { word, label: this.asWritten(i, j), tests: [], shape: [] });
+      if (j !== null && (one === null || one === single || word.name === word.one)) yield* this.filters(j, { word, label: this.asWritten(i, j), tests: [], shape: [], about: [] });
     }
   }
   *one(i, env) { yield* this.set(i, env, true); }
@@ -530,7 +540,7 @@ class Slots {
     const at = this.isAt(i, "a", "an") ?? i;
     for (const word of this.w.words.names.slice(0, -1)) for (const name of new Set([word.name, word.one])) {
       const j = this.isAt(at, name);
-      if (j !== null) yield* this.filters(j, this.with(env.s, (r) => holds(word, r), "is", i, j));
+      if (j !== null) yield* this.filters(j, this.with(env.s, (r) => holds(word, r), "is", word.about, i, j));
     }
   }
   *did(i, env, allOfThem = false) {
@@ -540,39 +550,44 @@ class Slots {
       for (const [, end] of this.verb(k, env)) yield* this.more(end, env);
     }
     const h = this.isAt(i, "had");
-    if (h !== null) for (const [test, k] of this.having(h)) yield [this.with(env.s, test, "had", i, k), k];
+    if (h !== null) for (const [test, column, k] of this.having(h)) yield [this.with(env.s, test, "had", [column], i, k), k];
   }
   *all_did(i, env) { yield* this.did(i, env, true); }
-  with(s, test, shape, i, j) { return { word: s.word, label: `${s.label} ${this.asWritten(i, j)}`, tests: [...s.tests, test], shape: [...s.shape, shape] }; }
+  with(s, test, shape, about, i, j) { return { word: s.word, label: `${s.label} ${this.asWritten(i, j)}`, tests: [...s.tests, test], shape: [...s.shape, shape], about: [...s.about, ...about] }; }
   *filters(i, s) {
     yield [s, i];
     this.reached(i);
     const at = s.shape.length && this.isAt(i, ",") !== null ? i + 1 : i;
-    for (const [test, shape, j] of this.filter(at, s)) yield* this.filters(j, this.with(s, test, shape, at, j));
+    for (const [test, shape, about, j] of this.filter(at, s)) yield* this.filters(j, this.with(s, test, shape, about, at, j));
   }
   *filter(i, s) {
-    for (const [period, j] of this.period(i)) yield [(r) => this.w.inPeriod(r, period), "time", j];
+    for (const [period, j] of this.period(i)) yield [(r) => this.w.inPeriod(r, period), "time", [], j];
     for (const [link, column, how] of s.word.links) {
       const j = this.isAt(i, link);
-      if (j !== null) for (const [run, k] of this.value(j, column, how, s.word)) yield [textTest(column, how === "is" ? "is" : "contains", [run]), link, k];
+      if (j !== null) for (const [run, k] of this.value(j, column, how, s.word)) yield [textTest(column, how === "is" ? "is" : "contains", [run]), link, [column], k];
     }
     const inThe = this.isAt(i, "in the");
-    if (inThe !== null) for (const [[column, cell], k] of this.group(inThe)) yield [textTest(column, "is", [cell]), `column ${column}`, k];
+    if (inThe !== null) for (const [[column, cell], k] of this.group(inThe)) yield [textTest(column, "is", [cell]), `column ${column}`, [column], k];
     const withIt = this.isAt(i, "with", "whose");
-    if (withIt !== null) for (const [test, k] of this.having(withIt, this.low[i] === "whose")) yield [test, "with", k];
+    if (withIt !== null) for (const [test, column, k] of this.having(withIt, this.low[i] === "whose")) yield [test, "with", [column], k];
     if (s.word.amount !== null) {
       const of = this.isAt(i, "of");
-      for (const [test, k] of this.numbers(of !== null ? this.num(of) : this.cmp(i), s.word.amount, s.word.sign)) yield [test, "amount", (of !== null ? this.isAt(k, "each") : null) ?? k];
+      for (const [test, k] of this.numbers(of !== null ? this.num(of) : this.cmp(i), s.word.amount, s.word.sign)) yield [test, "amount", [], (of !== null ? this.isAt(k, "each") : null) ?? k];
     }
   }
   *having(i, whose = false) {
     const no = whose ? null : this.isAt(i, "no");
-    if (no !== null) for (const [column, k] of this.col(no)) yield [(r) => r.values[column] === null, k];
+    if (no !== null) for (const [column, k] of this.col(no)) yield [(r) => r.values[column] === null, column, k];
+    if (!whose) for (const [said, end] of this.num(i)) {
+      if (said.of === undefined) continue;
+      const name = wordsOf(this.w.table.columns[said.of]);
+      if (name.every((x, k) => this.low[end - name.length + k] === x)) for (const [test, k] of this.numbers([[said, end]], said.of)) yield [test, said.of, k];
+    }
     for (const [column, j] of this.col(whose ? i : this.isAt(i, "a", "an") ?? i)) {
       const k = whose ? this.isAt(j, "is", "was") ?? this.t.length : this.isAt(j, "of") ?? j, kind = this.w.table.kinds[column];
-      if (kind === "text") for (const [run, end] of this.value(k, column, "is")) yield [textTest(column, "is", [run]), end];
-      else if (kind === "number") yield* this.numbers(this.num(k), column);
-      else for (const [span, end] of this.spans(k)) yield [(r) => this.w.inPeriod(r, span, column), end];
+      if (kind === "text") for (const [run, end] of this.value(k, column, "is")) yield [textTest(column, "is", [run]), column, end];
+      else if (kind === "number") for (const [test, end] of this.numbers(this.num(k), column)) yield [test, column, end];
+      else for (const [span, end] of this.spans(k)) yield [(r) => this.w.inPeriod(r, span, column), column, end];
     }
   }
   *numbers(found, column, sign = 1) {
@@ -583,7 +598,7 @@ class Slots {
     }
   }
 
-  *there(i, env) { for (const [s, j] of this.filters(this.isAt(i, ",") ?? i, env.s ?? { word: this.w.words.every, label: "row", tests: [], shape: [] })) if (j > i + 1) yield [s, j]; }
+  *there(i, env) { for (const [s, j] of this.filters(this.isAt(i, ",") ?? i, env.s ?? { ...everyRow(this.w), label: "row" })) if (j > i + 1) yield [s, j]; }
   *cell(i, env) { yield* this.value(i, env.c, "is"); }
   *month(i) { if (MONTHS.has(this.low[i])) for (const [[a, b], j] of this.span(i)) yield [[a, b, this.asWritten(i, j)], j]; }
 
@@ -630,13 +645,54 @@ const alike = (items) => unique(items.map((item) => key(item.at(-1).shape) + JOI
 
 // ── The language: the same forms as in judge.py, in the same order ─────────────────────────────────────────────────
 
+const EXAMPLES = [
+  "There were 20 cash deposits totaling $152,450.",
+  "There were 20 cash deposits totaling $152,450, five outgoing wires totaling $91,000 and three checks totaling $4,440.",
+  "There were no cash deposits after April 9, 2025.",
+  "There was an incoming wire of $18,500 on March 27, 2025.",
+  "Nine cash deposits totaling $67,200 were made at Station Plaza.",
+  "A cash deposit of $9,600 was made at Station Plaza on March 13, 2025.",
+  "Cash deposits totaled $152,450.",
+  "The outgoing wires were all sent on or after February 14, 2025.",
+  "Every cash deposit was under $10,000.",
+  "No cash deposit was over $10,000.",
+  "None of the 20 cash deposits was over $10,000.",
+  "Four of the 20 cash deposits were over $9,000.",
+  "45 percent of the 20 cash deposits were made at Station Plaza.",
+  "Nine cash deposits were made at Station Plaza, seven at Larkspur Ave and four at Mill Pond.",
+  "Of the 20 cash deposits, nine were made at Station Plaza, seven at Larkspur Ave and four at Mill Pond.",
+  "The largest cash deposit was $9,850 on March 5, 2025.",
+  "The first cash deposit was made on February 3, 2025.",
+  "The only incoming wire was $18,500 from Pellin Row Holdings Ltd on March 27, 2025.",
+  "The only incoming wire was received from Pellin Row Holdings Ltd.",
+  "The outgoing wires to Quayside Freight FZE were $20,300 on February 14, 2025 and $15,000 on February 28, 2025.",
+  "The cash deposits ranged from $6,100 to $9,850.",
+  "The average cash deposit was $7,622.50.",
+  "The highest Balance was $99,749.76.",
+  "The highest Balance was $99,749.76 on April 10, 2025.",
+  "By amount, cash deposits made up 86.8 percent of money in.",
+  "There were more cash deposits than outgoing wires.",
+  "There were as many outgoing wires as card purchases.",
+  "The average cash deposit fell from $7,425 in February 2025 to $7,416.67 in March 2025.",
+  "The total of cash deposits rose from $44,550 in February 2025 to $66,750 in March 2025, or 49.8 percent.",
+  "The number of cash deposits rose from 6 in February 2025 to 9 in March 2025.",
+  "The North region had the most orders, 98.",
+  "The most common Region was North, 98.",
+  "The month with the most cash deposits was March 2025, 9.",
+  "The North region had the highest total Revenue, $41,291.27.",
+  "Every outgoing wire was sent within 2 days after a cash deposit.",
+  "The 20 cash deposits were made on 19 different days.",
+  "The Balance was $79,089.76 at the end of April 14, 2025.",
+  "The Balance was never over $100,000.",
+  "There were 3 different Region values.",
+];
 const FORMS = [];
-const form = (pattern, meaning) => FORMS.push({ parts: (pattern.match(/\[[^\]]*\]|\S+/g)).map((p) => (p.startsWith("[") ? p.slice(1, -1).split(/\s+/) : p)), meaning });
+const form = (pattern, meaning) => FORMS.push({ example: EXAMPLES[FORMS.length], parts: (pattern.match(/\[[^\]]*\]|\S+/g)).map((p) => (p.startsWith("[") ? p.slice(1, -1).split(/\s+/) : p)), meaning });
 const picked = (w, s, pick) => {
   const rows = w.rows(s);
   if (!rows.length) return [];
-  if (pick === "largest" || pick === "smallest") {
-    const keys = w.amounts(s, rows), edge = pick === "largest" ? most(keys) : least(keys);
+  if (pick !== "first" && pick !== "last") {
+    const keys = w.amounts(s, rows), edge = pick === "largest" || pick === "longest" ? most(keys) : least(keys);
     return rows.filter((_, i) => keys[i].cmp(edge) === 0);
   }
   const days = rows.map((r) => w.day(r)), gap = days.indexOf(null);
@@ -656,29 +712,29 @@ const shareThat = (w, s, m, wanted) => {
 };
 const partsRead = (w, parts) => {
   const sets = parts.map(([n, x, s]) => [n, x, s, w.rows(s)]);
-  return { checks: sets.flatMap(([n, x, s, rows]) => [countOf(rows, s, n), x ? totalOf(w, rows, s, x) : null].filter(Boolean)), rows: sets.flatMap((x) => x[3]), told: sets.filter(([n]) => n.op === "=").map((x) => x[3]) };
+  return { checks: sets.flatMap(([n, x, s, rows]) => [countOf(rows, s, n), x ? totalOf(w, rows, s, x) : null].filter(Boolean)), rows: sets.flatMap((x) => x[3]), told: sets.filter(([n]) => n.op === "=").flatMap(([, , s, rows]) => toldOf(rows, s)) };
 };
 const oneIs = (w, m) => check(m.label, "it", w.rows(m).length ? "it" : "not it", w.rows(m).length > 0);
 
-form("there was|were {n:count} {s:set} [totaling {x:num}]", (w, { n, s, x }) => { const rows = w.rows(s); return reading(rows, [countOf(rows, s, n), x && totalOf(w, rows, s, x)], n.op === "="); });
+form("there was|were {n:count} {s:set} [totaling {x:num}]", (w, { n, s, x }) => { const rows = w.rows(s); return reading(rows, [countOf(rows, s, n), x && totalOf(w, rows, s, x)], n.op === "=" && s); });
 form("there was|were {l:tally}", (w, { l }) => partsRead(w, l));
 form("there was|were no {s:set}", (w, { s }) => { const rows = w.rows(s); return { checks: [check(`number of ${s.label}`, "0", String(rows.length), !rows.length)], rows, told: [] }; });
-form("there was a|an {s:one}", (w, { s }) => { const rows = w.rows(s); return reading(rows, [check(`number of ${s.label}`, "at least 1", String(rows.length), rows.length > 0)], rows.length === 1); });
-form("{n:count} {s:set} [totaling {x:num}] {m:did}", (w, { n, m, x }) => { const rows = w.rows(m); return reading(rows, [countOf(rows, m, n), x && totalOf(w, rows, m, x)], n.op === "="); });
-form("a|an {s:one} {m:did}", (w, { m }) => { const rows = w.rows(m); return reading(rows, [check(`number of ${m.label}`, "at least 1", String(rows.length), rows.length > 0)], rows.length === 1); });
-form("[the] [{n:count}] {s:set} totaled {x:num}", (w, { n, s, x }) => { const rows = w.rows(s); return reading(rows, [n && countOf(rows, s, n), totalOf(w, rows, s, x)], true); });
-form("[all] the [{n:count}] {s:set} {m:all_did}", (w, { n, s, m }) => { const rows = w.rows(s); return reading(rows, [n && countOf(rows, s, n), shareThat(w, s, m, rows.length)], Boolean(n)); });
+form("there was a|an {s:one}", (w, { s }) => { const rows = w.rows(s); return reading(rows, [check(`number of ${s.label}`, "at least 1", String(rows.length), rows.length > 0)], rows.length === 1 && s); });
+form("{n:count} {s:set} [totaling {x:num}] {m:did}", (w, { n, m, x }) => { const rows = w.rows(m); return reading(rows, [countOf(rows, m, n), x && totalOf(w, rows, m, x)], n.op === "=" && m); });
+form("a|an {s:one} {m:did}", (w, { m }) => { const rows = w.rows(m); return reading(rows, [check(`number of ${m.label}`, "at least 1", String(rows.length), rows.length > 0)], rows.length === 1 && m); });
+form("[the] [{n:count}] {s:set} totaled {x:num}", (w, { n, s, x }) => { const rows = w.rows(s); return reading(rows, [n && countOf(rows, s, n), totalOf(w, rows, s, x)], s); });
+form("[all] the [{n:count}] {s:set} {m:all_did}", (w, { n, s, m }) => { const rows = w.rows(s); return reading(rows, [n && countOf(rows, s, n), shareThat(w, s, m, rows.length)], n && s); });
 form("every|each {s:one} {m:did}", (w, { s, m }) => { const rows = w.rows(s); return reading(rows, [shareThat(w, s, m, rows.length)]); });
 form("no {s:one} {m:did}", (w, { s, m }) => reading(w.rows(s), [shareThat(w, s, m, 0)]));
-form("none of the [{n:count}] {s:set} {m:did}", (w, { n, s, m }) => { const rows = w.rows(s); return reading(rows, [n && countOf(rows, s, n), shareThat(w, s, m, 0)], Boolean(n)); });
-form("{k:count} of the [{n:count}] {s:set} {m:did}", (w, { k, n, s, m }) => { const rows = w.rows(s), fitting = w.rows(m); return { checks: [...reading(rows, [n && countOf(rows, s, n)]).checks, countOf(fitting, m, k)], rows: fitting, told: k.op === "=" ? [fitting] : [] }; });
+form("none of the [{n:count}] {s:set} {m:did}", (w, { n, s, m }) => { const rows = w.rows(s); return reading(rows, [n && countOf(rows, s, n), shareThat(w, s, m, 0)], n && s); });
+form("{k:count} of the [{n:count}] {s:set} {m:did}", (w, { k, n, s, m }) => { const rows = w.rows(s), fitting = w.rows(m); return { checks: [...reading(rows, [n && countOf(rows, s, n)]).checks, countOf(fitting, m, k)], rows: fitting, told: k.op === "=" ? toldOf(fitting, m) : [] }; });
 form("{p:pct} of the [{n:count}] {s:set} {m:did}", (w, { p, n, s, m }) => {
   const rows = w.rows(s), fitting = w.rows(m), share = q(100 * fitting.length).over(q(rows.length || 1));
   return { ...reading(rows, [n && countOf(rows, s, n), check(`share of ${m.label}`, told(p), say(rounded(share, 2), 0, "%"), fits(p, share, true))]), rows: fitting };
 });
 form("{p:named_parts}", (w, { p }) => partsRead(w, p));
 form("of the {n:count} {s:set} , {p:parts}", (w, { n, s, p }) => {
-  const rows = w.rows(s), read = partsRead(w, p), inside = read.told.flat().map((r) => r.number), once = new Set(inside).size;
+  const rows = w.rows(s), read = partsRead(w, p), inside = p.flatMap(([, , part]) => w.rows(part)).map((r) => r.number), once = new Set(inside).size;
   const whole = inside.length === rows.length && once === inside.length && rows.every((r) => inside.includes(r.number));
   return { ...read, checks: [countOf(rows, s, n), check(`${s.label} in these parts`, `each of the ${comma(rows.length)} once`, `${comma(once)} of ${comma(rows.length)}, ${inside.length - once} of them twice`, whole), ...read.checks] };
 });
@@ -686,11 +742,11 @@ form("the {pick:which} {s:one} was {x:num} [{v:verb}] [{m:more}]", (w, { pick, s
   const chosen = picked(w, s, pick), amounts = w.amounts(s, chosen);
   if (!chosen.length || amounts.some((a) => a.cmp(amounts[0]) !== 0) || (m && chosen.length > 1)) return reading(chosen, [check(`${pick} ${s.label}`, "one", `${chosen.length} rows alike`, false)]);
   const isIn = m && w.rows(m).includes(chosen[0]);
-  return reading(chosen, [w.compare(`${pick} ${s.label}`, x, amounts[0], s.word.amount), m && check(m.label, `the ${pick} one`, isIn ? "it" : `row ${chosen[0].number}`, isIn)], Boolean(m));
+  return reading(chosen, [w.compare(`${pick} ${s.label}`, x, amounts[0], s.word.amount), m && check(m.label, `the ${pick} one`, isIn ? "it" : `row ${chosen[0].number}`, isIn)], m);
 });
 form("the {pick:which} {s:one} {m:did}", (w, { pick, s, m }) => { const chosen = picked(w, s, pick), fitting = w.rows(m), inside = chosen.filter((r) => fitting.includes(r)).length; return reading(chosen, [check(m.label, `the ${pick} one`, `${inside} of ${chosen.length} that are ${pick}`, inside === chosen.length)]); });
-form("the only {s:one} was {x:num} [{v:verb}] [{m:more}]", (w, { s, x, m }) => { const rows = w.rows(s); return reading(rows, [check(`number of ${s.label}`, "1", String(rows.length), rows.length === 1), totalOf(w, rows, s, x), m && oneIs(w, m)], true); });
-form("the only {s:one} {m:did}", (w, { s, m }) => { const rows = w.rows(s); return reading(rows, [check(`number of ${s.label}`, "1", String(rows.length), rows.length === 1), oneIs(w, m)], true); });
+form("the only {s:one} was {x:num} [{v:verb}] [{m:more}]", (w, { s, x, m }) => { const rows = w.rows(s); return reading(rows, [check(`number of ${s.label}`, "1", String(rows.length), rows.length === 1), totalOf(w, rows, s, x), m && oneIs(w, m)], m ?? s); });
+form("the only {s:one} {m:did}", (w, { s, m }) => { const rows = w.rows(s); return reading(rows, [check(`number of ${s.label}`, "1", String(rows.length), rows.length === 1), oneIs(w, m)], m); });
 form("the [{n:count}] {s:set} was|were {l:items}", (w, { n, s, l }) => {
   const rows = w.rows(s), sets = l.map(([said, one]) => w.rows(one).filter((r) => fits(said, w.amounts(s, [r])[0])).map((r) => r.number)), names = sets.map((x) => x.join(","));
   const checks = l.map(([said, one], i) => {
@@ -700,7 +756,7 @@ form("the [{n:count}] {s:set} was|were {l:items}", (w, { n, s, l }) => {
     return check(`rows for ${told(said)}${one.label.startsWith(s.label) ? one.label.slice(s.label.length) : one.label}`, String(times), String(sets[i].length), sets[i].length === times);
   });
   const complete = l.length === rows.length && new Set(sets.flat()).size === rows.length;
-  return reading(rows, [n && countOf(rows, s, n), check(`number of ${s.label}`, String(l.length), String(rows.length), complete), ...checks], true);
+  return reading(rows, [n && countOf(rows, s, n), check(`number of ${s.label}`, String(l.length), String(rows.length), complete), ...checks], s);
 });
 form("[the] {s:set} ranged from {a:num} to {b:num}", (w, { s, a, b }) => {
   const rows = w.rows(s), amounts = rows.length ? w.amounts(s, rows) : (w.amounts(s, []), [ZERO]);
@@ -708,14 +764,14 @@ form("[the] {s:set} ranged from {a:num} to {b:num}", (w, { s, a, b }) => {
 });
 form("the {pick:middle} {s:one} was {x:num}", (w, { pick, s, x }) => { const rows = w.rows(s); return reading(rows, [w.compare(`${pick} ${s.label}`, x, middle(w.amounts(s, rows), pick), s.word.amount, true)]); });
 form("the {pick:measure} {c:numcol} [of {s:set}] was {x:num}", (w, { pick, c, s, x }) => {
-  s ??= { word: w.words.every, label: "all rows", tests: [], shape: [] };
+  s ??= everyRow(w);
   const all = w.rows(s), rows = all.filter((r) => r.values[c] !== null), derived = pick === "average" || pick === "median";
   if (derived && rows.length < all.length) throw new CannotShow(`${all.length - rows.length} of these rows have no ${w.table.columns[c]}. Define a word for the rows that are meant.`);
   const values = w.numbers(c, rows), value = derived ? middle(values, pick) : pick === "total" ? sum(values) : values.length ? (pick === "highest" ? most : least)(values) : ZERO;
-  return reading(rows, [w.compare(`${pick} ${w.table.columns[c]} of ${s.label}`, x, value, c, derived)], pick === "total");
+  return reading(rows, [w.compare(`${pick} ${w.table.columns[c]} of ${s.label}`, x, value, c, derived)], pick === "total" && s);
 });
 form("the {pick:edge} {c:numcol} [of {s:set}] was {x:num} {m:there}", (w, { pick, c, s, x, m }) => {
-  s ??= { word: w.words.every, label: "all rows", tests: [], shape: [] };
+  s ??= everyRow(w);
   const rows = w.rows(s).filter((r) => r.values[c] !== null), values = w.numbers(c, rows), edge = values.length ? (pick === "highest" ? most : least)(values) : ZERO;
   const holders = rows.filter((_, i) => values[i].cmp(edge) === 0), there = w.rows(m), inside = holders.filter((r) => there.includes(r)).length;
   return reading(holders, [w.compare(`${pick} ${w.table.columns[c]} of ${s.label}`, x, edge, c), check(m.label, `the ${pick}`, `${inside} of ${holders.length} that have it`, inside === holders.length)]);
@@ -729,21 +785,25 @@ form("by {pick:way} , [the] {s:set} made up {p:pct} of [all] [the] {t:set}", (w,
   return reading(part, [check(`${s.label} that are ${t.label}`, "all", `${comma(inside)} of ${comma(part.length)}`, inside === part.length), check(`share of ${s.label}`, told(p), say(rounded(share, 2), 0, "%"), fits(p, share, true))]);
 });
 form("there were {pick:size} {s:set} than {t:set}", (w, { pick, s, t }) => { const a = w.rows(s), b = w.rows(t); return { checks: [check(`${s.label} against ${t.label}`, pick, `${comma(a.length)} against ${comma(b.length)}`, pick === "more" ? a.length > b.length : a.length < b.length)], rows: [...a, ...b], told: [] }; });
+form("there were as many {s:set} as {t:set}", (w, { s, t }) => { const a = w.rows(s), b = w.rows(t); return reading([...a, ...b], [check(`${s.label} against ${t.label}`, "as many", `${comma(a.length)} against ${comma(b.length)}`, a.length === b.length)]); });
+form("the {how:middle} {s:one} {pick:turn} from {x:num} {a:period} to {y:num} {b:period} [, or {q:pct}]", (w, e) => change(w, e, (rows) => middle(w.amounts(e.s, rows), e.how), e.s.word.amount, true));
 form("the total of [the] {s:set} {pick:turn} from {x:num} {a:period} to {y:num} {b:period} [, or {q:pct}]", (w, e) => change(w, e, (rows) => sum(w.amounts(e.s, rows)), e.s.word.amount));
 form("the number of {s:set} {pick:turn} from {x:count} {a:period} to {y:count} {b:period} [, or {q:pct}]", (w, e) => change(w, e, (rows) => q(rows.length), null));
-function change(w, { s, pick, x, a, y, b, q: percent }, measure, column) {
+function change(w, { s, pick, x, a, y, b, q: percent }, measure, column, derived = false) {
   if (w.frame || a[0] === null || a[1] === null || b[0] === null || b[1] === null || a[1] >= b[0]) throw new CannotShow("A change needs two periods, the earlier one first.");
-  const [before, after] = [a, b].map((p) => w.rows(s).filter((r) => w.inPeriod(r, p))), first = measure(before), second = measure(after), way = second.cmp(first);
-  const checks = [w.compare(`${s.label} ${a[2]}`, x, first, column), w.compare(`${s.label} ${b[2]}`, y, second, column), check("change", pick, way > 0 ? "rose" : way < 0 ? "fell" : "stayed the same", pick === "rose" ? way > 0 : way < 0)];
+  const [before, after] = [a, b].map((p) => w.rows(s).filter((r) => w.inPeriod(r, p)));
+  if (derived && !(before.length && after.length)) throw new CannotShow("One of the two periods has none of these rows.");
+  const first = measure(before), second = measure(after), way = second.cmp(first);
+  const checks = [w.compare(`${s.label} ${a[2]}`, x, first, column, derived), w.compare(`${s.label} ${b[2]}`, y, second, column, derived), check("change", pick, way > 0 ? "rose" : way < 0 ? "fell" : "stayed the same", pick === "rose" ? way > 0 : way < 0)];
   if (percent) {
     if (first.n <= 0n) throw new CannotShow("A percentage needs something to start from.");
     const by = second.minus(first).abs().over(first).times(HUNDRED);
     checks.push(check("change in percent", told(percent), say(rounded(by, 2), 0, "%"), fits(percent, by, true)));
   }
-  return { checks, rows: [...before, ...after], told: [before, after] };
+  return { checks, rows: [...before, ...after], told: [...toldOf(before, s), ...toldOf(after, s)] };
 }
 form("the {g:group} had the {pick:rank} {s:set} [, {n:count}]", (w, { g, pick, s, n }) => leader(w, g, pick === "most", s, n, null, "number"));
-form("the most common {c:col} [among {s:set}] was {v:cell} [, {n:count}]", (w, { c, s, v, n }) => leader(w, [c, v], true, s ?? { word: w.words.every, label: "all rows", tests: [], shape: [] }, n, null, "number"));
+form("the most common {c:col} [among {s:set}] was {v:cell} [, {n:count}]", (w, { c, s, v, n }) => leader(w, [c, v], true, s ?? everyRow(w), n, null, "number"));
 form("the month with the {pick:rank} {s:set} was {m:month} [, {n:count}]", (w, { pick, s, m, n }) => {
   if (w.frame || !w.covers || m[1] < w.covers[0] || m[0] > w.covers[1]) throw new CannotShow("The table does not cover this month.");
   const months = [], rows = w.rows(s);
@@ -756,9 +816,9 @@ form("the month with the {pick:rank} {s:set} was {m:month} [, {n:count}]", (w, {
   if (unsure.length || (n && !own.whole)) throw new CannotShow(`The table does not cover all of ${(unsure[0] ?? own).name}, so this can still change.`);
   if (!others.length) throw new CannotShow("The table covers one month only.");
   const rival = others.reduce((x, y) => (pick === "most" ? (y.size > x ? y.size : x) : y.size < x ? y.size : x), others[0].size), mine = rows.filter((r) => w.inPeriod(r, m));
-  return reading(mine, [check(`${s.label} in ${m[2]}`, `the ${pick}`, `${comma(own.size)}, and the next has ${comma(rival)}`, pick === "most" ? own.size > rival : own.size < rival), n && countOf(mine, s, n)], Boolean(n));
+  return reading(mine, [check(`${s.label} in ${m[2]}`, `the ${pick}`, `${comma(own.size)}, and the next has ${comma(rival)}`, pick === "most" ? own.size > rival : own.size < rival), n && countOf(mine, s, n)], n && s);
 });
-form("the {g:group} had the {pick:edge} {how:sum} {c:numcol} [of {s:set}] [, {n:num}]", (w, { g, pick, how, c, s, n }) => leader(w, g, pick === "highest", s ?? { word: w.words.every, label: "all rows", tests: [], shape: [] }, n, c, how));
+form("the {g:group} had the {pick:edge} {how:sum} {c:numcol} [of {s:set}] [, {n:num}]", (w, { g, pick, how, c, s, n }) => leader(w, g, pick === "highest", s ?? everyRow(w), n, c, how));
 function leader(w, [column, cell], top, s, n, c, how) {
   const by = new Map([...w.table.texts[column].values()].map((x) => [key(x), []]));
   for (const r of w.rows(s)) if (r.cells[column]) by.get(key(w.table.texts[column].get(r.cells[column]))).push(r);
@@ -767,7 +827,7 @@ function leader(w, [column, cell], top, s, n, c, how) {
   if (!others.length) throw new CannotShow(`${w.table.columns[column]} holds nothing to compare it with.`);
   const name = [...w.table.texts[column]].find(([, x]) => key(x) === key(cell))[0], rival = (top ? most : least)(others), ok = top ? own.cmp(rival) > 0 : own.cmp(rival) < 0;
   const ahead = check(`${how} for ${name}`, top ? "ahead of all others" : "behind all others", `${w.show(own, c, how === "average")}, and the next has ${w.show(rival, c, how === "average")}`, ok);
-  return reading(mine, [ahead, n && w.compare(`${how} for ${name}`, n, own, c, how === "average")], Boolean(n) && how !== "average");
+  return reading(mine, [ahead, n && w.compare(`${how} for ${name}`, n, own, c, how === "average")], n && how !== "average" && { ...s, about: [...s.about, column] });
 }
 form("every|each {s:one} was [{v:verb}] within {k:count} day|days after a|an {t:one}", (w, { s, k, t }) => {
   if (k.op !== "=" || w.frame) throw new CannotShow("Say the number of days without more or less, and without a period in front.");
@@ -775,7 +835,7 @@ form("every|each {s:one} was [{v:verb}] within {k:count} day|days after a|an {t:
   const late = rows.find((r) => { const d = w.day(r); if (d === null) return true; for (let n = 1; n <= reach; n++) if (days.has(d - n)) return false; return true; });
   return reading(rows, [check(`${t.label} 1 to ${told(k)} days before each ${s.label}`, "always", late ? `not for row ${late.number}` : "always", !late)]);
 });
-form("the [{n:count}] {s:set} was|were [{v:verb}] on {k:count} different days", (w, { n, s, k }) => { const rows = w.rows(s), days = new Set(rows.map((r) => w.day(r))); return reading(rows, [n && countOf(rows, s, n), check(`different days of ${s.label}`, told(k), String(days.size), !days.has(null) && fits(k, q(days.size)))], Boolean(n)); });
+form("the [{n:count}] {s:set} was|were [{v:verb}] on {k:count} different days", (w, { n, s, k }) => { const rows = w.rows(s), days = new Set(rows.map((r) => w.day(r))); return reading(rows, [n && countOf(rows, s, n), check(`different days of ${s.label}`, told(k), String(days.size), !days.has(null) && fits(k, q(days.size)))], n && s); });
 form("the {c:numcol} was {x:num} at the end of {d:when}", (w, { c, x, d }) => {
   const dated = w.table.rows.map((r) => [r.values[c] === null ? null : w.day(r), r]).filter(([day]) => day !== null);
   const up = dated.every(([day], i) => !i || dated[i - 1][0] <= day), down = dated.every(([day], i) => !i || dated[i - 1][0] >= day);
@@ -785,13 +845,13 @@ form("the {c:numcol} was {x:num} at the end of {d:when}", (w, { c, x, d }) => {
   return reading(upto.slice(-1), [w.compare(`${w.table.columns[c]} at the end of ${sayDay(d)}`, x, upto.at(-1).values[c].value, c)]);
 });
 form("the {c:numcol} was never {x:cmp}", (w, { c, x }) => {
-  const rows = w.rows({ word: w.words.every, tests: [] }).filter((r) => r.values[c] !== null), problem = w.unitProblem(x, c);
+  const rows = w.rows(everyRow(w)).filter((r) => r.values[c] !== null), problem = w.unitProblem(x, c);
   if (problem) throw new CannotShow(problem);
   const hit = rows.find((r) => fits(x, r.values[c].value));
   return reading(rows, [check(`${w.table.columns[c]} ${told(x)}`, "never", hit ? `${w.show(hit.values[c].value, c)} in row ${hit.number}` : "never", !hit)]);
 });
 form("there were {n:count} different {c:col} values [among {s:set}]", (w, { n, c, s }) => {
-  const rows = w.rows(s ?? { word: w.words.every, tests: [] }).filter((r) => r.cells[c]), values = new Set(rows.map((r) => key(wordsOf(r.cells[c])))).size;
+  const rows = w.rows(s ?? everyRow(w)).filter((r) => r.cells[c]), values = new Set(rows.map((r) => key(wordsOf(r.cells[c])))).size;
   return { ...reading(rows, [check(`different ${w.table.columns[c]} values`, told(n), String(values), fits(n, q(values)))]), rows: [] };
 });
 
@@ -823,19 +883,24 @@ export function judgeSentence(world, text, start = 0) {
   let tokens = tokensOf(text);
   if (tokens.at(-1)?.text === ".") tokens = tokens.slice(0, -1);
   const slots = new Slots(world, text, tokens), readings = [];
-  let problem = "";
+  let problem = "", closest = "";
   const openings = [[null, 0]];
   for (const [p, j] of slots.period(0)) if (slots.isAt(j, ",") !== null) openings.push([p, j + 1]);
-  for (const [frame, at] of openings) for (const f of FORMS) for (const [env, stop] of match(slots, f.parts, at, {})) {
-    if (stop !== tokens.length || stop <= at) continue;
-    world.frame = frame;
-    try { readings.push(f.meaning(world, env)); } catch (why) { if (!(why instanceof CannotShow)) throw why; problem = why.message; } finally { world.frame = null; }
+  for (const [frame, at] of openings) for (const f of FORMS) {
+    const came = slots.far, found = [...match(slots, f.parts, at, {})];
+    if (slots.far > came) closest = f.example;
+    for (const [env, stop] of found) {
+      if (stop !== tokens.length || stop <= at) continue;
+      world.frame = frame;
+      try { readings.push(f.meaning(world, env)); } catch (why) { if (!(why instanceof CannotShow)) throw why; problem = why.message; } finally { world.frame = null; }
+    }
   }
   if (problem) return answer("PERSON", problem);
   if (!readings.length) {
     const after = slots.asWritten(slots.far, Math.min(slots.far + 5, tokens.length));
     const two = slots.isAt(slots.far, ",", "and", "but", "while", ";") !== null ? " Make two sentences of it." : "";
-    return answer("PERSON", slots.hint || (after ? `This is not in the language from "${after}" on.${two}` : "It stops too early."));
+    const like = closest && slots.far > 2 ? ` The closest form is "${closest}"` : "";
+    return answer("PERSON", slots.hint || (after ? `This is not in the language from "${after}" on.` : "It stops too early.") + two + like);
   }
   const proven = readings.map((r) => r.checks.length > 0 && r.checks.every((c) => c.ok));
   if (unique(proven).length > 1) return answer("PERSON", "It can be read in two ways, and only one of them is true.");
@@ -913,7 +978,7 @@ function whatIsMissing(table, sets) {
   for (const [i, name] of table.columns.entries()) {
     const kinds = kindsOf(table, i), all = new Set(kinds.values()).size;
     if (all < 2) continue;
-    const covered = new Set(sets.filter((rows) => new Set(rows.map((r) => kinds.get(r.number))).size <= Math.min(3, all - 1)).flatMap((rows) => rows.map((r) => r.number)));
+    const covered = new Set(sets.filter(([rows, about]) => about.has(i) && new Set(rows.map((r) => kinds.get(r.number))).size <= Math.min(3, all - 1)).flatMap(([rows]) => rows.map((r) => r.number)));
     if (!covered.size) { silent.push(name); continue; }
     const groups = new Map();
     for (const r of table.rows) if (!covered.has(r.number)) groups.set(kinds.get(r.number), [...(groups.get(kinds.get(r.number)) ?? []), r.number]);

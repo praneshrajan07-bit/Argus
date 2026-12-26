@@ -1,0 +1,1411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Every sentence of a report proven by its table, every row accounted for by a sentence. Checked in your browser, without any AI. Nothing is sent.">
+<title>argus-check: put your name only under what is proven</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23145c36'/%3E%3Cpath d='M8 17l5.5 5.5L24.5 10' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>/* Two things lie on a desk: a sheet of paper, and a printout on the striped paper that ledgers used to come on.
+   Marks are made with three pencils: green for proven, red for wrong, blue for what a person has to judge. */
+
+:root {
+  --desk: #e9ede6; --sheet: #fff; --ink: #18211b; --soft: #55615a; --line: #ccd5cb;
+  --bar: #e3f0e4; --head: #d3e6d5; --green: #14683c; --red: #b3261e; --blue: #1d4fa3; --lit: #ffe58a; --lit-ink: #18211b;
+  --text: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --ui: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --desk: #111613; --sheet: #1b221e; --ink: #e8eee9; --soft: #a3b0a7; --line: #35413a;
+    --bar: #22302a; --head: #2a3c33; --green: #6fce96; --red: #ff9289; --blue: #92b8ff; --lit: #6b5a12; --lit-ink: #fff;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 1rem; }
+body { margin: 0; background: var(--desk); color: var(--ink); font: 1rem/1.5 var(--ui); }
+h1, h2, h3, p, ul, ol { margin: 0; }
+button, input, textarea { font: inherit; color: inherit; }
+a { color: var(--green); }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; border-radius: 3px; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 1rem; top: 1rem; background: var(--sheet); padding: .5rem 1rem; z-index: 9; }
+.quiet { color: var(--soft); font-size: .9rem; }
+.tag { font: 600 .8rem/1.4 var(--ui); color: var(--soft); }
+
+header, main, footer { max-width: 84rem; margin: 0 auto; padding-inline: clamp(1rem, 3vw, 2.5rem); }
+header { padding-block: 1.75rem 1rem; }
+.brand { display: flex; align-items: center; gap: .55rem; font-weight: 700; }
+.brand svg { width: 1.5rem; height: 1.5rem; }
+h1 { font: 400 clamp(1.8rem, 4.2vw, 3.1rem)/1.12 var(--text); max-width: 24ch; margin-top: 1.1rem; text-wrap: balance; }
+.proof h1 { font-size: clamp(1.35rem, 2.4vw, 1.75rem); max-width: 60ch; margin-top: .8rem; }
+.proof .lead { font-size: 1rem; max-width: 90ch; margin-top: .4rem; }
+.lead { max-width: 62ch; margin-top: .8rem; font-size: 1.08rem; color: var(--soft); }
+.tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.2rem; }
+.tabs button, .plain { background: none; border: 1px solid var(--line); border-radius: 99px; padding: .4rem .95rem; cursor: pointer; }
+.tabs button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+.solid { background: var(--green); color: var(--sheet); border: 0; border-radius: 99px; padding: .55rem 1.15rem; font-weight: 600; cursor: pointer; }
+
+#verdict { display: flex; flex-wrap: wrap; gap: .3rem 1.4rem; align-items: baseline; padding-block: .7rem; border-block: 1px solid var(--line); margin-bottom: 1.25rem; font-size: 1.08rem; }
+#verdict b { font-weight: 700; }
+.proven { color: var(--green); } .wrong { color: var(--red); } .person { color: var(--blue); }
+
+#desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 1.5rem; align-items: start; }
+#sheet { background: var(--sheet); padding: clamp(1.1rem, 2.6vw, 2.4rem); box-shadow: 0 1px 2px rgb(0 0 0 / .14); }
+#ledger { position: sticky; top: 1rem; }
+#report { font: 1.1rem/1.72 var(--text); max-width: 64ch; margin-top: .6rem; }
+#report h3 { font: 600 1.25rem/1.3 var(--text); margin: 0 0 .7rem; }
+#report p, #report li { margin-bottom: 1rem; }
+#report ul { padding-left: 1.2rem; }
+
+.said { cursor: pointer; border-radius: 3px; text-decoration-thickness: 2px; text-underline-offset: .22em; }
+.said:focus { outline: none; }
+.said.PERSON { text-decoration: underline dotted var(--blue); }
+.said.WRONG { text-decoration: underline wavy var(--red); text-decoration-thickness: 1.5px; }
+.said.now { background: var(--lit); color: var(--lit-ink); }
+.mark { all: unset; cursor: pointer; font: 700 .82em/1 var(--ui); padding: .1em .3em; margin-left: .12em; border-radius: 3px; vertical-align: .12em; }
+.mark:focus-visible { outline: 3px solid var(--blue); }
+.mark.proven { color: var(--green); } .mark.wrong { color: var(--red); } .mark.person { color: var(--blue); }
+.why { display: block; font: .92rem/1.45 var(--ui); color: var(--red); margin: .15rem 0 .5rem; padding-left: .7rem; border-left: 3px solid var(--red); }
+
+#hint { margin-top: 1rem; }
+#yours, #words, #missing, #more section { margin-top: 1.6rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
+#yours:empty, #words:empty, #missing:empty, #more:empty { display: none; }
+#yours h3, #words h3, #missing h3 { font: 600 1rem/1.4 var(--ui); margin-bottom: .4rem; }
+#yours ul { list-style: none; padding: 0; }
+#yours li { display: flex; gap: .6rem; padding: .45rem 0; }
+#yours input { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .2rem; accent-color: var(--blue); }
+#yours input:checked + span { color: var(--soft); }
+dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem 1.1rem; font-size: .93rem; }
+dt { font-weight: 600; } dt::first-letter { text-transform: uppercase; }
+dd { margin: 0; color: var(--soft); overflow-wrap: anywhere; }
+dd b { color: var(--ink); font-weight: 600; }
+
+#ledger-head { display: flex; flex-direction: column; min-height: 5.6rem; }
+#slip { margin: .35rem 0 .5rem; font-size: .93rem; overflow-wrap: anywhere; }
+#slip table { border-collapse: collapse; }
+#slip td { padding: .05rem .9rem .05rem 0; vertical-align: top; }
+#slip td:last-child { font-family: var(--mono); font-size: .88rem; }
+#scroll { max-height: min(68vh, 44rem); overflow: auto; background: var(--sheet); box-shadow: 0 1px 2px rgb(0 0 0 / .14); }
+#scroll table { border-collapse: collapse; width: 100%; font: .78rem/1.35 var(--mono); }
+#scroll th { position: sticky; top: 0; background: var(--head); text-align: left; padding: .5rem .5rem; white-space: nowrap; font-weight: 600; z-index: 1; }
+#scroll td { padding: .32rem .5rem; white-space: nowrap; }
+#scroll td.n, #scroll th.n { text-align: right; font-variant-numeric: tabular-nums; }
+#scroll tbody tr:nth-child(even) { background: var(--bar); }
+#scroll tbody tr.now { background: var(--lit); color: var(--lit-ink); }
+#scroll td:first-child { color: var(--soft); text-align: right; }
+#scroll tr.now td:first-child { color: inherit; }
+.told { color: var(--green); font-weight: 700; } .untold { color: var(--red); font-weight: 700; }
+
+#more { display: grid; gap: 1.5rem; }
+#more section { background: var(--sheet); padding: clamp(1.1rem, 2.6vw, 2.2rem); border: 0; margin: 0; box-shadow: 0 1px 2px rgb(0 0 0 / .14); }
+#more section:first-child { margin-top: 1.5rem; }
+#more h2 { font: 400 1.65rem/1.2 var(--text); margin-bottom: .6rem; }
+#more p + p, #more p + ul { margin-top: .6rem; }
+#more p, #more li { max-width: 70ch; }
+#more ol, #more ul { padding-left: 1.3rem; } #more li { margin: .5rem 0; }
+.try { display: flex; gap: .6rem; margin: 1rem 0 .6rem; }
+.try input { flex: 1; min-width: 0; padding: .7rem .9rem; border: 1px solid var(--soft); border-radius: 6px; background: var(--desk); font: 1.05rem var(--text); }
+#answer { min-height: 3.4rem; }
+.files { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; margin-top: 1rem; }
+.files label { font-weight: 600; display: block; margin-bottom: .35rem; }
+textarea { width: 100%; min-height: 11rem; padding: .7rem; border: 1px solid var(--soft); border-radius: 6px; background: var(--desk); font: .86rem/1.5 var(--mono); resize: vertical; }
+.row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .8rem; }
+.trouble { color: var(--red); font-weight: 600; }
+footer { padding-block: 2rem 3rem; color: var(--soft); font-size: .92rem; }
+footer p { max-width: 78ch; margin-top: .6rem; }
+
+@media (max-width: 60rem) {
+  #desk { grid-template-columns: minmax(0, 1fr); }
+  #ledger { position: static; }
+  #ledger-head { min-height: 0; }
+  #scroll { max-height: 60vh; }
+}
+@media (max-width: 34rem) {
+  dl { grid-template-columns: minmax(0, 1fr); gap: .1rem; } dd { margin-bottom: .6rem; }
+  .try { flex-direction: column; }
+}
+@media (prefers-reduced-motion: no-preference) { .said, #scroll tr { transition: background-color .15s; } }
+@media print {
+  body { background: #fff; } #ledger { position: static; } #desk { display: block; } #scroll { max-height: none; overflow: visible; } #more, .tabs { display: none; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#report">To the report</a>
+<header id="top"></header>
+<main>
+  <p id="verdict" role="status" aria-live="polite"></p>
+  <div id="desk">
+    <section id="sheet" aria-labelledby="report-title">
+      <h2 id="report-title" class="tag">The report</h2>
+      <article id="report"></article>
+      <p id="hint" class="quiet"></p>
+      <section id="yours" aria-labelledby="yours-title"></section>
+      <section id="words" aria-labelledby="words-title"></section>
+    </section>
+    <section id="ledger" aria-labelledby="table-title">
+      <div id="ledger-head"><h2 id="table-title" class="tag">The table</h2><p id="slip" aria-live="polite"></p></div>
+      <div id="scroll" tabindex="0" role="region" aria-labelledby="table-title"></div>
+      <section id="missing"></section>
+    </section>
+  </div>
+  <section id="more"></section>
+</main>
+<footer id="foot"></footer>
+<noscript><p>This page checks the report in your browser, and needs JavaScript for it. The same check runs on the command line: argus-check check report.md table.csv</p></noscript>
+<script type="application/json" id="data">{"site": true, "items": [{"label": "A bank account (invented)", "name": "marlow.csv", "report": "# Marlow Street Imports LLC: what happened on the checking account\n\nBetween February 3 and April 9, 2025, there were 20 cash deposits totaling $152,450. Every cash deposit was under $10,000. The cash deposits ranged from $6,100 to $9,850. Nine cash deposits totaling $67,200 were made at Station Plaza, seven totaling $52,250 at Larkspur Ave and four totaling $33,000 at Mill Pond. By amount, cash deposits made up 86.8 percent of money in. On March 13, 2025, there were two cash deposits totaling $16,650.\n\nThere were five outgoing wires totaling $91,000. The outgoing wires to Quayside Freight FZE were $20,300 on February 14 and $15,000 on February 28. The outgoing wires to Ordell Textiles SRL were $18,200 on March 14, $16,900 on March 28 and $20,600 on April 11. Every outgoing wire was sent within 2 days after a cash deposit. By amount, outgoing wires made up 92.4 percent of money out.\n\nThere were four Square payouts totaling $4,707.81. The only incoming wire was $18,500 from Pellin Row Holdings Ltd on March 27, 2025. There were three checks of $1,480 each. There were five card purchases totaling $1,862.23. There were three ATM withdrawals totaling $1,000. There were six bank fees totaling $200. The Balance was $79,089.76 at the end of April 14, 2025.\n\nThe deposits stay below the amount that a bank must report, and the wires follow them at once. That pattern is consistent with structuring. The records do not show who brought the cash or where it came from.\n\n## Words\n\n- Covers: February 1, 2025 to April 14, 2025\n- Currency: $\n- Cash deposits: Description begins with \"CASH DEPOSIT\", amount in Deposits, \"at\" in Description\n- Outgoing wires: Description begins with \"OUTGOING WIRE\", amount in Withdrawals, \"to\" in Description, verb \"sent\"\n- Incoming wires: Description begins with \"INCOMING WIRE\", amount in Deposits, \"from\" in Description, verb \"received\"\n- Square payouts: Description contains \"SQUARE PAYOUT\", amount in Deposits\n- Checks: Description begins with \"CHECK\", amount in Withdrawals\n- Card purchases: Description begins with \"DEBIT CARD\", amount in Withdrawals, \"at\" in Description\n- ATM withdrawals: Description begins with \"ATM WITHDRAWAL\", amount in Withdrawals, \"at\" in Description\n- Bank fees: Description is \"WIRE FEE\" or \"MONTHLY SERVICE CHARGE\", amount in Withdrawals\n- Money in: Deposits is not empty, amount in Deposits\n- Money out: Withdrawals is not empty, amount in Withdrawals\n", "table": "Date,Description,Withdrawals,Deposits,Balance\n2025-02-03,CASH DEPOSIT MILL POND BR,,8050.00,9984.18\n2025-02-05,DEBIT CARD BRIGHTLEAF WHOLESALE,572.74,,9411.44\n2025-02-06,CASH DEPOSIT LARKSPUR AVE BR,,7400.00,16811.44\n2025-02-06,ACH CREDIT SQUARE PAYOUT,,1154.03,17965.47\n2025-02-11,CHECK 3111,1480.00,,16485.47\n2025-02-13,CASH DEPOSIT MILL POND BR,,8900.00,25385.47\n2025-02-14,OUTGOING WIRE QUAYSIDE FREIGHT FZE,20300.00,,5085.47\n2025-02-14,WIRE FEE,35.00,,5050.47\n2025-02-17,CASH DEPOSIT STATION PLAZA BR,,7100.00,12150.47\n2025-02-19,DEBIT CARD CORNER HARDWARE,380.39,,11770.08\n2025-02-24,CASH DEPOSIT LARKSPUR AVE BR,,7000.00,18770.08\n2025-02-26,CASH DEPOSIT LARKSPUR AVE BR,,6100.00,24870.08\n2025-02-27,ACH CREDIT SQUARE PAYOUT,,1607.74,26477.82\n2025-02-28,OUTGOING WIRE QUAYSIDE FREIGHT FZE,15000.00,,11477.82\n2025-02-28,WIRE FEE,35.00,,11442.82\n2025-03-01,ATM WITHDRAWAL LARKSPUR AVE BR,300.00,,11142.82\n2025-03-04,CASH DEPOSIT STATION PLAZA BR,,6300.00,17442.82\n2025-03-05,CASH DEPOSIT STATION PLAZA BR,,9850.00,27292.82\n2025-03-05,DEBIT CARD BRIGHTLEAF WHOLESALE,516.21,,26776.61\n2025-03-11,CHECK 3115,1480.00,,25296.61\n2025-03-13,CASH DEPOSIT LARKSPUR AVE BR,,7050.00,32346.61\n2025-03-13,CASH DEPOSIT STATION PLAZA BR,,9600.00,41946.61\n2025-03-14,OUTGOING WIRE ORDELL TEXTILES SRL,18200.00,,23746.61\n2025-03-14,WIRE FEE,35.00,,23711.61\n2025-03-17,CASH DEPOSIT MILL POND BR,,6700.00,30411.61\n2025-03-18,CASH DEPOSIT LARKSPUR AVE BR,,8050.00,38461.61\n2025-03-19,DEBIT CARD BRIGHTLEAF WHOLESALE,100.31,,38361.30\n2025-03-20,ACH CREDIT SQUARE PAYOUT,,1125.10,39486.40\n2025-03-22,ATM WITHDRAWAL MILL POND BR,300.00,,39186.40\n2025-03-25,CASH DEPOSIT STATION PLAZA BR,,6100.00,45286.40\n2025-03-27,CASH DEPOSIT STATION PLAZA BR,,6900.00,52186.40\n2025-03-27,INCOMING WIRE PELLIN ROW HOLDINGS LTD,,18500.00,70686.40\n2025-03-28,OUTGOING WIRE ORDELL TEXTILES SRL,16900.00,,53786.40\n2025-03-28,WIRE FEE,35.00,,53751.40\n2025-03-31,CASH DEPOSIT STATION PLAZA BR,,6200.00,59951.40\n2025-04-02,CASH DEPOSIT LARKSPUR AVE BR,,7550.00,67501.40\n2025-04-02,DEBIT CARD BRIGHTLEAF WHOLESALE,292.58,,67208.82\n2025-04-03,CASH DEPOSIT LARKSPUR AVE BR,,9100.00,76308.82\n2025-04-05,ATM WITHDRAWAL LARKSPUR AVE BR,400.00,,75908.82\n2025-04-07,CASH DEPOSIT STATION PLAZA BR,,8450.00,84358.82\n2025-04-08,CASH DEPOSIT STATION PLAZA BR,,6700.00,91058.82\n2025-04-08,CHECK 3119,1480.00,,89578.82\n2025-04-09,CASH DEPOSIT MILL POND BR,,9350.00,98928.82\n2025-04-10,ACH CREDIT SQUARE PAYOUT,,820.94,99749.76\n2025-04-11,OUTGOING WIRE ORDELL TEXTILES SRL,20600.00,,79149.76\n2025-04-11,WIRE FEE,35.00,,79114.76\n2025-04-14,MONTHLY SERVICE CHARGE,25.00,,79089.76\n"}, {"label": "A project's test runs (real)", "name": "runs.csv", "report": "# Should we spend a week on the automatic runs?\n\nThe tests are the weak point, not the releases, and whether they deserve a week depends on why they fail. There were 34 test runs and 11 release runs. Of the 34 test runs, 16 were failures, 16 were successes and two were cancelled runs. Of the 11 release runs, seven were successes, three were skipped runs and one was a failure. The 45 runs were recorded on five different days.\n\nWaiting for a pass is slow, and it has become slower again. The average passing test was 17.3 minutes. No passing test was under 10 minutes. The longest passing test was 29.8 minutes on December 14, 2026. The average passing test rose from 12.9 minutes on December 21, 2026 to 20.0 minutes on December 26, 2026. The runs totaled 512.6 minutes. By amount, failures made up 37.1 percent of all runs.\n\nThe failures tell two different stories. Nine of the 23 test runs in the main branch were failures. The average failing test in the main branch was 6.7 minutes. Seven of the 11 test runs in the check-any-report branch were failures. The average failing test in the check-any-report branch was 17.4 minutes. A late failure costs the most, because the whole wait starts again. Three of the 16 failing tests were under 2 minutes. Of the 17 failures, one was recorded on December 14, three on December 20, five on December 21, five on December 25 and three on December 26, 2026.\n\nWhy a run failed is not in the table. If the tests caught real mistakes, they did their job, and the week would be better spent on speed. If the runs broke by themselves, nobody can trust them, and the week is well spent. Someone who knows the project should read the logs of the failed test runs first.\n\n## Words\n\n- Covers: December 14, 2026 to December 26, 2026\n- Runs: any row, amount in Minutes\n- Test runs: Workflow is \"Tests\", amount in Minutes\n- Release runs: Workflow is \"Release\", amount in Minutes\n- Failures: Result is \"failure\", amount in Minutes\n- Successes: Result is \"success\", amount in Minutes\n- Cancelled runs: Result is \"cancelled\", amount in Minutes\n- Skipped runs: Result is \"skipped\", amount in Minutes\n- Passing tests: Workflow is \"Tests\", Result is \"success\", amount in Minutes\n- Failing tests: Workflow is \"Tests\", Result is \"failure\", amount in Minutes\n", "table": "Started,Workflow,Trigger,Branch,Result,Minutes\n2026-12-14,Tests,push,main,success,15.6\n2026-12-14,Tests,push,main,success,28.0\n2026-12-14,Tests,push,main,success,29.8\n2026-12-14,Tests,push,main,failure,0.8\n2026-12-14,Tests,push,main,success,15.2\n2026-12-20,Tests,push,main,cancelled,7.4\n2026-12-20,Tests,push,main,success,15.6\n2026-12-20,Release,workflow_dispatch,main,failure,7.6\n2026-12-20,Tests,push,main,failure,15.5\n2026-12-20,Tests,push,main,success,13.1\n2026-12-20,Release,workflow_dispatch,main,success,4.0\n2026-12-20,Tests,push,main,failure,7.8\n2026-12-20,Tests,push,main,success,13.8\n2026-12-21,Tests,push,main,failure,7.0\n2026-12-21,Tests,push,main,failure,8.9\n2026-12-21,Tests,push,main,success,14.2\n2026-12-21,Tests,push,main,failure,7.6\n2026-12-21,Release,workflow_dispatch,main,success,1.8\n2026-12-21,Tests,push,main,success,11.9\n2026-12-21,Release,workflow_dispatch,main,success,1.8\n2026-12-21,Tests,push,main,failure,7.0\n2026-12-21,Tests,push,main,success,10.0\n2026-12-21,Release,workflow_run,main,skipped,0.0\n2026-12-21,Release,workflow_run,main,success,6.0\n2026-12-21,Tests,push,main,success,13.2\n2026-12-21,Release,workflow_run,main,success,5.6\n2026-12-21,Tests,push,main,failure,5.7\n2026-12-21,Release,workflow_run,main,skipped,0.0\n2026-12-21,Tests,push,main,success,15.2\n2026-12-21,Release,workflow_run,main,success,5.7\n2026-12-25,Tests,pull_request,check-any-report,failure,1.1\n2026-12-25,Tests,pull_request,check-any-report,failure,15.1\n2026-12-25,Tests,pull_request,check-any-report,failure,19.0\n2026-12-25,Tests,pull_request,check-any-report,success,20.5\n2026-12-25,Tests,pull_request,check-any-report,cancelled,4.9\n2026-12-25,Tests,pull_request,check-any-report,failure,18.5\n2026-12-25,Tests,pull_request,check-any-report,failure,23.4\n2026-12-26,Tests,pull_request,check-any-report,failure,23.4\n2026-12-26,Tests,pull_request,check-any-report,failure,21.6\n2026-12-26,Tests,pull_request,check-any-report,success,23.6\n2026-12-26,Tests,pull_request,check-any-report,success,17.6\n2026-12-26,Tests,push,main,failure,0.1\n2026-12-26,Release,workflow_run,main,skipped,0.0\n2026-12-26,Tests,push,main,success,18.8\n2026-12-26,Release,workflow_run,main,success,9.2\n"}], "home": "https://github.com/praneshrajan07-bit/Argus/tree/main/argus-check", "issues": "https://github.com/praneshrajan07-bit/Argus/issues/new", "guide": "HOW TO WRITE A REPORT THAT CAN BE PROVEN\n\nWrite the facts in the sentence forms below, and the program proves each one against the table. Any other sentence is\nallowed too, but it is left to a person, so keep those for what no table can show: reasons, doubts, advice, questions.\n\n1. Look at the table first:  argus-check look table.csv\n2. Every sentence stands alone. Say \"the cash deposits\" again, never \"these\", \"they\", \"both\", \"also\" or \"however\".\n3. One subject in a sentence, in exactly one of these forms. Two facts joined by \"and\", \"but\" or \"which\" are two sentences.\n4. Define your words at the end of the report, under the heading \"## Words\".\n5. Keep figures out of the sentences that only a person can judge. A figure that matters gets a sentence that proves it.\n6. Check, repair and check again until nothing is wrong:  argus-check check report.md table.csv\n7. Look at \"left out\". Give every kind of row its sentence, the dull ones too: that is what makes a report complete.\n\nWrite for a reader, not for the program: lead with what matters, group sentences into paragraphs, vary the forms, and use\nthe lists (\"There were 34 test runs and 11 release runs.\") so that it does not go \"There were ... There were ...\".\n\nYou are finished when nothing is wrong, nothing important is left out, and every sentence left to a person is a judgement,\na question or advice, and not a fact.\n\nTHE FORMS, each with what it says. \"Cash deposits\" and the others stand for any word that you define:\n\n  There were 20 cash deposits totaling $152,450.\n      There are exactly so many, and together they come to exactly that.\n  There were 20 cash deposits totaling $152,450, five outgoing wires totaling $91,000 and three checks totaling $4,440.\n      Each number is exact.\n  There were no cash deposits after April 9, 2025.\n      There is none.\n  There was an incoming wire of $18,500 on March 27, 2025.\n      There is at least one.\n  Nine cash deposits totaling $67,200 were made at Station Plaza.\n      Exactly so many of them are so, and those come to exactly that.\n  A cash deposit of $9,600 was made at Station Plaza on March 13, 2025.\n      At least one is so.\n  Cash deposits totaled $152,450.\n      All of them together come to exactly that, and there are exactly so many.\n  The outgoing wires were all sent on or after February 14, 2025.\n      Every one of them is so.\n  Every cash deposit was under $10,000.\n      There are some, and every one is so.\n  No cash deposit was over $10,000.\n      There are some, and none is so.\n  None of the 20 cash deposits was over $10,000.\n      There are some, and none is so.\n  Four of the 20 cash deposits were over $9,000.\n      Exactly so many of them are so.\n  45 percent of the 20 cash deposits were made at Station Plaza.\n      That share of them, by number, is so.\n  Nine cash deposits were made at Station Plaza, seven at Larkspur Ave and four at Mill Pond.\n      Each number is exact. It does not say that these are all of them.\n  Of the 20 cash deposits, nine were made at Station Plaza, seven at Larkspur Ave and four at Mill Pond.\n      Each number is exact, and the parts hold every one of them once.\n  The largest cash deposit was $9,850 on March 5, 2025.\n      No other is larger, smaller, earlier or later. With a day or a place behind it, there is only one such.\n  The first cash deposit was made on February 3, 2025.\n      The largest, smallest, first or last is so. If several are alike, all of them are.\n  The only incoming wire was $18,500 from Pellin Row Holdings Ltd on March 27, 2025.\n      There is exactly one, and it is so.\n  The only incoming wire was received from Pellin Row Holdings Ltd.\n      There is exactly one, and it is so.\n  The outgoing wires to Quayside Freight FZE were $20,300 on February 14, 2025 and $15,000 on February 28, 2025.\n      The list is complete: every one of them once, and nothing else.\n  The cash deposits ranged from $6,100 to $9,850.\n      There are several. The smallest and the largest are these.\n  The average cash deposit was $7,622.50.\n      The average or the median, rounded as it is written.\n  The highest Balance was $99,749.76.\n      The same for any column of numbers, over all rows or those named.\n  The highest Balance was $99,749.76 on April 10, 2025.\n      No row has a higher one, and every row that has it is from there.\n  By amount, cash deposits made up 86.8 percent of money in.\n      The first are all among the second, and are that share of them by amount or by number.\n  There were more cash deposits than outgoing wires.\n      One number is larger than the other.\n  There were as many outgoing wires as card purchases.\n      The two numbers are the same.\n  The average cash deposit fell from $7,425 in February 2025 to $7,416.67 in March 2025.\n      Both averages are right as they are rounded, the second period is later, and the change goes that way.\n  The total of cash deposits rose from $44,550 in February 2025 to $66,750 in March 2025, or 49.8 percent.\n      Both totals are exact, the second period is later, and the change goes that way.\n  The number of cash deposits rose from 6 in February 2025 to 9 in March 2025.\n      Both numbers are exact, the second period is later, and the change goes that way.\n  The North region had the most orders, 98.\n      More, or fewer, than for every other value of that column. A tie does not count.\n  The most common Region was North, 98.\n      More rows have this value than any other. A tie does not count.\n  The month with the most cash deposits was March 2025, 9.\n      More, or fewer, than in every other month. Days that the table does not cover may not be able to change it.\n  The North region had the highest total Revenue, $41,291.27.\n      Higher, or lower, than for every other value of that column. A tie does not count.\n  Every outgoing wire was sent within 2 days after a cash deposit.\n      For every one there is another 1 to so many days before it. The same day does not count.\n  The 20 cash deposits were made on 19 different days.\n      The number of different days is exact.\n  The Balance was $79,089.76 at the end of April 14, 2025.\n      The last row up to that day says so.\n  The Balance was never over $100,000.\n      No row says so.\n  There were 3 different Region values.\n      The number of different values is exact.\n\nCONDITIONS follow the word, in any order:\n\n  cash deposits at Station Plaza                    a linking word that your definition names\n  cash deposits in March 2025                       also: on March 4, 2025 / in 2025 / in Q1 2025 / before, after, on or after\n                                                    April 9, 2025 / between March 4 and April 2, 2025 / from ... to ...\n  cash deposits over $9,000                         also: under, of $9,500, of $1,480 each, of at least $5,000\n  orders in the North region                        a value and the name of its column\n  orders with Status Returned                       also: with Quantity over 5, with a Quantity of 5, with Ship Date in March 2025\n  In March 2025, there were ...                     a period in front holds for the whole sentence. Behind it comes a comma\n\n  \"were\" can also be followed by another of your words: \"Of the 45 runs, 17 were failures and 28 were successes.\"\n  \"had\" takes a column: \"Seven commits had over 10,000 lines added.\" \"Two orders had Status Returned.\"\n\nNUMBERS are exact: 20, nine, $152,450.00, 86.8 percent. Averages and shares are rounded as you write them. You may say\n\"about\" (within one percent), \"over\", \"more than\", \"under\", \"less than\", \"at least\", \"at most\". The name of the column can\nstand behind a number as its unit: with a column Minutes, \"45 runs totaling 512.6 minutes\".\n\nWORDS, one on each line under \"## Words\". They are part of the report, so that its reader sees what they mean:\n\n  ## Words\n  - Covers: February 1, 2025 to April 30, 2025\n  - Currency: $\n  - Cash deposits: Description begins with \"CASH DEPOSIT\", amount in Deposits, \"at\" in Description\n  - Outgoing wires: Description begins with \"OUTGOING WIRE\", amount in Withdrawals, \"to\" in Description, verb \"sent\"\n  - Bank fees: Description is \"WIRE FEE\" or \"SERVICE CHARGE\", amount in Withdrawals\n  - Returned orders: Status is \"Returned\", amount in Revenue\n  - Orders: any row, amount in Revenue, verb \"placed\"\n\n  Conditions: COLUMN begins with / ends with / contains / is / is not / does not contain \"...\" (or \"...\"), COLUMN is empty,\n    is not empty, is over 100. They compare whole words. Several conditions must all hold.\n  amount in COLUMN: the numbers that \"totaling\", \"largest\", \"average\" and \"over $9,000\" speak of. If money out is written\n    as -35.00, \"amount in minus COLUMN\" makes it 35.00.\n  \"at\" in COLUMN: \"at X\" means that X stands in that column. \"from\" is COLUMN: X is the whole cell.\n    Linking words: against, at, by, for, from, in, into, near, per, through, to, via, with.\n  verb \"sent\": lets you say \"were sent\" beside \"were made\", \"were recorded\" and \"were listed\".\n    Verbs: booked, bought, charged, closed, created, credited, debited, delivered, deposited, done, drawn, ended, entered, filed, finished, held, issued, listed, logged, made, measured, opened, ordered, paid, placed, posted, received, recorded, reported, run, sent, shipped, sold, started, taken, transferred, withdrawn, written.\n  A name is one to four plain words in the plural, without words that the forms use, such as \"all\", \"other\", \"first\" or \"no\".\n    An odd singular goes in brackets: People (person): ...\n  Settings: Covers (the time the table speaks about; a sentence about \"April\" needs all of April in it), Currency,\n    Dates (which column, and how to read 04/05/2025, as in \"Dates: Posted, day first\"), Empty (what stands for an empty cell).\n", "prompt": "It must be true in every sentence and leave nothing out. Give me the whole report as Markdown, with its words at the end."}</script>
+<script>// The judge once more, for the browser: the same language as argus_check/judge.py, written a second time.
+//
+// The two are held against each other on hundreds of thousands of sentences (tests/test_twins.py), so a mistake in one
+// shows up as a disagreement. It uses no library, sends nothing anywhere, and can be read from top to bottom.
+
+const VERSION = "0.1.0";
+const MAX_REPORT = 200_000, MAX_TABLE = 50_000_000;
+
+class CannotRead extends Error {}
+class CannotShow extends Error {}
+
+// ── Exact fractions ────────────────────────────────────────────────────────────────────────────────────────────────
+
+const gcd = (a, b) => { a = a < 0n ? -a : a; while (b) [a, b] = [b, a % b]; return a; };
+class Q {
+  constructor(n, d = 1n) { if (d < 0n) { n = -n; d = -d; } const g = gcd(n, d) || 1n; this.n = n / g; this.d = d / g; }
+  plus(o) { return new Q(this.n * o.d + o.n * this.d, this.d * o.d); }
+  minus(o) { return new Q(this.n * o.d - o.n * this.d, this.d * o.d); }
+  times(o) { return new Q(this.n * o.n, this.d * o.d); }
+  over(o) { return new Q(this.n * o.d, this.d * o.n); }
+  abs() { return this.n < 0n ? new Q(-this.n, this.d) : this; }
+  cmp(o) { const x = this.n * o.d - o.n * this.d; return x < 0n ? -1 : x > 0n ? 1 : 0; }
+}
+const q = (n) => new Q(BigInt(n));
+const ZERO = q(0);
+const sum = (list) => list.reduce((a, b) => a.plus(b), ZERO);
+const most = (list) => list.reduce((a, b) => (b.cmp(a) > 0 ? b : a));
+const least = (list) => list.reduce((a, b) => (b.cmp(a) < 0 ? b : a));
+
+// ── Numbers ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const NUMBER = /^([-+(]?)\s*([$€£¥₹]?)\s*([-+]?)([0-9]+(?:,[0-9]{2,3})*)(\.[0-9]+)?\s*([€£%]?)(\)?)$/;
+const GROUPED = /^(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,2}(?:,[0-9]{2})*,[0-9]{3}|[0-9]+)$/;
+
+function readNumber(text) {
+  const m = NUMBER.exec(text.trim());
+  if (!m || !GROUPED.test(m[4]) || (m[1] === "(") !== (m[7] === ")") || (m[2] && m[6])) return null;
+  const places = (m[5] ?? ".").length - 1;
+  const value = new Q(BigInt(m[4].replaceAll(",", "") + (m[5] ?? ".").slice(1)), 10n ** BigInt(places));
+  const negative = m[1] === "-" || m[3] === "-" || m[1] === "(";
+  return { value: negative ? new Q(-value.n, value.d) : value, places, unit: m[2] || m[6] };
+}
+
+function rounded(value, places) {
+  const scale = 10n ** BigInt(places), a = value.abs();
+  const whole = (2n * a.n * scale + a.d) / (2n * a.d);
+  return new Q(value.n < 0n ? -whole : whole, scale);
+}
+
+function say(value, places = 0, unit = "") {
+  while (places < 6 && rounded(value, places).cmp(value) !== 0) places += 1;
+  const digits = (rounded(value, places).abs().times(q(10n ** BigInt(places))).n).toString().padStart(places + 1, "0");
+  const whole = digits.slice(0, digits.length - places).replace(/\B(?=(?:\d{3})+(?!\d))/g, ",");
+  return (value.n < 0n ? "-" : "") + (unit === "%" ? "" : unit) + whole + (places ? "." + digits.slice(-places) : "") + (unit === "%" ? "%" : "");
+}
+
+// ── Dates, as days since 1970 ──────────────────────────────────────────────────────────────────────────────────────
+
+const MONTH_NAMES = "January February March April May June July August September October November December".split(" ");
+const MONTHS = new Map(MONTH_NAMES.map((name, i) => [name.toLowerCase(), i + 1]));
+const SHORT = new Map([...[...MONTHS].map(([name, n]) => [name.slice(0, 3), n]), ["sept", 9], ...MONTHS]);
+const CLOCK = "(?:[T ]\\s*[0-9]{1,2}:[0-9]{2}(?::[0-9]{2}(?:\\.[0-9]+)?)?\\s*(?:[AaPp][Mm])?\\s*(?:Z|[+-][0-9]{2}:?[0-9]{2})?)?$";
+const ISO = new RegExp("^([0-9]{4})[-/]([0-9]{1,2})[-/]([0-9]{1,2})" + CLOCK);
+const NUMERIC = new RegExp("^([0-9]{1,2})([/.-])([0-9]{1,2})\\2([0-9]{4}|[0-9]{2})" + CLOCK);
+const DAY_THEN_MONTH = new RegExp("^([0-9]{1,2})[- ]([A-Za-z]+)\\.?[- ]([0-9]{4}|[0-9]{2})" + CLOCK);
+const MONTH_THEN_DAY = new RegExp("^([A-Za-z]+)\\.? ([0-9]{1,2}),? ([0-9]{4})" + CLOCK);
+
+function dayOf(year, month, day) {
+  year = year > 99 ? year : year < 70 ? 2000 + year : 1900 + year;
+  const at = new Date(0);
+  at.setUTCFullYear(year, month - 1, day);
+  return at.getUTCFullYear() === year && at.getUTCMonth() === month - 1 && at.getUTCDate() === day ? Math.round(at.getTime() / 86_400_000) : null;
+}
+const partsOf = (day) => { const d = new Date(day * 86_400_000); return [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()]; };
+const yearOf = (day) => partsOf(day)[0];
+const lastOfMonth = (year, month) => dayOf(month === 12 ? year + 1 : year, month === 12 ? 1 : month + 1, 1) - 1;
+const sayDay = (day) => { const [y, m, d] = partsOf(day); return `${MONTH_NAMES[m - 1]} ${d}, ${y}`; };
+
+function readDate(text, dayFirst = false) {
+  text = text.trim();
+  let m;
+  if ((m = ISO.exec(text))) return dayOf(+m[1], +m[2], +m[3]);
+  if ((m = NUMERIC.exec(text))) return dayFirst ? dayOf(+m[4], +m[3], +m[1]) : dayOf(+m[4], +m[1], +m[3]);
+  if ((m = DAY_THEN_MONTH.exec(text)) && SHORT.has(m[2].toLowerCase())) return dayOf(+m[3], SHORT.get(m[2].toLowerCase()), +m[1]);
+  if ((m = MONTH_THEN_DAY.exec(text)) && SHORT.has(m[1].toLowerCase())) return dayOf(+m[3], SHORT.get(m[1].toLowerCase()), +m[2]);
+  return null;
+}
+
+// ── Words and signs ────────────────────────────────────────────────────────────────────────────────────────────────
+
+const SAME = { "\u00a0": " ", "\u202f": " ", "\u2009": " ", "“": '"', "”": '"', "’": "'", "‘": "'", "−": "-", "‑": "-", "\t": " " };
+const same = (text) => text.replace(/[\u00a0\u202f\u2009“”’‘−‑\t]/g, (c) => SAME[c]);
+const W = "\\p{L}\\p{N}_", LETTER = "\\p{L}\\p{N}";
+const TOKEN = new RegExp(`"[^"\\n]*"|[-+]?[$€£¥₹]?[0-9]+(?:,[0-9]{2,3})*(?:\\.[0-9]+)?%?(?![${W}])|[${LETTER}](?:[${W}'&./#-]*[${W}])?\\.?|\\S`, "gu");
+const lower = (text) => text.toLowerCase().replace(/\.+$/, "") || ".";
+
+function tokensOf(text) {
+  return [...same(text).matchAll(TOKEN)].map((m) => ({ text: m[0], low: lower(m[0]), start: m.index, end: m.index + m[0].length })).filter((t) => t.text !== "*" && t.text !== "_");
+}
+const wordsOf = (text) => tokensOf(text).map((t) => t.low);
+const JOIN = "\u0000";
+const key = (words) => words.join(JOIN);
+const within = (run, words) => { for (let i = 0; i + run.length <= words.length; i++) if (run.every((w, k) => words[i + k] === w)) return i; return -1; };
+const plain = (text) => text.toLowerCase().split(/\s+/).filter(Boolean).join(" ");
+
+// ── The table ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Lines of a CSV file, as Python's csv module cuts them. */
+function cut(text, mark) {
+  const lines = [];
+  let line = [], cell = "", quoted = false, begun = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false; } else cell += c;
+    } else if (c === '"' && cell === "" && !begun) { quoted = true; begun = true; }
+    else if (c === mark) { line.push(cell); cell = ""; begun = false; }
+    else if (c === "\n") { if (line.length || cell !== "" || begun) line.push(cell); lines.push(line); line = []; cell = ""; begun = false; }
+    else { cell += c; begun = true; }
+  }
+  if (line.length || cell !== "" || begun) { line.push(cell); lines.push(line); }
+  return lines;
+}
+
+function readTable(text, { dayFirst = null, empty = [] } = {}) {
+  if (text.length > MAX_TABLE) throw new CannotRead("The table is too large.");
+  text = text.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n");
+  let lines = [], width = 0;
+  for (const mark of [",", ";", "\t", "|"]) {
+    const found = cut(text, mark).map((line, i) => [i + 1, line]).filter(([, line]) => line.some((c) => c.trim()));
+    const sizes = new Map();
+    for (const [, line] of found) sizes.set(line.length, (sizes.get(line.length) ?? 0) + 1);
+    let usual = 0, times = 0;
+    for (const [size, n] of sizes) if (n > times) [usual, times] = [size, n];
+    if (usual > width) [lines, width] = [found, usual];
+  }
+  let start = lines.findIndex(([, line]) => line.length === width);
+  if (start < 0) start = lines.length;
+  if (lines.length < start + 2) throw new CannotRead("I found no table: there must be a line with the names of the columns, and rows below it.");
+  const columns = lines[start][1].map((c, i) => c.trim() || `Column ${i + 1}`);
+  const twice = columns.find((c) => columns.filter((o) => plain(o) === plain(c)).length > 1);
+  if (twice) throw new CannotRead(`Two columns are called "${twice}". Give each its own name.`);
+  const notes = lines.filter(([, line], i) => i < start || line.length !== width).map(([n, line]) => `Line ${n} is not a row of the table and was left out: "${line.map((c) => c.trim()).filter(Boolean).join(" ")}".`);
+  const nothing = new Set(empty.map(plain));
+  const body = lines.slice(start + 1).filter(([, line]) => line.length === width).map(([n, line]) => [n, line.map((c) => (nothing.has(plain(c)) ? "" : c.trim()))]);
+  const read = columns.map((_, i) => readColumn(body.map(([, cells]) => cells[i]), dayFirst));
+  const rows = body.map(([number, cells], k) => ({ number, cells, values: read.map((c) => c.values[k]) }));
+  const texts = columns.map((_, i) => new Map([...new Set(rows.map((r) => r.cells[i]).filter(Boolean))].map((t) => [t, wordsOf(t)])));
+  const looks = read.map((c) => (c.kind === "number" ? { places: Math.max(0, ...unique(c.values.map((v) => v?.places ?? 0))), unit: c.values.find((v) => v?.unit)?.unit ?? "" } : { places: 0, unit: "" }));
+  return { columns, kinds: read.map((c) => c.kind), rows, notes, unclear: read.map((c) => c.question), texts, looks };
+}
+const unique = (list) => [...new Set(list)];
+const columnNamed = (table, name) => table.columns.findIndex((c) => plain(c) === plain(name));
+
+function readColumn(cells, dayFirst) {
+  const given = cells.filter(Boolean);
+  if (given.length && given.every((c) => readDate(c) !== null || readDate(c, true) !== null)) {
+    const pairs = given.map((c) => NUMERIC.exec(c)).filter(Boolean).map((m) => [+m[1], +m[3], m[0]]);
+    const dayLeads = pairs.some(([a]) => a > 12), monthLeads = pairs.some(([, b]) => b > 12), doubtful = pairs.find(([a, b]) => a !== b)?.[2];
+    if (!(dayLeads && monthLeads)) {
+      let question = "";
+      if (doubtful && !dayLeads && !monthLeads && dayFirst === null) question = `Does "${doubtful}" mean ${sayDay(readDate(doubtful))} or ${sayDay(readDate(doubtful, true))}? Say it in the words: "Dates: month first" or "Dates: day first".`;
+      const first = dayLeads || (dayFirst === true && !monthLeads);
+      return { kind: "date", question, values: cells.map((c) => (c ? readDate(c, first) : null)) };
+    }
+  }
+  const numbers = cells.map((c) => (c ? readNumber(c) : null));
+  if (cells.every((c, i) => !c || numbers[i]) && unique(numbers.filter((n) => n?.unit).map((n) => n.unit)).length <= 1) return { kind: "number", question: "", values: numbers };
+  return { kind: "text", question: "", values: cells.map((c) => c || null) };
+}
+
+// ── The words a report defines ─────────────────────────────────────────────────────────────────────────────────────
+
+const LINKS = new Set("at to from in by for via through with into against per near".split(" "));
+const VERBS = new Set("made recorded listed entered booked posted placed sent received paid charged credited debited deposited withdrawn transferred issued drawn started ended finished opened closed created filed reported written ordered shipped delivered sold bought held run done logged measured taken".split(" "));
+const ALWAYS = ["made", "recorded", "listed"];
+const NAME = /^[\p{L}]+(?:['-][\p{L}]+)*(?: [\p{L}]+(?:['-][\p{L}]+)*){0,3}$/u;
+const HOW = [["does not begin with", "begins", false], ["begins with", "begins", true], ["does not end with", "ends", false], ["ends with", "ends", true], ["does not contain", "contains", false], ["contains", "contains", true], ["is not", "is", false], ["is", "is", true]];
+const THAN = { "=": (c) => c === 0, over: (c) => c > 0, under: (c) => c < 0, "at least": (c) => c >= 0, "at most": (c) => c <= 0 };
+const quotedIn = (text) => [...text.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+const holds = (word, row) => word.tests.every((t) => t(row));
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function singular(name) {
+  const at = name.lastIndexOf(" "), head = name.slice(0, Math.max(at, 0));
+  let last = name.slice(at + 1);
+  for (const [pattern, less, end] of [[/.{2}ies$/, 3, "y"], [/(?:ss|sh|ch|x|z)es$/, 2, ""], [/[^s]s$/, 1, ""]]) if (pattern.test(last)) { last = last.slice(0, -less) + end; break; }
+  return `${head} ${last}`.trim();
+}
+
+function settings(lines) {
+  let dayFirst = null, empty = [];
+  for (const line of lines.map(same)) {
+    const at = line.indexOf(":"), name = plain(at < 0 ? line : line.slice(0, at)), rest = at < 0 ? "" : line.slice(at + 1);
+    const m = /\b(day|month) first\b/i.exec(rest);
+    if (name === "dates" && m) dayFirst = m[1].toLowerCase() === "day";
+    else if (name === "empty") empty = quotedIn(rest);
+  }
+  return { dayFirst, empty };
+}
+
+function readWords(lines, table) {
+  const made = [], dates = table.kinds.flatMap((k, i) => (k === "date" ? [i] : []));
+  let when = dates.length === 1 ? dates[0] : null, covers = null, currency = "";
+  const faults = [];
+  for (const raw of lines) try {
+    const line = same(raw), at = line.indexOf(":"), name = plain(at < 0 ? line : line.slice(0, at)), rest = at < 0 ? "" : line.slice(at + 1);
+    const clauses = [...rest.matchAll(/(?:[^",;]|"[^"]*"|(?<=[0-9]),(?=[0-9]{3}))+/g)].map((m) => m[0].trim()).filter(Boolean);
+    if (at < 0 || !clauses.length) throw new CannotRead(`I cannot read this definition: "${raw.trim()}". Write a name, a colon, and what it means.`);
+    if (name === "currency") {
+      currency = rest.trim();
+      if (!["$", "€", "£", "¥", "₹"].includes(currency)) throw new CannotRead(`"${currency}" is not a currency sign I know. Write for example: Currency: $`);
+    } else if (name === "covers") {
+      const ends = rest.split(/ (?:to|through) /).map((x) => readDate(x));
+      if (ends.length !== 2 || ends[0] === null || ends[1] === null || ends[0] > ends[1]) throw new CannotRead(`I cannot read "${raw.trim()}". Write for example: Covers: February 1, 2025 to April 30, 2025`);
+      covers = ends;
+    } else if (name === "dates") {
+      for (const clause of clauses) if (!["month first", "day first"].includes(plain(clause))) {
+        when = columnNamed(table, clause);
+        if (when < 0 || table.kinds[when] !== "date") { when = null; throw new CannotRead(`"${clause}" is not a column of dates.`); }
+      }
+    } else if (name !== "empty") {
+      let word = named(name, raw.trim());
+      for (const clause of clauses) word = withClause(word, clause, table);
+      if (made.some((w) => [w.name, w.one].some((n) => n === word.name || n === word.one))) throw new CannotRead(`"${word.name}" is defined twice.`);
+      made.push(word);
+    }
+  } catch (fault) { if (!(fault instanceof CannotRead)) throw fault; faults.push(fault.message); }
+  if (faults.length) throw new CannotRead(faults.join("\n"));
+  const numbers = table.kinds.flatMap((k, i) => (k === "number" ? [i] : []));
+  const every = { name: "rows", one: "row", line: "", tests: [], amount: numbers.length === 1 ? numbers[0] : null, sign: 1, links: [], verbs: new Set(ALWAYS), about: [] };
+  if (covers && when !== null) {
+    const outside = table.rows.find((r) => r.values[when] !== null && (r.values[when] < covers[0] || r.values[when] > covers[1]));
+    if (outside) throw new CannotRead(`The table is said to cover ${sayDay(covers[0])} to ${sayDay(covers[1])}, but row ${outside.number} is from ${sayDay(outside.values[when])}.`);
+  }
+  return { every, names: [...made, every], when, covers, currency };
+}
+
+function named(name, line) {
+  const m = /^(.+?) \((?:one: )?(.+)\)$/.exec(name);
+  const [many, one] = m ? [m[1], m[2]] : [name, singular(name)];
+  for (const text of [many, one]) {
+    const taken = text.split(" ").find((w) => RESERVED.has(w));
+    if (!NAME.test(text) || taken || text === "row" || text === "rows") throw new CannotRead(`"${text}" cannot be a name${taken ? `: "${taken}" has a meaning of its own.` : ". Use one to four ordinary words, such as: cash deposits."}`);
+  }
+  const a = many.split(" "), b = one.split(" ");
+  if (a.slice(0, -1).join(" ") !== b.slice(0, -1).join(" ") || a.at(-1)[0] !== b.at(-1)[0]) throw new CannotRead(`"${one}" does not look like one of the "${many}".`);
+  return { name: many, one, line, tests: [], amount: null, sign: 1, links: [], verbs: new Set(ALWAYS), about: [] };
+}
+
+function columnAtStart(text, table) {
+  let bare = text;
+  if (text.startsWith('"')) bare = bare.replace('"', " ").replace('"', " ");
+  bare = bare.split(/\s+/).filter(Boolean).join(" ");
+  const fits = table.columns.map((c, i) => [plain(c).length, i, plain(c)]).filter(([, , c]) => new RegExp(`^${escaped(c)}(?![${W}])`, "u").test(bare.toLowerCase()));
+  if (!fits.length) throw new CannotRead(`I find no column at the start of "${text}". The columns are: ${table.columns.join(", ")}.`);
+  const [size, index] = fits.reduce((a, b) => (b[0] > a[0] || (b[0] === a[0] && b[1] > a[1]) ? b : a));
+  return [index, bare.slice(size).trim()];
+}
+
+function withClause(word, clause, table) {
+  const low = plain(clause);
+  if (low === "any row") return word;
+  let m;
+  if ((m = /^amount in (minus )?(.+)$/i.exec(clause))) {
+    const [index, rest] = columnAtStart(m[2], table);
+    if (rest || table.kinds[index] !== "number") throw new CannotRead(`"${clause}": the amount must be in a column of numbers.${whyNoNumbers(table, index)}`);
+    return { ...word, amount: index, sign: m[1] ? -1 : 1 };
+  }
+  if ((m = /^verbs? ((?:"[a-z]+"(?: or )?)+)$/.exec(low))) {
+    const verbs = quotedIn(m[1]), odd = verbs.filter((v) => !VERBS.has(v)).sort()[0];
+    if (odd) throw new CannotRead(`"${odd}" is not a verb I take. The verbs are: ${[...VERBS].sort().join(", ")}.`);
+    return { ...word, verbs: new Set([...word.verbs, ...verbs]) };
+  }
+  if ((m = /^"([^"]+)" (in|is) (.+)$/i.exec(clause))) {
+    const [index, rest] = columnAtStart(m[3], table);
+    if (rest || !LINKS.has(plain(m[1]))) throw new CannotRead(`I cannot read "${clause}". Write for example: "at" in Description. The linking words are: ${[...LINKS].sort().join(", ")}.`);
+    return { ...word, links: [...word.links, [plain(m[1]), index, m[2].toLowerCase()]] };
+  }
+  const [index, rest] = columnAtStart(clause, table);
+  const quoted = quotedIn(rest).map(wordsOf), shape = plain(rest.replace(/"[^"]*"/g, '""'));
+  const and = (test) => ({ ...word, about: [...word.about, index], tests: [...word.tests, test] });
+  if (shape === "is empty") return and((r) => r.values[index] === null);
+  if (shape === "is not empty") return and((r) => r.values[index] !== null);
+  for (const [phrase, how, yes] of HOW) if (quoted.every((x) => x.length) && new RegExp(`^${phrase} ""(?: or "")*$`).test(shape)) return and(textTest(index, how, quoted, yes));
+  if ((m = /^is(?: (over|under|at least|at most))? (\S+)$/.exec(shape)) && table.kinds[index] === "number") {
+    const number = readNumber(m[2]), than = THAN[m[1] ?? "="];
+    if (number) return and((r) => r.values[index] !== null && than(r.values[index].value.cmp(number.value)));
+  }
+  throw new CannotRead(`I cannot read "${clause}". Write for example: Description begins with "CASH DEPOSIT".`);
+}
+
+function textTest(index, how, runs, yes = true) {
+  const known = new Map();
+  const equal = (a, b) => a.length === b.length && a.every((w, i) => w === b[i]);
+  const fits = (words) => runs.some((r) => (how === "contains" ? within(r, words) >= 0 : how === "is" ? equal(words, r) : how === "begins" ? equal(words.slice(0, r.length), r) : equal(words.slice(-r.length), r)));
+  return (row) => {
+    const cell = row.cells[index];
+    if (!known.has(cell)) known.set(cell, fits(wordsOf(cell)));
+    return known.get(cell) === yes;
+  };
+}
+
+function whyNoNumbers(table, index) {
+  const odd = table.rows.find((r) => r.cells[index] && !readNumber(r.cells[index]));
+  return odd ? ` ${table.columns[index]} holds "${odd.cells[index]}" in row ${odd.number}.` : "";
+}
+
+// ── What a sentence says ───────────────────────────────────────────────────────────────────────────────────────────
+
+const HUNDRED = q(100);
+function fits(said, actual, derived = false) {
+  if (said.op === "about") return said.num.value.minus(actual).abs().times(HUNDRED).cmp(actual.abs()) <= 0;
+  return THAN[said.op]((derived && said.op === "=" ? rounded(actual, said.num.places) : actual).cmp(said.num.value));
+}
+const told = (said) => (said.op === "=" ? "" : said.op + " ") + say(said.num.value, said.num.places, said.num.unit);
+const check = (what, said, found, ok) => ({ what, said, found, ok });
+const comma = (n) => n.toLocaleString("en-US");
+
+class World {
+  constructor(table, words) {
+    Object.assign(this, { table, words, frame: null, cells: new Map() });
+    const days = words.when === null ? [] : table.rows.map((r) => r.values[words.when]).filter((d) => d !== null);
+    this.covers = words.covers ?? (days.length ? [days.reduce((a, b) => Math.min(a, b)), days.reduce((a, b) => Math.max(a, b))] : null);
+  }
+  cellsOf(word, column) {
+    const k = word.name + JOIN + column;
+    if (!this.cells.has(k)) this.cells.set(k, new Set(this.table.rows.filter((r) => r.cells[column] && holds(word, r)).map((r) => key(this.table.texts[column].get(r.cells[column])))));
+    return this.cells.get(k);
+  }
+  rows(s) { return this.table.rows.filter((r) => holds(s.word, r) && s.tests.every((t) => t(r)) && (!this.frame || this.inPeriod(r, this.frame))); }
+  inPeriod(row, [first, last], column = null) {
+    const day = this.day(row, column);
+    return day !== null && (first === null || day >= first) && (last === null || day <= last);
+  }
+  day(row, column = null) {
+    const i = column ?? this.words.when;
+    if (i === null) {
+      const several = this.table.columns.filter((_, k) => this.table.kinds[k] === "date");
+      throw new CannotShow(several.length ? `Which dates are meant? Say it in the words, for example "Dates: ${several[0]}".` : "The table has no column of dates.");
+    }
+    if (this.table.unclear[i]) throw new CannotShow(this.table.unclear[i]);
+    return row.values[i];
+  }
+  amounts(s, rows) {
+    if (s.word.amount === null) throw new CannotShow(`Which column says how much? Say it in the words: "${s.word.name}: ..., amount in ...".`);
+    return this.numbers(s.word.amount, rows, s.word.sign);
+  }
+  numbers(column, rows, sign = 1) {
+    const gap = rows.find((r) => r.values[column] === null);
+    if (gap) throw new CannotShow(`Row ${gap.number} has no ${this.table.columns[column]}.`);
+    return rows.map((r) => (sign < 0 ? ZERO.minus(r.values[column].value) : r.values[column].value));
+  }
+  unit(column) {
+    const { places, unit } = this.table.looks[column];
+    return unit || (places === 2 || this.words.names.slice(0, -1).some((w) => w.amount === column) ? this.words.currency : "");
+  }
+  unitProblem(said, column) {
+    if (said.of !== undefined && said.of !== column) return `This is not a number of ${this.table.columns[said.of]}.`;
+    const sign = said.num.unit, unit = column === null ? "" : this.unit(column);
+    if (!sign || sign === unit) return "";
+    if (sign === "%") return "The table does not give this in percent.";
+    if (unit) return `The sentence says ${sign} and the table says ${unit}.`;
+    return column !== null && !this.words.currency ? `The table does not say in which currency this is. Say it in the words: "Currency: ${sign}".` : `The table does not give this in ${sign}.`;
+  }
+  show(value, column, derived = false) {
+    const places = column === null ? 0 : this.table.looks[column].places;
+    return say(derived ? rounded(value, Math.max(places, 2)) : value, places, column === null ? "" : this.unit(column));
+  }
+  compare(what, said, actual, column = null, derived = false) {
+    const problem = this.unitProblem(said, column);
+    if (problem) throw new CannotShow(problem);
+    return check(what, told(said), this.show(actual, column, derived), fits(said, actual, derived));
+  }
+}
+
+const countOf = (rows, s, said) => check(`number of ${s.label}`, told(said), comma(rows.length), fits(said, q(rows.length)));
+const totalOf = (w, rows, s, said) => w.compare(`total of ${s.label}`, said, sum(w.amounts(s, rows)), s.word.amount);
+const toldOf = (rows, s) => (rows.length ? [[rows, new Set([...s.word.about, ...s.about])]] : []); // some rows, and the columns by which the sentence chose them
+const reading = (rows, checks, by = null) => ({ checks: [...(rows.length ? [] : [check("rows it speaks of", "some", "none", false)]), ...checks.filter(Boolean)], rows, told: by ? toldOf(rows, by) : [] });
+const everyRow = (w) => ({ word: w.words.every, label: "all rows", tests: [], shape: [], about: [] });
+
+// ── Slots: what may stand in a form ────────────────────────────────────────────────────────────────────────────────
+
+const ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
+const TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
+const SPELLED = new Map([...ONES.map((w, n) => [w, n]), ...TENS.map((w, n) => [w, 10 * n + 20]), ...TENS.flatMap((t, n) => ONES.slice(1, 10).map((o, k) => [`${t}-${o}`, 10 * n + 21 + k]))]);
+const TIMES = { thousand: 1_000, million: 1_000_000, billion: 1_000_000_000 };
+const OPS = [["about", "about"], ["more than", "over"], ["over", "over"], ["above", "over"], ["less than", "under"], ["fewer than", "under"], ["under", "under"], ["below", "under"], ["at least", "at least"], ["at most", "at most"], ["exactly", "="]];
+const CHOICES = { middle: "average median", which: "largest smallest longest shortest first last", measure: "total average median highest lowest", way: "amount number", size: "more fewer", turn: "rose fell", rank: "most fewest", edge: "highest lowest", sum: "total average" };
+const YEAR = /^(?:19|20)[0-9]{2}$/;
+const UNEVEN = "Give every part of the list the same conditions, or write several sentences.";
+
+class Slots {
+  constructor(world, text, tokens) { Object.assign(this, { w: world, text, t: tokens, low: tokens.map((t) => t.low), far: 0, hint: "" }); }
+  reached(i, hint = "") { if (i > this.far || (i === this.far && hint && !this.hint)) { this.far = i; this.hint = hint; } }
+  isAt(i, ...phrases) {
+    for (const phrase of phrases) { const words = phrase.split(" "); if (words.every((w, k) => this.low[i + k] === w)) return i + words.length; }
+    return null;
+  }
+  asWritten(i, j) { return j > i ? this.text.slice(this.t[i].start, this.t[j - 1].end).replace(/\.+$/, "") : ""; }
+  *choice(i, kind) { if (CHOICES[kind].split(" ").includes(this.low[i])) yield [this.low[i], i + 1]; }
+
+  op(i) { for (const [phrase, op] of OPS) { const j = this.isAt(i, phrase); if (j !== null) return [op, j]; } return ["=", i]; }
+  *bare(i) {
+    const token = this.t[i];
+    const number = token && /^[-+$€£¥₹0-9]/.test(token.text) ? readNumber(token.text.replace(/\.+$/, "")) : null;
+    if (!number) return;
+    const times = Object.hasOwn(TIMES, this.low[i + 1] ?? "") ? TIMES[this.low[i + 1]] : 0;
+    yield times ? [{ value: number.value.times(q(times)), places: 0, unit: number.unit }, i + 2] : [number, i + 1];
+  }
+  *num(i) {
+    const [op, j] = this.op(i);
+    for (const [num, k] of this.bare(j)) {
+      yield [{ num, op }, k];
+      for (const [index, name] of this.w.table.columns.entries()) {
+        if (this.w.table.kinds[index] !== "number") continue;
+        const words = wordsOf(name);
+        for (let size = 1; size <= words.length && this.low[k + size - 1] === words[size - 1]; size++) yield [{ num, op, of: index }, k + size];
+      }
+    }
+  }
+  *cmp(i) { if (this.op(i)[1] > i) yield* this.num(i); }
+  *count(i) {
+    const [op, j] = this.op(i);
+    if (SPELLED.has(this.low[j])) yield [{ num: { value: q(SPELLED.get(this.low[j])), places: 0, unit: "" }, op }, j + 1];
+    for (const [num, k] of this.bare(j)) if (!num.unit && !num.places && num.value.n >= 0n) yield [{ num, op }, k];
+  }
+  *pct(i) {
+    const [op, j] = this.op(i);
+    for (const [num, k] of this.bare(j)) {
+      if (num.unit === "%") yield [{ num, op }, k];
+      else if (!num.unit && this.isAt(k, "percent") !== null) yield [{ num: { ...num, unit: "%" }, op }, k + 1];
+    }
+  }
+
+  *when(i) {
+    for (const [[month, day, year], j] of this.dateAt(i)) {
+      const y = year ?? this.onlyYear(), made = y === null ? null : dayOf(y, month, day);
+      if (made !== null) yield [made, j];
+    }
+  }
+  *dateAt(i) {
+    const low = [0, 1, 2, 3, 4].map((k) => this.low[i + k] ?? "");
+    const m = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(low[0]);
+    if (m) yield [[+m[2], +m[3], +m[1]], i + 1];
+    for (const [month, day, withComma] of [[low[0], low[1], true], [low[1], low[0], false]]) {
+      if (!MONTHS.has(month) || !/^[0-9]{1,2}$/.test(day)) continue;
+      const at = withComma ? (low[2] === "," && /^[0-9]{4}$/.test(low[3]) ? 3 : null) : /^[0-9]{4}$/.test(low[2]) ? 2 : null;
+      yield [[MONTHS.get(month), +day, at === null ? null : +low[at]], i + (at === null ? 2 : at + 1)];
+    }
+  }
+  onlyYear() {
+    const i = this.w.words.when;
+    if (i === null || this.w.table.unclear[i]) return null;
+    this.w.years ??= unique(this.w.table.rows.map((r) => r.values[i]).filter((d) => d !== null).map(yearOf));
+    return this.w.years.length === 1 ? this.w.years[0] : null;
+  }
+  *period(i) {
+    const c = this.w.covers;
+    for (const [[a, b], j] of this.spans(i)) {
+      if (!c || ((a === null || (c[0] <= a && a <= c[1] + 1)) && (b === null || (c[0] - 1 <= b && b <= c[1])))) {
+        if (a === null || b === null || a <= b) yield [[a, b, this.asWritten(i, j)], j];
+      } else {
+        const known = `${sayDay(c[0])} to ${sayDay(c[1])}`, first = Math.max(a ?? c[0], c[0]), last = Math.min(b ?? c[1], c[1]);
+        this.reached(j, `"${this.asWritten(i, j)}" reaches beyond the table. ` + (this.w.words.covers ? `It covers ${known}.` : `Its rows are from ${known}. If it covers more, say so in the words: "Covers: ... to ...".`)
+          + (first < last ? ` Or write "between ${sayDay(first)} and ${sayDay(last)}".` : ""));
+      }
+    }
+  }
+  *spans(i) {
+    const edges = { on: (d) => [d, d], before: (d) => [null, d - 1], after: (d) => [d + 1, null], "on or before": (d) => [null, d], "on or after": (d) => [d, null] };
+    for (const [phrase, make] of Object.entries(edges)) {
+      const j = this.isAt(i, phrase);
+      if (j !== null) for (const [d, k] of this.when(j)) yield [make(d), k];
+    }
+    for (const [opening, middle] of [["between", ["and"]], ["from", ["to", "through"]]]) {
+      const j = this.isAt(i, opening);
+      if (j === null) continue;
+      for (const [[month, day, year], k] of this.dateAt(j)) {
+        const after = this.isAt(k, ...middle);
+        if (after !== null) for (const [last, end] of this.when(after)) { const first = dayOf(year ?? yearOf(last), month, day); if (first !== null) yield [[first, last], end]; }
+      }
+    }
+    const j = this.isAt(i, "in");
+    if (j !== null) yield* this.span(j);
+  }
+  *span(j) {
+    if (j < this.t.length) {
+      const word = this.low[j], next = this.low[j + 1] ?? "", given = YEAR.test(next);
+      if (YEAR.test(word)) yield [[dayOf(+word, 1, 1), dayOf(+word, 12, 31)], j + 1];
+      const quarter = /^q([1-4])$/.exec(word), last = MONTHS.get(word) ?? (quarter ? 3 * +quarter[1] : null), year = given ? +next : this.onlyYear();
+      if (year !== null && last !== null) yield [[dayOf(year, quarter ? last - 2 : last, 1), lastOfMonth(year, last)], j + (given ? 2 : 1)];
+    }
+  }
+
+  *col(i) {
+    for (const [index, name] of this.w.table.columns.entries()) { const words = wordsOf(name); if (words.length && words.every((x, k) => this.low[i + k] === x)) yield [index, i + words.length]; }
+  }
+  *numcol(i) {
+    for (const [index, j] of this.col(i)) {
+      if (this.w.table.kinds[index] === "number") yield [index, j];
+      else this.reached(j, `${this.w.table.columns[index]} is not a column of numbers.${whyNoNumbers(this.w.table, index)}`);
+    }
+  }
+  *value(i, column, how, word = null) {
+    const name = this.w.table.columns[column], cells = new Map([...this.w.table.texts[column].values()].map((c) => [key(c), c]));
+    const quoted = this.t[i]?.text.startsWith('"') ?? false, longest = Math.max(0, ...unique([...cells.values()].map((c) => c.length)));
+    for (let j = i + 1; j <= (quoted ? i + 1 : Math.min(this.t.length, i + longest)); j++) {
+      const run = quoted ? wordsOf(this.t[i].text.replace(/^"+|"+$/g, "")) : this.low.slice(i, j);
+      if (how === "is") { if (cells.has(key(run))) yield [run, j]; continue; }
+      const hits = [...cells].map(([k, c]) => [k, c, within(run, c)]).filter(([, , at]) => at >= 0);
+      if (!hits.length) continue;
+      const mine = word ? this.w.cellsOf(word, column) : new Set(), own = hits.filter(([k]) => mine.has(k)), used = own.length ? own : hits;
+      if (unique(used.map(([, c, at]) => goesOn(c.slice(at + run.length)))).length === 1) yield [run, j];
+      else this.reached(j, `"${this.asWritten(i, j)}" stands for several: ${used.map(([, c]) => c.join(" ")).sort().slice(0, 3).join(", ")}. Write the whole name, or define a word for them.`);
+    }
+    this.reached(i, `No ${name} ${how === "is" ? "is" : "contains"} "${this.asWritten(i, Math.min(i + 3, this.t.length))}".`);
+  }
+  *group(i) {
+    for (const [index, kind] of this.w.table.kinds.entries()) {
+      if (kind !== "text") continue;
+      const name = wordsOf(this.w.table.columns[index]);
+      for (const cell of new Map([...this.w.table.texts[index].values()].map((c) => [key(c), c])).values())
+        if ([...cell, ...name].every((x, k) => this.low[i + k] === x)) yield [[index, cell], i + cell.length + name.length];
+    }
+  }
+
+  *set(i, env, one = null) {
+    for (const word of this.w.words.names) for (const [name, single] of [[word.name, false], [word.one, true]]) {
+      const j = this.isAt(i, name);
+      if (j !== null && (one === null || one === single || word.name === word.one)) yield* this.filters(j, { word, label: this.asWritten(i, j), tests: [], shape: [], about: [] });
+    }
+  }
+  *one(i, env) { yield* this.set(i, env, true); }
+  *more(i, env) { for (const [s, j] of this.filters(i, env.s)) if (j > i) yield [s, j]; }
+  *verb(i, env) { if (env.s.word.verbs.has(this.low[i])) yield [this.low[i], i + 1]; }
+  *so(i, env) {
+    yield* this.more(i, env);
+    const at = this.isAt(i, "a", "an") ?? i;
+    for (const word of this.w.words.names.slice(0, -1)) for (const name of new Set([word.name, word.one])) {
+      const j = this.isAt(at, name);
+      if (j !== null) yield* this.filters(j, this.with(env.s, (r) => holds(word, r), "is", word.about, i, j));
+    }
+  }
+  *did(i, env, allOfThem = false) {
+    const j = this.isAt(i, "was", "were");
+    if (j !== null) for (const k of new Set([j, (allOfThem ? this.isAt(j, "all") : null) ?? j])) {
+      yield* this.so(k, env);
+      for (const [, end] of this.verb(k, env)) yield* this.more(end, env);
+    }
+    const h = this.isAt(i, "had");
+    if (h !== null) for (const [test, column, k] of this.having(h)) yield [this.with(env.s, test, "had", [column], i, k), k];
+  }
+  *all_did(i, env) { yield* this.did(i, env, true); }
+  with(s, test, shape, about, i, j) { return { word: s.word, label: `${s.label} ${this.asWritten(i, j)}`, tests: [...s.tests, test], shape: [...s.shape, shape], about: [...s.about, ...about] }; }
+  *filters(i, s) {
+    yield [s, i];
+    this.reached(i);
+    const at = s.shape.length && this.isAt(i, ",") !== null ? i + 1 : i;
+    for (const [test, shape, about, j] of this.filter(at, s)) yield* this.filters(j, this.with(s, test, shape, about, at, j));
+  }
+  *filter(i, s) {
+    for (const [period, j] of this.period(i)) yield [(r) => this.w.inPeriod(r, period), "time", [], j];
+    for (const [link, column, how] of s.word.links) {
+      const j = this.isAt(i, link);
+      if (j !== null) for (const [run, k] of this.value(j, column, how, s.word)) yield [textTest(column, how === "is" ? "is" : "contains", [run]), link, [column], k];
+    }
+    const inThe = this.isAt(i, "in the");
+    if (inThe !== null) for (const [[column, cell], k] of this.group(inThe)) yield [textTest(column, "is", [cell]), `column ${column}`, [column], k];
+    const withIt = this.isAt(i, "with", "whose");
+    if (withIt !== null) for (const [test, column, k] of this.having(withIt, this.low[i] === "whose")) yield [test, "with", [column], k];
+    if (s.word.amount !== null) {
+      const of = this.isAt(i, "of");
+      for (const [test, k] of this.numbers(of !== null ? this.num(of) : this.cmp(i), s.word.amount, s.word.sign)) yield [test, "amount", [], (of !== null ? this.isAt(k, "each") : null) ?? k];
+    }
+  }
+  *having(i, whose = false) {
+    const no = whose ? null : this.isAt(i, "no");
+    if (no !== null) for (const [column, k] of this.col(no)) yield [(r) => r.values[column] === null, column, k];
+    if (!whose) for (const [said, end] of this.num(i)) {
+      if (said.of === undefined) continue;
+      const name = wordsOf(this.w.table.columns[said.of]);
+      if (name.every((x, k) => this.low[end - name.length + k] === x)) for (const [test, k] of this.numbers([[said, end]], said.of)) yield [test, said.of, k];
+    }
+    for (const [column, j] of this.col(whose ? i : this.isAt(i, "a", "an") ?? i)) {
+      const k = whose ? this.isAt(j, "is", "was") ?? this.t.length : this.isAt(j, "of") ?? j, kind = this.w.table.kinds[column];
+      if (kind === "text") for (const [run, end] of this.value(k, column, "is")) yield [textTest(column, "is", [run]), column, end];
+      else if (kind === "number") for (const [test, end] of this.numbers(this.num(k), column)) yield [test, column, end];
+      else for (const [span, end] of this.spans(k)) yield [(r) => this.w.inPeriod(r, span, column), column, end];
+    }
+  }
+  *numbers(found, column, sign = 1) {
+    for (const [said, end] of found) {
+      const problem = this.w.unitProblem(said, column);
+      if (problem) this.reached(end, problem);
+      else yield [(r) => r.values[column] !== null && fits(said, sign < 0 ? ZERO.minus(r.values[column].value) : r.values[column].value), end];
+    }
+  }
+
+  *there(i, env) { for (const [s, j] of this.filters(this.isAt(i, ",") ?? i, env.s ?? { ...everyRow(this.w), label: "row" })) if (j > i + 1) yield [s, j]; }
+  *cell(i, env) { yield* this.value(i, env.c, "is"); }
+  *month(i) { if (MONTHS.has(this.low[i])) for (const [[a, b], j] of this.span(i)) yield [[a, b, this.asWritten(i, j)], j]; }
+
+  *tally(i) { yield* this.listed(i, (k) => this.counted(k)); }
+  *counted(i) {
+    for (const [n, j] of this.count(i)) for (const [s, k] of this.set(j)) {
+      yield [[n, null, s], k];
+      if (this.isAt(k, "totaling") !== null) for (const [x, end] of this.num(k + 1)) yield [[n, x, s], end];
+    }
+  }
+  *items(i, env) {
+    const item = function* (k) { for (const [said, j] of this.num(k)) for (const [s, end] of this.filters(j, env.s)) yield [[said, s], end]; }.bind(this);
+    yield* this.listed(i, item);
+  }
+  *parts(i, env) { yield* this.listed(i, (k) => this.part(k, env)); }
+  *named_parts(i) {
+    for (const [n, j] of this.count(i)) for (const [s, k] of this.set(j)) {
+      if (s.shape.length) continue;
+      for (const [first, m] of this.partAfter(n, k, { s }, true)) yield* this.even(first, m, (x) => this.part(x, { s }));
+    }
+  }
+  *part(i, env) { for (const [n, j] of this.count(i)) yield* this.partAfter(n, j, env); }
+  *partAfter(n, i, env, mustBe = false) {
+    const totals = [[null, i], ...(this.isAt(i, "totaling") !== null ? this.num(i + 1) : [])];
+    for (const [total, j] of totals) {
+      const be = this.isAt(j, "were", "was");
+      if (be === null && mustBe) continue;
+      for (const [s, end] of this.so(be ?? j, env)) yield [[n, total, s], end];
+      for (const [, k] of this.verb(be ?? j, env)) for (const [s, end] of this.more(k, env)) yield [[n, total, s], end];
+    }
+  }
+  *listed(i, item) { for (const [first, j] of item(i)) yield* this.even(first, j, item); }
+  *even(first, i, item) { for (const [rest, end] of this.rest(i, item)) if (alike([first, ...rest])) yield [[first, ...rest], end]; else this.reached(end, UNEVEN); }
+  *rest(i, item) {
+    const last = this.isAt(i, ", and", "and");
+    if (last !== null) { for (const [x, k] of item(last)) yield [[x], k]; return; }
+    const next = this.isAt(i, ",");
+    if (next !== null) for (const [x, k] of item(next)) for (const [rest, end] of this.rest(k, item)) yield [[x, ...rest], end];
+  }
+}
+const digit = (text) => /[0-9]/.test(text ?? "");
+const goesOn = (rest) => (!rest.length || digit(rest[0]) || (rest.length > 1 && digit(rest[1]) && [...rest[0]].length <= 4) ? "" : rest[0]);
+const alike = (items) => unique(items.map((item) => key(item.at(-1).shape) + JOIN + (item[1] === null))).length === 1;
+
+// ── The language: the same forms as in judge.py, in the same order ─────────────────────────────────────────────────
+
+const EXAMPLES = [
+  "There were 20 cash deposits totaling $152,450.",
+  "There were 20 cash deposits totaling $152,450, five outgoing wires totaling $91,000 and three checks totaling $4,440.",
+  "There were no cash deposits after April 9, 2025.",
+  "There was an incoming wire of $18,500 on March 27, 2025.",
+  "Nine cash deposits totaling $67,200 were made at Station Plaza.",
+  "A cash deposit of $9,600 was made at Station Plaza on March 13, 2025.",
+  "Cash deposits totaled $152,450.",
+  "The outgoing wires were all sent on or after February 14, 2025.",
+  "Every cash deposit was under $10,000.",
+  "No cash deposit was over $10,000.",
+  "None of the 20 cash deposits was over $10,000.",
+  "Four of the 20 cash deposits were over $9,000.",
+  "45 percent of the 20 cash deposits were made at Station Plaza.",
+  "Nine cash deposits were made at Station Plaza, seven at Larkspur Ave and four at Mill Pond.",
+  "Of the 20 cash deposits, nine were made at Station Plaza, seven at Larkspur Ave and four at Mill Pond.",
+  "The largest cash deposit was $9,850 on March 5, 2025.",
+  "The first cash deposit was made on February 3, 2025.",
+  "The only incoming wire was $18,500 from Pellin Row Holdings Ltd on March 27, 2025.",
+  "The only incoming wire was received from Pellin Row Holdings Ltd.",
+  "The outgoing wires to Quayside Freight FZE were $20,300 on February 14, 2025 and $15,000 on February 28, 2025.",
+  "The cash deposits ranged from $6,100 to $9,850.",
+  "The average cash deposit was $7,622.50.",
+  "The highest Balance was $99,749.76.",
+  "The highest Balance was $99,749.76 on April 10, 2025.",
+  "By amount, cash deposits made up 86.8 percent of money in.",
+  "There were more cash deposits than outgoing wires.",
+  "There were as many outgoing wires as card purchases.",
+  "The average cash deposit fell from $7,425 in February 2025 to $7,416.67 in March 2025.",
+  "The total of cash deposits rose from $44,550 in February 2025 to $66,750 in March 2025, or 49.8 percent.",
+  "The number of cash deposits rose from 6 in February 2025 to 9 in March 2025.",
+  "The North region had the most orders, 98.",
+  "The most common Region was North, 98.",
+  "The month with the most cash deposits was March 2025, 9.",
+  "The North region had the highest total Revenue, $41,291.27.",
+  "Every outgoing wire was sent within 2 days after a cash deposit.",
+  "The 20 cash deposits were made on 19 different days.",
+  "The Balance was $79,089.76 at the end of April 14, 2025.",
+  "The Balance was never over $100,000.",
+  "There were 3 different Region values.",
+];
+const FORMS = [];
+const form = (pattern, meaning) => FORMS.push({ example: EXAMPLES[FORMS.length], parts: (pattern.match(/\[[^\]]*\]|\S+/g)).map((p) => (p.startsWith("[") ? p.slice(1, -1).split(/\s+/) : p)), meaning });
+const picked = (w, s, pick) => {
+  const rows = w.rows(s);
+  if (!rows.length) return [];
+  if (pick !== "first" && pick !== "last") {
+    const keys = w.amounts(s, rows), edge = pick === "largest" || pick === "longest" ? most(keys) : least(keys);
+    return rows.filter((_, i) => keys[i].cmp(edge) === 0);
+  }
+  const days = rows.map((r) => w.day(r)), gap = days.indexOf(null);
+  if (gap >= 0) throw new CannotShow(`Row ${rows[gap].number} has no date.`);
+  const edge = days.reduce((a, b) => (pick === "last" ? Math.max(a, b) : Math.min(a, b)));
+  return rows.filter((_, i) => days[i] === edge);
+};
+const middle = (values, which) => {
+  if (which === "average") return sum(values).over(q(values.length || 1));
+  const order = values.length ? [...values].sort((a, b) => a.cmp(b)) : [ZERO];
+  return order[Math.floor((order.length - 1) / 2)].plus(order[Math.floor(order.length / 2)]).over(q(2));
+};
+const shareThat = (w, s, m, wanted) => {
+  if (wanted && m.shape.length - s.shape.length > 1 && m.shape.slice(s.shape.length).includes("time")) throw new CannotShow('Put the time first: "In March 2025, every ...". Behind the verb it can mean two things.');
+  const rows = w.rows(s), fitting = new Set(w.rows(m).map((r) => r.number)), odd = rows.find((r) => fitting.has(r.number) !== Boolean(wanted));
+  return check(m.label, wanted ? "all" : "none", `${comma(fitting.size)} of ${comma(rows.length)}${odd ? `; look at row ${odd.number}` : ""}`, fitting.size === wanted);
+};
+const partsRead = (w, parts) => {
+  const sets = parts.map(([n, x, s]) => [n, x, s, w.rows(s)]);
+  return { checks: sets.flatMap(([n, x, s, rows]) => [countOf(rows, s, n), x ? totalOf(w, rows, s, x) : null].filter(Boolean)), rows: sets.flatMap((x) => x[3]), told: sets.filter(([n]) => n.op === "=").flatMap(([, , s, rows]) => toldOf(rows, s)) };
+};
+const oneIs = (w, m) => check(m.label, "it", w.rows(m).length ? "it" : "not it", w.rows(m).length > 0);
+
+form("there was|were {n:count} {s:set} [totaling {x:num}]", (w, { n, s, x }) => { const rows = w.rows(s); return reading(rows, [countOf(rows, s, n), x && totalOf(w, rows, s, x)], n.op === "=" && s); });
+form("there was|were {l:tally}", (w, { l }) => partsRead(w, l));
+form("there was|were no {s:set}", (w, { s }) => { const rows = w.rows(s); return { checks: [check(`number of ${s.label}`, "0", String(rows.length), !rows.length)], rows, told: [] }; });
+form("there was a|an {s:one}", (w, { s }) => { const rows = w.rows(s); return reading(rows, [check(`number of ${s.label}`, "at least 1", String(rows.length), rows.length > 0)], rows.length === 1 && s); });
+form("{n:count} {s:set} [totaling {x:num}] {m:did}", (w, { n, m, x }) => { const rows = w.rows(m); return reading(rows, [countOf(rows, m, n), x && totalOf(w, rows, m, x)], n.op === "=" && m); });
+form("a|an {s:one} {m:did}", (w, { m }) => { const rows = w.rows(m); return reading(rows, [check(`number of ${m.label}`, "at least 1", String(rows.length), rows.length > 0)], rows.length === 1 && m); });
+form("[the] [{n:count}] {s:set} totaled {x:num}", (w, { n, s, x }) => { const rows = w.rows(s); return reading(rows, [n && countOf(rows, s, n), totalOf(w, rows, s, x)], s); });
+form("[all] the [{n:count}] {s:set} {m:all_did}", (w, { n, s, m }) => { const rows = w.rows(s); return reading(rows, [n && countOf(rows, s, n), shareThat(w, s, m, rows.length)], n && s); });
+form("every|each {s:one} {m:did}", (w, { s, m }) => { const rows = w.rows(s); return reading(rows, [shareThat(w, s, m, rows.length)]); });
+form("no {s:one} {m:did}", (w, { s, m }) => reading(w.rows(s), [shareThat(w, s, m, 0)]));
+form("none of the [{n:count}] {s:set} {m:did}", (w, { n, s, m }) => { const rows = w.rows(s); return reading(rows, [n && countOf(rows, s, n), shareThat(w, s, m, 0)], n && s); });
+form("{k:count} of the [{n:count}] {s:set} {m:did}", (w, { k, n, s, m }) => { const rows = w.rows(s), fitting = w.rows(m); return { checks: [...reading(rows, [n && countOf(rows, s, n)]).checks, countOf(fitting, m, k)], rows: fitting, told: k.op === "=" ? toldOf(fitting, m) : [] }; });
+form("{p:pct} of the [{n:count}] {s:set} {m:did}", (w, { p, n, s, m }) => {
+  const rows = w.rows(s), fitting = w.rows(m), share = q(100 * fitting.length).over(q(rows.length || 1));
+  return { ...reading(rows, [n && countOf(rows, s, n), check(`share of ${m.label}`, told(p), say(rounded(share, 2), 0, "%"), fits(p, share, true))]), rows: fitting };
+});
+form("{p:named_parts}", (w, { p }) => partsRead(w, p));
+form("of the {n:count} {s:set} , {p:parts}", (w, { n, s, p }) => {
+  const rows = w.rows(s), read = partsRead(w, p), inside = p.flatMap(([, , part]) => w.rows(part)).map((r) => r.number), once = new Set(inside).size;
+  const whole = inside.length === rows.length && once === inside.length && rows.every((r) => inside.includes(r.number));
+  return { ...read, checks: [countOf(rows, s, n), check(`${s.label} in these parts`, `each of the ${comma(rows.length)} once`, `${comma(once)} of ${comma(rows.length)}, ${inside.length - once} of them twice`, whole), ...read.checks] };
+});
+form("the {pick:which} {s:one} was {x:num} [{v:verb}] [{m:more}]", (w, { pick, s, x, m }) => {
+  const chosen = picked(w, s, pick), amounts = w.amounts(s, chosen);
+  if (!chosen.length || amounts.some((a) => a.cmp(amounts[0]) !== 0) || (m && chosen.length > 1)) return reading(chosen, [check(`${pick} ${s.label}`, "one", `${chosen.length} rows alike`, false)]);
+  const isIn = m && w.rows(m).includes(chosen[0]);
+  return reading(chosen, [w.compare(`${pick} ${s.label}`, x, amounts[0], s.word.amount), m && check(m.label, `the ${pick} one`, isIn ? "it" : `row ${chosen[0].number}`, isIn)], m);
+});
+form("the {pick:which} {s:one} {m:did}", (w, { pick, s, m }) => { const chosen = picked(w, s, pick), fitting = w.rows(m), inside = chosen.filter((r) => fitting.includes(r)).length; return reading(chosen, [check(m.label, `the ${pick} one`, `${inside} of ${chosen.length} that are ${pick}`, inside === chosen.length)]); });
+form("the only {s:one} was {x:num} [{v:verb}] [{m:more}]", (w, { s, x, m }) => { const rows = w.rows(s); return reading(rows, [check(`number of ${s.label}`, "1", String(rows.length), rows.length === 1), totalOf(w, rows, s, x), m && oneIs(w, m)], m ?? s); });
+form("the only {s:one} {m:did}", (w, { s, m }) => { const rows = w.rows(s); return reading(rows, [check(`number of ${s.label}`, "1", String(rows.length), rows.length === 1), oneIs(w, m)], m); });
+form("the [{n:count}] {s:set} was|were {l:items}", (w, { n, s, l }) => {
+  const rows = w.rows(s), sets = l.map(([said, one]) => w.rows(one).filter((r) => fits(said, w.amounts(s, [r])[0])).map((r) => r.number)), names = sets.map((x) => x.join(","));
+  const checks = l.map(([said, one], i) => {
+    const problem = w.unitProblem(said, s.word.amount);
+    if (problem) throw new CannotShow(problem);
+    const times = names.filter((x) => x === names[i]).length;
+    return check(`rows for ${told(said)}${one.label.startsWith(s.label) ? one.label.slice(s.label.length) : one.label}`, String(times), String(sets[i].length), sets[i].length === times);
+  });
+  const complete = l.length === rows.length && new Set(sets.flat()).size === rows.length;
+  return reading(rows, [n && countOf(rows, s, n), check(`number of ${s.label}`, String(l.length), String(rows.length), complete), ...checks], s);
+});
+form("[the] {s:set} ranged from {a:num} to {b:num}", (w, { s, a, b }) => {
+  const rows = w.rows(s), amounts = rows.length ? w.amounts(s, rows) : (w.amounts(s, []), [ZERO]);
+  return reading(rows, [check(`number of ${s.label}`, "several", String(rows.length), rows.length > 1), w.compare(`smallest of ${s.label}`, a, least(amounts), s.word.amount), w.compare(`largest of ${s.label}`, b, most(amounts), s.word.amount)]);
+});
+form("the {pick:middle} {s:one} was {x:num}", (w, { pick, s, x }) => { const rows = w.rows(s); return reading(rows, [w.compare(`${pick} ${s.label}`, x, middle(w.amounts(s, rows), pick), s.word.amount, true)]); });
+form("the {pick:measure} {c:numcol} [of {s:set}] was {x:num}", (w, { pick, c, s, x }) => {
+  s ??= everyRow(w);
+  const all = w.rows(s), rows = all.filter((r) => r.values[c] !== null), derived = pick === "average" || pick === "median";
+  if (derived && rows.length < all.length) throw new CannotShow(`${all.length - rows.length} of these rows have no ${w.table.columns[c]}. Define a word for the rows that are meant.`);
+  const values = w.numbers(c, rows), value = derived ? middle(values, pick) : pick === "total" ? sum(values) : values.length ? (pick === "highest" ? most : least)(values) : ZERO;
+  return reading(rows, [w.compare(`${pick} ${w.table.columns[c]} of ${s.label}`, x, value, c, derived)], pick === "total" && s);
+});
+form("the {pick:edge} {c:numcol} [of {s:set}] was {x:num} {m:there}", (w, { pick, c, s, x, m }) => {
+  s ??= everyRow(w);
+  const rows = w.rows(s).filter((r) => r.values[c] !== null), values = w.numbers(c, rows), edge = values.length ? (pick === "highest" ? most : least)(values) : ZERO;
+  const holders = rows.filter((_, i) => values[i].cmp(edge) === 0), there = w.rows(m), inside = holders.filter((r) => there.includes(r)).length;
+  return reading(holders, [w.compare(`${pick} ${w.table.columns[c]} of ${s.label}`, x, edge, c), check(m.label, `the ${pick}`, `${inside} of ${holders.length} that have it`, inside === holders.length)]);
+});
+form("by {pick:way} , [the] {s:set} made up {p:pct} of [all] [the] {t:set}", (w, { pick, s, p, t }) => {
+  const part = w.rows(s), whole = w.rows(t);
+  if (pick === "amount" && s.word.amount !== t.word.amount) throw new CannotShow(`The amounts of "${s.label}" and "${t.label}" are in different columns.`);
+  const [a, b] = [[s, part], [t, whole]].map(([x, rows]) => (pick === "amount" ? sum(w.amounts(x, rows)) : q(rows.length)));
+  if (b.n <= 0n) throw new CannotShow(`"${t.label}" come to nothing.`);
+  const inside = part.filter((r) => whole.includes(r)).length, share = a.over(b).times(HUNDRED);
+  return reading(part, [check(`${s.label} that are ${t.label}`, "all", `${comma(inside)} of ${comma(part.length)}`, inside === part.length), check(`share of ${s.label}`, told(p), say(rounded(share, 2), 0, "%"), fits(p, share, true))]);
+});
+form("there were {pick:size} {s:set} than {t:set}", (w, { pick, s, t }) => { const a = w.rows(s), b = w.rows(t); return { checks: [check(`${s.label} against ${t.label}`, pick, `${comma(a.length)} against ${comma(b.length)}`, pick === "more" ? a.length > b.length : a.length < b.length)], rows: [...a, ...b], told: [] }; });
+form("there were as many {s:set} as {t:set}", (w, { s, t }) => { const a = w.rows(s), b = w.rows(t); return reading([...a, ...b], [check(`${s.label} against ${t.label}`, "as many", `${comma(a.length)} against ${comma(b.length)}`, a.length === b.length)]); });
+form("the {how:middle} {s:one} {pick:turn} from {x:num} {a:period} to {y:num} {b:period} [, or {q:pct}]", (w, e) => change(w, e, (rows) => middle(w.amounts(e.s, rows), e.how), e.s.word.amount, true));
+form("the total of [the] {s:set} {pick:turn} from {x:num} {a:period} to {y:num} {b:period} [, or {q:pct}]", (w, e) => change(w, e, (rows) => sum(w.amounts(e.s, rows)), e.s.word.amount));
+form("the number of {s:set} {pick:turn} from {x:count} {a:period} to {y:count} {b:period} [, or {q:pct}]", (w, e) => change(w, e, (rows) => q(rows.length), null));
+function change(w, { s, pick, x, a, y, b, q: percent }, measure, column, derived = false) {
+  if (w.frame || a[0] === null || a[1] === null || b[0] === null || b[1] === null || a[1] >= b[0]) throw new CannotShow("A change needs two periods, the earlier one first.");
+  const [before, after] = [a, b].map((p) => w.rows(s).filter((r) => w.inPeriod(r, p)));
+  if (derived && !(before.length && after.length)) throw new CannotShow("One of the two periods has none of these rows.");
+  const first = measure(before), second = measure(after), way = second.cmp(first);
+  const checks = [w.compare(`${s.label} ${a[2]}`, x, first, column, derived), w.compare(`${s.label} ${b[2]}`, y, second, column, derived), check("change", pick, way > 0 ? "rose" : way < 0 ? "fell" : "stayed the same", pick === "rose" ? way > 0 : way < 0)];
+  if (percent) {
+    if (first.n <= 0n) throw new CannotShow("A percentage needs something to start from.");
+    const by = second.minus(first).abs().over(first).times(HUNDRED);
+    checks.push(check("change in percent", told(percent), say(rounded(by, 2), 0, "%"), fits(percent, by, true)));
+  }
+  return { checks, rows: [...before, ...after], told: [...toldOf(before, s), ...toldOf(after, s)] };
+}
+form("the {g:group} had the {pick:rank} {s:set} [, {n:count}]", (w, { g, pick, s, n }) => leader(w, g, pick === "most", s, n, null, "number"));
+form("the most common {c:col} [among {s:set}] was {v:cell} [, {n:count}]", (w, { c, s, v, n }) => leader(w, [c, v], true, s ?? everyRow(w), n, null, "number"));
+form("the month with the {pick:rank} {s:set} was {m:month} [, {n:count}]", (w, { pick, s, m, n }) => {
+  if (w.frame || !w.covers || m[1] < w.covers[0] || m[0] > w.covers[1]) throw new CannotShow("The table does not cover this month.");
+  const months = [], rows = w.rows(s);
+  for (let [year, month] = partsOf(w.covers[0]); dayOf(year, month, 1) <= w.covers[1]; month === 12 ? (year++, month = 1) : month++) {
+    const a = dayOf(year, month, 1), b = lastOfMonth(year, month);
+    months.push({ a, name: `${MONTH_NAMES[month - 1]} ${year}`, whole: w.covers[0] <= a && b <= w.covers[1], size: rows.filter((r) => w.inPeriod(r, [a, b])).length });
+  }
+  const own = months.find((x) => x.a === m[0]), others = months.filter((x) => x !== own);
+  const unsure = pick === "most" ? others.filter((x) => !x.whole) : own.whole ? [] : [own];
+  if (unsure.length || (n && !own.whole)) throw new CannotShow(`The table does not cover all of ${(unsure[0] ?? own).name}, so this can still change.`);
+  if (!others.length) throw new CannotShow("The table covers one month only.");
+  const rival = others.reduce((x, y) => (pick === "most" ? (y.size > x ? y.size : x) : y.size < x ? y.size : x), others[0].size), mine = rows.filter((r) => w.inPeriod(r, m));
+  return reading(mine, [check(`${s.label} in ${m[2]}`, `the ${pick}`, `${comma(own.size)}, and the next has ${comma(rival)}`, pick === "most" ? own.size > rival : own.size < rival), n && countOf(mine, s, n)], n && s);
+});
+form("the {g:group} had the {pick:edge} {how:sum} {c:numcol} [of {s:set}] [, {n:num}]", (w, { g, pick, how, c, s, n }) => leader(w, g, pick === "highest", s ?? everyRow(w), n, c, how));
+function leader(w, [column, cell], top, s, n, c, how) {
+  const by = new Map([...w.table.texts[column].values()].map((x) => [key(x), []]));
+  for (const r of w.rows(s)) if (r.cells[column]) by.get(key(w.table.texts[column].get(r.cells[column]))).push(r);
+  const of = (rows) => (c === null ? q(rows.length) : how === "average" ? middle(w.numbers(c, rows), "average") : sum(w.numbers(c, rows)));
+  const mine = by.get(key(cell)), own = of(mine), others = [...by].filter(([k, rows]) => k !== key(cell) && (rows.length || how !== "average")).map(([, rows]) => of(rows));
+  if (!others.length) throw new CannotShow(`${w.table.columns[column]} holds nothing to compare it with.`);
+  const name = [...w.table.texts[column]].find(([, x]) => key(x) === key(cell))[0], rival = (top ? most : least)(others), ok = top ? own.cmp(rival) > 0 : own.cmp(rival) < 0;
+  const ahead = check(`${how} for ${name}`, top ? "ahead of all others" : "behind all others", `${w.show(own, c, how === "average")}, and the next has ${w.show(rival, c, how === "average")}`, ok);
+  return reading(mine, [ahead, n && w.compare(`${how} for ${name}`, n, own, c, how === "average")], n && how !== "average" && { ...s, about: [...s.about, column] });
+}
+form("every|each {s:one} was [{v:verb}] within {k:count} day|days after a|an {t:one}", (w, { s, k, t }) => {
+  if (k.op !== "=" || w.frame) throw new CannotShow("Say the number of days without more or less, and without a period in front.");
+  const rows = w.rows(s), days = new Set(w.rows(t).map((r) => w.day(r))), reach = Math.min(Number(k.num.value.n), 3650);
+  const late = rows.find((r) => { const d = w.day(r); if (d === null) return true; for (let n = 1; n <= reach; n++) if (days.has(d - n)) return false; return true; });
+  return reading(rows, [check(`${t.label} 1 to ${told(k)} days before each ${s.label}`, "always", late ? `not for row ${late.number}` : "always", !late)]);
+});
+form("the [{n:count}] {s:set} was|were [{v:verb}] on {k:count} different days", (w, { n, s, k }) => { const rows = w.rows(s), days = new Set(rows.map((r) => w.day(r))); return reading(rows, [n && countOf(rows, s, n), check(`different days of ${s.label}`, told(k), String(days.size), !days.has(null) && fits(k, q(days.size)))], n && s); });
+form("the {c:numcol} was {x:num} at the end of {d:when}", (w, { c, x, d }) => {
+  const dated = w.table.rows.map((r) => [r.values[c] === null ? null : w.day(r), r]).filter(([day]) => day !== null);
+  const up = dated.every(([day], i) => !i || dated[i - 1][0] <= day), down = dated.every(([day], i) => !i || dated[i - 1][0] >= day);
+  if (w.frame || !w.covers || !(up || down)) throw new CannotShow("This needs a table in the order of its dates, and no period in front.");
+  const upto = (up ? dated : [...dated].reverse()).filter(([day]) => day <= d).map(([, r]) => r);
+  if (!upto.length || d > w.covers[1]) throw new CannotShow(`The table does not reach ${sayDay(d)}.`);
+  return reading(upto.slice(-1), [w.compare(`${w.table.columns[c]} at the end of ${sayDay(d)}`, x, upto.at(-1).values[c].value, c)]);
+});
+form("the {c:numcol} was never {x:cmp}", (w, { c, x }) => {
+  const rows = w.rows(everyRow(w)).filter((r) => r.values[c] !== null), problem = w.unitProblem(x, c);
+  if (problem) throw new CannotShow(problem);
+  const hit = rows.find((r) => fits(x, r.values[c].value));
+  return reading(rows, [check(`${w.table.columns[c]} ${told(x)}`, "never", hit ? `${w.show(hit.values[c].value, c)} in row ${hit.number}` : "never", !hit)]);
+});
+form("there were {n:count} different {c:col} values [among {s:set}]", (w, { n, c, s }) => {
+  const rows = w.rows(s ?? everyRow(w)).filter((r) => r.cells[c]), values = new Set(rows.map((r) => key(wordsOf(r.cells[c])))).size;
+  return { ...reading(rows, [check(`different ${w.table.columns[c]} values`, told(n), String(values), fits(n, q(values)))]), rows: [] };
+});
+
+const RESERVED = new Set([
+  ...FORMS.flatMap((f) => f.parts.flat()).filter((p) => !p.startsWith("{")).flatMap((p) => p.match(/[a-z]+/g) ?? []), ...Object.values(CHOICES).flatMap((c) => c.split(" ")), ...OPS.flatMap(([p]) => p.split(" ")),
+  ...SPELLED.keys(), ...Object.keys(TIMES), ...MONTHS.keys(), "percent", "with", "whose", "had", "is", "through", "between", "before", "not", "without", "except", "other", "never", "about"]);
+RESERVED.delete("day");
+RESERVED.delete("days");
+
+function* match(slots, parts, i, env) {
+  if (!parts.length) { yield [env, i]; return; }
+  const [head, ...rest] = parts;
+  if (Array.isArray(head)) {
+    yield* match(slots, rest, i, env);
+    for (const [inner, j] of match(slots, head, i, env)) yield* match(slots, rest, j, inner);
+  } else if (head.startsWith("{")) {
+    const [name, kind] = head.slice(1, -1).split(":");
+    for (const [value, j] of kind in CHOICES ? slots.choice(i, kind) : slots[kind](i, env)) { slots.reached(j); yield* match(slots, rest, j, { ...env, [name]: value }); }
+  } else if (i < slots.t.length && head.split("|").includes(slots.low[i])) { slots.reached(i + 1); yield* match(slots, rest, i + 1, env); }
+}
+
+// ── Judging a sentence ─────────────────────────────────────────────────────────────────────────────────────────────
+
+const UNSEEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff\u{e0000}-\u{e01ef}]/u;
+
+function judgeSentence(world, text, start = 0) {
+  const answer = (status, why, r = { checks: [], rows: [], told: [] }) => ({ text, start, end: start + text.length, status, why, checks: r.checks, rows: unique(r.rows.map((x) => x.number)).sort((a, b) => a - b), told: status === "PROVEN" ? r.told : [] });
+  if (UNSEEN.test(text)) return answer("PERSON", "It holds characters that cannot be seen.");
+  let tokens = tokensOf(text);
+  if (tokens.at(-1)?.text === ".") tokens = tokens.slice(0, -1);
+  const slots = new Slots(world, text, tokens), readings = [];
+  let problem = "", closest = "";
+  const openings = [[null, 0]];
+  for (const [p, j] of slots.period(0)) if (slots.isAt(j, ",") !== null) openings.push([p, j + 1]);
+  for (const [frame, at] of openings) for (const f of FORMS) {
+    const came = slots.far, found = [...match(slots, f.parts, at, {})];
+    if (slots.far > came) closest = f.example;
+    for (const [env, stop] of found) {
+      if (stop !== tokens.length || stop <= at) continue;
+      world.frame = frame;
+      try { readings.push(f.meaning(world, env)); } catch (why) { if (!(why instanceof CannotShow)) throw why; problem = why.message; } finally { world.frame = null; }
+    }
+  }
+  if (problem) return answer("PERSON", problem);
+  if (!readings.length) {
+    const after = slots.asWritten(slots.far, Math.min(slots.far + 5, tokens.length));
+    const two = slots.isAt(slots.far, ",", "and", "but", "while", ";") !== null ? " Make two sentences of it." : "";
+    const like = closest && slots.far > 2 ? ` The closest form is "${closest}"` : "";
+    return answer("PERSON", slots.hint || (after ? `This is not in the language from "${after}" on.` : "It stops too early.") + two + like);
+  }
+  const proven = readings.map((r) => r.checks.length > 0 && r.checks.every((c) => c.ok));
+  if (unique(proven).length > 1) return answer("PERSON", "It can be read in two ways, and only one of them is true.");
+  if (proven[0]) return answer("PROVEN", "The table shows it.", readings[0]);
+  return answer("WRONG", readings[0].checks.filter((c) => !c.ok).map((c) => `${c.what.slice(0, 1).toUpperCase()}${c.what.slice(1)}: ${c.found}, not ${c.said}.`).join(" "), readings[0]);
+}
+
+// ── Judging a report ───────────────────────────────────────────────────────────────────────────────────────────────
+
+const ABBREVIATIONS = new Set("mr mrs ms dr st no vs inc ltd co corp jr sr etc approx e.g i.e u.s".split(" "));
+const WORDS_TITLE = /^#{0,6}\s*\**(?:the )?(?:words|definitions|what the words mean)\**:?$/i;
+
+function splitReport(text) {
+  const pieces = [], words = [];
+  let inWords = false, begun = -1, at = 0;
+  const close = (end) => { if (begun >= 0) for (const [a, b] of sentencesIn(text, begun, end)) pieces.push([a, b, false]); begun = -1; };
+  for (const line of text.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
+    const bare = line.trim(), title = /^\s*#{1,6}\s+/.exec(line), bullet = /^\s*(?:[-*•]|[0-9]{1,3}[.)])\s+/.exec(line), opens = WORDS_TITLE.test(bare);
+    if (!bare || title || bullet || opens) close(at);
+    if (opens) inWords = true;
+    else if (title) { inWords = false; pieces.push([at + title[0].length, at + line.trimEnd().length, true]); }
+    else if (bare && inWords && bare.includes(":")) words.push(bullet ? line.slice(bullet[0].length).trim() : bare);
+    else if (bare) { inWords = false; if (begun < 0) begun = at + (bullet ? bullet[0].length : line.length - line.trimStart().length); }
+    at += line.length;
+  }
+  close(text.length);
+  return { pieces: pieces.filter(([a, b]) => text.slice(a, b).trim()), words };
+}
+
+function* sentencesIn(text, start, end) {
+  let begin = start;
+  const body = text.slice(start, end);
+  for (const m of body.matchAll(/[.!?]["')*]*(?=\s|$)/g)) {
+    const stop = start + m.index + m[0].length;
+    const before = new RegExp(`[${W}.]+$`, "u").exec(text.slice(begin, start + m.index)), after = /^\s+(\S)/u.exec(text.slice(stop, end)), word = (before?.[0] ?? "").toLowerCase();
+    if (m[0][0] === "." && after && (ABBREVIATIONS.has(word) || /^[a-z]$/.test(word) || (after[1] !== after[1].toUpperCase() && after[1] === after[1].toLowerCase()))) continue;
+    yield [begin, stop];
+    begin = stop + (after ? after[0].length - after[1].length : 0);
+  }
+  if (text.slice(begin, end).trim()) yield [begin, begin + text.slice(begin, end).trimEnd().length];
+}
+
+function makeWorld(table, lines) {
+  const { dayFirst, empty } = settings(lines), read = readTable(table, { dayFirst, empty });
+  return new World(read, readWords(lines, read));
+}
+
+/** Judge every sentence of a report. The answer has the same fields as `Result.to_dict()` in judge.py. */
+function judge(report, table, words = "") {
+  if (report.length > MAX_REPORT) throw new CannotRead("The report is too long.");
+  const { pieces, words: own } = splitReport(report);
+  const lines = [...words.split(/\r?\n/).filter((x) => x.trim() && !WORDS_TITLE.test(x.trim())).map((x) => x.trim().replace(/^[-*•]\s+/, "")), ...own];
+  const world = makeWorld(table, lines);
+  const sentences = pieces.map(([a, b, title]) => {
+    const found = judgeSentence(world, report.slice(a, b), a);
+    return title && found.status === "PERSON" && !digit(found.text) && !tokensOf(found.text).some((t) => SPELLED.has(t.low)) ? { ...found, status: "HEADING", why: "A title. Nobody has checked it." } : found;
+  });
+  const { by, left, silent } = whatIsMissing(world.table, sentences.flatMap((s) => s.told)), size = world.table.rows.length;
+  const count = (status) => sentences.filter((s) => s.status === status).length;
+  return {
+    version: VERSION, counts: { PROVEN: count("PROVEN"), WRONG: count("WRONG"), PERSON: count("PERSON") }, rows: size, rows_accounted_for: size - left.reduce((n, g) => n + g.rows.length, 0), by, left_out: left, silent,
+    sentences: sentences.map(({ told: _, ...s }) => s), words: world.words.names.filter((x) => x.line).map((x) => defined(world, x)), notes: world.table.notes, table: world.table,
+  };
+}
+
+function defined(w, word) {
+  const rows = w.table.rows.filter((r) => holds(word, r)), known = word.amount === null ? [] : w.numbers(word.amount, rows.filter((r) => r.values[word.amount] !== null), word.sign);
+  const texts = w.table.kinds.flatMap((k, i) => (k === "text" ? [i] : [])), text = texts.length ? texts.reduce((a, b) => (w.table.texts[b].size > w.table.texts[a].size ? b : a)) : null;
+  return { name: word.name, line: word.line, rows: rows.length, total: word.amount === null ? "" : w.show(sum(known), word.amount), examples: text === null ? [] : unique(rows.map((r) => r.cells[text]).filter(Boolean)).slice(0, 3) };
+}
+
+function whatIsMissing(table, sets) {
+  let best = null;
+  const silent = [], byLabel = (a, b) => b.rows.length - a.rows.length || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0);
+  for (const [i, name] of table.columns.entries()) {
+    const kinds = kindsOf(table, i), all = new Set(kinds.values()).size;
+    if (all < 2) continue;
+    const covered = new Set(sets.filter(([rows, about]) => about.has(i) && new Set(rows.map((r) => kinds.get(r.number))).size <= Math.min(3, all - 1)).flatMap(([rows]) => rows.map((r) => r.number)));
+    if (!covered.size) { silent.push(name); continue; }
+    const groups = new Map();
+    for (const r of table.rows) if (!covered.has(r.number)) groups.set(kinds.get(r.number), [...(groups.get(kinds.get(r.number)) ?? []), r.number]);
+    if (!best || covered.size > best.size) best = { size: covered.size, by: name, left: [...groups].map(([label, rows]) => ({ label, rows })).sort(byLabel) };
+  }
+  if (!best) return { by: "", left: table.rows.length ? [{ label: "all rows", rows: table.rows.map((r) => r.number) }] : [], silent };
+  return { by: best.by, left: best.left, silent };
+}
+
+function kindsOf(table, column) {
+  if (table.kinds[column] !== "text") return new Map();
+  const kinds = new Map([...table.texts[column].keys()].map((text) => [text, tokensOf(text).filter((t) => !digit(t.text)).map((t) => t.text).slice(0, 2).join(" ")]));
+  const names = new Map([...kinds.values()].map((kind) => [plain(kind), kind]));
+  if (names.size > Math.max(2, Math.min(20, Math.floor(table.rows.length / 2)))) return new Map();
+  return new Map(table.rows.map((r) => [r.number, r.cells[column] ? names.get(plain(kinds.get(r.cells[column]))) : "(empty)"]));
+}
+
+// What the reader sees. It asks the judge above and shows the answer; it decides nothing itself.
+
+const DATA = JSON.parse(document.getElementById("data").textContent);
+const SITE = DATA.site === true;
+const $ = (id) => document.getElementById(id);
+const MARK = { PROVEN: "✓", WRONG: "✗", PERSON: "?" }, NAMED = { PROVEN: "proven", WRONG: "wrong", PERSON: "for you to judge" };
+const MOST_ROWS = 400;
+
+/** An element with its text and children. Text always goes in as text, never as HTML. */
+function make(tag, attributes = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    if (name.startsWith("on")) el.addEventListener(name.slice(2), value);
+    else if (value !== null && value !== false) el.setAttribute(name, value === true ? "" : value);
+  }
+  el.append(...children.flat(9).filter((c) => c !== null && c !== undefined && c !== false));
+  return el;
+}
+const plural = (n, one, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+// ── What is being looked at ────────────────────────────────────────────────────────────────────────────────────────
+
+const state = { report: "", table: "", words: "", name: "", world: null, known: new Map(), result: null, chosen: -1, settled: new Set(), trouble: "" };
+
+function open(item) {
+  Object.assign(state, { report: item.report, table: item.table, words: item.words ?? "", name: item.name, world: null, known: new Map(), chosen: -1, settled: new Set() });
+  judgeAll();
+  drawAll();
+}
+
+/** Judges the whole report. A sentence that was judged before with the same words and table is not judged again. */
+function judgeAll() {
+  state.trouble = "";
+  try {
+    const { pieces, words } = splitReport(state.report), lines = [...state.words.split("\n").filter((x) => x.trim()), ...words], same = lines.join("\n");
+    if (!state.world || state.world.same !== same) { state.world = makeWorld(state.table, lines); state.world.same = same; state.known.clear(); }
+    const table = state.world.table;
+    const sentences = pieces.map(([start, end, title]) => {
+      const text = state.report.slice(start, end);
+      if (!state.known.has(text)) state.known.set(text, judgeSentence(state.world, text));
+      const found = { ...state.known.get(text), start, end, title };
+      return title && found.status === "PERSON" && !/[0-9]/.test(text) && !tokensOf(text).some((t) => SPELLED.has(t.low)) ? { ...found, status: "HEADING" } : found;
+    });
+    const missing = whatIsMissing(table, sentences.flatMap((s) => s.told));
+    state.result = { sentences, table, missing, words: state.world.words.names.filter((w) => w.line).map((w) => defined(state.world, w)), settings: lines.filter((l) => /^\s*(covers|currency|dates|empty)\s*:/i.test(l)) };
+  } catch (problem) {
+    if (!(problem instanceof CannotRead)) throw problem;
+    state.trouble = problem.message;
+    state.result = null;
+  }
+}
+
+// ── Drawing ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+function drawAll() { drawReport(); drawTable(); drawRest(); choose(state.chosen, false); }
+
+function drawVerdict() {
+  const box = $("verdict");
+  if (!state.result) { box.replaceChildren(make("span", { class: "trouble" }, `The check cannot begin. ${state.trouble}`)); return; }
+  const { sentences, missing, table } = state.result, count = (s) => sentences.filter((x) => x.status === s).length;
+  const left = missing.left.reduce((n, g) => n + g.rows.length, 0), wrong = count("WRONG"), yours = count("PERSON");
+  box.replaceChildren(
+    make("span", { class: "proven" }, make("b", {}, `✓ ${plural(count("PROVEN"), "sentence")}`), " proven"),
+    make("span", { class: wrong ? "wrong" : "quiet" }, make("b", {}, `✗ ${wrong}`), " wrong"),
+    make("span", { class: yours ? "person" : "quiet" }, make("b", {}, `? ${yours}`), " for you to judge"),
+    make("span", { class: left ? "wrong" : "proven" }, left ? make("b", {}, `${plural(left, "row")} left out`) : make("b", {}, `All ${plural(table.rows.length, "row")}`), left ? ` of ${table.rows.length.toLocaleString("en-US")}` : " accounted for"));
+}
+
+/** Sentences that stand in one paragraph, in the order of the report. */
+function blocks() {
+  const out = [];
+  let end = 0;
+  state.result.sentences.forEach((s, i) => {
+    const between = state.report.slice(end, s.start), bullet = /(?:^|\n)\s*(?:[-*•]|[0-9]{1,3}[.)])\s+$/.test(between);
+    if (!out.length || s.title || bullet || out.at(-1).kind === "h3" || /\n\s*\n/.test(between)) out.push({ kind: s.title ? "h3" : bullet ? "li" : "p", items: [] });
+    out.at(-1).items.push(i);
+    end = s.end;
+  });
+  return out;
+}
+
+function drawReport() {
+  drawVerdict();
+  const box = $("report");
+  if (!state.result) { box.replaceChildren(make("p", {}, state.report)); return; }
+  const drawn = [];
+  for (const block of blocks()) {
+    const inside = block.items.flatMap((i) => [sentenceIn(i), " "]);
+    if (block.kind === "li") {
+      if (drawn.at(-1)?.tagName !== "UL") drawn.push(make("ul"));
+      drawn.at(-1).append(make("li", {}, inside));
+    } else drawn.push(make(block.kind, {}, inside));
+  }
+  box.replaceChildren(...drawn);
+  $("hint").textContent = "Click a sentence to see its rows. Change a number in it, and the mark changes as you type.";
+}
+
+function sentenceIn(i) {
+  const s = state.result.sentences[i], text = make("span", { class: `said ${s.status}`, contenteditable: "plaintext-only", spellcheck: "false", "data-i": i, role: "textbox", "aria-label": `Sentence, ${NAMED[s.status] ?? "a title"}` }, state.report.slice(s.start, s.end));
+  text.addEventListener("focus", () => choose(+text.dataset.i));
+  text.addEventListener("dblclick", () => { for (const chosen = getSelection(); /\s$/.test(chosen.toString()); ) chosen.modify("extend", "backward", "character"); }); // Windows takes the space behind a word too
+  text.addEventListener("input", () => edited(text));
+  text.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); text.blur(); } });
+  return s.status === "HEADING" ? [text] : [text, markOf(i), whyOf(i)];
+}
+function markOf(i) {
+  const s = state.result.sentences[i];
+  return make("button", { class: `mark ${NAMED[s.status].split(" ")[0].replace("for", "person")}`, type: "button", "data-mark": i, title: NAMED[s.status], "aria-label": `${NAMED[s.status]}: show what was compared`, onclick: (e) => choose(+e.currentTarget.dataset.mark) }, MARK[s.status]);
+}
+const whyOf = (i) => (state.result.sentences[i].status === "WRONG" ? make("span", { class: "why", "data-why": i }, state.result.sentences[i].why) : null);
+
+/** Somebody typed into a sentence. The caret stays where it is as long as the number of sentences does. */
+function edited(text) {
+  const i = +text.dataset.i, s = state.result.sentences[i], before = state.result.sentences.length, caret = getSelection()?.focusOffset ?? 0;
+  state.report = state.report.slice(0, s.start) + text.textContent.replace(/\n/g, " ") + state.report.slice(s.end);
+  judgeAll();
+  if (!state.result || state.result.sentences.length !== before) {
+    drawReport();
+    const again = document.querySelector(`[data-i="${Math.min(i, (state.result?.sentences.length ?? 1) - 1)}"]`);
+    if (again?.firstChild) { again.focus(); getSelection().collapse(again.firstChild, Math.min(caret, again.firstChild.length)); }
+  } else {
+    drawVerdict();
+    const now = state.result.sentences[i];
+    text.className = `said now ${now.status}`;
+    document.querySelector(`[data-mark="${i}"]`)?.replaceWith(markOf(i));
+    document.querySelector(`[data-why="${i}"]`)?.remove();
+    const why = whyOf(i);
+    if (why) document.querySelector(`[data-mark="${i}"]`).after(why);
+  }
+  drawTable();
+  drawRest();
+  choose(i, false);
+}
+
+/** Shows one sentence: what was compared, and its rows. */
+function choose(i, scroll = true) {
+  state.chosen = i;
+  const s = state.result?.sentences[i], slip = $("slip");
+  for (const el of document.querySelectorAll(".said.now")) el.classList.remove("now");
+  if (!s || s.status === "HEADING") { slip.replaceChildren(make("span", { class: "quiet" }, "A tick beside a row means that a proven sentence counts it, adds it up or describes it.")); lightRows([]); return; }
+  document.querySelector(`[data-i="${i}"]`)?.classList.add("now");
+  slip.replaceChildren(...[s.checks.length
+    ? make("table", {}, make("tbody", {}, s.checks.map((c) => make("tr", { class: c.ok ? "" : "wrong" }, make("td", {}, `${c.ok ? "✓" : "✗"} ${c.what}`), make("td", {}, c.ok || c.found === c.said ? c.found : `${c.found}, not ${c.said}`)))))
+    : [make("p", {}, "No row was found to show this. It is for you to judge."), make("p", { class: "quiet" }, s.why)]].flat());
+  lightRows(s.rows, scroll);
+}
+
+function lightRows(rows, scroll = false) {
+  const wanted = new Set(rows), box = $("scroll");
+  if (rows.length && state.result.table.rows.length > MOST_ROWS && !box.querySelector(`[data-row="${rows[0]}"]`)) drawTable(rows);
+  let first = null;
+  for (const tr of box.querySelectorAll("tbody tr")) {
+    const lit = wanted.has(+tr.dataset.row);
+    tr.classList.toggle("now", lit);
+    if (lit) first ??= tr;
+  }
+  if (first && scroll) box.scrollTo({ top: first.offsetTop - box.clientHeight / 3, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
+function drawTable(only = null) {
+  const box = $("scroll");
+  if (!state.result) { box.replaceChildren(); $("missing").replaceChildren(); return; }
+  const { table, missing } = state.result, untold = new Set(missing.left.flatMap((g) => g.rows)), numeric = table.kinds.map((k) => k === "number");
+  const wanted = only ? new Set(only) : null, shown = (wanted ? table.rows.filter((r) => wanted.has(r.number)) : table.rows).slice(0, MOST_ROWS);
+  box.replaceChildren(make("table", {},
+    make("thead", {}, make("tr", {}, make("th", { class: "n" }, "Row"), make("th", { "aria-label": "Accounted for" }, "✓"), table.columns.map((c, i) => make("th", { class: numeric[i] ? "n" : "" }, c)))),
+    make("tbody", {}, shown.map((r) => make("tr", { "data-row": r.number, onclick: () => speaksOf(r.number) }, make("td", {}, String(r.number)),
+      make("td", { class: untold.has(r.number) ? "untold" : "told", title: untold.has(r.number) ? "Left out of the report" : "Accounted for" }, untold.has(r.number) ? "○" : "✓"), r.cells.map((c, i) => make("td", { class: numeric[i] ? "n" : "" }, c)))))));
+  const parts = [];
+  if (missing.left.length) parts.push(make("h3", { class: "wrong" }, "What the report leaves out"), make("dl", {}, missing.left.slice(0, 12).flatMap((g) => [make("dt", {}, g.label), make("dd", {}, make("button", { class: "plain", type: "button", onclick: () => { choose(-1); lightRows(g.rows, true); } }, plural(g.rows.length, "row")))])));
+  if (missing.silent.length) parts.push(make("p", { class: "quiet" }, `The report never speaks of: ${missing.silent.join(", ")}.`));
+  if (table.rows.length > shown.length) parts.push(make("p", { class: "quiet" }, `${plural(shown.length, "row")} of ${table.rows.length.toLocaleString("en-US")} are shown. Click a sentence to see its own.`));
+  for (const note of table.notes.slice(0, 5)) parts.push(make("p", { class: "quiet" }, note));
+  $("missing").replaceChildren(...parts);
+}
+
+/** From a row back to the sentences that speak of it. */
+function speaksOf(row) {
+  const { sentences } = state.result, own = sentences.map((s, i) => [i, s]).filter(([, s]) => s.status === "PROVEN" && s.rows.includes(row)).sort((a, b) => a[1].rows.length - b[1].rows.length);
+  if (!own.length) { choose(-1); lightRows([row]); return; }
+  choose(own[0][0], false);
+  document.querySelector(`[data-i="${own[0][0]}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+function drawRest() {
+  const r = state.result;
+  if (!r) { $("yours").replaceChildren(); $("words").replaceChildren(); return; }
+  const open = r.sentences.map((s, i) => [i, s]).filter(([, s]) => s.status === "PERSON");
+  $("yours").replaceChildren(...(open.length ? [make("h3", { id: "yours-title", class: "person" }, `For you to judge: ${open.length}`), make("p", { class: "quiet" }, "No row shows these. Tick what you stand by."),
+    make("ul", {}, open.map(([i, s]) => { const text = state.report.slice(s.start, s.end); return make("li", {}, make("input", { type: "checkbox", id: `own${i}`, checked: state.settled.has(text), onchange: (e) => (e.target.checked ? state.settled.add(text) : state.settled.delete(text)) }), make("span", {}, make("label", { for: `own${i}` }, text))); }))] : []));
+  $("words").replaceChildren(make("h3", { id: "words-title" }, "What the words mean"), make("p", { class: "quiet" }, "The report defines them. Check that each means what its name says: everything above rests on it."),
+    make("dl", {}, r.settings.flatMap((l) => { const [name, ...rest] = l.replace(/^\s*[-*•]\s*/, "").split(":"); return [make("dt", {}, name.trim()), make("dd", {}, rest.join(":").trim())]; }),
+      r.words.flatMap((w) => [make("dt", {}, w.name), make("dd", {}, make("b", {}, `${plural(w.rows, "row")}${w.total ? `, ${w.total}` : ""}`), `: ${w.line.slice(w.line.indexOf(":") + 1).trim()}`, w.examples.length ? make("span", { class: "quiet" }, ` (${w.examples.join("; ")})`) : null)])));
+}
+
+// ── Around it ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const tick = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path"); s.setAttribute("viewBox", "0 0 32 32"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", "M5 17.5l7.5 7.5L27 8"); for (const [k, v] of Object.entries({ fill: "none", stroke: "currentColor", "stroke-width": "4.5", "stroke-linecap": "round", "stroke-linejoin": "round" })) p.setAttribute(k, v); s.append(p); return s; };
+const save = (name, text, type) => { const a = make("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5_000); };
+
+function drawFrame() {
+  const top = $("top"), brand = make("p", { class: "brand" }, make("span", { class: "proven" }, tick()), "argus-check");
+  if (SITE) {
+    top.append(brand, make("h1", {}, "Put your name only under what is proven."),
+      make("p", { class: "lead" }, "An AI can write a report in a minute. Whoever signs it still has to know that it is true. Here a small program without any AI holds every sentence against the records, and every record against the sentences. What is left for you is what no record can show."),
+      make("div", { class: "tabs", role: "group", "aria-label": "Examples" }, DATA.items.map((item, k) => make("button", { type: "button", "aria-pressed": k === 0 ? "true" : "false", onclick: (e) => { for (const b of e.currentTarget.parentNode.children) b.setAttribute("aria-pressed", String(b === e.currentTarget)); open(item); } }, item.label))));
+    drawMore();
+  } else {
+    document.body.classList.add("proof");
+    top.append(brand, make("h1", {}, "This report was checked against its table, here in your browser."),
+      make("p", { class: "lead" }, "Every sentence with a ✓ is proven by rows of the table. The page uses no AI and sends nothing: its second line forbids it. Click a sentence to see its rows, or change a number and see what happens."));
+  }
+  $("foot").append(
+    make("p", {}, "A ✓ means that the sentence has one meaning and the table shows it, given what the words mean. It does not mean that the table is right, that the report is fair, or that nothing else matters."),
+    SITE ? make("p", {}, "The examples are an invented bank account and the real history of the software project that this program belongs to. Nothing you open here leaves this tab.")
+      : make("p", {}, "Whoever sent you this page could have changed it. If it matters, take the two files out and check them with your own copy of the program: ",
+        make("button", { class: "plain", type: "button", onclick: () => save("report.md", state.report + (state.words ? `\n\n## Words\n\n${state.words}\n` : ""), "text/markdown") }, "report.md"), " ", make("button", { class: "plain", type: "button", onclick: () => save(DATA.items[0].name, state.table, "text/csv") }, DATA.items[0].name)),
+    make("p", {}, `argus-check ${VERSION}. `, make("a", { href: DATA.home, rel: "noreferrer" }, "What it is, how it was tested, and what it cannot do")));
+}
+
+function drawMore() {
+  const answer = make("p", { id: "answer", "aria-live": "polite" }), field = make("input", { id: "lie", type: "text", autocomplete: "off", "aria-label": "A sentence about the table above", placeholder: "There were 21 cash deposits." });
+  const ask = () => {
+    const text = field.value.trim();
+    if (!text || !state.world) { answer.replaceChildren(); return; }
+    const s = judgeSentence(state.world, text), body = `I got this sentence proven although it is false:\n\n> ${text}\n\nTable: ${state.name}\nWhy it is false:\n`;
+    answer.replaceChildren(...[make("span", { class: { PROVEN: "proven", WRONG: "wrong", PERSON: "person" }[s.status] }, make("b", {}, `${MARK[s.status]} ${{ PROVEN: "Proven.", WRONG: "Wrong.", PERSON: "For a person." }[s.status]} `)), s.status === "PROVEN" ? s.checks.map((c) => `${c.what}: ${c.found}`).join("; ") + ". " : `${s.why} `,
+      s.status === "PROVEN" ? make("a", { href: `${DATA.issues}?title=${encodeURIComponent("A false sentence got a tick")}&body=${encodeURIComponent(body)}`, rel: "noreferrer", target: "_blank" }, "Is it false? Then you have won: tell us.") : ""]);
+    lightRows(s.rows, false);
+  };
+  field.addEventListener("input", ask);
+  const report = make("textarea", { id: "own-report", spellcheck: "false", placeholder: "Paste a report here, with its ## Words at the end." }), table = make("textarea", { id: "own-table", spellcheck: "false", placeholder: "Paste a table here, as CSV, or open a file." }), trouble = make("p", { class: "trouble", role: "alert" });
+  const fill = (area) => make("input", { type: "file", accept: ".csv,.md,.txt,text/*", "aria-label": `Open a file for: ${area.placeholder}`, onchange: async (e) => { const file = e.target.files[0]; if (file) { area.value = await file.text(); area.dataset.name = file.name; } } });
+  const say = (text) => { trouble.textContent = text; };
+  const prompt = () => `Write a report about the table below. ${DATA.prompt}\n\n${DATA.guide}\n\nTHE TABLE\n\n${table.value.trim()}\n`;
+  $("more").append(
+    make("section", {}, make("h2", {}, "Try to get a lie past it"), make("p", {}, "Write a false sentence about the table above that still gets a ✓. If you find one, it is the most useful thing anybody can send."), make("div", { class: "try" }, field), answer),
+    make("section", {}, make("h2", {}, "Use it on your own table"),
+      make("ol", {}, make("li", {}, make("b", {}, "Open your table"), " below. It stays in this tab."), make("li", {}, make("b", {}, "Copy the instructions"), " and give them to the AI you already use. They hold the table and one page on how to write what can be proven. This step sends your table to that AI, so use invented or public data if you may not."),
+        make("li", {}, make("b", {}, "Paste its report"), " below and check it. If something is wrong or left out, tell the AI what this page says."),),
+      make("p", {}, "An AI that can use tools does all of this by itself: see “argus-check mcp” in the project."),
+      make("div", { class: "files" }, make("div", {}, make("label", { for: "own-table" }, "The table"), table, fill(table)), make("div", {}, make("label", { for: "own-report" }, "The report"), report, fill(report))),
+      make("div", { class: "row" }, make("button", { class: "plain", type: "button", onclick: async (e) => { if (!table.value.trim()) { say("Open a table first."); return; } say(""); await navigator.clipboard.writeText(prompt()).then(() => { e.target.textContent = "Copied"; }, () => say("The browser did not let me copy. Select and copy the guide from the project instead.")); } }, "Copy the instructions"),
+        make("button", { class: "solid", type: "button", onclick: () => { if (!table.value.trim() || !report.value.trim()) { say("Both the table and the report are needed."); return; } say(""); open({ report: report.value, table: table.value, name: table.dataset.name ?? "table.csv" }); if (state.trouble) say(state.trouble); else $("verdict").scrollIntoView({ behavior: "smooth" }); } }, "Check it")), trouble));
+}
+
+drawFrame();
+open(DATA.items[0]);
+</script>
+</body>
+</html>

@@ -244,7 +244,7 @@ class Teller:
         sizes = sorted(x.cents for x in lines) or [5_000_00]
         big, small = off(sizes[-1], sizes[0], sizes[-1] + 1), off(sizes[0], sizes[-1], sizes[0] - 1)
         yield f"The {s.many} ranged from {money(small)} to {money(big)}.", (small == sizes[0] and big == sizes[-1]) if len(lines) > 1 else None
-        yield f"The largest {s.one} was {money(big)}.", big == sizes[-1] if lines else None
+        yield f"The {dice.choice(('largest', 'longest'))} {s.one} was {money(big)}.", big == sizes[-1] if lines else None
         yield f"The smallest {s.one} was {money(small)}.", small == sizes[0] if lines else None
         day = dice.choice(lines or self.all).day
         tops = [x for x in lines if x.cents == sizes[-1]]
@@ -276,6 +276,7 @@ class Teller:
         a, b = len(s.lines), len(other.lines)
         yield f"There were more {s.many} than {other.many}.", a > b
         yield f"There were fewer {s.many} than {other.many}.", a < b
+        yield f"There were as many {s.many} as {other.many}.", a == b if a + b else None
         balances = [x.balance for x in self.all]
         top = off(max(balances), max(balances) + 1, balances[-1])
         yield f"The highest Balance was {money(top)}.", top == max(balances)
@@ -353,6 +354,11 @@ class Teller:
             p, q = off(sum(before), sum(after)), off(sum(after), sum(after) + 100)
             right = p == sum(before) and q == sum(after)
             yield f"The total of {s.many} {turn} from {money(p)} in {MONTH[m1 - 1]} {y1} to {money(q)} in {MONTH[m2 - 1]} {y2}.", right and (sum(after) > sum(before) if turn == "rose" else sum(after) < sum(before))
+            if before and after:
+                (a1, b1), (a2, b2) = (sum(before), len(before)), (sum(after), len(after))
+                p, q = off((2 * a1 + b1) // (2 * b1), (2 * a2 + b2) // (2 * b2)), off((2 * a2 + b2) // (2 * b2), (2 * a2 + b2) // (2 * b2) + 1)
+                right = p == (2 * a1 + b1) // (2 * b1) and q == (2 * a2 + b2) // (2 * b2)
+                yield f"The average {s.one} {turn} from ${p // 100:,}.{p % 100:02d} in {MONTH[m1 - 1]} {y1} to ${q // 100:,}.{q % 100:02d} in {MONTH[m2 - 1]} {y2}.", right and (a2 * b1 > a1 * b2 if turn == "rose" else a2 * b1 < a1 * b2)
             p, q = off(len(before), len(after)), off(len(after), len(after) + 1)
             yield f"The number of {s.many} {turn} from {many(p, dice)} in {MONTH[m1 - 1]} {y1} to {many(q, dice)} in {MONTH[m2 - 1]} {y2}.", p == len(before) and q == len(after) and (len(after) > len(before) if turn == "rose" else len(after) < len(before))
 
@@ -422,6 +428,9 @@ def orders(dice: random.Random, lines: list[Order]) -> Iterator[tuple[str, bool 
     yield f"{many(k, dice).capitalize()} orders had Status {status}.", (k == len(had)) if had else (None if k == 0 else False)
     yield f"{many(m, dice).capitalize()} of the {len(lines)} orders had a Quantity over {q}.", m == len(over)
     yield f"No order had a Quantity over {q}.", not over
+    yield f"{many(m, dice).capitalize()} orders had over {q} quantity.", (m == len(over)) if over else (None if m == 0 else False)
+    yield f"There were {len(lines)} orders totaling {money(sum(x.cents for x in lines))} quantity.", None
+    yield f"There were {len(lines)} orders totaling {money(sum(x.cents for x in lines))} revenue.", True
     yield f"Every order had a Quantity of at least {q}.", all(x.quantity >= q for x in lines)
     p = off(tenths(len(had), len(lines)), tenths(len(had), len(lines)) + 1)
     yield f"{p // 10}.{p % 10} percent of the orders had Status {status}.", p == tenths(len(had), len(lines))

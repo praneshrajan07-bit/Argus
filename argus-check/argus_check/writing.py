@@ -5,26 +5,30 @@ from collections import Counter
 from datetime import date
 from fractions import Fraction
 
-from .judge import FORMS, Result, Table, read_number, read_table, say, say_day, singular, tokens_of
+from .judge import _LINKS, _VERBS, FORMS, Result, Table, read_number, read_table, say, say_day, singular, tokens_of
 
 _RULES = """\
 HOW TO WRITE A REPORT THAT CAN BE PROVEN
 
 Write the facts in the sentence forms below, and the program proves each one against the table. Any other sentence is
-allowed too, but it is left to a person, so keep those for what no table can show: reasons, suspicions, background.
+allowed too, but it is left to a person, so keep those for what no table can show: reasons, doubts, advice, questions.
 
 1. Look at the table first:  argus-check look table.csv
 2. Every sentence stands alone. Say "the cash deposits" again, never "these", "they", "both", "also" or "however".
-3. One fact or two in a sentence, in exactly these forms. The order of the words matters.
+3. One subject in a sentence, in exactly one of these forms. Two facts joined by "and", "but" or "which" are two sentences.
 4. Define your words at the end of the report, under the heading "## Words".
-5. Keep figures out of the sentences that only a person can judge. If a figure matters, give it a sentence of its own.
+5. Keep figures out of the sentences that only a person can judge. A figure that matters gets a sentence that proves it.
 6. Check, repair and check again until nothing is wrong:  argus-check check report.md table.csv
 7. Look at "left out". Give every kind of row its sentence, the dull ones too: that is what makes a report complete.
 
-Write for a reader, not for the program: vary the forms, group sentences into paragraphs, and lead with what matters."""
+Write for a reader, not for the program: lead with what matters, group sentences into paragraphs, vary the forms, and use
+the lists ("There were 34 test runs and 11 release runs.") so that it does not go "There were ... There were ...".
+
+You are finished when nothing is wrong, nothing important is left out, and every sentence left to a person is a judgement,
+a question or advice, and not a fact."""
 
 _CONDITIONS = """\
-CONDITIONS follow the word, in any order. In the forms, "cash deposits" can be any word with any conditions:
+CONDITIONS follow the word, in any order:
 
   cash deposits at Station Plaza                    a linking word that your definition names
   cash deposits in March 2025                       also: on March 4, 2025 / in 2025 / in Q1 2025 / before, after, on or after
@@ -34,10 +38,14 @@ CONDITIONS follow the word, in any order. In the forms, "cash deposits" can be a
   orders with Status Returned                       also: with Quantity over 5, with a Quantity of 5, with Ship Date in March 2025
   In March 2025, there were ...                     a period in front holds for the whole sentence. Behind it comes a comma
 
-NUMBERS are exact: 20, nine, $152,450.00, 86.8 percent. Averages and shares are rounded as you write them. You may say
-"about" (within one percent), "over", "more than", "under", "less than", "at least", "at most"."""
+  "were" can also be followed by another of your words: "Of the 45 runs, 17 were failures and 28 were successes."
+  "had" takes a column: "Seven commits had over 10,000 lines added." "Two orders had Status Returned."
 
-_WORDS = """\
+NUMBERS are exact: 20, nine, $152,450.00, 86.8 percent. Averages and shares are rounded as you write them. You may say
+"about" (within one percent), "over", "more than", "under", "less than", "at least", "at most". The name of the column can
+stand behind a number as its unit: with a column Minutes, "45 runs totaling 512.6 minutes"."""
+
+_WORDS = f"""\
 WORDS, one on each line under "## Words". They are part of the report, so that its reader sees what they mean:
 
   ## Words
@@ -50,18 +58,23 @@ WORDS, one on each line under "## Words". They are part of the report, so that i
   - Orders: any row, amount in Revenue, verb "placed"
 
   Conditions: COLUMN begins with / ends with / contains / is / is not / does not contain "..." (or "..."), COLUMN is empty,
-  is not empty, is over 100. They compare whole words. Several conditions must all hold.
-  amount in COLUMN: the numbers that "totaling" adds up. "amount in minus COLUMN" turns negative numbers around.
+    is not empty, is over 100. They compare whole words. Several conditions must all hold.
+  amount in COLUMN: the numbers that "totaling", "largest", "average" and "over $9,000" speak of. If money out is written
+    as -35.00, "amount in minus COLUMN" makes it 35.00.
   "at" in COLUMN: "at X" means that X stands in that column. "from" is COLUMN: X is the whole cell.
-  verb "sent": lets you say "were sent" beside "were made" and "were recorded".
-  A name is one to four plain words in the plural. An odd singular goes in brackets: People (person): ...
-  Settings: Covers, Currency, Dates (which column, and "day first" or "month first"), Empty (what stands for an empty cell)."""
+    Linking words: {", ".join(sorted(_LINKS))}.
+  verb "sent": lets you say "were sent" beside "were made", "were recorded" and "were listed".
+    Verbs: {", ".join(sorted(_VERBS))}.
+  A name is one to four plain words in the plural, without words that the forms use, such as "all", "other", "first" or "no".
+    An odd singular goes in brackets: People (person): ...
+  Settings: Covers (the time the table speaks about; a sentence about "April" needs all of April in it), Currency,
+    Dates (which column, and how to read 04/05/2025, as in "Dates: Posted, day first"), Empty (what stands for an empty cell)."""
 
 
 def guide() -> str:
     """Everything a writer needs, on one page. The forms come from the judge itself, so the two cannot differ."""
     forms = "\n".join(f"  {f.example}\n      {f.means}" for f in FORMS)
-    return f"{_RULES}\n\nTHE FORMS, each with what it says:\n\n{forms}\n\n{_CONDITIONS}\n\n{_WORDS}\n"
+    return f'{_RULES}\n\nTHE FORMS, each with what it says. "Cash deposits" and the others stand for any word that you define:\n\n{forms}\n\n{_CONDITIONS}\n\n{_WORDS}\n'
 
 
 # ── Looking at a table ───────────────────────────────────────────────────────────────────────────────────────────
@@ -105,12 +118,12 @@ def _first_words(table: Table) -> list[str]:
         words.append(f"Covers: {say_day(min(days))} to {say_day(max(days))}")
     elif dates:
         words.append(f"Dates: {table.columns[dates[0]]}")
-    if any(places == 2 and not unit for places, unit in table.looks):
+    money = [i for i, (places, unit) in enumerate(table.looks) if places == 2 or unit in ("$", "€", "£", "¥", "₹")]
+    if any(not table.looks[i][1] for i in money):
         words.append("Currency: $")
     long = [i for i, k in enumerate(table.kinds) if k == "text" and table.texts[i] and sum(map(len, table.texts[i].values())) / len(table.texts[i]) > 2 and len(_kinds(table, i)) <= 20]
     if not long:
-        numbers = [c for c, k in zip(table.columns, table.kinds, strict=True) if k == "number"]
-        return [*words, f"Orders: any row{f', amount in {numbers[-1]}' if numbers else ''}     (call them what they are: orders, visits, payments ...)"]
+        return [*words, f"Orders: any row{f', amount in {table.columns[money[0]]}' if len(money) == 1 else ''}     (call them what they are: orders, visits, commits ...)"]
     column = max(long, key=lambda i: len(table.texts[i]))
     for kind, _ in _kinds(table, column).most_common():
         rows = [r for r in table.rows if " ".join([t.text for t in tokens_of(r.cells[column]) if not any(c.isdigit() for c in t.text)][:2]) == kind]
@@ -132,7 +145,7 @@ def summary(r: Result) -> str:
 def in_words(r: Result, *, everything: bool = False) -> str:
     """The answer for a person or an AI: what is wrong first, then what nobody has shown, then what is left out."""
     lines = [summary(r)]
-    for status, title in (("WRONG", "WRONG"), ("PERSON", "FOR A PERSON: the table does not show these. Rewrite those that state a fact, and leave the others to a person"), *((("PROVEN", "PROVEN"),) if everything else ())):
+    for status, title in (("WRONG", "WRONG"), ("PERSON", "FOR A PERSON: not proven. Write those that state a fact in one of the forms, and leave judgements, questions and advice"), *((("PROVEN", "PROVEN"),) if everything else ())):
         found = [s for s in r.sentences if s.status == status]
         if found:
             lines += ["", title]
@@ -145,4 +158,6 @@ def in_words(r: Result, *, everything: bool = False) -> str:
         lines += ["", f"The report never speaks of: {', '.join(r.silent)}."]
     if r.notes:
         lines += ["", "ABOUT THE TABLE", *(f"  {n}" for n in r.notes)]
+    if not r.counts["WRONG"] and not r.left_out:
+        lines += ["", "Nothing is wrong and no row is left out. " + ("If the sentences for a person are judgements and not facts, the report is finished." if r.counts["PERSON"] else "The report is finished.")]
     return "\n".join(lines) + "\n"

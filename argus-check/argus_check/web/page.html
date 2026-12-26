@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Every sentence of a report proven by its table, every row accounted for by a sentence. Checked in your browser, without any AI. Nothing is sent.">
+<title>{{title}}</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23145c36'/%3E%3Cpath d='M8 17l5.5 5.5L24.5 10' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>{{style}}</style>
+</head>
+<body>
+<a class="skip" href="#report">To the report</a>
+<header id="top"></header>
+<main>
+  <p id="verdict" role="status" aria-live="polite"></p>
+  <div id="desk">
+    <section id="sheet" aria-labelledby="report-title">
+      <h2 id="report-title" class="tag">The report</h2>
+      <article id="report"></article>
+      <p id="hint" class="quiet"></p>
+      <section id="yours" aria-labelledby="yours-title"></section>
+      <section id="words" aria-labelledby="words-title"></section>
+    </section>
+    <section id="ledger" aria-labelledby="table-title">
+      <div id="ledger-head"><h2 id="table-title" class="tag">The table</h2><p id="slip" aria-live="polite"></p></div>
+      <div id="scroll" tabindex="0" role="region" aria-labelledby="table-title"></div>
+      <section id="missing"></section>
+    </section>
+  </div>
+  <section id="more"></section>
+</main>
+<footer id="foot"></footer>
+<noscript><p>This page checks the report in your browser, and needs JavaScript for it. The same check runs on the command line: argus-check check report.md table.csv</p></noscript>
+<script type="application/json" id="data">{{data}}</script>
+<script>{{judge}}
+{{app}}</script>
+</body>
+</html>

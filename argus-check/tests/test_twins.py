@@ -25,6 +25,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(HERE.parent))
 
 from argus_check import judge
+
 from tests import oracle
 
 NODE = shutil.which("node")
