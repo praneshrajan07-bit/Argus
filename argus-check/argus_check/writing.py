@@ -208,7 +208,7 @@ def in_words(r: Result, *, everything: bool = False) -> str:
         lines += ["", "ABOUT THE TABLE", *(f"  {n}" for n in r.notes)]
     if r.words or r.settings:
         lines += ["", "WHAT THE WORDS MEAN. Everything above rests on this", *(f"  {x}" for x in r.settings)]
-        lines += [f"  {d.line}" + f"  [{_rows(d.rows)}{f', {d.total}' if d.total else ''}{'; not counted: ' + '; '.join(d.near) if d.near else ''}{f'; the table does not say: {_and(d.own)}' if d.own else ''}]" for d in r.words]
+        lines += [f"  {d.line}" + f"  [{_rows(d.rows)}{f', {d.total}' if d.total else ''}{'; not counted: ' + '; '.join(d.near) if d.near else ''}{f'; the table does not say: {_and(d.own)}' if d.own else ''}{f'; some of them say: {_and(d.undone)}' if d.undone else ''}{f'; they also have {_and(d.also)}' if d.also else ''}]" for d in r.words]
     if not r.counts["WRONG"] and not r.left_out:
         lines += ["", "Nothing is wrong and no row is left out. " + ("If the sentences for a person are judgements and not facts, there is nothing left to repair." if r.counts["PERSON"] else "There is nothing left to repair."),
                   "Whether the report says what matters, and calls things by fair names, no program can tell. That is for the person who signs."]

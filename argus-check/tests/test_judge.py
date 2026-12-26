@@ -263,6 +263,13 @@ def test_no_text_is_passed_over() -> None:
     assert words == [] and all(part in covered for part in ("Title", "And more!", "| a | b |", "one", "two", "> three", "```code```"))
 
 
+def test_the_reader_is_told_what_a_word_leaves_open() -> None:
+    table = "Date,Description,Amount,Fee\n2025-03-01,CASH DEPOSIT,100.00,1.00\n2025-03-02,CASH DEPOSIT REVERSAL,100.00,2.00\n2025-03-02,WIRE,50.00,3.00\n"
+    deposits, wires, others = judge.check("There were 2 cash deposits.", table, 'Cash deposits: Description begins with "CASH DEPOSIT", amount in Fee\nTransfers: Description is "WIRE", amount in Amount\nCashiers checks: Description begins with "CASHIERS"').words
+    assert deposits.undone == ("CASH DEPOSIT REVERSAL",) and deposits.also == ("Amount: 200.00",) and deposits.own == ()
+    assert wires.own == ("transfers",) and wires.undone == () and others.rows == 0
+
+
 def test_lines_that_are_no_rows_are_named() -> None:
     table = "Bank of Nowhere\nAccount,123\nDate,Description,Amount\n2025-01-02,A,5\n2025-01-03,B,6\nClosing balance,11\n"
     with pytest.raises(judge.CannotRead, match="Not rows: 6"):

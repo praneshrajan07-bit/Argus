@@ -175,7 +175,8 @@ const setOf = (text) => new Set(text.split(" "));
 const LENGTHS = setOf("minute hour second day week month year duration time wait length distance km kilometer mile meter metre height width depth");
 const MEASURES = new Set([...LENGTHS, ...setOf("kg gram ton weight temperature score rating rate percent percentage ratio age count number quantity qty unit vote visitor visit line point size latitude longitude")]);
 const MONEY = setOf("amount price revenue cost deposit withdrawal balance fee salary payment debit credit refund income expense budget spend tax paid");
-const STATES = setOf("balance cumulative running"); // how things stood after a row
+const STATES = setOf("balance cumulative running stock inventory headcount member subscriber follower employee staff backlog occupancy capacity population level"); // how things stood, and not what a row added
+const UNDONE = setOf("reversal reversed reversing refund refunded cancelled canceled cancellation void voided returned correction corrected adjustment chargeback duplicate declined rejected bounced"); // rows that say this may undo others
 const RATES = setOf("rate percent percentage ratio score rating temperature age average avg mean median grade index per");
 const LASTING = "start begin open hire join creat since born birth regist launch admi valid effective clos end finish complet left leav expir due until discharg check".split(" "); // dates of things that go on
 const IDS = setOf("id no nr number name code key ref reference");
@@ -356,7 +357,7 @@ export function readWords(lines, table) {
       made.push(word);
     }
   } catch (fault) { if (!(fault instanceof CannotRead)) throw fault; faults.push(fault.message); }
-  for (const word of made) try { fitsTheTable(word, table, when, money); } catch (fault) { if (!(fault instanceof CannotRead)) throw fault; faults.push(fault.message); }
+  for (const word of made) try { word.states = fitsTheTable(word, table, when, money); } catch (fault) { if (!(fault instanceof CannotRead)) throw fault; faults.push(fault.message); }
   if (faults.length) throw new CannotRead(faults.join("\n"));
   const numbers = table.kinds.flatMap((k, i) => (k === "number" ? [i] : []));
   const every = { name: "rows", one: "row", line: "", tests: [], amount: numbers.length === 1 && !some(table.nouns[numbers[0]], STATES) ? numbers[0] : null, sign: 1, links: [], verbs: new Set(ALWAYS), about: [], seeks: [] };
@@ -369,9 +370,11 @@ export function readWords(lines, table) {
   return { every, names: [...made, every], when, covers, currency, money };
 }
 
-/** A name and a verb may not say something else than the table does. */
+/** A name and a verb may not say something else than the table does. Gives the verbs that only a status says. */
 function fitsTheTable(word, table, when, money) {
-  const held = table.rows.filter((r) => holds(word, r) === true), numbers = new Set(held.map((r) => r.number)), texts = table.kinds.flatMap((k, i) => (k === "text" ? [i] : []));
+  const held = table.rows.filter((r) => holds(word, r) === true), numbers = new Set(held.map((r) => r.number)), texts = table.kinds.flatMap((k, i) => (k === "text" ? [i] : [])), states = new Set();
+  const days = when === null ? [] : held.map((r) => r.values[when]).filter((d) => d !== null);
+  if (["day", "date"].includes(word.one.split(" ").at(-1)) && new Set(days).size < days.length) throw new CannotRead(`"${word.name}": several of these rows are from the same day, so one row is not one of them. Call the rows what they are, such as "entries".`);
   table.columns.forEach((column, i) => { // is one row one of these things?
     const thing = wordsOf(column).filter((w) => !IDS.has(w)), single = thing.map(singular);
     if (table.kinds[i] === "date" || money.has(i) || single.length !== 1 || single[0] !== word.one.split(" ").at(-1)) return;
@@ -382,16 +385,18 @@ function fitsTheTable(word, table, when, money) {
   const own = texts.filter((i) => word.about.includes(i)), named = calledSo(word, table, own.length ? own : texts);
   for (const r of table.rows) {
     const at = numbers.has(r.number) ? undefined : named.find(([i, called]) => called.has(r.cells[i]));
-    if (at) throw new CannotRead(`Row ${r.number} says "${r.cells[at[0]]}", but your word "${word.name}" does not hold it. A name that the table uses must hold every row with it. Widen the word, or give it a name of its own that says which rows it means.`);
+    if (at) throw new CannotRead(`Row ${r.number} says "${r.cells[at[0]]}", but your word "${word.name}" does not hold it. A name that the table uses must hold every row with it. If this row is something else, add to the name what sets yours apart, such as "settled ${word.name}". If not, widen the word.`);
   }
   for (const verb of [...word.verbs].filter((v) => !ALWAYS.includes(v)).sort()) {
     const speak = table.kinds.flatMap((k, i) => (k === "date" && speaks(verb, table.columns[i]) ? [i] : []));
     const state = texts.filter((i) => key(wordsOf(table.columns[i])) === verb || [...table.texts[i].values()].some((words) => key(words) === verb));
+    if (state.length && !speak.includes(when)) states.add(verb);
     if (speak.includes(when) || (held.length && held.every((r) => texts.some((i) => table.texts[i].get(r.cells[i])?.includes(verb))))) continue;
     if (!speak.length && !state.length && !ACTS.has(verb)) continue;
     const where = speak.length || state.length ? `the table has "${table.columns[speak[0] ?? state[0]]}" for that${speak.length && when !== null ? `, and your dates are those of ${table.columns[when]}` : ""}` : "no column speaks of it";
     throw new CannotRead(`"${word.name}": the verb "${verb}" says more than these rows do: ${where}. Use "made" or "recorded".`);
   }
+  return states;
 }
 /** The texts of the table that use this name: CASH DEPOSIT MILL POND for "cash deposits", OUTGOING WIRE for "wires", but not WIRE FEE. */
 function calledSo(word, table, columns) {
@@ -516,6 +521,7 @@ class World {
     const i = this.words.when, { columns, kinds, nouns } = this.table;
     if (i === null || (s.verb && speaks(s.verb, columns[i]))) return "";
     const name = columns[i], dates = kinds.flatMap((k, n) => (k === "date" ? [n] : [])), own = new Set(s.word.one.split(" ").map(singular));
+    if (s.word.states?.has(s.verb)) return `The table says that these were ${s.verb}, but not when: ${name} is another day. Write "recorded in March 2025".`;
     const event = (w) => [...own].some((x) => [...x].length > 3 && (w.startsWith(x) || x.startsWith(w))); // "two hires in March" says when they were hired
     const lasting = !order && wordsOf(name).some((w) => !event(w) && LASTING.some((x) => w.startsWith(x))), named = dates.filter((k) => some(nouns[k], own));
     if (!lasting && (dates.length === 1 || (named.length === 1 && named[0] === i))) return "";
@@ -532,6 +538,7 @@ class World {
   }
   added(column, numbers) {
     const { nouns, columns } = this.table, own = nouns[column];
+    if (!this.words.names.some((w) => w.amount === column) && !some(own, STATES) && !some(own, RATES)) throw new CannotShow(`Can ${columns[column]} be added up? A price cannot, a payment can. If it can, say so in the words: "..., amount in ${columns[column]}".`);
     if (some(own, STATES) || some(own, RATES) || this.unit(column) === "%" || (own.has("price") && nouns.some((n) => some(n, setOf("quantity qty unit"))))) throw new CannotShow(`To add up ${columns[column]} means nothing.`);
     return sum(numbers);
   }
@@ -613,6 +620,13 @@ class World {
 
 const countOf = (rows, s, said) => check(`number of ${s.label}`, told(said), comma(rows.length), fits(said, q(rows.length)));
 const totalOf = (w, rows, s, said) => { const amounts = w.amounts(s, rows); return w.compare(`total of ${s.label}`, said, w.added(s.word.amount, amounts), s.word.amount); };
+const sizeOf = (rows, column) => sum(rows.filter((r) => r.values[column] !== null).map((r) => r.values[column].value.abs()));
+/** "The North had the most sales" is said of their number and of the money. Both have to be so, or the number has to stand there. */
+const inMoneyToo = (w, s, ahead) => {
+  const column = s.word.amount, held = w.held.get(s.word.name);
+  if (column === null || w.belowZero(s.word) || some(w.table.nouns[column], STATES) || some(w.table.nouns[column], RATES) || w.table.rows.some((r) => held.has(r.number) && r.values[column] === null)) return;
+  if (!ahead((rows) => sizeOf(rows, column))) throw new CannotShow(`By number or by ${w.table.columns[column]}? The two do not say the same here. Say how many there were of each.`);
+};
 /** "The cash deposit on March 13 totaled $16,650" speaks of one. When there were two, that is not so. */
 const asMany = (rows, s) => (s.single === null || s.single === undefined || !rows.length || (rows.length === 1) === s.single ? null : check(`number of ${s.label}`, s.single ? "one" : "several", comma(rows.length), false));
 /** Some rows that a sentence counts, adds up or describes, the columns by which it chose them, what it calls them, and whether it says how much they come to. */
@@ -1076,7 +1090,7 @@ form("the {pick:measure} {c:numcol} [of {s:set}] was {x:num}", (w, { pick, c, s,
 });
 form("the {pick:edge} {c:numcol} [of {s:set}] was {x:num} {m:there}", (w, { pick, c, s, x, m }) => {
   const sold = w.words.names.find((y) => y.amount === c);
-  if (!s && m.shape.includes("time") && sold) throw new CannotShow(`Of what? Write "The ${pick} ${w.table.columns[c]} of ${sold.name} was ...".`); // the highest single one, or the best day?
+  if (!s && m.shape.includes("time") && sold && !some(w.table.nouns[c], STATES) && !some(w.table.nouns[c], RATES)) throw new CannotShow(`Of what? Write "The ${pick} ${w.table.columns[c]} of ${sold.name} was ...".`); // the highest single one, or the best day?
   s ??= everyRow(w);
   const rows = w.rows(s).filter((r) => r.values[c] !== null), values = w.numbers(c, rows), edge = values.length ? (pick === "highest" ? most : least)(values) : ZERO;
   stillSo(w, c, (v) => rows.length > 0 && (pick === "highest" ? v.cmp(edge) > 0 : v.cmp(edge) < 0));
@@ -1096,6 +1110,8 @@ form("by {pick:way} , [the] {s:set} made up {p:pct} of [all] [the] {t:set}", (w,
 form("there were {pick:size} {s:set} than {t:set}", (w, { pick, s, t }) => {
   const a = w.rows(s), b = w.rows(t);
   if (key([...s.shape].sort()) !== key([...t.shape].sort())) throw new CannotShow(BOTH);
+  const column = t.word.amount, more = pick === "more";
+  if (a.length > b.length === more && a.length !== b.length && column !== null && b.every((r) => r.values[column] !== null)) { const other = sizeOf(b, column); inMoneyToo(w, s, (size) => size(a).cmp(other) > 0 === more); }
   return { checks: [check(`${s.label} against ${t.label}`, pick, `${comma(a.length)} against ${comma(b.length)}`, pick === "more" ? a.length > b.length : a.length < b.length)], rows: [...a, ...b], told: [] };
 });
 form("the {how:middle} {s:one} {pick:turn} from {x:num} {a:period} to {y:num} {b:period} [, or {q:pct}]", (w, e) => change(w, e, (rows) => middle(w.amounts(e.s, rows), e.how), e.s.word.amount, true));
@@ -1117,24 +1133,25 @@ function change(w, { s, pick, x, a, y, b, q: percent }, measure, column, derived
   return { checks, rows: [...before, ...after], told: exact(x, y) ? [...toldOf(before, s, much), ...toldOf(after, s, much)] : [] };
 }
 form("the {g:group} had the {pick:rank} {s:set} [, {n:count}]", (w, { g, pick, s, n }) => leader(w, g, pick === "most", s, n, null, "number"));
-form("the most common {c:col} [among {s:set}] was {v:cell} [, {n:count}]", (w, { c, s, v, n }) => leader(w, [c, v], true, s ?? everyRow(w), n, null, "number"));
+form("the most common {c:col} [among {s:set}] was {v:cell} [, {n:count}]", (w, { c, s, v, n }) => leader(w, [c, v], true, s ?? everyRow(w), n, null, "number", true));
 form("the month with the {pick:rank} {s:set} was {m:month} [, {n:times}]", (w, { pick, s, m, n }) => {
   if (w.frame || !w.covers || m[1] < w.covers[0] || m[0] > w.covers[1]) throw new CannotShow("The table does not cover this month.");
   w.dated(s);
   const months = [];
   for (let [year, month] = partsOf(w.covers[0]); dayOf(year, month, 1) <= w.covers[1]; month === 12 ? (year++, month = 1) : month++) {
     const a = dayOf(year, month, 1), b = lastOfMonth(year, month);
-    months.push({ a, name: `${MONTH_NAMES[month - 1]} ${year}`, whole: w.covers[0] <= a && b <= w.covers[1], size: w.rows(s, w.inTime([a, b])).length });
+    months.push({ a, b, name: `${MONTH_NAMES[month - 1]} ${year}`, whole: w.covers[0] <= a && b <= w.covers[1], size: w.rows(s, w.inTime([a, b])).length });
   }
   const own = months.find((x) => x.a === m[0]), others = months.filter((x) => x !== own);
   const unsure = pick === "most" ? others.filter((x) => !x.whole) : own.whole ? [] : [own];
   if (unsure.length || (n && !own.whole)) throw new CannotShow(`The table does not cover all of ${(unsure[0] ?? own).name}, so this can still change.`);
   if (!others.length) throw new CannotShow("The table covers one month only.");
   const rival = others.reduce((x, y) => (pick === "most" ? (y.size > x ? y.size : x) : y.size < x ? y.size : x), others[0].size), mine = w.rows(s, w.inTime(m));
+  if (!n && (pick === "most" ? own.size > rival : own.size < rival)) { const money = others.map((x) => w.rows(s, w.inTime([x.a, x.b]))); inMoneyToo(w, s, (size) => money.every((rows) => size(mine).cmp(size(rows)) > 0 === (pick === "most"))); }
   return reading(mine, [check(`${s.label} in ${m[2]}`, `the ${pick}`, `${comma(own.size)}, and the next has ${comma(rival)}`, pick === "most" ? own.size > rival : own.size < rival), n && countOf(mine, s, n)], n && exact(n) && s);
 });
 form("the {g:group} had the {pick:edge} {how:sum} {c:numcol} [of {s:set}] [, {n:num}]", (w, { g, pick, how, c, s, n }) => leader(w, g, pick === "highest", s ?? everyRow(w), n, c, how));
-function leader(w, [column, cell], top, s, n, c, how) {
+function leader(w, [column, cell], top, s, n, c, how, common = false) {
   if (c !== null && some(w.table.nouns[c], STATES)) throw new CannotShow(`The ${how} of ${w.table.columns[c]} means nothing.`);
   const by = new Map([...w.table.texts[column].values()].map((x) => [key(x), []]));
   for (const r of w.rows(s)) if (r.cells[column]) by.get(key(w.table.texts[column].get(r.cells[column]))).push(r);
@@ -1143,6 +1160,7 @@ function leader(w, [column, cell], top, s, n, c, how) {
   if (!others.length) throw new CannotShow(`${w.table.columns[column]} holds nothing to compare it with.`);
   const name = [...w.table.texts[column]].filter(([, x]) => key(x) === key(cell)).map(([text]) => text).sort((x, y) => (x < y ? -1 : 1))[0], rival = (top ? most : least)(others), ok = top ? own.cmp(rival) > 0 : own.cmp(rival) < 0;
   const ahead = check(`${how} for ${name}`, top ? "ahead of all others" : "behind all others", `${w.show(own, c, how === "average")}, and the next has ${w.show(rival, c, how === "average")}`, ok);
+  if (c === null && !n && ok && !common) inMoneyToo(w, s, (size) => [...by].every(([k, rows]) => k === key(cell) || size(mine).cmp(size(rows)) > 0 === top));
   return reading(mine, [ahead, n && w.compare(`${how} for ${name}`, n, own, c, how === "average")], n && exact(n) && how !== "average" && { ...s, label: `${s.label} of ${name}`, about: [...s.about, column] }, c !== null);
 }
 form("every|each {s:one} was [{v:verb}] within {k:count} day|days after a|an {t:one}", (w, { s, k, t }) => {
@@ -1318,8 +1336,16 @@ function defined(w, word) {
   const rows = w.table.rows.filter((r) => holds(word, r) === true), oneSum = word.amount !== null && !w.table.unclear[word.amount] && unique(rows.map((r) => w.table.money.get(r.number))).length < 2;
   const known = oneSum ? w.numbers(word.amount, rows.filter((r) => r.values[word.amount] !== null), word.sign) : [];
   const texts = w.table.kinds.flatMap((k, i) => (k === "text" ? [i] : [])), text = texts.length ? texts.reduce((a, b) => (w.table.texts[b].size > w.table.texts[a].size ? b : a)) : null;
-  return { name: word.name, line: word.line, rows: rows.length, total: oneSum ? w.show(sum(known), word.amount) : "", examples: text === null ? [] : unique(rows.map((r) => r.cells[text]).filter(Boolean)).slice(0, 3), near: nearMisses(w, word), own: ownWords(w, word.name) };
+  return { name: word.name, line: word.line, rows: rows.length, total: oneSum ? w.show(sum(known), word.amount) : "", examples: text === null ? [] : unique(rows.map((r) => r.cells[text]).filter(Boolean)).slice(0, 3), near: nearMisses(w, word), own: ownWords(w, word.name), undone: undone(w, word, rows), also: oneSum && w.words.money.has(word.amount) ? alsoIn(w, word, rows) : [] };
 }
+/** Texts of some of its rows that speak of something undone: CASH DEPOSIT REVERSAL. */
+function undone(w, word, rows) {
+  const own = new Set(wordsOf(word.name)), found = w.table.kinds.flatMap((k, i) => (k === "text" ? unique(rows.map((r) => r.cells[i]).filter(Boolean)).filter((text) => w.table.texts[i].get(text).some((x) => UNDONE.has(x) && !own.has(x))).map((text) => [text, rows.filter((r) => r.cells[i] === text).length]) : []));
+  const last = new Map(found);
+  return [...last.values()].reduce((a, b) => a + b, 0) < rows.length ? [...last.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).slice(0, 3) : [];
+}
+/** Other columns of money in which these rows have amounts: "Goods cost: $4,667.00". */
+const alsoIn = (w, word, rows) => (rows.length ? [...w.words.money].sort((a, b) => a - b).filter((i) => i !== word.amount && !some(w.table.nouns[i], STATES) && !some(w.table.nouns[i], RATES) && rows.every((r) => r.values[i] !== null)).slice(0, 3).map((i) => `${w.table.columns[i]}: ${w.show(sum(rows.map((r) => r.values[i].value)), i)}`) : []);
 
 const stems = (words) => new Set([...words].map(singular));
 /** What the writer added: words of a name that neither its rows nor the names of the columns have. */
