@@ -1,0 +1,43 @@
+name: argus-check
+
+# Tests the small checker in argus-check/ on its own. It needs nothing but Python and Node, builds nothing and publishes nothing.
+
+on:
+  push:
+    paths: ["argus-check/**", ".github/workflows/argus-check.yml"]
+  pull_request:
+    paths: ["argus-check/**", ".github/workflows/argus-check.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: argus-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        python: ["3.11", "3.14"]
+    defaults:
+      run:
+        working-directory: argus-check
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: mypy --strict argus_check
+      - run: python build_site.py --check
+      - run: pytest -q
+      - run: python tests/oracle.py 200000
+      - run: python tests/test_twins.py 60000
+      - run: python tests/planted.py
