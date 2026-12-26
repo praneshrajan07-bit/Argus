@@ -1075,8 +1075,9 @@ form("the [{n:count}] {s:set} was|were {l:items}", (w, { n, s, l }) => {
     const times = names.filter((x) => x === names[i]).length;
     return check(`rows for ${told(said)}${one.label.startsWith(s.label) ? one.label.slice(s.label.length) : one.label}`, String(times), String(sets[i].length), sets[i].length === times);
   });
-  const complete = l.length === rows.length && new Set(sets.flat()).size === rows.length;
-  return reading(rows, [n && countOf(rows, s, n), check(`number of ${s.label}`, String(l.length), String(rows.length), complete), ...checks], exact(...l.map(([said]) => said)) && s, true);
+  const listed = new Set(sets.flat()), missing = rows.find((r) => !listed.has(r.number));
+  return reading(rows, [n && countOf(rows, s, n), check(`number of ${s.label}`, String(l.length), String(rows.length), l.length === rows.length), ...checks,
+    missing && check("missing from the list", "", `row ${missing.number}, ${w.show(w.amounts(s, [missing])[0], s.word.amount)}`, false)], exact(...l.map(([said]) => said)) && s, true);
 });
 form("[the] {s:set} ranged from {a:num} to {b:num}", (w, { s, a, b }) => {
   const rows = w.rows(s), amounts = rows.length ? w.amounts(s, rows) : (w.amounts(s, []), [ZERO]);
@@ -1261,7 +1262,7 @@ export function judgeSentence(world, text, start = 0) {
     const vague = readings[0].checks.filter((c) => /^(?:over|under|at) /.test(c.said) && c.found !== "1").map((c) => `${c.what}: ${c.found}`);
     return answer("PROVEN", `The table shows it.${vague.length ? ` Exactly: ${vague.join("; ")}.` : ""}`, readings[0]);
   }
-  return answer("WRONG", readings[0].checks.filter((c) => !c.ok).map((c) => `${c.what.slice(0, 1).toUpperCase()}${c.what.slice(1)}: ${c.found}, not ${c.said}.`).join(" "), readings[0]);
+  return answer("WRONG", readings[0].checks.filter((c) => !c.ok).map((c) => `${c.what.slice(0, 1).toUpperCase()}${c.what.slice(1)}: ${c.found}${c.said ? `, not ${c.said}` : ""}.`).join(" "), readings[0]);
 }
 
 // ── Judging a report ───────────────────────────────────────────────────────────────────────────────────────────────

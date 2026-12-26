@@ -62,7 +62,7 @@ IN_PYTHON = [
     ("sentences about nothing are proven", 'some = () if rows else (Check("rows it speaks of", "some", "none", False),)', "some: tuple[Check, ...] = ()"),
     ("time behind every is read either way", 'if wanted and len(m.shape) - len(s.shape) > 1', "if False and len(m.shape) - len(s.shape) > 1"),
     ("the largest has a place although two are alike", "or (m is not None and len(chosen) > 1)", ""),
-    ("a list may leave rows out", "len(l) == len(rows) and frozenset[int]().union(*fits) == {r.number for r in rows}", "True"),
+    ("a list may leave rows out", "False) if missing is not None else None", "False) if False else None"),
     ("parts need not hold everything", "sorted(inside) == [r.number for r in rows])", "True)"),
     ("rose and fell are the same", 'second > first if pick == "rose" else second < first)', "True)"),
     ("a tie has a leader", "own > rival if top else own < rival)", "own >= rival if top else own <= rival)"),

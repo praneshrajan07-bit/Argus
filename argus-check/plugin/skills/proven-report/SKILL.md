@@ -11,9 +11,9 @@ A small program without any AI, `argus-check`, reads each of your sentences and 
 2. Call `argus_guide` once and read all of it. The sentences have to be in its forms.
 3. Call `argus_look` with the full path of the file. Decide what the reader needs to know before you write a word.
 4. Write the report as Markdown and end it with `## Words`. Lead with what matters. Facts go into the forms, one subject in a sentence. Judgements, doubts, questions and advice go into sentences of their own, without figures.
-5. Call `argus_check` with the paths. Repair every sentence that is wrong. Rewrite every sentence "for a person" that states a fact. Give every kind of row that is left out its sentence.
+5. Call `argus_check` with the paths. Repair every sentence that is wrong. Say every fact that is "not proven" in one of the forms. Give every kind of row that is left out its sentence. Read "the table in its own words": what is large there and has another name in your report, or none, is what the person will ask about first.
 6. Repeat until nothing is wrong and nothing important is left out.
-7. Call `argus_page` and give the person that file. Tell them in two or three lines: how many sentences are proven, which are theirs to judge, and what the words mean if a definition could be disputed.
+7. Call `argus_page` and give the person that file. Tell them in two or three lines: how many sentences are proven, which are theirs to judge, and which of your names could be disputed. Do not tell them that the report is right: they have to be able to see it.
 
 Never say that a sentence was verified when it is listed as "for a person". Never change a definition so that a sentence comes out right: a definition has to mean what its name says. If a fact cannot be said in the forms, leave it to the person and say so.
 

@@ -22,7 +22,7 @@ TOOLS: list[dict[str, Any]] = [
     {"name": "argus_guide", "description": "How to write a report whose sentences can be proven against a table. Read this before you write one.", "inputSchema": {"type": "object", "properties": {}}, "annotations": _READS},
     {"name": "argus_look", "description": "What is in a table: its columns, kinds of rows, totals and dates, and definitions to start with.", "inputSchema": {"type": "object", "properties": _TABLE}, "annotations": _READS},
     {"name": "argus_check", "description": "Proves every sentence of a report against its table, without any AI, and says which rows the report leaves out. "
-     "Repair what is wrong or left out and call it again. Never tell anybody that a sentence was verified when it is listed as FOR A PERSON.",
+     "Repair what is wrong or left out and call it again. Never tell anybody that a sentence was verified when it is listed as NOT PROVEN or FOR A PERSON TO JUDGE.",
      "inputSchema": {"type": "object", "properties": {**_REPORT, **_TABLE}}, "annotations": _READS},
     {"name": "argus_page", "description": "Writes the proof page: one HTML file with the report, the table and the judge in it, which anybody can open to check the report again. Give it to the person who has to sign.",
      "inputSchema": {"type": "object", "properties": {**_REPORT, **_TABLE, "out_file": {**_TEXT, "description": "Where to write it, a full path that ends in .html"}}, "required": ["out_file"]},

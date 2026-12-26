@@ -150,7 +150,7 @@ function choose(i, scroll = true) {
   if (!s || s.status === "HEADING") { slip.replaceChildren(make("span", { class: "quiet" }, s ? "Nobody has checked this title. It is for you to judge." : "A tick beside a row means that a proven sentence counts it, adds it up or describes it.")); lightRows([]); return; }
   document.querySelector(`[data-i="${i}"]`)?.classList.add("now");
   slip.replaceChildren(...[s.checks.length
-    ? make("table", {}, make("tbody", {}, s.checks.map((c) => make("tr", { class: c.ok ? "" : "wrong" }, make("td", {}, `${c.ok ? "✓" : "✗"} ${c.what}`), make("td", {}, c.ok || c.found === c.said ? c.found : `${c.found}, not ${c.said}`)))))
+    ? make("table", {}, make("tbody", {}, s.checks.map((c) => make("tr", { class: c.ok ? "" : "wrong" }, make("td", {}, `${c.ok ? "✓" : "✗"} ${c.what}`), make("td", {}, c.ok || !c.said || c.found === c.said ? c.found : `${c.found}, not ${c.said}`)))))
     : [make("p", {}, "No row was found to show this. It is for you to judge."), make("p", { class: "quiet" }, s.why)]].flat());
   lightRows(s.rows, scroll);
 }

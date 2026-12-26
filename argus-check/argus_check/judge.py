@@ -723,7 +723,7 @@ class Check:
     """One comparison: what the sentence says, and what the table shows."""
 
     what: str
-    said: str
+    said: str  # or "", when only what the table shows is worth a word
     found: str
     ok: bool
 
@@ -1650,12 +1650,14 @@ def _(w: World, s: Set, l: list[tuple[Said, Set]], n: Said | None = None) -> Rea
     """The list has to be complete: every row once, and nothing else."""
     rows, checks = w.rows(s), []
     fits = [frozenset(r.number for r in w.rows(one) if said.fits(w.amounts(s, [r])[0])) for said, one in l]
+    missing = next((r for r in rows if r.number not in frozenset[int]().union(*fits)), None)
     for (said, one), f in zip(l, fits, strict=True):
         if problem := w.unit_problem(said, s.word.amount):
             raise CannotShow(problem)
         checks.append(Check(f"rows for {said}{one.label.removeprefix(s.label)}", str(fits.count(f)), str(len(f)), len(f) == fits.count(f)))
-    complete = Check(f"number of {s.label}", str(len(l)), str(len(rows)), len(l) == len(rows) and frozenset[int]().union(*fits) == {r.number for r in rows})
-    return _reading(rows, _count(rows, s, n) if n else None, complete, *checks, told=s if _exact(*(said for said, _ in l)) else None, much=True)
+    alike = Check(f"number of {s.label}", str(len(l)), str(len(rows)), len(l) == len(rows))
+    left = Check("missing from the list", "", f"row {missing.number}, {w.show(w.amounts(s, [missing])[0], s.word.amount)}", False) if missing is not None else None
+    return _reading(rows, _count(rows, s, n) if n else None, alike, *checks, left, told=s if _exact(*(said for said, _ in l)) else None, much=True)
 
 
 @form("[the] {s:set} ranged from {a:num} to {b:num}", "The cash deposits ranged from $6,100 to $9,850.",
@@ -1979,7 +1981,7 @@ def judge_sentence(world: World, text: str, start: int = 0) -> Sentence:
     if proven[0]:
         vague = [f"{c.what}: {c.found}" for c in readings[0].checks if c.said.split(" ")[0] in ("over", "under", "at") and c.found != "1"]
         return answer("PROVEN", "The table shows it." + (f" Exactly: {'; '.join(vague)}." if vague else ""), readings[0])
-    return answer("WRONG", " ".join(f"{c.what[:1].upper()}{c.what[1:]}: {c.found}, not {c.said}." for c in readings[0].checks if not c.ok), readings[0])
+    return answer("WRONG", " ".join(f"{c.what[:1].upper()}{c.what[1:]}: {c.found}{f", not {c.said}" if c.said else ""}." for c in readings[0].checks if not c.ok), readings[0])
 
 
 # ── Judging a report ─────────────────────────────────────────────────────────────────────────────────────────────
