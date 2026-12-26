@@ -68,7 +68,7 @@ function drawVerdict() {
     make("span", { class: wrong ? "wrong" : "quiet" }, make("b", {}, `✗ ${wrong}`), " wrong"),
     make("span", { class: yours ? "person" : "quiet" }, make("b", {}, `? ${yours}`), ` for you to judge${titles ? `, and ${titles === 1 ? "the title" : `${titles} titles`}` : ""}`),
     make("span", { class: left ? "wrong" : "proven" }, left ? make("b", {}, `${plural(left, "row")} left out`) : make("b", {}, `All ${plural(table.rows.length, "row")}`), left ? ` of ${table.rows.length.toLocaleString("en-US")}` : " accounted for"),
-    ...(odd ? [make("a", { class: "person", href: "#missing" }, make("b", {}, `? ${plural(odd, "large part")}`), " of the table to look at")] : []));
+    ...(odd ? [make("span", { class: "person" }, make("b", {}, `? ${plural(odd, "large part")}`), " of the table to look at")] : []));
 }
 
 /** Sentences that stand in one paragraph, in the order of the report. */
@@ -169,7 +169,7 @@ function lightRows(rows, scroll = false) {
 
 function drawTable(only = null) {
   const box = $("scroll");
-  if (!state.result) { box.replaceChildren(); $("missing").replaceChildren(); return; }
+  if (!state.result) { box.replaceChildren(); $("missing").replaceChildren(); $("shown").replaceChildren(); return; }
   const { table, missing } = state.result, untold = new Set(missing.left.flatMap((g) => g.rows)), numeric = table.kinds.map((k) => k === "number");
   const wanted = only ? new Set(only) : null, shown = (wanted ? table.rows.filter((r) => wanted.has(r.number)) : table.rows).slice(0, MOST_ROWS);
   box.replaceChildren(make("table", {},
@@ -177,9 +177,9 @@ function drawTable(only = null) {
     make("tbody", {}, shown.map((r) => make("tr", { "data-row": r.number, onclick: () => speaksOf(r.number) }, make("td", {}, String(r.number)),
       make("td", { class: untold.has(r.number) ? "untold" : "told", title: untold.has(r.number) ? "Left out of the report" : "Accounted for" }, untold.has(r.number) ? "○" : "✓"), r.cells.map((c, i) => make("td", { class: numeric[i] ? "n" : "" }, c)))))));
   const parts = tableItself();
-  if (missing.left.length) parts.push(make("h3", { class: "wrong" }, "What the report leaves out"), make("dl", {}, missing.left.slice(0, 12).flatMap((g) => [make("dt", {}, g.label), make("dd", {}, make("button", { class: "plain", type: "button", onclick: () => { choose(-1); lightRows(g.rows, true); } }, plural(g.rows.length, "row")))])));
-  if (table.rows.length > shown.length) parts.push(make("p", { class: "quiet" }, `${plural(shown.length, "row")} of ${table.rows.length.toLocaleString("en-US")} are shown. Click a sentence to see its own.`));
+  if (missing.left.length) parts.push(make("div", {}, make("h3", { class: "wrong" }, "What the report leaves out"), make("dl", {}, missing.left.slice(0, 12).flatMap((g) => [make("dt", {}, g.label), make("dd", {}, make("button", { class: "plain", type: "button", onclick: () => { choose(-1); lightRows(g.rows, true); } }, plural(g.rows.length, "row")))]))));
   $("missing").replaceChildren(...parts);
+  $("shown").textContent = table.rows.length > shown.length ? `${plural(shown.length, "row")} of ${table.rows.length.toLocaleString("en-US")} are shown. Click a sentence to see its own.` : "";
 }
 
 /** What became of a large part of the table in the report, or nothing when it is told in full under its own name. */
@@ -215,7 +215,7 @@ function tableItself() {
     }
   }
   for (const column of silent.filter((c) => !columns.includes(c))) lines.push(make("tr", {}, make("td", { colspan: 2 }, column), make("td", { class: "wrong" }, "never spoken of")));
-  return lines.length ? [make("h3", {}, "What the table holds, in its own words"), make("p", { class: "quiet" }, "Its large parts, and what the report calls them. No writer can change this list."), make("table", { class: "kinds" }, make("tbody", {}, lines))] : [];
+  return lines.length ? [make("div", {}, make("h3", {}, "What the table holds, in its own words"), make("table", { class: "kinds" }, make("tbody", {}, lines)), make("p", { class: "quiet" }, "Its large parts, and what the report calls them. No writer can change this list."))] : [];
 }
 
 /** From a row back to the sentences that speak of it. */
@@ -272,7 +272,7 @@ function drawFrame() {
   if (SITE) {
     top.append(brand, make("h1", {}, "Put your name only under what is proven."),
       make("p", { class: "lead" }, "An AI can write a report in a minute. Whoever signs it still has to know that it is true. Here a small program without any AI holds every sentence against the records, and every record against the sentences. What is left for you is what no record can show."),
-      make("div", { class: "tabs", role: "group", "aria-label": "Examples" }, DATA.items.map((item, k) => make("button", { type: "button", "aria-pressed": k === 0 ? "true" : "false", onclick: (e) => { for (const b of e.currentTarget.parentNode.children) b.setAttribute("aria-pressed", String(b === e.currentTarget)); open(item); } }, item.label))));
+      make("div", { class: "tabs", role: "group", "aria-label": "Examples" }, DATA.items.map((item, k) => make("button", { type: "button", "aria-pressed": k === 0 ? "true" : "false", onclick: (e) => { for (const b of e.currentTarget.parentNode.children) b.setAttribute("aria-pressed", String(b === e.currentTarget)); $("note").textContent = item.note; open(item); } }, item.label))), make("p", { id: "note", class: "quiet", "aria-live": "polite" }, DATA.items[0].note));
     drawMore();
   } else {
     document.body.classList.add("proof");
