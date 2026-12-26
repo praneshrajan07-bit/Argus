@@ -1,11 +1,12 @@
 """Help for whoever writes the report, a person or an AI. Nothing here decides anything: only `judge.py` does."""
 from __future__ import annotations
 
+import re
 from collections import Counter
 from datetime import date
 from fractions import Fraction
 
-from .judge import _LINKS, _VERBS, FORMS, Result, Table, read_number, read_table, say, say_day, singular, tokens_of
+from .judge import _CODES, _LINKS, _VERBS, FORMS, CannotRead, Result, Table, read_number, read_table, say, say_day, singular, words_of
 
 _RULES = """\
 HOW TO WRITE A REPORT THAT CAN BE PROVEN
@@ -67,8 +68,15 @@ WORDS, one on each line under "## Words". They are part of the report, so that i
     Verbs: {", ".join(sorted(_VERBS))}.
   A name is one to four plain words in the plural, without words that the forms use, such as "all", "other", "first" or "no".
     An odd singular goes in brackets: People (person): ...
-  Settings: Covers (the time the table speaks about; a sentence about "April" needs all of April in it), Currency,
-    Dates (which column, and how to read 04/05/2025, as in "Dates: Posted, day first"), Empty (what stands for an empty cell)."""
+  Settings, for what the table does not say about itself:
+    Covers: February 1, 2025 to April 30, 2025     the time it speaks about; a sentence about "April" needs all of April in it
+    Currency: $                                    or € £ ¥ ₹
+    Dates: Posted, day first                       which column says when, and how to read 04/05/2025
+    Numbers: decimal comma                         when 1.234 is one thousand two hundred and thirty-four
+    Empty: "N/A", "-"                              what stands for an empty cell
+    Not rows: 52, 53                               lines of the file that are no records, such as a total at the end
+
+What the table does not say stays unknown: with an amount missing in row 7, nobody can say that "no payment was over $10,000"."""
 
 
 def guide() -> str:
@@ -81,13 +89,23 @@ def guide() -> str:
 
 
 def _kinds(table: Table, i: int) -> Counter[str]:
-    return Counter(" ".join([t.text for t in tokens_of(r.cells[i]) if not any(c.isdigit() for c in t.text)][:2]) for r in table.rows if r.cells[i])
+    """The first two words of every text, without figures, and how often they come."""
+    return Counter(kind for r in table.rows if (kind := " ".join(re.findall(r"[^\W\d_]+", r.cells[i])[:2])))
 
 
 def look(text: str, name: str = "The table") -> str:
     """What is in the table, and words to start with."""
-    table = read_table(text)
-    lines = [f"{name}: {len(table.rows):,} rows", *(f"  Note: {n}" for n in table.notes)]
+    settled: list[str] = []
+    while True:  # lines that are no records are named, and the look goes on without them
+        try:
+            table = read_table(text, not_rows=[int(n) for n in settled])
+            break
+        except CannotRead as fault:
+            new = [n for n in re.findall(r'"Not rows: ([0-9]+)"', str(fault)) if n not in settled]
+            if not new or "cannot be left out" in str(fault) or len(settled) > 40:
+                raise
+            settled += new
+    lines = [f"{name}: {len(table.rows):,} rows", *(f"  {n}" for n in table.notes)]
     width = max(map(len, table.columns))
     for i, (column, kind) in enumerate(zip(table.columns, table.kinds, strict=True)):
         values = [r.values[i] for r in table.rows if r.values[i] is not None]
@@ -95,41 +113,49 @@ def look(text: str, name: str = "The table") -> str:
         if not values:
             said = "empty"
         elif kind == "date":
-            said = f"dates, {say_day(min(values))} to {say_day(max(values))}" + (f". {table.unclear[i]}" if table.unclear[i] else "")
+            said = f"dates, {say_day(min(values))} to {say_day(max(values))}"
         elif kind == "number":
             numbers, (places, unit) = [v.value for v in values], table.looks[i]
             said = f"numbers, {say(min(numbers), places, unit)} to {say(max(numbers), places, unit)}, together {say(sum(numbers, Fraction(0)), places, unit)}"
         else:
-            kinds, texts = _kinds(table, i), Counter(r.cells[i] for r in table.rows if r.cells[i])
-            shown = texts if len(texts) <= 12 else kinds if len(kinds) <= 30 else Counter[str]()
+            texts, kinds = Counter(r.cells[i] for r in table.rows if r.cells[i]), _kinds(table, i)
+            shown = texts if len(texts) <= 12 else kinds if 1 < len(kinds) <= 30 else Counter[str]()
             said = f"text, {len(texts):,} different" + (": " + ", ".join(f"{t} ({n})" for t, n in shown.most_common(30)) if shown else f", such as {', '.join(list(texts)[:3])}")
             odd = [r for r in table.rows if r.cells[i] and read_number(r.cells[i]) is None]
             if len(odd) < len(values) / 5:
-                said += f'. It would hold numbers, but row {odd[0].number} says "{odd[0].cells[i]}". Add to the words: Empty: "{odd[0].cells[i]}"'
-        lines.append(f"  {column:<{width}}  {said}" + (f" ({missing:,} rows have none)" if missing and values else ""))
-    return "\n".join([*lines, "", "Words to start with. Make sure that each means what its name says:", *(f"  - {w}" for w in _first_words(table))]) + "\n"
+                said += f'. It would hold numbers, but row {odd[0].number} says "{odd[0].cells[i]}". If that stands for an empty cell, add to the words: Empty: "{odd[0].cells[i]}"'
+        lines.append(f"  {column:<{width}}  {said}" + (f" ({missing:,} rows have none)" if missing and values else "") + (f". {table.unclear[i]}" if table.unclear[i] else ""))
+    return "\n".join([*lines, "", "Words to start with. Make sure that each means what its name says:", *(f"  - {w}" for w in _first_words(table, settled))]) + "\n"
 
 
-def _first_words(table: Table) -> list[str]:
-    words = []
+def _first_words(table: Table, settled: list[str]) -> list[str]:
+    words = [f"Not rows: {', '.join(settled)}"] if settled else []
     dates = [i for i, k in enumerate(table.kinds) if k == "date"]
     if len(dates) == 1:
         days = [r.values[dates[0]] for r in table.rows if isinstance(r.values[dates[0]], date)]
         words.append(f"Covers: {say_day(min(days))} to {say_day(max(days))}")
     elif dates:
         words.append(f"Dates: {table.columns[dates[0]]}")
-    money = [i for i, (places, unit) in enumerate(table.looks) if places == 2 or unit in ("$", "€", "£", "¥", "₹")]
-    if any(not table.looks[i][1] for i in money):
-        words.append("Currency: $")
-    long = [i for i, k in enumerate(table.kinds) if k == "text" and table.texts[i] and sum(map(len, table.texts[i].values())) / len(table.texts[i]) > 2 and len(_kinds(table, i)) <= 20]
-    if not long:
-        return [*words, f"Orders: any row{f', amount in {table.columns[money[0]]}' if len(money) == 1 else ''}     (call them what they are: orders, visits, commits ...)"]
-    column = max(long, key=lambda i: len(table.texts[i]))
-    for kind, _ in _kinds(table, column).most_common():
-        rows = [r for r in table.rows if " ".join([t.text for t in tokens_of(r.cells[column]) if not any(c.isdigit() for c in t.text)][:2]) == kind]
-        amounts = [i for i, k in enumerate(table.kinds) if k == "number" and all(r.values[i] is not None for r in rows) and any(r.values[i] is None for r in table.rows)]
-        name = kind.lower() if singular(kind.lower()) != kind.lower() else kind.lower() + "s"
-        words.append(f'{name.capitalize()}: {table.columns[column]} begins with "{kind}"' + (f", amount in {table.columns[amounts[0]]}" if len(amounts) == 1 else ""))
+    money = [i for i, (places, unit) in enumerate(table.looks) if places == 2 or unit in tuple("$€£¥₹")]
+    if any(not table.looks[i][1] and not set(words_of(table.columns[i])) & _CODES.keys() for i in money) and not table.money:
+        words.append("Currency: $     (or € £ ¥ ₹: the table does not say)")
+    amount = f", amount in {table.columns[money[0]]}" if len(money) == 1 else ""
+    words.append(f"Orders: any row{amount}     (call them what they are: orders, visits, commits ...)")
+    for i, column in enumerate(table.columns):
+        texts = table.texts[i]
+        if table.kinds[i] != "text" or not texts:
+            continue
+        kinds = [k for k, n in _kinds(table, i).most_common() if len(k.split()) == 2 and k.split()[1].lower() not in ("and", "of", "the")]
+        if len(texts) <= 12 and all(len(t) <= 24 for t in texts):
+            value = Counter(r.cells[i] for r in table.rows if r.cells[i]).most_common()[-1][0]
+            if value.replace(" ", "").replace("-", "").isalpha():
+                words.append(f'{value.lower().capitalize()} orders: {column} is "{value}"{amount}     (or without a word: "orders with {column} {value}")')
+        elif sum(map(len, texts.values())) / len(texts) > 2 and 1 < len(kinds) <= 20 and len(_kinds(table, i)) <= 25:
+            for kind in kinds:
+                rows = [r for r in table.rows if words_of(r.cells[i])[:2] == words_of(kind)]
+                sums = [k for k, what in enumerate(table.kinds) if what == "number" and rows and all(r.values[k] is not None for r in rows) and any(r.values[k] is None for r in table.rows)]
+                name = kind.lower() if singular(kind.lower()) != kind.lower() else kind.lower() + "s"
+                words.append(f'{name.capitalize()}: {column} begins with "{kind}"' + (f", amount in {table.columns[sums[0]]}" if len(sums) == 1 else amount))
     return words
 
 
@@ -139,7 +165,8 @@ def _first_words(table: Table) -> list[str]:
 def summary(r: Result) -> str:
     n, told = r.counts, r.rows - sum(len(g.rows) for g in r.left_out)
     rows = f"All {r.rows:,} rows are accounted for, by {r.by}." if not r.left_out else f"{told:,} of {r.rows:,} rows are accounted for{f', by {r.by}' if r.by else ''}."
-    return f"{n['PROVEN']} proven, {n['WRONG']} wrong, {n['PERSON']} for a person. {rows}"
+    titles = sum(s.status == "HEADING" for s in r.sentences)
+    return f"{n['PROVEN']} proven, {n['WRONG']} wrong, {n['PERSON']} for a person{f', {titles} title' + 's' * (titles > 1) + ' that nobody has checked' if titles else ''}. {rows}"
 
 
 def in_words(r: Result, *, everything: bool = False) -> str:
@@ -151,6 +178,9 @@ def in_words(r: Result, *, everything: bool = False) -> str:
             lines += ["", title]
             for s in found:
                 lines += [f"  {' '.join(s.text.split())}", f"      {s.why if status != 'PROVEN' else '; '.join(f'{c.what}: {c.found}' for c in s.checks)}"]
+    titles = [s.text for s in r.sentences if s.status == "HEADING"]
+    if titles:
+        lines += ["", "TITLES that nobody has checked", *(f"  {t}" for t in titles)]
     if r.left_out:
         lines += ["", "LEFT OUT: no proven sentence counts, adds up or describes these rows"]
         lines += [f"  {g.label}: {len(g.rows)} row{'s' if len(g.rows) != 1 else ''} ({', '.join(map(str, g.rows[:8]))}{', ...' if len(g.rows) > 8 else ''})" for g in r.left_out[:20]]
@@ -158,6 +188,9 @@ def in_words(r: Result, *, everything: bool = False) -> str:
         lines += ["", f"The report never speaks of: {', '.join(r.silent)}."]
     if r.notes:
         lines += ["", "ABOUT THE TABLE", *(f"  {n}" for n in r.notes)]
+    if r.words or r.settings:
+        lines += ["", "WHAT THE WORDS MEAN. Everything above rests on this", *(f"  {x}" for x in r.settings)]
+        lines += [f"  {d.line}" + (f"  [{d.rows:,} row{'s' if d.rows != 1 else ''}{f', {d.total}' if d.total else ''}{'; not counted: ' + '; '.join(d.near) if d.near else ''}]" if d.rows >= 0 else "") for d in r.words]
     if not r.counts["WRONG"] and not r.left_out:
         lines += ["", "Nothing is wrong and no row is left out. " + ("If the sentences for a person are judgements and not facts, the report is finished." if r.counts["PERSON"] else "The report is finished.")]
     return "\n".join(lines) + "\n"

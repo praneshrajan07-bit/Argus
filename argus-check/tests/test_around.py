@@ -26,12 +26,17 @@ def call(name: str, **arguments: Any) -> dict[str, Any]:
 
 def test_the_command_says_what_the_judge_says(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     assert main(["check", str(REPORT), str(TABLE)]) == 3
-    assert capsys.readouterr().out.startswith("18 proven, 0 wrong, 3 for a person. All 47 rows are accounted for, by Description.")
+    assert capsys.readouterr().out.startswith("18 proven, 0 wrong, 3 for a person, 1 title that nobody has checked. All 47 rows are accounted for, by Description.")
     wrong = tmp_path / "wrong.md"
     wrong.write_text(REPORT.read_text(encoding="utf-8").replace("20 cash deposits", "21 cash deposits"), encoding="utf-8")
     assert main(["check", str(wrong), str(TABLE)]) == 1
     assert "Number of cash deposits: 20, not 21." in capsys.readouterr().out
     assert main(["check", str(wrong), str(tmp_path / "missing.csv")]) == 2
+    wide = tmp_path / "wide.csv"
+    wide.write_bytes("Date,Amount\r\n2025-01-02,1\r\n2025-01-03,2\r\n".encode("utf-16"))
+    short = tmp_path / "short.md"
+    short.write_text("There were 2 rows.", encoding="utf-8")
+    assert main(["check", str(short), str(wide)]) == 0
 
 
 def test_the_guide_holds_every_form() -> None:

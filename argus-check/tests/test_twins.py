@@ -74,6 +74,33 @@ def bent(sentence: str, dice: random.Random) -> str:
     return " ".join(words)
 
 
+def damaged(table: str, dice: random.Random) -> str:
+    """The table with a few faults: signs lost or added, cells emptied, lines cut, doubled or joined."""
+    for _ in range(dice.randint(1, 3)):
+        i = dice.randrange(len(table))
+        way = dice.randrange(6)
+        if way == 0:
+            table = table[:i] + table[i + 1 :]
+        elif way == 1:
+            table = table[:i] + dice.choice(('"', ",", ";", "\n", "\r\n", "\t", " ", "0", ".", "-", "€", "\u200b", "\x1f", "Total", "N/A")) + table[i:]
+        elif way == 2:
+            lines = table.split("\n")
+            lines.insert(dice.randrange(len(lines)), dice.choice(lines))
+            table = "\n".join(lines)
+        elif way == 3:
+            lines = table.split("\n")
+            k = dice.randrange(1, max(2, len(lines) - 1))
+            cells = lines[k].split(",")
+            cells[dice.randrange(len(cells))] = dice.choice(("", "N/A", "Total", "1.234,50", "1.234", "12,5", "03/04/05", "2025-13-01"))
+            lines[k] = ",".join(cells)
+            table = "\n".join(lines)
+        elif way == 4:
+            table = table.replace(",", dice.choice((";", "\t", "|")))
+        else:
+            table = table[: max(40, len(table) - dice.randrange(60))]
+    return table
+
+
 def cases(seed: int, wanted: int) -> list[dict[str, str]]:
     dice, made, count = random.Random(seed), list[dict[str, str]](), 0
     while count < wanted:
@@ -88,7 +115,8 @@ def cases(seed: int, wanted: int) -> list[dict[str, str]]:
         dice.shuffle(said)
         report = "# A title\n\n" + "\n\n".join(" ".join(said[i : i + 4]) for i in range(0, len(said), 4)) + "\n"
         made.append({"report": report, "table": table, "words": words})
-        count += len(said)
+        made += [{"report": " ".join(said[:6]), "table": damaged(table, dice), "words": dice.choice((words, words + '\nEmpty: "N/A"', words + "\nNumbers: decimal comma"))} for _ in range(4)]
+        count += len(said) + 24
     return made
 
 
@@ -98,31 +126,42 @@ def differences(seed: int, wanted: int) -> tuple[int, Counter[str], list[str]]:
     odd: list[str] = []
     for case, there in zip(given, in_javascript(given), strict=True):
         here = in_python(case)
+        if "refused" in here:
+            seen["REFUSED"] += 1
         for a, b in zip(here.get("sentences", []), there.get("sentences", []), strict=False):
             seen[a["status"]] += 1
             if a != b:
                 odd.append(f"{a['text']}\n    Python:     {a['status']} {a['why']} {a['checks']}\n    JavaScript: {b['status']} {b['why']} {b['checks']}")
         if {k: v for k, v in here.items() if k != "sentences"} != {k: v for k, v in there.items() if k != "sentences"} or len(here.get("sentences", [])) != len(there.get("sentences", [])):
             odd.append("different besides the sentences: " + "; ".join(f"{k}: {here.get(k)!r} / {there.get(k)!r}"[:300] for k in {*here, *there} - {"sentences"} if here.get(k) != there.get(k)) + f" ({len(here.get('sentences', []))} and {len(there.get('sentences', []))} sentences)")
-    return sum(seen.values()), seen, odd
+    return sum(n for status, n in seen.items() if status != "REFUSED"), seen, odd
 
 
 @pytest.mark.skipif(NODE is None, reason="Node is not installed")
 def test_both_judges_agree() -> None:
     total, seen, odd = differences(1, 6_000)
     assert not odd, f"{len(odd)} differences\n" + "\n".join(odd[:3])
-    assert total > 5_000 and min(seen["PROVEN"], seen["WRONG"], seen["PERSON"]) > 500
+    assert total > 4_000 and min(seen["PROVEN"], seen["WRONG"], seen["PERSON"]) > 500
+
+
+def fixed() -> list[dict[str, str]]:
+    """The examples, everything attackers tried, and what the words may not say."""
+    from tests.attacks import ATTACKS
+    from tests.test_judge import FALSE_OR_UNPROVABLE, REFUSED
+    folder = HERE.parent / "examples" if (HERE.parent / "examples").is_dir() else Path(judge.__file__).resolve().parent.parent / "examples"
+    table, report = (folder / "marlow.csv").read_text(encoding="utf-8"), (folder / "marlow.md").read_text(encoding="utf-8")
+    words = report.split("## Words")[1]
+    return [{"report": report, "table": table, "words": ""}, {"report": (folder / "runs.md").read_text(encoding="utf-8"), "table": (folder / "runs.csv").read_text(encoding="utf-8"), "words": ""},
+            {"report": "There were 47 movements. There were 46 movements after February 3, 2025.", "table": table, "words": words + "\n- Movements: Description is not empty"},
+            *({"report": x, "table": table, "words": words} for x in FALSE_OR_UNPROVABLE), *({"report": r, "table": t, "words": w} for _, r, t, w, _ in ATTACKS),
+            *({"report": "There were 20 cash deposits.", "table": table, "words": line} for line in REFUSED)]
 
 
 @pytest.mark.skipif(NODE is None, reason="Node is not installed")
-def test_both_judges_agree_on_the_example_and_on_what_they_refuse() -> None:
-    folder = HERE.parent / "examples"
-    table, report = (folder / "marlow.csv").read_text(encoding="utf-8"), (folder / "marlow.md").read_text(encoding="utf-8")
-    from tests.test_judge import FALSE_OR_UNPROVABLE, REFUSED
-    given = [{"report": report, "table": table, "words": ""}, {"report": "\n\n".join(FALSE_OR_UNPROVABLE), "table": table, "words": report.split("## Words")[1]},
-             *({"report": "There were 20 cash deposits.", "table": table, "words": line} for line in REFUSED)]
+def test_both_judges_agree_on_the_examples_and_on_every_attack() -> None:
+    given = fixed()
     for case, there in zip(given, in_javascript(given), strict=True):
-        assert in_python(case) == there
+        assert in_python(case) == there, case["report"][:200]
 
 
 def main() -> int:

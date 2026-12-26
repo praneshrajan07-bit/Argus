@@ -23,7 +23,9 @@ const plural = (n, one, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n =
 const state = { report: "", table: "", words: "", name: "", world: null, known: new Map(), result: null, chosen: -1, settled: new Set(), trouble: "" };
 
 function open(item) {
-  Object.assign(state, { report: item.report, table: item.table, words: item.words ?? "", name: item.name, world: null, known: new Map(), chosen: -1, settled: new Set() });
+  let report = item.report;
+  try { report = readReport(report); } catch { /* judgeAll says why */ }
+  Object.assign(state, { report, table: item.table, words: item.words ?? "", name: item.name, world: null, known: new Map(), chosen: -1, settled: new Set() });
   judgeAll();
   drawAll();
 }
@@ -32,7 +34,8 @@ function open(item) {
 function judgeAll() {
   state.trouble = "";
   try {
-    const { pieces, words } = splitReport(state.report), lines = [...state.words.split("\n").filter((x) => x.trim()), ...words], same = lines.join("\n");
+    readReport(state.report);
+    const { pieces, words } = splitReport(state.report), lines = [...linesOf(state.words), ...words], same = lines.join("\n");
     if (!state.world || state.world.same !== same) { state.world = makeWorld(state.table, lines); state.world.same = same; state.known.clear(); }
     const table = state.world.table;
     const sentences = pieces.map(([start, end, title]) => {
@@ -42,7 +45,7 @@ function judgeAll() {
       return title && found.status === "PERSON" && !/[0-9]/.test(text) && !tokensOf(text).some((t) => SPELLED.has(t.low)) ? { ...found, status: "HEADING" } : found;
     });
     const missing = whatIsMissing(table, sentences.flatMap((s) => s.told));
-    state.result = { sentences, table, missing, words: state.world.words.names.filter((w) => w.line).map((w) => defined(state.world, w)), settings: lines.filter((l) => /^\s*(covers|currency|dates|empty)\s*:/i.test(l)) };
+    state.result = { sentences, table, missing, words: state.world.words.names.filter((w) => w.line).map((w) => defined(state.world, w)), settings: settingsIn(lines) };
   } catch (problem) {
     if (!(problem instanceof CannotRead)) throw problem;
     state.trouble = problem.message;
@@ -170,7 +173,6 @@ function drawTable(only = null) {
   if (missing.left.length) parts.push(make("h3", { class: "wrong" }, "What the report leaves out"), make("dl", {}, missing.left.slice(0, 12).flatMap((g) => [make("dt", {}, g.label), make("dd", {}, make("button", { class: "plain", type: "button", onclick: () => { choose(-1); lightRows(g.rows, true); } }, plural(g.rows.length, "row")))])));
   if (missing.silent.length) parts.push(make("p", { class: "quiet" }, `The report never speaks of: ${missing.silent.join(", ")}.`));
   if (table.rows.length > shown.length) parts.push(make("p", { class: "quiet" }, `${plural(shown.length, "row")} of ${table.rows.length.toLocaleString("en-US")} are shown. Click a sentence to see its own.`));
-  for (const note of table.notes.slice(0, 5)) parts.push(make("p", { class: "quiet" }, note));
   $("missing").replaceChildren(...parts);
 }
 
@@ -185,12 +187,14 @@ function speaksOf(row) {
 function drawRest() {
   const r = state.result;
   if (!r) { $("yours").replaceChildren(); $("words").replaceChildren(); return; }
-  const open = r.sentences.map((s, i) => [i, s]).filter(([, s]) => s.status === "PERSON");
+  const open = r.sentences.map((s, i) => [i, s]).filter(([, s]) => s.status === "PERSON"), titles = r.sentences.filter((s) => s.status === "HEADING");
   $("yours").replaceChildren(...(open.length ? [make("h3", { id: "yours-title", class: "person" }, `For you to judge: ${open.length}`), make("p", { class: "quiet" }, "No row shows these. Tick what you stand by."),
-    make("ul", {}, open.map(([i, s]) => { const text = state.report.slice(s.start, s.end); return make("li", {}, make("input", { type: "checkbox", id: `own${i}`, checked: state.settled.has(text), onchange: (e) => (e.target.checked ? state.settled.add(text) : state.settled.delete(text)) }), make("span", {}, make("label", { for: `own${i}` }, text))); }))] : []));
+    make("ul", {}, open.map(([i, s]) => { const text = state.report.slice(s.start, s.end); return make("li", {}, make("input", { type: "checkbox", id: `own${i}`, checked: state.settled.has(text), onchange: (e) => (e.target.checked ? state.settled.add(text) : state.settled.delete(text)) }), make("span", {}, make("label", { for: `own${i}` }, text))); }))] : []),
+    ...(titles.length ? [make("p", { class: "quiet" }, `Nobody has checked ${titles.length === 1 ? "the title" : "the titles"}: ${titles.map((s) => `“${state.report.slice(s.start, s.end)}”`).join(", ")}.`)] : []));
   $("words").replaceChildren(make("h3", { id: "words-title" }, "What the words mean"), make("p", { class: "quiet" }, "The report defines them. Check that each means what its name says: everything above rests on it."),
     make("dl", {}, r.settings.flatMap((l) => { const [name, ...rest] = l.replace(/^\s*[-*•]\s*/, "").split(":"); return [make("dt", {}, name.trim()), make("dd", {}, rest.join(":").trim())]; }),
-      r.words.flatMap((w) => [make("dt", {}, w.name), make("dd", {}, make("b", {}, `${plural(w.rows, "row")}${w.total ? `, ${w.total}` : ""}`), `: ${w.line.slice(w.line.indexOf(":") + 1).trim()}`, w.examples.length ? make("span", { class: "quiet" }, ` (${w.examples.join("; ")})`) : null)])));
+      r.words.flatMap((w) => [make("dt", {}, w.name), make("dd", {}, make("b", {}, `${plural(w.rows, "row")}${w.total ? `, ${w.total}` : ""}`), `: ${w.line.slice(w.line.indexOf(":") + 1).trim()}`, w.examples.length ? make("span", { class: "quiet" }, ` (${w.examples.join("; ")})`) : null, w.near.length ? make("span", { class: "wrong" }, ` Not counted: ${w.near.join("; ")}.`) : null)])),
+    ...r.table.notes.map((note) => make("p", { class: "quiet" }, note)));
 }
 
 // ── Around it ──────────────────────────────────────────────────────────────────────────────────────────────────────

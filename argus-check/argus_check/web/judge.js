@@ -27,13 +27,23 @@ const sum = (list) => list.reduce((a, b) => a.plus(b), ZERO);
 const most = (list) => list.reduce((a, b) => (b.cmp(a) > 0 ? b : a));
 const least = (list) => list.reduce((a, b) => (b.cmp(a) < 0 ? b : a));
 
+const SAME = { "\u00a0": " ", "\u202f": " ", "\u2009": " ", "“": '"', "”": '"', "’": "'", "‘": "'", "−": "-", "‑": "-", "\t": " " };
+const same = (text) => text.replace(/[\u00a0\u202f\u2009“”’‘−‑\t]/g, (c) => SAME[c]);
+
 // ── Numbers ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const NUMBER = /^([-+(]?)\s*([$€£¥₹]?)\s*([-+]?)([0-9]+(?:,[0-9]{2,3})*)(\.[0-9]+)?\s*([€£%]?)(\)?)$/;
 const GROUPED = /^(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,2}(?:,[0-9]{2})*,[0-9]{3}|[0-9]+)$/;
 
-export function readNumber(text) {
-  const m = NUMBER.exec(text.trim());
+const WITH_COMMA = /^[^0-9]*(?:[0-9]{1,3}(?:[. ][0-9]{3})+|[0-9]+)(?:,[0-9]+)?[^0-9]*$/;
+
+export function readNumber(text, comma = false) {
+  text = same(text).trim();
+  if (comma) {
+    if (!WITH_COMMA.test(text)) return null;
+    text = text.replace(/(?<=[0-9])[. ](?=[0-9])/g, "").replaceAll(",", ".");
+  }
+  const m = NUMBER.exec(text);
   if (!m || !GROUPED.test(m[4]) || (m[1] === "(") !== (m[7] === ")") || (m[2] && m[6])) return null;
   const places = (m[5] ?? ".").length - 1;
   const value = new Q(BigInt(m[4].replaceAll(",", "") + (m[5] ?? ".").slice(1)), 10n ** BigInt(places));
@@ -66,7 +76,7 @@ const DAY_THEN_MONTH = new RegExp("^([0-9]{1,2})[- ]([A-Za-z]+)\\.?[- ]([0-9]{4}
 const MONTH_THEN_DAY = new RegExp("^([A-Za-z]+)\\.? ([0-9]{1,2}),? ([0-9]{4})" + CLOCK);
 
 function dayOf(year, month, day) {
-  year = year > 99 ? year : year < 70 ? 2000 + year : 1900 + year;
+  year = year > 99 ? year : year < 30 ? 2000 + year : 1900 + year; // as spreadsheets read 29 and 30
   const at = new Date(0);
   at.setUTCFullYear(year, month - 1, day);
   return at.getUTCFullYear() === year && at.getUTCMonth() === month - 1 && at.getUTCDate() === day ? Math.round(at.getTime() / 86_400_000) : null;
@@ -88,8 +98,10 @@ export function readDate(text, dayFirst = false) {
 
 // ── Words and signs ────────────────────────────────────────────────────────────────────────────────────────────────
 
-const SAME = { "\u00a0": " ", "\u202f": " ", "\u2009": " ", "“": '"', "”": '"', "’": "'", "‘": "'", "−": "-", "‑": "-", "\t": " " };
-const same = (text) => text.replace(/[\u00a0\u202f\u2009“”’‘−‑\t]/g, (c) => SAME[c]);
+const HIDDEN = /[\u00ad\u200b-\u200d\u2060\ufe00-\ufe0f\ufeff]/g; // take no room and change nothing that a reader sees
+const UNSEEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2061-\u206f\u{e0000}-\u{e01ef}]/gu; // orders to a machine or a screen
+export const clean = (text) => text.replace(/\r\n?/g, "\n").replace(HIDDEN, "");
+
 const W = "\\p{L}\\p{N}_", LETTER = "\\p{L}\\p{N}";
 const TOKEN = new RegExp(`"[^"\\n]*"|[-+]?[$€£¥₹]?[0-9]+(?:,[0-9]{2,3})*(?:\\.[0-9]+)?%?(?![${W}])|[${LETTER}](?:[${W}'&./#-]*[${W}])?\\.?|\\S`, "gu");
 const lower = (text) => text.toLowerCase().replace(/\.+$/, "") || ".";
@@ -97,62 +109,108 @@ const lower = (text) => text.toLowerCase().replace(/\.+$/, "") || ".";
 export function tokensOf(text) {
   return [...same(text).matchAll(TOKEN)].map((m) => ({ text: m[0], low: lower(m[0]), start: m.index, end: m.index + m[0].length })).filter((t) => t.text !== "*" && t.text !== "_");
 }
-const wordsOf = (text) => tokensOf(text).map((t) => t.low);
+/** The words and figures of a name or a cell, whatever signs stand between them: `INTL-WIRE/4471` is intl, wire, 4471. */
+const wordsOf = (text) => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{Nl}\p{No}]+|[0-9]+/gu) ?? [];
 const JOIN = "\u0000";
 const key = (words) => words.join(JOIN);
 const within = (run, words) => { for (let i = 0; i + run.length <= words.length; i++) if (run.every((w, k) => words[i + k] === w)) return i; return -1; };
 const plain = (text) => text.toLowerCase().split(/\s+/).filter(Boolean).join(" ");
+const unbracketed = (name) => name.replace(/\s*[(\[][^)\]]*[)\]]\s*$/, "");
 
 // ── The table ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Lines of a CSV file, as Python's csv module cuts them. */
+/** Lines of a CSV file, as Python's csv module cuts them. Null when its quotation marks do not fit. */
 function cut(text, mark) {
   const lines = [];
-  let line = [], cell = "", quoted = false, begun = false;
+  let line = [], cell = "", state = "start"; // start of a cell, open (without marks), quoted, after (the closing mark)
+  const endCell = () => { line.push(cell); cell = ""; state = "start"; };
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
-    if (quoted) {
-      if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false; } else cell += c;
-    } else if (c === '"' && cell === "" && !begun) { quoted = true; begun = true; }
-    else if (c === mark) { line.push(cell); cell = ""; begun = false; }
-    else if (c === "\n") { if (line.length || cell !== "" || begun) line.push(cell); lines.push(line); line = []; cell = ""; begun = false; }
-    else { cell += c; begun = true; }
+    if (state === "quoted") {
+      if (c !== '"') cell += c;
+      else if (text[i + 1] === '"') { cell += '"'; i++; } else state = "after";
+      if (cell.length > 131_072) return null;
+    } else if (c === mark) endCell();
+    else if (c === "\n") { if (line.length || state !== "start") endCell(); lines.push(line); line = []; }
+    else if (state === "after") return null;
+    else if (c === '"' && state === "start") state = "quoted";
+    else { cell += c; state = "open"; }
   }
-  if (line.length || cell !== "" || begun) { line.push(cell); lines.push(line); }
+  if (state === "quoted") return null;
+  if (line.length || state !== "start") { endCell(); lines.push(line); }
   return lines;
 }
 
-export function readTable(text, { dayFirst = null, empty = [] } = {}) {
-  if (text.length > MAX_TABLE) throw new CannotRead("The table is too large.");
-  text = text.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n");
-  let lines = [], width = 0;
+/** The lines of the file in cells, by the sign that cuts most lines into the same number of cells. */
+function cutBest(text) {
+  let best = { times: 0, width: 0, lines: [] }, fault = false;
   for (const mark of [",", ";", "\t", "|"]) {
-    const found = cut(text, mark).map((line, i) => [i + 1, line]).filter(([, line]) => line.some((c) => c.trim()));
-    const sizes = new Map();
-    for (const [, line] of found) sizes.set(line.length, (sizes.get(line.length) ?? 0) + 1);
-    let usual = 0, times = 0;
-    for (const [size, n] of sizes) if (n > times) [usual, times] = [size, n];
-    if (usual > width) [lines, width] = [found, usual];
+    const all = cut(text, mark);
+    if (!all) { fault = true; continue; }
+    const lines = all.map((line, i) => [i + 1, line]).filter(([, line]) => line.some((c) => c.trim())), [width, times] = usual(lines);
+    if (width > 1 && (times > best.times || (times === best.times && width > best.width))) best = { times, width, lines };
   }
-  let start = lines.findIndex(([, line]) => line.length === width);
+  if (fault && !best.lines.length) throw new CannotRead("A quotation mark in the table is never closed, or something follows it that should not.");
+  return best.lines.length ? best.lines : text.split("\n").map((line, i) => [i + 1, [line]]).filter(([, [line]]) => line.trim());
+}
+function usual(lines) {
+  const sizes = new Map();
+  for (const [, line] of lines) sizes.set(line.length, (sizes.get(line.length) ?? 0) + 1);
+  let width = 0, times = 0;
+  for (const [size, n] of sizes) if (n > times) [width, times] = [size, n];
+  return [width, times];
+}
+
+const CODES = { usd: "$", eur: "€", gbp: "£", jpy: "¥", cny: "¥", inr: "₹" };
+for (const c of "chf cad aud nzd sek nok dkk pln czk huf ron try zar brl mxn sgd hkd krw thb idr php myr aed sar ils ngn kes egp".split(" ")) CODES[c] = c.toUpperCase();
+const SUM = /^(?:(?:grand |sub[- ]?)?totals?|sums?|(?:opening|closing|beginning|ending|starting|previous|final) balance|balance (?:brought|carried) forward)\s*:?$/i;
+const isDate = (c) => readDate(c) !== null || readDate(c, true) !== null;
+
+export function readTable(text, { dayFirst = null, comma: decimalComma = null, empty = [], notRows = [], rows: areRows = [] } = {}) {
+  if (text.length > MAX_TABLE) throw new CannotRead("The table is too large.");
+  text = clean(text);
+  const lines = cutBest(text.replace(UNSEEN, " ")), [width] = usual(lines);
+  const shown = (line) => line.map((c) => c.trim()).filter(Boolean).join(" ").slice(0, 120);
+  let start = lines.findIndex(([, line]) => line.length === width && line.filter((c) => c.trim()).length * 2 > width);
   if (start < 0) start = lines.length;
   if (lines.length < start + 2) throw new CannotRead("I found no table: there must be a line with the names of the columns, and rows below it.");
   const columns = lines[start][1].map((c, i) => c.trim() || `Column ${i + 1}`);
   const twice = columns.find((c) => columns.filter((o) => plain(o) === plain(c)).length > 1);
   if (twice) throw new CannotRead(`Two columns are called "${twice}". Give each its own name.`);
-  const notes = lines.filter(([, line], i) => i < start || line.length !== width).map(([n, line]) => `Line ${n} is not a row of the table and was left out: "${line.map((c) => c.trim()).filter(Boolean).join(" ")}".`);
-  const nothing = new Set(empty.map(plain));
-  const body = lines.slice(start + 1).filter(([, line]) => line.length === width).map(([n, line]) => [n, line.map((c) => (nothing.has(plain(c)) ? "" : c.trim()))]);
-  const read = columns.map((_, i) => readColumn(body.map(([, cells]) => cells[i]), dayFirst));
+  const record = columns.find((c) => readDate(c) !== null || (readNumber(c) && !/^(?:19|20)[0-9]{2}$/.test(c)));
+  if (record !== undefined) throw new CannotRead(`The first line of the table holds "${record}", which looks like a record and not like the name of a column. Put a line with names above it.`);
+  const notes = lines.slice(0, start).map(([n, line]) => `Line ${n} stands above the table: "${shown(line)}".`), nothing = new Set(empty.map(plain)), body = [], faults = [], below = lines.slice(start + 1);
+  const dated = below.some(([, line]) => line.length === width && line.some(isDate));
+  for (const [n, line] of below) {
+    const fitsWell = line.length === width, isSum = line.some((c) => SUM.test(c.trim()));
+    if (notRows.includes(n)) {
+      if (dated ? line.some(isDate) : fitsWell && !isSum) faults.push(`Line ${n} looks like a record, so it cannot be left out: "${shown(line)}".`);
+      notes.push(`Line ${n} is said to be no record: "${shown(line)}".`);
+    } else if (!fitsWell) faults.push(`Line ${n} has ${line.length} cells and the table has ${width}: "${shown(line)}". Repair it (a number such as 90,000.00 needs quotation marks), or say in the words that it is no record: "Not rows: ${n}".`);
+    else if (isSum && !areRows.includes(n)) faults.push(`Line ${n} looks like a sum and not like a record: "${shown(line)}". Say in the words what it is: "Not rows: ${n}" or "Rows: ${n}".`);
+    else body.push([n, line.map((c) => (nothing.has(plain(c)) ? "" : c.trim()))]);
+  }
+  if (faults.length) throw new CannotRead([...faults.slice(0, 8), ...(faults.length > 8 ? [`And ${faults.length - 8} more lines.`] : [])].join("\n"));
+  if (!body.length) throw new CannotRead("The table has no rows.");
+  const semicolons = text.split("\n")[lines[start][0] - 1]?.includes(";") ?? false;
+  const read = columns.map((_, i) => readColumn(body.map(([, cells]) => cells[i]), dayFirst, decimalComma, semicolons));
+  read.forEach((column, i) => {
+    const old = column.kind === "date" ? body.map(([, cells]) => (/[0-9]{4}/.test(cells[i]) ? null : /[-/. ]([3-9][0-9])(?:[T ]|$)/.exec(cells[i]))).find(Boolean) : null;
+    if (old) notes.push(`In ${columns[i]}, a year such as ${old[1]} was read as 19${old[1]}.`);
+  });
   const rows = body.map(([number, cells], k) => ({ number, cells, values: read.map((c) => c.values[k]) }));
   const texts = columns.map((_, i) => new Map([...new Set(rows.map((r) => r.cells[i]).filter(Boolean))].map((t) => [t, wordsOf(t)])));
   const looks = read.map((c) => (c.kind === "number" ? { places: Math.max(0, ...unique(c.values.map((v) => v?.places ?? 0))), unit: c.values.find((v) => v?.unit)?.unit ?? "" } : { places: 0, unit: "" }));
-  return { columns, kinds: read.map((c) => c.kind), rows, notes, unclear: read.map((c) => c.question), texts, looks };
+  const whole = columns.map((c) => key(wordsOf(c))), short = columns.map((c) => key(wordsOf(unbracketed(c)))), names = [...whole, ...short];
+  const called = whole.map((w, i) => unique([w, ...(names.filter((x) => x === short[i]).length === 1 + (short[i] === w ? 1 : 0) ? [short[i]] : [])]).filter(Boolean).map((x) => x.split(JOIN)));
+  const coded = read.findIndex((c, i) => c.kind === "text" && texts[i].size && [...texts[i].keys()].every((t) => Object.hasOwn(CODES, t.toLowerCase())));
+  const money = new Map(coded < 0 ? [] : rows.map((r) => [r.number, r.cells[coded].toUpperCase()]));
+  return { columns, kinds: read.map((c) => c.kind), rows, notes, unclear: read.map((c) => c.question), texts, looks, called, money, currencies: unique([...money.values()]) };
 }
 const unique = (list) => [...new Set(list)];
 const columnNamed = (table, name) => table.columns.findIndex((c) => plain(c) === plain(name));
 
-function readColumn(cells, dayFirst) {
+function readColumn(cells, dayFirst, decimalComma, semicolons) {
   const given = cells.filter(Boolean);
   if (given.length && given.every((c) => readDate(c) !== null || readDate(c, true) !== null)) {
     const pairs = given.map((c) => NUMERIC.exec(c)).filter(Boolean).map((m) => [+m[1], +m[3], m[0]]);
@@ -164,8 +222,13 @@ function readColumn(cells, dayFirst) {
       return { kind: "date", question, values: cells.map((c) => (c ? readDate(c, first) : null)) };
     }
   }
-  const numbers = cells.map((c) => (c ? readNumber(c) : null));
-  if (cells.every((c, i) => !c || numbers[i]) && unique(numbers.filter((n) => n?.unit).map((n) => n.unit)).length <= 1) return { kind: "number", question: "", values: numbers };
+  const ways = [false, true].map((way) => cells.map((c) => (c ? readNumber(c, way) : null)));
+  const good = ways.map((numbers) => cells.every((c, i) => !c || numbers[i]) && unique(numbers.filter((n) => n?.unit).map((n) => n.unit)).length <= 1);
+  if (good[0] || good[1]) {
+    const differ = (a, b) => (a === null) !== (b === null) || (a !== null && (a.value.cmp(b.value) !== 0 || a.places !== b.places || a.unit !== b.unit));
+    const two = decimalComma === null && semicolons && good[0] && good[1] ? cells.find((_, i) => differ(ways[0][i], ways[1][i])) ?? "" : "";
+    return { kind: "number", question: two ? `Is the comma or the point in "${two}" the decimal one? Say it in the words: "Numbers: decimal comma" or "Numbers: decimal point".` : "", values: good[1] && (decimalComma || !good[0]) ? ways[1] : ways[0] };
+  }
   return { kind: "text", question: "", values: cells.map((c) => c || null) };
 }
 
@@ -178,25 +241,52 @@ const NAME = /^[\p{L}]+(?:['-][\p{L}]+)*(?: [\p{L}]+(?:['-][\p{L}]+)*){0,3}$/u;
 const HOW = [["does not begin with", "begins", false], ["begins with", "begins", true], ["does not end with", "ends", false], ["ends with", "ends", true], ["does not contain", "contains", false], ["contains", "contains", true], ["is not", "is", false], ["is", "is", true]];
 const THAN = { "=": (c) => c === 0, over: (c) => c > 0, under: (c) => c < 0, "at least": (c) => c >= 0, "at most": (c) => c <= 0 };
 const quotedIn = (text) => [...text.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
-const holds = (word, row) => word.tests.every((t) => t(row));
+/** Whether a row meets all conditions. Null means that the row does not say, and never counts as no. */
+function meets(tests, row) {
+  let known = true;
+  for (const test of tests) { const found = test(row); if (found === false) return false; if (found === null) known = null; }
+  return known;
+}
+const holds = (word, row) => meets(word.tests, row);
+const ODD_ONES = { people: "person", men: "man", women: "woman", children: "child", mice: "mouse", feet: "foot", teeth: "tooth", geese: "goose" };
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export function singular(name) {
   const at = name.lastIndexOf(" "), head = name.slice(0, Math.max(at, 0));
   let last = name.slice(at + 1);
+  if (Object.hasOwn(ODD_ONES, last)) return `${head} ${ODD_ONES[last]}`.trim();
   for (const [pattern, less, end] of [[/.{2}ies$/, 3, "y"], [/(?:ss|sh|ch|x|z)es$/, 2, ""], [/[^s]s$/, 1, ""]]) if (pattern.test(last)) { last = last.slice(0, -less) + end; break; }
   return `${head} ${last}`.trim();
 }
 
-function settings(lines) {
-  let dayFirst = null, empty = [];
-  for (const line of lines.map(same)) {
-    const at = line.indexOf(":"), name = plain(at < 0 ? line : line.slice(0, at)), rest = at < 0 ? "" : line.slice(at + 1);
-    const m = /\b(day|month) first\b/i.exec(rest);
-    if (name === "dates" && m) dayFirst = m[1].toLowerCase() === "day";
-    else if (name === "empty") empty = quotedIn(rest);
+/** `6`, `48 to 50` or `6, 48 to 50 and 52`: numbers of lines. */
+function linesNamed(text) {
+  const found = [];
+  for (const part of text.replace(/^\s*(?:lines?|rows?)\b/i, "").split(/,| and /)) {
+    const m = /^([0-9]{1,7})(?: (?:to|-) ([0-9]{1,7}))?$/.exec(part.trim());
+    if (!m) return null;
+    for (let n = +m[1]; n <= Math.min(+(m[2] ?? m[1]), +m[1] + 10_000); n++) found.push(n);
   }
-  return { dayFirst, empty };
+  return found;
+}
+
+function settings(lines) {
+  const made = { dayFirst: null, comma: null, empty: [], notRows: [], rows: [] };
+  for (const raw of lines) {
+    const line = same(raw), at = line.indexOf(":"), name = plain(at < 0 ? line : line.slice(0, at)), rest = at < 0 ? "" : line.slice(at + 1);
+    const m = /\b(day|month) first\b/i.exec(rest), d = /\bdecimal (comma|point)\b/i.exec(rest);
+    if (name === "dates" && m) made.dayFirst = m[1].toLowerCase() === "day";
+    else if (name === "numbers" && d) made.comma = d[1].toLowerCase() === "comma";
+    else if (name === "empty") {
+      if (!/^\s*"[^"0-9]{1,12}"(?:(?:\s*,\s*|\s+or\s+|\s+and\s+)"[^"0-9]{1,12}")*\s*$/.test(rest)) throw new CannotRead(`I cannot read "${raw.trim()}". Name what stands for an empty cell, without figures. Write for example: Empty: "N/A", "-"`);
+      made.empty = quotedIn(rest);
+    } else if (name === "not rows" || name === "rows") {
+      const numbers = linesNamed(rest);
+      if (!numbers) throw new CannotRead(`I cannot read "${raw.trim()}". Write for example: Not rows: 52`);
+      made[name === "rows" ? "rows" : "notRows"] = numbers;
+    }
+  }
+  return made;
 }
 
 export function readWords(lines, table) {
@@ -219,7 +309,9 @@ export function readWords(lines, table) {
         when = columnNamed(table, clause);
         if (when < 0 || table.kinds[when] !== "date") { when = null; throw new CannotRead(`"${clause}" is not a column of dates.`); }
       }
-    } else if (name !== "empty") {
+    } else if (name === "numbers") {
+      if (clauses.length !== 1 || !["decimal comma", "decimal point"].includes(plain(clauses[0]))) throw new CannotRead(`I cannot read "${raw.trim()}". Write: Numbers: decimal comma`);
+    } else if (!["empty", "rows", "not rows"].includes(name)) {
       let word = named(name, raw.trim());
       for (const clause of clauses) word = withClause(word, clause, table);
       if (made.some((w) => [w.name, w.one].some((n) => n === word.name || n === word.one))) throw new CannotRead(`"${word.name}" is defined twice.`);
@@ -228,7 +320,9 @@ export function readWords(lines, table) {
   } catch (fault) { if (!(fault instanceof CannotRead)) throw fault; faults.push(fault.message); }
   if (faults.length) throw new CannotRead(faults.join("\n"));
   const numbers = table.kinds.flatMap((k, i) => (k === "number" ? [i] : []));
-  const every = { name: "rows", one: "row", line: "", tests: [], amount: numbers.length === 1 ? numbers[0] : null, sign: 1, links: [], verbs: new Set(ALWAYS), about: [] };
+  const every = { name: "rows", one: "row", line: "", tests: [], amount: numbers.length === 1 ? numbers[0] : null, sign: 1, links: [], verbs: new Set(ALWAYS), about: [], seeks: [] };
+  const stated = unique(table.currencies.filter(Boolean).map((c) => CODES[c.toLowerCase()]));
+  if (currency && stated.length && (stated.length > 1 || stated[0] !== currency)) throw new CannotRead(`The words say ${currency}, and the table says ${table.currencies.filter(Boolean).sort().join(" and ")}.`);
   if (covers && when !== null) {
     const outside = table.rows.find((r) => r.values[when] !== null && (r.values[when] < covers[0] || r.values[when] > covers[1]));
     if (outside) throw new CannotRead(`The table is said to cover ${sayDay(covers[0])} to ${sayDay(covers[1])}, but row ${outside.number} is from ${sayDay(outside.values[when])}.`);
@@ -244,15 +338,16 @@ function named(name, line) {
     if (!NAME.test(text) || taken || text === "row" || text === "rows") throw new CannotRead(`"${text}" cannot be a name${taken ? `: "${taken}" has a meaning of its own.` : ". Use one to four ordinary words, such as: cash deposits."}`);
   }
   const a = many.split(" "), b = one.split(" ");
-  if (a.slice(0, -1).join(" ") !== b.slice(0, -1).join(" ") || a.at(-1)[0] !== b.at(-1)[0]) throw new CannotRead(`"${one}" does not look like one of the "${many}".`);
-  return { name: many, one, line, tests: [], amount: null, sign: 1, links: [], verbs: new Set(ALWAYS), about: [] };
+  const last = a.at(-1), single = b.at(-1), alike = last === single || ODD_ONES[last] === single || (last.slice(0, 3) === single.slice(0, 3) && Math.abs(last.length - single.length) < 4);
+  if (a.slice(0, -1).join(" ") !== b.slice(0, -1).join(" ") || !alike) throw new CannotRead(`"${one}" does not look like one of the "${many}".`);
+  return { name: many, one, line, tests: [], amount: null, sign: 1, links: [], verbs: new Set(ALWAYS), about: [], seeks: [] };
 }
 
 function columnAtStart(text, table) {
   let bare = text;
   if (text.startsWith('"')) bare = bare.replace('"', " ").replace('"', " ");
   bare = bare.split(/\s+/).filter(Boolean).join(" ");
-  const fits = table.columns.map((c, i) => [plain(c).length, i, plain(c)]).filter(([, , c]) => new RegExp(`^${escaped(c)}(?![${W}])`, "u").test(bare.toLowerCase()));
+  const fits = table.columns.flatMap((c, i) => unique([plain(c), plain(unbracketed(c))]).filter(Boolean).map((name) => [name.length, i, name])).filter(([, , c]) => new RegExp(`^${escaped(c)}(?![${W}])`, "u").test(bare.toLowerCase()));
   if (!fits.length) throw new CannotRead(`I find no column at the start of "${text}". The columns are: ${table.columns.join(", ")}.`);
   const [size, index] = fits.reduce((a, b) => (b[0] > a[0] || (b[0] === a[0] && b[1] > a[1]) ? b : a));
   return [index, bare.slice(size).trim()];
@@ -280,12 +375,13 @@ function withClause(word, clause, table) {
   const [index, rest] = columnAtStart(clause, table);
   const quoted = quotedIn(rest).map(wordsOf), shape = plain(rest.replace(/"[^"]*"/g, '""'));
   const and = (test) => ({ ...word, about: [...word.about, index], tests: [...word.tests, test] });
-  if (shape === "is empty") return and((r) => r.values[index] === null);
-  if (shape === "is not empty") return and((r) => r.values[index] !== null);
-  for (const [phrase, how, yes] of HOW) if (quoted.every((x) => x.length) && new RegExp(`^${phrase} ""(?: or "")*$`).test(shape)) return and(textTest(index, how, quoted, yes));
+  if (shape === "is empty") return and((r) => r.cells[index] === "");
+  if (shape === "is not empty") return and((r) => r.cells[index] !== "");
+  for (const [phrase, how, yes] of HOW) if (quoted.every((x) => x.length) && new RegExp(`^${phrase} ""(?: or "")*$`).test(shape)) return { ...and(textTest(index, how, quoted, yes)), seeks: [...word.seeks, ...(yes ? quoted.map((x) => [index, x]) : [])] };
   if ((m = /^is(?: (over|under|at least|at most))? (\S+)$/.exec(shape)) && table.kinds[index] === "number") {
     const number = readNumber(m[2]), than = THAN[m[1] ?? "="];
-    if (number) return and((r) => r.values[index] !== null && than(r.values[index].value.cmp(number.value)));
+    if (number && table.unclear[index]) throw new CannotRead(table.unclear[index]);
+    if (number) return and((r) => (r.values[index] === null ? null : than(r.values[index].value.cmp(number.value))));
   }
   throw new CannotRead(`I cannot read "${clause}". Write for example: Description begins with "CASH DEPOSIT".`);
 }
@@ -325,14 +421,26 @@ class World {
   }
   cellsOf(word, column) {
     const k = word.name + JOIN + column;
-    if (!this.cells.has(k)) this.cells.set(k, new Set(this.table.rows.filter((r) => r.cells[column] && holds(word, r)).map((r) => key(this.table.texts[column].get(r.cells[column])))));
+    if (!this.cells.has(k)) this.cells.set(k, new Set(this.table.rows.filter((r) => r.cells[column] && holds(word, r) === true).map((r) => key(this.table.texts[column].get(r.cells[column])))));
     return this.cells.get(k);
   }
-  rows(s) { return this.table.rows.filter((r) => holds(s.word, r) && s.tests.every((t) => t(r)) && (!this.frame || this.inPeriod(r, this.frame))); }
-  inPeriod(row, [first, last], column = null) {
-    const day = this.day(row, column);
-    return day !== null && (first === null || day >= first) && (last === null || day <= last);
+  /** The rows of a set. When a row does not say whether it belongs to it, nobody can count them. */
+  rows(s, ...more) {
+    const tests = [...s.word.tests, ...s.tests, ...more, ...(this.frame ? [this.inTime(this.frame)] : [])], found = [];
+    for (const r of this.table.rows) {
+      const known = meets(tests, r);
+      if (known === null) {
+        const gaps = this.table.columns.filter((_, i) => r.values[i] === null && this.table.kinds[i] !== "text");
+        throw new CannotShow(gaps.length ? `Row ${r.number} has no ${gaps.slice(0, 3).join(" and no ")}, so nobody can say whether it belongs to "${s.label}".` : `Row ${r.number} is in another currency, so it cannot be compared for "${s.label}".`);
+      }
+      if (known) found.push(r);
+    }
+    return found;
   }
+  inTime([first, last], column = null) {
+    return (row) => { const day = this.day(row, column); return day === null ? null : (first === null || day >= first) && (last === null || day <= last); };
+  }
+  dayOf(row) { const day = this.day(row); if (day === null) throw new CannotShow(`Row ${row.number} has no date.`); return day; }
   day(row, column = null) {
     const i = column ?? this.words.when;
     if (i === null) {
@@ -344,21 +452,26 @@ class World {
   }
   amounts(s, rows) {
     if (s.word.amount === null) throw new CannotShow(`Which column says how much? Say it in the words: "${s.word.name}: ..., amount in ...".`);
+    const codes = unique(rows.map((r) => this.table.money.get(r.number) ?? "")).sort();
+    if (codes.length > 1) throw new CannotShow(`These rows are in ${codes.slice(0, 4).map((c) => c || "no currency").join(" and ")}, so they cannot be added up or compared.`);
     return this.numbers(s.word.amount, rows, s.word.sign);
   }
   numbers(column, rows, sign = 1) {
+    if (this.table.unclear[column]) throw new CannotShow(this.table.unclear[column]);
     const gap = rows.find((r) => r.values[column] === null);
     if (gap) throw new CannotShow(`Row ${gap.number} has no ${this.table.columns[column]}.`);
     return rows.map((r) => (sign < 0 ? ZERO.minus(r.values[column].value) : r.values[column].value));
   }
   unit(column) {
-    const { places, unit } = this.table.looks[column];
-    return unit || (places === 2 || this.words.names.slice(0, -1).some((w) => w.amount === column) ? this.words.currency : "");
+    const { places, unit } = this.table.looks[column], name = this.table.columns[column];
+    const code = wordsOf(name).find((x) => Object.hasOwn(CODES, x)), sign = [...name].find((c) => "$€£¥₹".includes(c)), stated = unique(this.table.currencies.filter(Boolean).map((c) => CODES[c.toLowerCase()]));
+    const isMoney = places === 2 || this.words.names.slice(0, -1).some((w) => w.amount === column);
+    return unit || (code ? CODES[code] : "") || sign || (isMoney ? (stated.length === 1 ? stated[0] : this.words.currency) : "");
   }
   unitProblem(said, column) {
     if (said.of !== undefined && said.of !== column) return `This is not a number of ${this.table.columns[said.of]}.`;
     const sign = said.num.unit, unit = column === null ? "" : this.unit(column);
-    if (!sign || sign === unit) return "";
+    if (!sign || sign === unit || (column !== null && this.table.currencies.length > 1)) return ""; // where every row has its own currency, the condition on the row looks at it
     if (sign === "%") return "The table does not give this in percent.";
     if (unit) return `The sentence says ${sign} and the table says ${unit}.`;
     return column !== null && !this.words.currency ? `The table does not say in which currency this is. Say it in the words: "Currency: ${sign}".` : `The table does not give this in ${sign}.`;
@@ -389,6 +502,7 @@ const TIMES = { thousand: 1_000, million: 1_000_000, billion: 1_000_000_000 };
 const OPS = [["about", "about"], ["more than", "over"], ["over", "over"], ["above", "over"], ["less than", "under"], ["fewer than", "under"], ["under", "under"], ["below", "under"], ["at least", "at least"], ["at most", "at most"], ["exactly", "="]];
 const CHOICES = { middle: "average median", which: "largest smallest longest shortest first last", measure: "total average median highest lowest", way: "amount number", size: "more fewer", turn: "rose fell", rank: "most fewest", edge: "highest lowest", sum: "total average" };
 const YEAR = /^(?:19|20)[0-9]{2}$/;
+const JOINTS = new Set("& - / ' . , + @ # : ( )".split(" "));
 const UNEVEN = "Give every part of the list the same conditions, or write several sentences.";
 
 class Slots {
@@ -396,6 +510,25 @@ class Slots {
   reached(i, hint = "") { if (i > this.far || (i === this.far && hint && !this.hint)) { this.far = i; this.hint = hint; } }
   isAt(i, ...phrases) {
     for (const phrase of phrases) { const words = phrase.split(" "); if (words.every((w, k) => this.low[i + k] === w)) return i + words.length; }
+    return null;
+  }
+  /** Every stretch of words that begins here. Between the words may stand signs that names have, as in "Cobb & Sons" or "Wait (min)". */
+  *runs(i) {
+    const got = [];
+    let inside = 0;
+    for (let j = i; j < this.t.length; j++) {
+      const sign = this.t[j].text, words = wordsOf(sign);
+      inside += (sign === "(" ? 1 : 0) - (sign === ")" ? 1 : 0);
+      if (inside < 0 || (!words.length && (j === i || !JOINTS.has(sign)))) return;
+      got.push(...words);
+      if (!inside && (words.length || sign === ")")) yield [[...got], j + 1];
+    }
+  }
+  runAt(i, name) {
+    for (const [run, j] of this.runs(i)) {
+      if (run.some((x, k) => x !== name[k])) return null;
+      if (run.length === name.length) return j;
+    }
     return null;
   }
   asWritten(i, j) { return j > i ? this.text.slice(this.t[i].start, this.t[j - 1].end).replace(/\.+$/, "") : ""; }
@@ -413,10 +546,10 @@ class Slots {
     const [op, j] = this.op(i);
     for (const [num, k] of this.bare(j)) {
       yield [{ num, op }, k];
-      for (const [index, name] of this.w.table.columns.entries()) {
+      for (const [index, names] of this.w.table.called.entries()) {
         if (this.w.table.kinds[index] !== "number") continue;
-        const words = wordsOf(name);
-        for (let size = 1; size <= words.length && this.low[k + size - 1] === words[size - 1]; size++) yield [{ num, op, of: index }, k + size];
+        const ends = names.flatMap((name) => name.map((_, size) => this.runAt(k, name.slice(0, size + 1)))).filter((e) => e !== null);
+        for (const end of unique(ends).sort((a, b) => a - b)) yield [{ num, op, of: index }, end];
       }
     }
   }
@@ -495,19 +628,20 @@ class Slots {
   }
 
   *col(i) {
-    for (const [index, name] of this.w.table.columns.entries()) { const words = wordsOf(name); if (words.length && words.every((x, k) => this.low[i + k] === x)) yield [index, i + words.length]; }
+    for (const [index, names] of this.w.table.called.entries()) for (const name of names) { const j = this.runAt(i, name); if (j !== null) yield [index, j]; }
   }
   *numcol(i) {
     for (const [index, j] of this.col(i)) {
-      if (this.w.table.kinds[index] === "number") yield [index, j];
+      if (this.w.table.kinds[index] === "number" && !this.w.table.unclear[index]) yield [index, j];
+      else if (this.w.table.unclear[index]) this.reached(j, this.w.table.unclear[index]);
       else this.reached(j, `${this.w.table.columns[index]} is not a column of numbers.${whyNoNumbers(this.w.table, index)}`);
     }
   }
   *value(i, column, how, word = null) {
     const name = this.w.table.columns[column], cells = new Map([...this.w.table.texts[column].values()].map((c) => [key(c), c]));
     const quoted = this.t[i]?.text.startsWith('"') ?? false, longest = Math.max(0, ...unique([...cells.values()].map((c) => c.length)));
-    for (let j = i + 1; j <= (quoted ? i + 1 : Math.min(this.t.length, i + longest)); j++) {
-      const run = quoted ? wordsOf(this.t[i].text.replace(/^"+|"+$/g, "")) : this.low.slice(i, j);
+    for (const [run, j] of this.runs(i)) {
+      if (run.length > longest || (quoted && j > i + 1)) break;
       if (how === "is") { if (cells.has(key(run))) yield [run, j]; continue; }
       const hits = [...cells].map(([k, c]) => [k, c, within(run, c)]).filter(([, , at]) => at >= 0);
       if (!hits.length) continue;
@@ -520,9 +654,8 @@ class Slots {
   *group(i) {
     for (const [index, kind] of this.w.table.kinds.entries()) {
       if (kind !== "text") continue;
-      const name = wordsOf(this.w.table.columns[index]);
-      for (const cell of new Map([...this.w.table.texts[index].values()].map((c) => [key(c), c])).values())
-        if ([...cell, ...name].every((x, k) => this.low[i + k] === x)) yield [[index, cell], i + cell.length + name.length];
+      const cells = new Set([...this.w.table.texts[index].values()].map(key));
+      for (const [run, j] of this.runs(i)) if (cells.has(key(run))) for (const name of this.w.table.called[index]) { const end = this.runAt(j, name); if (end !== null) yield [[index, run], end]; }
     }
   }
 
@@ -561,7 +694,7 @@ class Slots {
     for (const [test, shape, about, j] of this.filter(at, s)) yield* this.filters(j, this.with(s, test, shape, about, at, j));
   }
   *filter(i, s) {
-    for (const [period, j] of this.period(i)) yield [(r) => this.w.inPeriod(r, period), "time", [], j];
+    for (const [period, j] of this.period(i)) yield [this.w.inTime(period), "time", [], j];
     for (const [link, column, how] of s.word.links) {
       const j = this.isAt(i, link);
       if (j !== null) for (const [run, k] of this.value(j, column, how, s.word)) yield [textTest(column, how === "is" ? "is" : "contains", [run]), link, [column], k];
@@ -577,24 +710,24 @@ class Slots {
   }
   *having(i, whose = false) {
     const no = whose ? null : this.isAt(i, "no");
-    if (no !== null) for (const [column, k] of this.col(no)) yield [(r) => r.values[column] === null, column, k];
-    if (!whose) for (const [said, end] of this.num(i)) {
-      if (said.of === undefined) continue;
-      const name = wordsOf(this.w.table.columns[said.of]);
-      if (name.every((x, k) => this.low[end - name.length + k] === x)) for (const [test, k] of this.numbers([[said, end]], said.of)) yield [test, said.of, k];
+    if (no !== null) for (const [column, k] of this.col(no)) yield [(r) => r.cells[column] === "", column, k];
+    if (!whose) {
+      const [op, at] = this.op(i);
+      for (const [num, k] of this.bare(at)) for (const [column, end] of this.col(k)) if (this.w.table.kinds[column] === "number") for (const [test, j] of this.numbers([[{ num, op }, end]], column)) yield [test, column, j];
     }
     for (const [column, j] of this.col(whose ? i : this.isAt(i, "a", "an") ?? i)) {
       const k = whose ? this.isAt(j, "is", "was") ?? this.t.length : this.isAt(j, "of") ?? j, kind = this.w.table.kinds[column];
       if (kind === "text") for (const [run, end] of this.value(k, column, "is")) yield [textTest(column, "is", [run]), column, end];
       else if (kind === "number") for (const [test, end] of this.numbers(this.num(k), column)) yield [test, column, end];
-      else for (const [span, end] of this.spans(k)) yield [(r) => this.w.inPeriod(r, span, column), column, end];
+      else for (const [span, end] of this.spans(k)) yield [this.w.inTime(span, column), column, end];
     }
   }
   *numbers(found, column, sign = 1) {
+    const { money, currencies, unclear } = this.w.table;
     for (const [said, end] of found) {
-      const problem = this.w.unitProblem(said, column);
+      const problem = unclear[column] || this.w.unitProblem(said, column);
       if (problem) this.reached(end, problem);
-      else yield [(r) => r.values[column] !== null && fits(said, sign < 0 ? ZERO.minus(r.values[column].value) : r.values[column].value), end];
+      else yield [(r) => (r.values[column] === null || (currencies.length > 1 && (CODES[money.get(r.number).toLowerCase()] ?? null) !== said.num.unit) ? null : fits(said, sign < 0 ? ZERO.minus(r.values[column].value) : r.values[column].value)), end];
     }
   }
 
@@ -791,7 +924,7 @@ form("the total of [the] {s:set} {pick:turn} from {x:num} {a:period} to {y:num} 
 form("the number of {s:set} {pick:turn} from {x:count} {a:period} to {y:count} {b:period} [, or {q:pct}]", (w, e) => change(w, e, (rows) => q(rows.length), null));
 function change(w, { s, pick, x, a, y, b, q: percent }, measure, column, derived = false) {
   if (w.frame || a[0] === null || a[1] === null || b[0] === null || b[1] === null || a[1] >= b[0]) throw new CannotShow("A change needs two periods, the earlier one first.");
-  const [before, after] = [a, b].map((p) => w.rows(s).filter((r) => w.inPeriod(r, p)));
+  const [before, after] = [a, b].map((p) => w.rows(s, w.inTime(p)));
   if (derived && !(before.length && after.length)) throw new CannotShow("One of the two periods has none of these rows.");
   const first = measure(before), second = measure(after), way = second.cmp(first);
   const checks = [w.compare(`${s.label} ${a[2]}`, x, first, column, derived), w.compare(`${s.label} ${b[2]}`, y, second, column, derived), check("change", pick, way > 0 ? "rose" : way < 0 ? "fell" : "stayed the same", pick === "rose" ? way > 0 : way < 0)];
@@ -806,16 +939,16 @@ form("the {g:group} had the {pick:rank} {s:set} [, {n:count}]", (w, { g, pick, s
 form("the most common {c:col} [among {s:set}] was {v:cell} [, {n:count}]", (w, { c, s, v, n }) => leader(w, [c, v], true, s ?? everyRow(w), n, null, "number"));
 form("the month with the {pick:rank} {s:set} was {m:month} [, {n:count}]", (w, { pick, s, m, n }) => {
   if (w.frame || !w.covers || m[1] < w.covers[0] || m[0] > w.covers[1]) throw new CannotShow("The table does not cover this month.");
-  const months = [], rows = w.rows(s);
+  const months = [];
   for (let [year, month] = partsOf(w.covers[0]); dayOf(year, month, 1) <= w.covers[1]; month === 12 ? (year++, month = 1) : month++) {
     const a = dayOf(year, month, 1), b = lastOfMonth(year, month);
-    months.push({ a, name: `${MONTH_NAMES[month - 1]} ${year}`, whole: w.covers[0] <= a && b <= w.covers[1], size: rows.filter((r) => w.inPeriod(r, [a, b])).length });
+    months.push({ a, name: `${MONTH_NAMES[month - 1]} ${year}`, whole: w.covers[0] <= a && b <= w.covers[1], size: w.rows(s, w.inTime([a, b])).length });
   }
   const own = months.find((x) => x.a === m[0]), others = months.filter((x) => x !== own);
   const unsure = pick === "most" ? others.filter((x) => !x.whole) : own.whole ? [] : [own];
   if (unsure.length || (n && !own.whole)) throw new CannotShow(`The table does not cover all of ${(unsure[0] ?? own).name}, so this can still change.`);
   if (!others.length) throw new CannotShow("The table covers one month only.");
-  const rival = others.reduce((x, y) => (pick === "most" ? (y.size > x ? y.size : x) : y.size < x ? y.size : x), others[0].size), mine = rows.filter((r) => w.inPeriod(r, m));
+  const rival = others.reduce((x, y) => (pick === "most" ? (y.size > x ? y.size : x) : y.size < x ? y.size : x), others[0].size), mine = w.rows(s, w.inTime(m));
   return reading(mine, [check(`${s.label} in ${m[2]}`, `the ${pick}`, `${comma(own.size)}, and the next has ${comma(rival)}`, pick === "most" ? own.size > rival : own.size < rival), n && countOf(mine, s, n)], n && s);
 });
 form("the {g:group} had the {pick:edge} {how:sum} {c:numcol} [of {s:set}] [, {n:num}]", (w, { g, pick, how, c, s, n }) => leader(w, g, pick === "highest", s ?? everyRow(w), n, c, how));
@@ -825,17 +958,17 @@ function leader(w, [column, cell], top, s, n, c, how) {
   const of = (rows) => (c === null ? q(rows.length) : how === "average" ? middle(w.numbers(c, rows), "average") : sum(w.numbers(c, rows)));
   const mine = by.get(key(cell)), own = of(mine), others = [...by].filter(([k, rows]) => k !== key(cell) && (rows.length || how !== "average")).map(([, rows]) => of(rows));
   if (!others.length) throw new CannotShow(`${w.table.columns[column]} holds nothing to compare it with.`);
-  const name = [...w.table.texts[column]].find(([, x]) => key(x) === key(cell))[0], rival = (top ? most : least)(others), ok = top ? own.cmp(rival) > 0 : own.cmp(rival) < 0;
+  const name = [...w.table.texts[column]].filter(([, x]) => key(x) === key(cell)).map(([text]) => text).sort((x, y) => (x < y ? -1 : 1))[0], rival = (top ? most : least)(others), ok = top ? own.cmp(rival) > 0 : own.cmp(rival) < 0;
   const ahead = check(`${how} for ${name}`, top ? "ahead of all others" : "behind all others", `${w.show(own, c, how === "average")}, and the next has ${w.show(rival, c, how === "average")}`, ok);
   return reading(mine, [ahead, n && w.compare(`${how} for ${name}`, n, own, c, how === "average")], n && how !== "average" && { ...s, about: [...s.about, column] });
 }
 form("every|each {s:one} was [{v:verb}] within {k:count} day|days after a|an {t:one}", (w, { s, k, t }) => {
   if (k.op !== "=" || w.frame) throw new CannotShow("Say the number of days without more or less, and without a period in front.");
   const rows = w.rows(s), days = new Set(w.rows(t).map((r) => w.day(r))), reach = Math.min(Number(k.num.value.n), 3650);
-  const late = rows.find((r) => { const d = w.day(r); if (d === null) return true; for (let n = 1; n <= reach; n++) if (days.has(d - n)) return false; return true; });
+  const late = rows.find((r) => { const d = w.dayOf(r); for (let n = 1; n <= reach; n++) if (days.has(d - n)) return false; return true; });
   return reading(rows, [check(`${t.label} 1 to ${told(k)} days before each ${s.label}`, "always", late ? `not for row ${late.number}` : "always", !late)]);
 });
-form("the [{n:count}] {s:set} was|were [{v:verb}] on {k:count} different days", (w, { n, s, k }) => { const rows = w.rows(s), days = new Set(rows.map((r) => w.day(r))); return reading(rows, [n && countOf(rows, s, n), check(`different days of ${s.label}`, told(k), String(days.size), !days.has(null) && fits(k, q(days.size)))], n && s); });
+form("the [{n:count}] {s:set} was|were [{v:verb}] on {k:count} different days", (w, { n, s, k }) => { const rows = w.rows(s), days = new Set(rows.map((r) => w.dayOf(r))); return reading(rows, [n && countOf(rows, s, n), check(`different days of ${s.label}`, told(k), String(days.size), fits(k, q(days.size)))], n && s); });
 form("the {c:numcol} was {x:num} at the end of {d:when}", (w, { c, x, d }) => {
   const dated = w.table.rows.map((r) => [r.values[c] === null ? null : w.day(r), r]).filter(([day]) => day !== null);
   const up = dated.every(([day], i) => !i || dated[i - 1][0] <= day), down = dated.every(([day], i) => !i || dated[i - 1][0] >= day);
@@ -851,7 +984,7 @@ form("the {c:numcol} was never {x:cmp}", (w, { c, x }) => {
   return reading(rows, [check(`${w.table.columns[c]} ${told(x)}`, "never", hit ? `${w.show(hit.values[c].value, c)} in row ${hit.number}` : "never", !hit)]);
 });
 form("there were {n:count} different {c:col} values [among {s:set}]", (w, { n, c, s }) => {
-  const rows = w.rows(s ?? everyRow(w)).filter((r) => r.cells[c]), values = new Set(rows.map((r) => key(wordsOf(r.cells[c])))).size;
+  const rows = w.rows(s ?? everyRow(w)).filter((r) => r.cells[c]), kind = w.table.kinds[c], values = new Set(rows.map((r) => (kind === "text" ? key(wordsOf(r.cells[c])) : kind === "number" ? `${r.values[c].value.n}/${r.values[c].value.d}` : r.values[c]))).size; // 5 and 5.00 are one
   return { ...reading(rows, [check(`different ${w.table.columns[c]} values`, told(n), String(values), fits(n, q(values)))]), rows: [] };
 });
 
@@ -875,11 +1008,8 @@ function* match(slots, parts, i, env) {
 
 // ── Judging a sentence ─────────────────────────────────────────────────────────────────────────────────────────────
 
-const UNSEEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff\u{e0000}-\u{e01ef}]/u;
-
 export function judgeSentence(world, text, start = 0) {
   const answer = (status, why, r = { checks: [], rows: [], told: [] }) => ({ text, start, end: start + text.length, status, why, checks: r.checks, rows: unique(r.rows.map((x) => x.number)).sort((a, b) => a - b), told: status === "PROVEN" ? r.told : [] });
-  if (UNSEEN.test(text)) return answer("PERSON", "It holds characters that cannot be seen.");
   let tokens = tokensOf(text);
   if (tokens.at(-1)?.text === ".") tokens = tokens.slice(0, -1);
   const slots = new Slots(world, text, tokens), readings = [];
@@ -943,17 +1073,29 @@ function* sentencesIn(text, start, end) {
   if (text.slice(begin, end).trim()) yield [begin, begin + text.slice(begin, end).trimEnd().length];
 }
 
+/** What the words say about the table itself, as they say it. */
+export const settingsIn = (lines) => lines.filter((x) => ["covers", "currency", "dates", "numbers", "empty", "rows", "not rows"].includes(plain(same(x).split(":")[0]))).map((x) => x.trim());
+
 export function makeWorld(table, lines) {
-  const { dayFirst, empty } = settings(lines), read = readTable(table, { dayFirst, empty });
+  const read = readTable(table, settings(lines));
   return new World(read, readWords(lines, read));
 }
 
+/** The text of a report as it will be judged and shown. Refuses what its reader may not see. */
+export function readReport(report) {
+  if (report.length > MAX_REPORT) throw new CannotRead("The report is too long.");
+  report = clean(report);
+  for (const m of [new RegExp(UNSEEN.source, "u").exec(report), /<(?:!--|\/?[A-Za-z])/.exec(report), /^ {0,3}\[[^\]\n]+\]:/m.exec(report)])
+    if (m) throw new CannotRead(`The report holds something that its reader may not see, near "${report.slice(Math.max(0, m.index - 20), m.index + m[0].length + 20).replace(UNSEEN, " ").split(/\s+/).filter(Boolean).join(" ")}". Take out comments, HTML and hidden characters.`);
+  return report;
+}
+/** Definitions that stand outside the report, one on each line. */
+export const linesOf = (words) => clean(words).split("\n").filter((x) => x.trim() && !WORDS_TITLE.test(x.trim())).map((x) => x.trim().replace(/^[-*•]\s+/, ""));
+
 /** Judge every sentence of a report. The answer has the same fields as `Result.to_dict()` in judge.py. */
 export function judge(report, table, words = "") {
-  if (report.length > MAX_REPORT) throw new CannotRead("The report is too long.");
-  const { pieces, words: own } = splitReport(report);
-  const lines = [...words.split(/\r?\n/).filter((x) => x.trim() && !WORDS_TITLE.test(x.trim())).map((x) => x.trim().replace(/^[-*•]\s+/, "")), ...own];
-  const world = makeWorld(table, lines);
+  report = readReport(report);
+  const { pieces, words: own } = splitReport(report), lines = [...linesOf(words), ...own], world = makeWorld(table, lines);
   const sentences = pieces.map(([a, b, title]) => {
     const found = judgeSentence(world, report.slice(a, b), a);
     return title && found.status === "PERSON" && !digit(found.text) && !tokensOf(found.text).some((t) => SPELLED.has(t.low)) ? { ...found, status: "HEADING", why: "A title. Nobody has checked it." } : found;
@@ -962,14 +1104,22 @@ export function judge(report, table, words = "") {
   const count = (status) => sentences.filter((s) => s.status === status).length;
   return {
     version: VERSION, counts: { PROVEN: count("PROVEN"), WRONG: count("WRONG"), PERSON: count("PERSON") }, rows: size, rows_accounted_for: size - left.reduce((n, g) => n + g.rows.length, 0), by, left_out: left, silent,
-    sentences: sentences.map(({ told: _, ...s }) => s), words: world.words.names.filter((x) => x.line).map((x) => defined(world, x)), notes: world.table.notes, table: world.table,
+    sentences: sentences.map(({ told: _, ...s }) => s), words: world.words.names.filter((x) => x.line).map((x) => defined(world, x)), titles: sentences.filter((s) => s.status === "HEADING").map((s) => s.text), settings: settingsIn(lines), notes: world.table.notes, table: world.table,
   };
 }
 
 function defined(w, word) {
-  const rows = w.table.rows.filter((r) => holds(word, r)), known = word.amount === null ? [] : w.numbers(word.amount, rows.filter((r) => r.values[word.amount] !== null), word.sign);
+  const rows = w.table.rows.filter((r) => holds(word, r) === true), oneSum = word.amount !== null && !w.table.unclear[word.amount] && unique(rows.map((r) => w.table.money.get(r.number))).length < 2;
+  const known = oneSum ? w.numbers(word.amount, rows.filter((r) => r.values[word.amount] !== null), word.sign) : [];
   const texts = w.table.kinds.flatMap((k, i) => (k === "text" ? [i] : [])), text = texts.length ? texts.reduce((a, b) => (w.table.texts[b].size > w.table.texts[a].size ? b : a)) : null;
-  return { name: word.name, line: word.line, rows: rows.length, total: word.amount === null ? "" : w.show(sum(known), word.amount), examples: text === null ? [] : unique(rows.map((r) => r.cells[text]).filter(Boolean)).slice(0, 3) };
+  return { name: word.name, line: word.line, rows: rows.length, total: oneSum ? w.show(sum(known), word.amount) : "", examples: text === null ? [] : unique(rows.map((r) => r.cells[text]).filter(Boolean)).slice(0, 3), near: nearMisses(w, word, rows) };
+}
+
+/** Texts that are not counted although they hold the same letters: CASHIERS CHECK for CASH. */
+function nearMisses(w, word, rows) {
+  if (w.table.rows.length > 20_000) return [];
+  const held = new Set(rows.map((r) => r.number));
+  return unique(word.seeks.flatMap(([i, run]) => w.table.rows.filter((r) => !held.has(r.number) && (w.table.texts[i].get(r.cells[i]) ?? []).join("").includes(run.join(""))).map((r) => r.cells[i]))).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).slice(0, 3);
 }
 
 function whatIsMissing(table, sets) {
@@ -981,7 +1131,7 @@ function whatIsMissing(table, sets) {
     const covered = new Set(sets.filter(([rows, about]) => about.has(i) && new Set(rows.map((r) => kinds.get(r.number))).size <= Math.min(3, all - 1)).flatMap(([rows]) => rows.map((r) => r.number)));
     if (!covered.size) { silent.push(name); continue; }
     const groups = new Map();
-    for (const r of table.rows) if (!covered.has(r.number)) groups.set(kinds.get(r.number), [...(groups.get(kinds.get(r.number)) ?? []), r.number]);
+    for (const r of table.rows) if (!covered.has(r.number)) { const kind = kinds.get(r.number); if (!groups.has(kind)) groups.set(kind, []); groups.get(kind).push(r.number); }
     if (!best || covered.size > best.size) best = { size: covered.size, by: name, left: [...groups].map(([label, rows]) => ({ label, rows })).sort(byLabel) };
   }
   if (!best) return { by: "", left: table.rows.length ? [{ label: "all rows", rows: table.rows.map((r) => r.number) }] : [], silent };
@@ -990,7 +1140,7 @@ function whatIsMissing(table, sets) {
 
 function kindsOf(table, column) {
   if (table.kinds[column] !== "text") return new Map();
-  const kinds = new Map([...table.texts[column].keys()].map((text) => [text, tokensOf(text).filter((t) => !digit(t.text)).map((t) => t.text).slice(0, 2).join(" ")]));
+  const kinds = new Map([...table.texts[column].keys()].map((text) => [text, (text.match(/[\p{L}\p{Nl}\p{No}]+/gu) ?? []).slice(0, 2).join(" ")]));
   const names = new Map([...kinds.values()].map((kind) => [plain(kind), kind]));
   if (names.size > Math.max(2, Math.min(20, Math.floor(table.rows.length / 2)))) return new Map();
   return new Map(table.rows.map((r) => [r.number, r.cells[column] ? names.get(plain(kinds.get(r.cells[column]))) : "(empty)"]));

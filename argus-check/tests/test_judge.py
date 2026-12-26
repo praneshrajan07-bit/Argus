@@ -7,6 +7,7 @@ import pytest
 from argus_check import judge
 
 from tests import oracle
+from tests.attacks import ATTACKS
 
 HERE = Path(__file__).resolve().parent.parent
 TABLE = (HERE / "examples" / "marlow.csv").read_text(encoding="utf-8")
@@ -114,7 +115,6 @@ The total of cash deposits rose from $66,750 in March 2025 to $44,550 in Februar
 There were ~~5~~ 20 cash deposits.
 <!-- There were 20 cash deposits. -->
 There were 20 cash deposits [see note 4].
-There were 20 cash depos\u200bits.
 There were 20 cash deposits\u202e.
 There were 20\x1fcash deposits.
 """.strip("\n").splitlines()
@@ -122,7 +122,20 @@ There were 20\x1fcash deposits.
 
 @pytest.mark.parametrize("sentence", FALSE_OR_UNPROVABLE)
 def test_never_proven(sentence: str) -> None:
-    assert all(s.status in ("WRONG", "PERSON") for s in judge.check(sentence, TABLE, WORDS).sentences)
+    try:
+        assert all(s.status in ("WRONG", "PERSON") for s in judge.check(sentence, TABLE, WORDS).sentences)
+    except judge.CannotRead:
+        assert "<" in sentence or not sentence.isprintable()
+
+
+@pytest.mark.parametrize("attack", ATTACKS, ids=lambda a: a[0])
+def test_what_attackers_found(attack: tuple[str, str, str, str, str]) -> None:
+    _, report, table, words, wanted = attack
+    try:
+        found = " ".join(s.status for s in judge.check(report, table, words).sentences)
+    except judge.CannotRead:
+        found = "REFUSED"
+    assert found == wanted
 
 
 REFUSED = [
@@ -219,13 +232,17 @@ def test_no_text_is_passed_over() -> None:
     """Every character that is not a space belongs to a sentence, a title mark, a bullet or the words."""
     text = "# Title\n\nThere were 20 cash deposits. And more! | a | b |\n- one\n1. two\n> three\n```code```\n"
     pieces, words = judge.split_report(text)
+    titles = [s.text for s in judge.check(text, TABLE, WORDS).sentences if s.status == "HEADING"]
+    assert titles == ["Title"]
     covered = "".join(text[a:b] for a, b, _ in pieces)
     assert words == [] and all(part in covered for part in ("Title", "And more!", "| a | b |", "one", "two", "> three", "```code```"))
 
 
 def test_lines_that_are_no_rows_are_named() -> None:
     table = "Bank of Nowhere\nAccount,123\nDate,Description,Amount\n2025-01-02,A,5\n2025-01-03,B,6\nClosing balance,11\n"
-    notes = judge.check("There were 2 rows.", table).notes
+    with pytest.raises(judge.CannotRead, match="Not rows: 6"):
+        judge.check("There were 2 rows.", table)
+    notes = judge.check("There were 2 rows.", table, "Not rows: line 6").notes
     assert len(notes) == 3 and "Closing balance 11" in notes[2]
 
 

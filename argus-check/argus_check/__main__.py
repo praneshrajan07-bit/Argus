@@ -14,6 +14,8 @@ OK, WRONG, CANNOT, PERSON = 0, 1, 2, 3
 
 def read(name: str) -> str:
     raw = sys.stdin.buffer.read() if name == "-" else Path(name).read_bytes()
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):  # what spreadsheets call Unicode text
+        return raw.decode("utf-16", errors="replace")
     try:
         return raw.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -62,7 +64,10 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(found.to_dict(), ensure_ascii=False, indent=1) if args.json else in_words(found, everything=args.all), end="\n" if args.json else "")
             return WRONG if found.counts["WRONG"] else PERSON if found.counts["PERSON"] else OK
     except (CannotRead, OSError) as problem:
-        print(f"{problem}", file=sys.stderr)
+        print(problem, file=sys.stderr)
+        return CANNOT
+    except Exception as fault:  # a fault of the program must never look like the answer "wrong", which is 1
+        print(f"The program failed, and has judged nothing: {type(fault).__name__}: {fault}", file=sys.stderr)
         return CANNOT
     return OK
 
