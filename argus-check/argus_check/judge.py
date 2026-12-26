@@ -84,7 +84,8 @@ def say(value: Fraction, places: int = 0, unit: str = "") -> str:
 
 # ── Dates ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-MONTHS = {name: n for n, name in enumerate("january february march april may june july august september october november december".split(), 1)}
+MONTH_NAMES = "January February March April May June July August September October November December".split()
+MONTHS = {name.lower(): n for n, name in enumerate(MONTH_NAMES, 1)}
 _SHORT = {**{name[:3]: n for name, n in MONTHS.items()}, "sept": 9, **MONTHS}
 _CLOCK = r"(?:[T ]\s*[0-9]{1,2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?\s*(?:[AaPp][Mm])?\s*(?:Z|[+-][0-9]{2}:?[0-9]{2})?)?"
 _ISO = re.compile(r"([0-9]{4})[-/]([0-9]{1,2})[-/]([0-9]{1,2})" + _CLOCK)
@@ -115,7 +116,7 @@ def read_date(text: str, day_first: bool = False) -> date | None:
 
 
 def say_day(day: date) -> str:
-    return f"{day:%B} {day.day}, {day.year}"
+    return f"{MONTH_NAMES[day.month - 1]} {day.day}, {day.year}"
 
 
 # ── Words and signs ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -576,6 +577,7 @@ _OPS = (("about", "about"), ("more than", "over"), ("over", "over"), ("above", "
         ("at most", "at most"), ("exactly", "="))
 _CHOICES = {"middle": "average median", "which": "largest smallest first last", "measure": "total average median highest lowest", "way": "amount number", "size": "more fewer", "turn": "rose fell",
             "rank": "most fewest", "edge": "highest lowest", "sum": "total average"}
+_UNEVEN = "Give every part of the list the same conditions, or write several sentences."
 
 
 class Slots:
@@ -670,8 +672,9 @@ class Slots:
                 if a is None or b is None or a <= b:
                     yield (a, b, self.as_written(i, j)), j
             else:
-                known = f"{say_day(covers[0])} to {say_day(covers[1])}"
-                self.reached(j, f'"{self.as_written(i, j)}" reaches beyond the table. ' + (f"It covers {known}." if self.w.words.covers else f'Its rows are from {known}. If it covers more, say so in the words: "Covers: ... to ...".'))
+                known, inside = f"{say_day(covers[0])} to {say_day(covers[1])}", (max(a or covers[0], covers[0]), min(b or covers[1], covers[1]))
+                self.reached(j, f'"{self.as_written(i, j)}" reaches beyond the table. ' + (f"It covers {known}." if self.w.words.covers else f'Its rows are from {known}. If it covers more, say so in the words: "Covers: ... to ...".')
+                             + (f' Or write "between {say_day(inside[0])} and {say_day(inside[1])}".' if inside[0] < inside[1] else ""))
 
     def _period(self, i: int) -> Iterator[tuple[tuple[date | None, date | None], int]]:
         one = timedelta(days=1)
@@ -763,12 +766,22 @@ class Slots:
         if i < len(self.t) and self.low[i] in env["s"].word.verbs:
             yield self.low[i], i + 1
 
+    def so(self, i: int, env: Any) -> Found:
+        """What can follow "were" at once: conditions, or another word, as in `were repairs`."""
+        yield from self.more(i, env)
+        at = self.is_at(i, "a", "an") or i
+        for word in self.w.words.names[:-1]:
+            for name in {word.name, word.one}:
+                if (j := self.is_at(at, name)) is not None:
+                    yield from self._filters(j, self._with(env["s"], word.holds, "is", i, j))
+
     def did(self, i: int, env: Any, all_of_them: bool = False) -> Found:
-        """`were made at Westgate`, `was over $9,000`, `had Status Returned`."""
+        """`were made at Westgate`, `was over $9,000`, `were repairs`, `had Status Returned`."""
         if (j := self.is_at(i, "was", "were")) is not None:
             for k in {j, self.is_at(j, "all") or j if all_of_them else j}:
-                for m in (k, *(end for _, end in self.verb(k, env))):
-                    yield from self.more(m, env)
+                yield from self.so(k, env)
+                for _, end in self.verb(k, env):
+                    yield from self.more(end, env)
         if (j := self.is_at(i, "had")) is not None:
             for test, k in self._having(j):
                 yield self._with(env["s"], test, "had", i, k), k
@@ -835,7 +848,28 @@ class Slots:
             else:
                 yield test(said), end
 
+    def there(self, i: int, env: Any) -> Found:
+        """Conditions on the rows that hold a highest or lowest number: `on March 9, 2026`."""
+        base = env.get("s") or Set(self.w.words.every, "row")
+        yield from ((s, j) for s, j in self._filters(self.is_at(i, ",") or i, base) if j > i + 1)
+
+    def cell(self, i: int, env: Any) -> Found:
+        yield from self._value(i, env["c"], "is")
+
+    def month(self, i: int, env: Any = None) -> Found:
+        yield from (((a, b, self.as_written(i, j)), j) for (a, b), j in (self._span(i) if i < len(self.t) and self.low[i] in MONTHS else ()))
+
     # lists
+
+    def tally(self, i: int, env: Any = None) -> Found:
+        """`110 repairs, 83 new features and 23 tests`, each with its total or none."""
+        yield from self._listed(i, self._counted)
+
+    def _counted(self, i: int) -> Iterator[tuple[tuple[Said, Said | None, Set], int]]:
+        for n, j in self.count(i):
+            for s, k in self.set(j):
+                yield (n, None, s), k
+                yield from (((n, x, s), end) for x, end in (self.num(k + 1) if self.is_at(k, "totaling") else ()))
 
     def items(self, i: int, env: Any) -> Found:
         """`$20,300 on February 14 and $15,000 on February 28`: an amount with its conditions, again and again."""
@@ -852,7 +886,7 @@ class Slots:
                 if not s.shape:
                     same = {"s": s}
                     for first, m in self._part_after(n, k, same, must_be=True):
-                        yield from (([first, *rest], end) for rest, end in self._rest(m, partial(self._part, env=same)) if _alike([first, *rest]))
+                        yield from self._even(first, m, partial(self._part, env=same))
 
     def _part(self, i: int, env: Any) -> Iterator[tuple[tuple[Said, Said | None, Set], int]]:
         for n, j in self.count(i):
@@ -863,12 +897,22 @@ class Slots:
         for total, j in totals:
             be = self.is_at(j, "were", "was")
             if be is not None or not must_be:
-                for k in (be or j, *(end for _, end in self.verb(be or j, env))):
+                yield from (((n, total, s), end) for s, end in self.so(be or j, env))
+                for _, k in self.verb(be or j, env):
                     yield from (((n, total, s), end) for s, end in self.more(k, env))
 
     def _listed(self, i: int, item: Callable[[int], Iterator[tuple[Any, int]]]) -> Found:
         for first, j in item(i):
-            yield from (([first, *rest], k) for rest, k in self._rest(j, item) if _alike([first, *rest]))
+            yield from self._even(first, j, item)
+
+    def _even(self, first: Any, i: int, item: Callable[[int], Iterator[tuple[Any, int]]]) -> Found:
+        """The rest of a list. `$20,300 on February 14 and $15,000`: nobody can tell whether the second is from that day
+        too, so all parts need the same conditions."""
+        for rest, end in self._rest(i, item):
+            if len({(part[-1].shape, part[1] is None) for part in (first, *rest)}) == 1:
+                yield [first, *rest], end
+            else:
+                self.reached(end, _UNEVEN)
 
     def _rest(self, i: int, item: Callable[[int], Iterator[tuple[Any, int]]]) -> Iterator[tuple[list[Any], int]]:
         """`, x, y and z`: a list ends with "and"."""
@@ -882,11 +926,6 @@ def _goes_on(rest: tuple[str, ...]) -> str:
     """The word that follows a name inside a longer text, unless a number or a reference such as "REF 88123" does."""
     figure = [re.search(r"[0-9]", x) is not None for x in rest[:2]]
     return "" if not rest or figure[0] or (figure[1:] == [True] and len(rest[0]) <= 4) else rest[0]
-
-
-def _alike(items: Sequence[tuple[Any, ...]]) -> bool:
-    """`$20,300 on February 14 and $15,000`: nobody can tell whether the second is from that day too, so all parts need the same conditions."""
-    return len({(item[-1].shape, item[1] is None) for item in items}) == 1
 
 
 # ── Matching a sentence with a form ──────────────────────────────────────────────────────────────────────────────
@@ -945,6 +984,12 @@ def _match(slots: Slots, parts: Sequence[Any], i: int, env: dict[str, Any]) -> I
 def _(w: World, n: Said, s: Set, x: Said | None = None) -> Reading:
     rows = w.rows(s)
     return _reading(rows, _count(rows, s, n), _total(w, rows, s, x) if x else None, told=n.op == "=")
+
+
+@form("there was|were {l:tally}", "There were 20 cash deposits totaling $152,450, five outgoing wires totaling $91,000 and three checks totaling $4,440.",
+      "Each number is exact.")
+def _(w: World, l: list[tuple[Said, Said | None, Set]]) -> Reading:
+    return _parts(w, l)
 
 
 @form("there was|were no {s:set}", "There were no cash deposits after April 9, 2025.",
@@ -1148,6 +1193,17 @@ def _(w: World, pick: str, c: int, x: Said, s: Set | None = None) -> Reading:
     return _reading(rows, w.compare(f"{pick} {w.table.columns[c]} of {s.label}", x, value, c, derived=pick in ("average", "median")), told=pick == "total")
 
 
+@form("the {pick:edge} {c:numcol} [of {s:set}] was {x:num} {m:there}", "The highest Balance was $99,749.76 on April 10, 2025.",
+      "No row has a higher one, and every row that has it is from there.")
+def _(w: World, pick: str, c: int, x: Said, m: Set, s: Set | None = None) -> Reading:
+    s = s or Set(w.words.every, "all rows")
+    rows = [r for r in w.rows(s) if r.values[c] is not None]
+    edge = (max if pick == "highest" else min)(w.numbers(c, rows), default=Fraction(0))
+    holders = [r for r in rows if r.values[c].value == edge]
+    inside = [r for r in holders if r in w.rows(m)]
+    return _reading(holders, w.compare(f"{pick} {w.table.columns[c]} of {s.label}", x, edge, c), Check(m.label, f"the {pick}", f"{len(inside)} of {len(holders)} that have it", len(inside) == len(holders)))
+
+
 @form("by {pick:way} , [the] {s:set} made up {p:pct} of [all] [the] {t:set}", "By amount, cash deposits made up 86.8 percent of money in.",
       "The first are all among the second, and are that share of them by amount or by number.")
 def _(w: World, pick: str, s: Set, p: Said, t: Set) -> Reading:
@@ -1198,6 +1254,36 @@ def _change(w: World, s: Set, pick: str, x: Said, a: Period, y: Said, b: Period,
       "More, or fewer, than for every other value of that column. A tie does not count.")
 def _(w: World, g: tuple[int, tuple[str, ...]], pick: str, s: Set, n: Said | None = None) -> Reading:
     return _leader(w, g, pick == "most", s, n, None, "number")
+
+
+@form("the most common {c:col} [among {s:set}] was {v:cell} [, {n:count}]", "The most common Region was North, 98.",
+      "More rows have this value than any other. A tie does not count.")
+def _(w: World, c: int, v: tuple[str, ...], s: Set | None = None, n: Said | None = None) -> Reading:
+    return _leader(w, (c, v), True, s or Set(w.words.every, "all rows"), n, None, "number")
+
+
+@form("the month with the {pick:rank} {s:set} was {m:month} [, {n:count}]", "The month with the most cash deposits was March 2025, 9.",
+      "More, or fewer, than in every other month. Days that the table does not cover may not be able to change it.")
+def _(w: World, pick: str, s: Set, m: Period, n: Said | None = None) -> Reading:
+    if w.frame is not None or w.covers is None or m[0] is None or m[1] is None or not w.covers[0] <= m[1] or not m[0] <= w.covers[1]:
+        raise CannotShow("The table does not cover this month.")
+    months, day = [], w.covers[0].replace(day=1)
+    while day <= w.covers[1]:
+        months.append((day, day.replace(day=monthrange(day.year, day.month)[1])))
+        day = months[-1][1] + timedelta(days=1)
+    whole = {a: w.covers[0] <= a and b <= w.covers[1] for a, b in months}
+    rows, size = w.rows(s), dict[date, int]()
+    for a, b in months:
+        size[a] = sum(w.in_period(r, (a, b, "")) for r in rows)
+    others = [a for a, _ in months if a != m[0]]
+    unsure = [a for a in others if not whole[a]] if pick == "most" else [m[0]] if not whole[m[0]] else []
+    if unsure or (n is not None and not whole[m[0]]):
+        raise CannotShow(f"The table does not cover all of {MONTH_NAMES[(unsure or [m[0]])[0].month - 1]} {(unsure or [m[0]])[0].year}, so this can still change.")
+    if not others:
+        raise CannotShow("The table covers one month only.")
+    rival = (max if pick == "most" else min)(size[a] for a in others)
+    mine = [r for r in rows if w.in_period(r, m)]
+    return _reading(mine, Check(f"{s.label} in {m[2]}", f"the {pick}", f"{size[m[0]]:,}, and the next has {rival:,}", size[m[0]] > rival if pick == "most" else size[m[0]] < rival), _count(mine, s, n) if n is not None else None, told=n is not None)
 
 
 @form("the {g:group} had the {pick:edge} {how:sum} {c:numcol} [of {s:set}] [, {n:num}]", "The North region had the highest total Revenue, $41,291.27.",
@@ -1326,7 +1412,8 @@ def judge_sentence(world: World, text: str, start: int = 0) -> Sentence:
         return answer("PERSON", problem)
     if not readings:
         after = slots.as_written(slots.far, min(slots.far + 5, len(tokens)))
-        return answer("PERSON", slots.hint or (f'I can follow it up to "{after}".' if after else "It stops too early."))
+        two = " Make two sentences of it." if slots.is_at(slots.far, ",", "and", "but", "while", ";") is not None else ""
+        return answer("PERSON", slots.hint or (f'This is not in the language from "{after}" on.{two}' if after else "It stops too early."))
     proven = [bool(r.checks) and all(c.ok for c in r.checks) for r in readings]
     if len(set(proven)) > 1:
         return answer("PERSON", "It can be read in two ways, and only one of them is true.")

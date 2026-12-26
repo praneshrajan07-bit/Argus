@@ -38,7 +38,9 @@ def status(sentence: str, table: str = TABLE, words: str = WORDS) -> str:
 @pytest.mark.parametrize("form", judge.FORMS, ids=lambda f: f.example[:40])
 def test_every_form_has_an_example_that_is_proven(form: judge.Form) -> None:
     about_orders = any(w in form.example for w in ("region", "Region", "orders"))
-    if about_orders:
+    if "month with" in form.example:
+        assert status(form.example, words=WORDS.replace("April 14", "April 30")) == "PROVEN"
+    elif about_orders:
         table = "Region,Status,Revenue\n" + "North,Shipped,$421.35\n" * 97 + "North,Returned,$420.32\n" + "East,Shipped,$400.00\n" * 97 + "West,Shipped,$1.00\n" * 5
         assert status(form.example, table, 'Orders: any row, amount in Revenue') == "PROVEN", form.example
     else:
@@ -114,7 +116,8 @@ There were ~~5~~ 20 cash deposits.
 There were 20 cash deposits [see note 4].
 There were 20 cash depos\u200bits.
 There were 20 cash deposits\u202e.
-""".strip().splitlines()
+There were 20\x1fcash deposits.
+""".strip("\n").splitlines()
 
 
 @pytest.mark.parametrize("sentence", FALSE_OR_UNPROVABLE)
@@ -122,12 +125,15 @@ def test_never_proven(sentence: str) -> None:
     assert all(s.status in ("WRONG", "PERSON") for s in judge.check(sentence, TABLE, WORDS).sentences)
 
 
-@pytest.mark.parametrize("line", [
+REFUSED = [
     'Stolen deposits over $5: any row', 'No cash deposits: any row', 'Twenty deposits: any row', 'Deposits in March: any row', 'Rows: Description begins with "CASH"',
     'Cash deposits: Description begins with "CASH DEPOSIT", verb "stolen"', 'Cash deposits: Description begins with "CASH DEPOSIT", "not at" in Description',
     'Cash deposits (one: wire): Description begins with "CASH DEPOSIT"', 'Cash deposits: they are illegal', 'Cash deposits', 'Cash deposits: Nowhere is "X"', 'Cash deposits: Description begins with ""',
     'Cash deposits: any row, amount in Description', "Covers: March 1, 2025 to March 31, 2025", "Currency: dollars", "Dates: Description",
-])
+]
+
+
+@pytest.mark.parametrize("line", REFUSED)
 def test_a_definition_cannot_smuggle_in_a_claim(line: str) -> None:
     with pytest.raises(judge.CannotRead):
         judge.check("There were 20 cash deposits.", TABLE, line)
@@ -140,9 +146,33 @@ def test_a_name_with_two_owners_is_not_read() -> None:
     assert status("One cash deposit was made at Station Road.", table, words) == "PROVEN"
 
 
+def test_two_readings_that_disagree_go_to_a_person() -> None:
+    table = "Date,Receiver,Note,Amount\n2025-01-02,Orvanta,for Mirel,5\n2025-01-03,Mirel,,6\n2025-01-04,Mirel,,7\n"
+    words = 'Payments: any row, amount in Amount, "to" in Receiver, "to" in Note, verb "sent"'
+    assert status("Two payments were sent to Mirel.", table, words) == "PERSON"
+    assert status("One payment was sent to Orvanta.", table, words) == "PROVEN"
+
+
+def test_time_behind_every_can_mean_two_things() -> None:
+    """All of them in March, or all those of March? The second is true here, so the sentence may not be called wrong."""
+    assert status("Every outgoing wire was sent to Ordell Textiles SRL in March 2025.") == "PERSON"
+    assert status("In March 2025, every outgoing wire was sent to Ordell Textiles SRL.") == "PROVEN"
+
+
 def test_a_name_followed_by_a_reference_is_read() -> None:
     table = "Date,Description,Amount\n2025-01-02,WIRE OUT ORVANTA LTD REF 88123,5\n2025-01-03,WIRE OUT ORVANTA LTD,6\n"
     assert status("Two wires were sent to Orvanta Ltd.", table, 'Wires: Description begins with "WIRE OUT", amount in Amount, "to" in Description, verb "sent"') == "PROVEN"
+
+
+def test_whole_words() -> None:
+    table = "Date,Description,Amount\n2025-01-02,CASH DEPOSIT,5\n2025-01-03,CASHIERS CHECK,6\n"
+    assert status("There was 1 cash movement totaling 5.", table, 'Cash movements: Description contains "CASH", amount in Amount') == "PROVEN"
+
+
+def test_negative_numbers_are_turned_around() -> None:
+    table = "Date,Description,Amount\n2025-01-02,WIRE OUT,-5.00\n2025-01-03,WIRE BACK,2.00\n"
+    assert status("There were 2 wires totaling 3.", table, 'Wires: Description begins with "WIRE", amount in minus Amount') == "PROVEN"
+    assert status("There were 2 wires totaling 7.", table, 'Wires: Description begins with "WIRE", amount in minus Amount') == "WRONG"
 
 
 def test_a_currency_the_table_does_not_name_has_to_be_stated() -> None:

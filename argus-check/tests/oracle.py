@@ -219,6 +219,21 @@ class Teller:
             p = off(tenths, tenths + 1, tenths - 10, 1000 - tenths)
             yield f"{p // 10}.{p % 10} percent of the {plural(kind)} were {verb} {single}.", p == tenths
 
+        kinds = dice.sample(self.kinds, min(len(self.kinds), dice.randint(2, 4)))
+        if len(kinds) > 1:
+            with_total, told, right = dice.random() < 0.5, [], True
+            for each in kinds:
+                mine = [x for x in self.all if x.kind == each]
+                c, z = off(len(mine), len(mine) + 1), off(sum(x.cents for x in mine), sum(x.cents for x in mine) + 100)
+                right = right and c == len(mine) and (not with_total or z == sum(x.cents for x in mine))
+                told.append(f"{many(c, dice)} {plural(each) if c != 1 else each}{f' totaling {money(z)}' if with_total else ''}")
+            yield f"There were {', '.join(told[:-1])} and {told[-1]}.", right
+        inward = dice.random() < 0.5
+        side = [x for x in base if x.comes_in == inward]
+        g = off(len(side), len(base) - len(side))
+        yield f"{many(g, dice).capitalize()} of the {len(base)} {plural(kind)} were money {'in' if inward else 'out'}.", (g == len(side)) if base else None
+        yield f"Every {kind} was money {'in' if inward else 'out'}.", (len(side) == len(base)) if base else None
+
         yield from self._extremes(s)
         yield from self._whole(s)
         yield from self._parts()
@@ -265,6 +280,8 @@ class Teller:
         top = off(max(balances), max(balances) + 1, balances[-1])
         yield f"The highest Balance was {money(top)}.", top == max(balances)
         yield f"The Balance was never over {money(top)}.", max(balances) <= top
+        where = dice.choice([x.day for x in self.all if x.balance == max(balances)] + [dice.choice(self.all).day])
+        yield f"The highest Balance was {money(top)}{dice.choice((',', ''))} on {on(where)}.", top == max(balances) and all(x.day == where for x in self.all if x.balance == top)
         out = sum(x.cents for x in self.all if not x.comes_in)
         told = off(out, out + 100)
         yield f"The total Withdrawals was {money(told)}.", told == out if out else None
@@ -331,6 +348,7 @@ class Teller:
             s = self.some(0.3)
             before = [x.cents for x in s.lines if (x.day.year, x.day.month) == (y1, m1)]
             after = [x.cents for x in s.lines if (x.day.year, x.day.month) == (y2, m2)]
+            yield from busiest(self, s, (y1, m1))
             turn = dice.choice(("rose", "fell"))
             p, q = off(sum(before), sum(after)), off(sum(after), sum(after) + 100)
             right = p == sum(before) and q == sum(after)
@@ -395,6 +413,11 @@ def orders(dice: random.Random, lines: list[Order]) -> Iterator[tuple[str, bool 
     yield f"The total Revenue of orders {text} was {money(t)}.", (t == cents) if fit else None
     status, q = dice.choice(VALUES["Status"]), dice.randint(1, 9)
     had, over = [x for x in lines if x.status == status], [x for x in lines if x.quantity > q]
+    top = max(lines, key=lambda x: x.cents)
+    place = dice.choice((top, dice.choice(lines)))
+    yield f"The highest Revenue was {money(top.cents)} with Product {place.product}.", all(x.product == place.product for x in lines if x.cents == top.cents)
+    b = off(sum(x.status == "Returned" for x in lines), 0)
+    yield f"{many(b, dice).capitalize()} of the {len(lines)} orders were returned orders.", b == sum(x.status == "Returned" for x in lines)
     k, m = off(len(had), len(had) + 1), off(len(over), len(over) + 1)
     yield f"{many(k, dice).capitalize()} orders had Status {status}.", (k == len(had)) if had else (None if k == 0 else False)
     yield f"{many(m, dice).capitalize()} of the {len(lines)} orders had a Quantity over {q}.", m == len(over)
@@ -420,6 +443,7 @@ def orders(dice: random.Random, lines: list[Order]) -> Iterator[tuple[str, bool 
         ahead = all(counts[value] < c for c in others) if least else all(counts[value] > c for c in others)
         nothing = counts[value] == 0
         yield f"The {value} {column.lower()} had the {'fewest' if least else 'most'} {which}.", (None if nothing else ahead)
+        yield f"The most common {column} among {which} was {value}, {many(said, dice)}.", (None if nothing else all(counts[value] > c for c in others) and said == counts[value])
         yield f"The {value} {column.lower()} had the {'fewest' if least else 'most'} {which}, {many(said, dice)}.", (None if nothing else ahead and said == counts[value])
         ahead = all(sums[value] < c for v, c in sums.items() if v != value) if least else all(sums[value] > c for v, c in sums.items() if v != value)
         told = off(sums[value], sums[value] + 5_00)
@@ -429,6 +453,27 @@ def orders(dice: random.Random, lines: list[Order]) -> Iterator[tuple[str, bool 
             yield f"The {value} {column.lower()} had the highest average Quantity.", all(means[value] > c for v, c in means.items() if v != value)
     d = off(len({getattr(x, column.lower()) for x in some}), len(present), len(present) + 1)
     yield f"There were {many(d, dice)} different {column} values among {which}.", (d == len({getattr(x, column.lower()) for x in some})) if some else None
+
+
+def busiest(teller: Teller, s: Named, chosen: tuple[int, int]) -> Iterator[tuple[str, bool | None]]:
+    """Which month had the most: known only when no day outside the covered time could change it."""
+    dice, (first, last) = teller.dice, teller.covers
+    size: dict[tuple[int, int], int] = {}
+    day = first
+    while day <= last:
+        size.setdefault((day.year, day.month), 0)
+        day += timedelta(days=1)
+    whole = {(y, m): first <= date(y, m, 1) and date(y, m, monthrange(y, m)[1]) <= last for y, m in size}
+    for x in s.lines:
+        size[x.day.year, x.day.month] += 1
+    others, name = [n for month, n in size.items() if month != chosen], f"{MONTH[chosen[1] - 1]} {chosen[0]}"
+    n = teller.off(size[chosen], size[chosen] + 1)
+    for most in (True, False):
+        sure = all(whole[month] for month in size if month != chosen) if most else whole[chosen]
+        true = bool(size[chosen]) and all(size[chosen] > o if most else size[chosen] < o for o in others)
+        unknown = not sure or not others or size[chosen] == 0
+        yield f"The month with the {'most' if most else 'fewest'} {s.many} was {name}.", None if unknown or any(p in s.many for p in teller.beyond) else true
+        yield f"The month with the {'most' if most else 'fewest'} {s.many} was {name}, {many(n, dice)}.", None if unknown or not whole[chosen] or any(p in s.many for p in teller.beyond) else true and n == size[chosen]
 
 
 def run(seed: int, wanted: int) -> tuple[Counter[tuple[str, str]], list[str], Counter[str]]:
