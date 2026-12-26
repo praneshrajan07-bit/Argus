@@ -231,7 +231,7 @@ class Table:
     @cached_property
     def texts(self) -> tuple[dict[str, tuple[str, ...]], ...]:
         """Per column, the different texts in it and the words of each."""
-        return tuple({text: words_of(text) for text in {r.cells[i] for r in self.rows if r.cells[i]}} for i in range(len(self.columns)))
+        return tuple({text: words_of(text) for text in dict.fromkeys(r.cells[i] for r in self.rows if r.cells[i])} for i in range(len(self.columns)))
 
     @cached_property
     def looks(self) -> tuple[tuple[int, str], ...]:
@@ -687,7 +687,7 @@ class Said:
 
     num: Num
     op: str = "="
-    of: int | None = None  # the column whose name stands behind it, as in "512.6 minutes"
+    of: frozenset[int] | None = None  # the columns that can have this unit, when one stands behind it: "512.6 minutes", "90,637.1 kWh"
 
     def fits(self, actual: Fraction, *, derived: bool = False) -> bool:
         """"About" allows one percent. `derived` is for averages and shares, which people write rounded. But 99.6 percent is
@@ -879,7 +879,7 @@ class World:
             raise CannotShow(self.table.unclear[column])
         gap = next((r for r in rows if r.values[column] is None), None)
         if gap is not None:
-            raise CannotShow(f"Row {gap.number} has no {self.table.columns[column]}.")
+            raise CannotShow(f'Row {gap.number} has no {self.table.columns[column]}. Define a word for the rows where it "is not empty".')
         self.spoke.add(column)
         return [sign * r.values[column].value for r in rows]
 
@@ -898,8 +898,8 @@ class World:
         return unit or named or ((codes.pop() if len(codes) == 1 else self.words.currency) if column in self.words.money else "")
 
     def unit_problem(self, said: Said, column: int | None) -> str:
-        if said.of is not None and said.of != column:
-            return f"This is not a number of {self.table.columns[said.of]}."
+        if said.of is not None and column not in said.of:
+            return f"This is not a number of {self.table.columns[min(said.of)]}."
         sign, unit = said.num.unit, self.unit(column) if column is not None else ""
         if not sign or sign == unit or (column is not None and len(set(self.table.money.values())) > 1):
             return ""  # where every row has its own currency, the condition on the row looks at it
@@ -1034,14 +1034,16 @@ class Slots:
             yield (Num(number.value * times, 0, number.unit), i + 2) if times else (number, i + 1)
 
     def num(self, i: int, env: Any = None) -> Found:
-        """A number. The name of its column may follow as a unit, or the first words of it: `512.6 minutes`, `9,280 lines`."""
+        """A number. The name of its column may follow as a unit, or its first or last words: `512.6 minutes`, `9,280 lines`, `90,637.1 kWh`."""
         op, j = self._op(i)
         for n, k in self._bare(j):
             yield Said(n, op), k
+            units: dict[int, set[int]] = {}
             for index, names in enumerate(self.w.table.called):
-                if self.w.table.kinds[index] == "number":
-                    ends = {self.run_at(k, name[:size]) for name in names for size in range(1, len(name) + 1)}
-                    yield from ((Said(n, op, index), end) for end in sorted(e for e in ends if e is not None))
+                for run in {part for name in names for size in range(1, len(name) + 1) for part in (name[:size], name[-size:])} if self.w.table.kinds[index] == "number" else ():
+                    if (end := self.run_at(k, run)) is not None:
+                        units.setdefault(end, set()).add(index)
+            yield from ((Said(n, op, frozenset(units[end])), end) for end in sorted(units))
 
     def cmp(self, i: int, env: Any = None) -> Found:
         """`over $10,000`: a comparison, never a bare number."""
@@ -1364,6 +1366,9 @@ class Slots:
             be = self.is_at(j, "were", "was")
             if be is not None or not must_be:
                 yield from (((n, total, s), end) for s, end in self.so(be or j, env))
+            elif (had := self.is_at(j, "had")) is not None:
+                yield from (((n, total, self._with(env["s"], test, f"had {column}", frozenset({column}), j, end)), end) for test, column, end in self._having(had))
+            if be is not None or not must_be:
                 for verb, k in self.verb(be or j, env):
                     yield from (((n, total, s), end) for s, end in self.more(k, {**env, "v": verb}))
 
@@ -1561,6 +1566,13 @@ def _(w: World, p: Said, n: Said, s: Set, m: Set) -> Reading:
     rows, fitting = w.rows(s), w.rows(m)
     share = Fraction(100 * len(fitting), len(rows) or 1)
     return replace(_reading(rows, _count(rows, s, n), Check(f"share of {m.label}", str(p), say(rounded(share, 2), 0, "%"), p.fits(share, derived=True))), rows=tuple(fitting))
+
+
+@form("of the {n:count} {s:set} , {k:count} {m:did}", "Of the 20 cash deposits, four were over $9,000.",
+      "Exactly so many of them are so.")
+def _(w: World, n: Said, s: Set, k: Said, m: Set) -> Reading:
+    rows, fitting = w.rows(s), w.rows(m)
+    return Reading((*_reading(rows, _count(rows, s, n)).checks, _count(fitting, m, k)), tuple(fitting), _told(fitting, m) if _exact(k) else ())
 
 
 @form("{p:named_parts}", "Nine cash deposits were made at Station Plaza, seven at Larkspur Ave and four at Mill Pond.",
@@ -1973,6 +1985,8 @@ def judge_sentence(world: World, text: str, start: int = 0) -> Sentence:
 # ── Judging a report ─────────────────────────────────────────────────────────────────────────────────────────────
 
 _ABBREVIATIONS = frozenset("mr mrs ms dr st no vs inc ltd co corp jr sr etc approx e.g i.e u.s".split())
+_FIRMS = frozenset("inc ltd co corp jr sr etc".split())  # behind these a sentence can also be over
+_OPENERS = frozenset("the there a an every each no none of by in on between from before after all one two three four five six seven eight nine ten eleven twelve this that these it we".split())
 _ANSWERS = re.compile("[\u221a\u2611\u2612\u2705\u2713-\u2718\u274c\u274e\U0001f5f4-\U0001f5f9]")  # marks that would look like an answer of this program
 _WORDS_TITLE = re.compile(r"#{0,6}\s*\**(?:the )?(?:words|definitions|what the words mean)\**:?", re.IGNORECASE)
 
@@ -1986,7 +2000,7 @@ class Defined:
     rows: int
     total: str
     examples: tuple[str, ...]
-    near: tuple[str, ...] = ()  # texts that are not counted, although they hold the same letters or the name: CASHIERS CHECK for CASH
+    near: tuple[str, ...] = ()  # texts that are not counted, although they hold the same letters or the name: CASHIERS CHECK for CASH, or "Physiotherapy (3 more)"
     own: tuple[str, ...] = ()  # words of the name that neither these rows nor the names of the columns have
     undone: tuple[str, ...] = ()  # texts of some of its rows that speak of something undone: CASH DEPOSIT REVERSAL
     also: tuple[str, ...] = ()  # other columns of money in which these rows have amounts: "Goods cost: $4,667.00"
@@ -2083,7 +2097,9 @@ def _sentences(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
         stop = start + m.end()
         before, after = re.search(r"[\w.]+$", text[begin : start + m.start()]), re.match(r"\s+(\S)", text[stop:end])
         word = before[0].lower() if before else ""
-        if m[0][0] == "." and after is not None and (word in _ABBREVIATIONS or re.fullmatch(r"[a-z]", word) or after[1].islower()):
+        opener = re.match(r"\s+([A-Z][a-z]*)\b", text[stop:end])
+        over = word in _FIRMS and opener is not None and opener[1].lower() in _OPENERS
+        if m[0][0] == "." and after is not None and not over and (word in _ABBREVIATIONS or re.fullmatch(r"[a-z]", word) or after[1].islower()):
             continue
         yield begin, stop
         begin = stop + (len(after[0]) - 1 if after else 0)
@@ -2123,8 +2139,9 @@ def _defined(w: World, word: Word) -> Defined:
     text = max((i for i, k in enumerate(w.table.kinds) if k == "text"), key=lambda i: len(w.table.texts[i]), default=None)
     examples = tuple(dict.fromkeys(r.cells[text] for r in rows if r.cells[text]))[:3] if text is not None else ()
     others = [r for r in w.table.rows if r.number not in w.held[word.name]] if len(w.table.rows) <= 20_000 else []
-    near = {r.cells[i] for i, run in word.seeks for r in others if "".join(run) in "".join(w.table.texts[i].get(r.cells[i], ()))}
-    near |= {r.cells[i] for i, called in _called(word, w.table, (i for i, k in enumerate(w.table.kinds) if k == "text")).items() for r in others if r.cells[i] in called}
+    missed = {(i, r.cells[i]) for i, run in word.seeks for r in others if not run[0][0].isdigit() and "".join(run) in "".join(w.table.texts[i].get(r.cells[i], ()))}
+    missed |= {(i, r.cells[i]) for i, called in _called(word, w.table, (i for i, k in enumerate(w.table.kinds) if k == "text")).items() for r in others if r.cells[i] in called}
+    near = {text + (f" ({sum(r.cells[i] == text for r in others)} more)" if any(r.cells[i] == text for r in rows) else "") for i, text in missed}
     texts = [i for i, k in enumerate(w.table.kinds) if k == "text"]
     undone = {text: sum(r.cells[i] == text for r in rows) for i in texts for text in {r.cells[i] for r in rows if r.cells[i]} if set(w.table.texts[i][text]) & (_UNDONE - set(words_of(word.name)))}
     also = [i for i in sorted(w.words.money) if i != word.amount and not w.table.nouns[i] & (_STATES | _RATES) and rows and all(r.values[i] is not None for r in rows)] if word.amount in w.words.money and one_sum else []
@@ -2132,12 +2149,13 @@ def _defined(w: World, word: Word) -> Defined:
                    tuple(sorted(undone))[:3] if sum(undone.values()) < len(rows) else (), tuple(f"{w.table.columns[i]}: {w.show(sum((r.values[i].value for r in rows), Fraction(0)), i)}" for i in also[:3]))
 
 
-def _own_words(w: World, name: str) -> tuple[str, ...]:
-    """What the writer added: words of a name that neither its rows nor the names of the columns have."""
+def _own_words(w: World, name: str, itself: bool = True) -> tuple[str, ...]:
+    """What the writer added: words of a name that neither its rows nor the names of the columns have. `itself`: also the
+    word that the report has for all rows."""
     texts = {(i, r.cells[i]) for r in w.table.rows if r.number in w.held[name] for i, k in enumerate(w.table.kinds) if k == "text" and r.cells[i]}
     used = _stems(x for i, text in texts for x in w.table.texts[i][text]).union(*w.table.nouns, _LINKS, {"out"})
     rows_are = {x.name for x in w.words.names if not x.tests}  # "test runs", where the report calls all rows runs
-    return tuple(x for x in words_of(name) if singular(x) not in used and not (x in rows_are and x != name and name.endswith(x)))
+    return tuple(x for x in words_of(name) if singular(x) not in used and not (x in rows_are and (x != name or not itself) and name.endswith(x)))
 
 
 def _stems(words: Iterable[str]) -> set[str]:
@@ -2212,15 +2230,17 @@ def _large_kinds(w: World, column: int, kind_of: dict[int, str], told: Sequence[
         counted = set[int]().union(*(held for _, t, held in sets if t.much and held <= own))
         paid = any(r.values[i] is not None and r.values[i].value for i in sizes if i in w.words.money for r in rows)
         yield Kind(table.columns[column], label, len(rows), tuple(f"{say(rounded(100 * part / whole, 0))}% of {name}" for part, whole, name in share if whole and part),
-                   best[1].name if best else "", best is not None and stems <= _stems(words_of(f"{best[1].name} {best[1].said}")), _own_words(w, best[1].name) if best else (), best is not None and own <= best[2],
+                   best[1].name if best else "", best is not None and stems <= _stems(words_of(f"{best[1].name} {best[1].said}")), _own_words(w, best[1].name, itself=False) if best else (), best is not None and own <= best[2],
                    tuple(sorted({kind_of[n] for n in best[2]} - {label})) if best else (), not paid or own <= counted, best[0] if best else 0)
 
 
 def _kinds_of(table: Table, column: int) -> dict[int, str]:
-    """The kind of every row by this column: its first two words without figures, such as CASH DEPOSIT. Nothing when there are too many kinds."""
+    """The kind of every row by this column: a short text such as "Left before seen", or else its first two words without
+    figures, such as CASH DEPOSIT. Nothing when there are too many kinds."""
     if table.kinds[column] != "text":
         return {}
-    kinds = {text: " ".join(re.findall(r"[^\W\d_]+", text)[:2]) or text for text in table.texts[column]}
+    short = len(table.texts[column]) <= 12 and all(len(words) <= 4 for words in table.texts[column].values())
+    kinds = {text: text if short else " ".join(re.findall(r"[^\W\d_]+", text)[:2]) or text for text in table.texts[column]}
     names = {_plain(kind): kind for kind in kinds.values()}
     if len(names) > max(2, min(20, len(table.rows) // 2)):
         return {}

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -28,7 +29,7 @@ def call(name: str, **arguments: Any) -> dict[str, Any]:
 
 def test_the_command_says_what_the_judge_says(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     assert main(["check", str(REPORT), str(TABLE)]) == 3
-    assert capsys.readouterr().out.startswith("18 proven, 0 wrong, 3 for a person, 1 title that nobody has checked. All 47 rows are accounted for.")
+    assert capsys.readouterr().out.startswith("18 proven, 0 wrong, 3 for a person, 1 title. All 47 rows are accounted for.")
     wrong = tmp_path / "wrong.md"
     wrong.write_text(REPORT.read_text(encoding="utf-8").replace("20 cash deposits", "21 cash deposits"), encoding="utf-8")
     assert main(["check", str(wrong), str(TABLE)]) == 1
@@ -39,6 +40,16 @@ def test_the_command_says_what_the_judge_says(capsys: pytest.CaptureFixture[str]
     short = tmp_path / "short.md"
     short.write_text("There were 2 rows.", encoding="utf-8")
     assert main(["check", str(short), str(wide)]) == 0
+
+
+def test_every_run_gives_the_same_answer(tmp_path: Path) -> None:
+    """Python orders sets of texts anew in every run. That may not show."""
+    table = tmp_path / "t.csv"
+    table.write_text("Date,Product,Kind,Amount\n" + "".join(f"2025-01-{n:02d},{p},{k},{n}.50\n" for n, (p, k) in enumerate([("Office Chair", "new"), ("Office  Chair", "NEW"), ("office chair", "New"), ("Desk", "used"), ("DESK", "Used"), ("Lamp", "broken")] * 4, 1)), encoding="utf-8")
+    report = tmp_path / "r.md"
+    report.write_text('There were 24 sales. There was a sale with Product Chair.\n\n## Words\n- Sales: any row, amount in Amount, "for" in Product\n- Desks: Product is "Desk", amount in Amount', encoding="utf-8")
+    answers = {subprocess.run([sys.executable, "-m", "argus_check", "check", str(report), str(table), "--json"], capture_output=True, text=True, encoding="utf-8", cwd=HERE, env={**os.environ, "PYTHONHASHSEED": str(seed)}, check=False).stdout for seed in range(6)}
+    assert len(answers) == 1 and "Chair" in answers.pop()
 
 
 def test_the_guide_holds_every_form() -> None:

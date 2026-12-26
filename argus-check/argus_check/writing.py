@@ -57,7 +57,7 @@ CONDITIONS follow the word, in any order:
 
 NUMBERS are exact: 20, nine, $152,450.00, 86.8 percent. Averages and shares are rounded as you write them. You may say
 "about" (within one percent), "over", "more than", "under", "less than", "at least", "at most". The name of the column can
-stand behind a number as its unit: with a column Minutes, "45 runs totaling 512.6 minutes"."""
+stand behind a number as its unit, or its last word: with a column "Use kWh", "56 readings totaling 512.6 kWh"."""
 
 _WORDS = f"""\
 WORDS, one on each line under "## Words". They are part of the report, so that its reader sees what they mean:
@@ -185,21 +185,23 @@ def summary(r: Result) -> str:
     n, told = r.counts, r.rows - sum(len(g.rows) for g in r.left_out)
     rows = f"All {r.rows:,} rows are accounted for." if not r.left_out else f"{told:,} of {r.rows:,} rows are accounted for."
     titles = sum(s.status == "HEADING" for s in r.sentences)
-    return f"{n['PROVEN']} proven, {n['WRONG']} wrong, {n['PERSON']} for a person{f', {titles} title' + 's' * (titles > 1) + ' that nobody has checked' if titles else ''}. {rows}"
+    return f"{n['PROVEN']} proven, {n['WRONG']} wrong, {n['PERSON']} for a person{f', {titles} title' + 's' * (titles > 1) if titles else ''}. {rows}"
 
 
 def in_words(r: Result, *, everything: bool = False) -> str:
     """The answer for a person or an AI: what is wrong first, then what nobody has shown, then what is left out."""
-    lines = [summary(r)]
-    for status, title in (("WRONG", "WRONG"), ("PERSON", "FOR A PERSON: not proven. Write those that state a fact in one of the forms, and leave judgements, questions and advice"), *((("PROVEN", "PROVEN"),) if everything else ())):
-        found = [s for s in r.sentences if s.status == status]
-        if found:
-            lines += ["", title]
-            for s in found:
-                lines += [f"  {' '.join(s.text.split())}", f"      {s.why if status != 'PROVEN' else '; '.join(f'{c.what}: {c.found}' for c in s.checks)}"]
+    lines, by = [summary(r)], {status: [s for s in r.sentences if s.status == status] for status in ("WRONG", "PERSON", "PROVEN")}
+    facts = [s for s in by["PERSON"] if re.search(r"[0-9]", s.text) or not s.why.startswith(("This is not in the language", "It stops too early"))]
+    for title, found in (("WRONG", by["WRONG"]), ("NOT PROVEN, although it looks like a fact. Say it in one of the forms", facts),
+                         ("FOR A PERSON TO JUDGE. Right for reasons, doubts, questions and advice. If one of them states a fact, say it in one of the forms", [s for s in by["PERSON"] if s not in facts]),
+                         ("PROVEN", by["PROVEN"] if everything else [])):
+        lines += ["", title] if found else []
+        for s in found:
+            why = "; ".join(f"{c.what}: {c.found}" for c in s.checks) if s.status == "PROVEN" else s.why if s.status == "WRONG" or s in facts else ""
+            lines += [f"  {' '.join(s.text.split())}", *([f"      {why}"] if why else [])]
     titles = [s.text for s in r.sentences if s.status == "HEADING"]
     if titles:
-        lines += ["", "TITLES that nobody has checked", *(f"  {t}" for t in titles)]
+        lines += ["", "TITLES. No program can check them", *(f"  {t}" for t in titles)]
     if r.left_out:
         lines += ["", "LEFT OUT: no proven sentence counts, adds up or describes these rows"]
         lines += [f"  {g.label}: {len(g.rows)} row{'s' if len(g.rows) != 1 else ''} ({', '.join(map(str, g.rows[:8]))}{', ...' if len(g.rows) > 8 else ''})" for g in r.left_out[:20]]
