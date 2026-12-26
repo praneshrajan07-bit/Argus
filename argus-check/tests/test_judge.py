@@ -1,0 +1,209 @@
+"""What the judge must never do, what it must do, and random sentences whose truth is known."""
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from argus_check import judge
+from tests import oracle
+
+HERE = Path(__file__).resolve().parent.parent
+TABLE = (HERE / "examples" / "marlow.csv").read_text(encoding="utf-8")
+REPORT = (HERE / "examples" / "marlow.md").read_text(encoding="utf-8")
+WORDS = REPORT.split("## Words")[1]
+ORDERS = """Order Date,Ship Date,Region,Product,Status,Quantity,Revenue
+2025-01-06,2025-01-08,North,Desk,Shipped,2,$240.00
+2025-01-09,2025-01-15,North,Desk Lamp,Returned,1,$35.50
+2025-01-21,2025-02-02,East,Desk,Shipped,1,$120.00
+2025-02-03,2025-02-05,North,Office Chair,Shipped,6,$900.00
+2025-02-14,2025-02-20,West,Desk,Returned,2,$240.00
+2025-02-27,2025-03-04,East,Bookcase,Shipped,3,$330.00
+"""
+ORDER_WORDS = """Dates: Order Date
+Covers: January 1, 2025 to February 28, 2025
+Orders: any row, amount in Revenue, verb "placed"
+Returned orders: Status is "Returned", amount in Revenue"""
+
+
+def status(sentence: str, table: str = TABLE, words: str = WORDS) -> str:
+    found = judge.check(sentence, table, words).sentences
+    assert len(found) == 1, found
+    return found[0].status
+
+
+# ── The language ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("form", judge.FORMS, ids=lambda f: f.example[:40])
+def test_every_form_has_an_example_that_is_proven(form: judge.Form) -> None:
+    about_orders = any(w in form.example for w in ("region", "Region", "orders"))
+    if about_orders:
+        table = "Region,Status,Revenue\n" + "North,Shipped,$421.35\n" * 97 + "North,Returned,$420.32\n" + "East,Shipped,$400.00\n" * 97 + "West,Shipped,$1.00\n" * 5
+        assert status(form.example, table, 'Orders: any row, amount in Revenue') == "PROVEN", form.example
+    else:
+        assert status(form.example) == "PROVEN", form.example
+
+
+def test_the_example_report() -> None:
+    found = judge.check(REPORT, TABLE)
+    assert found.counts == {"PROVEN": 18, "WRONG": 0, "PERSON": 3}
+    assert found.left_out == () and found.by == "Description"
+
+
+@pytest.mark.parametrize("sentence", [
+    "There were 3 orders in the North region.", "Two orders had Status Returned.", "Every order had a Quantity of at least 1.", "No order had Quantity over 6.",
+    "The North region had the most orders, 3.", "The North region had the highest total Revenue, $1,175.50.", "The total Revenue of orders in the East region was $450.00.",
+    "There was one order with Ship Date in March 2025.", "By number, returned orders made up 33.3 percent of orders.", "In January 2025, there were 3 orders totaling $395.50.",
+    "There were three orders with Product Desk.", "50 percent of the orders had Product Desk.", "Four of the six orders had a Quantity under 3.", "The median Quantity of orders was 2.",
+    "Of the 6 orders, three were placed in January 2025 and three in February 2025.",
+])
+def test_a_table_of_orders(sentence: str) -> None:
+    assert status(sentence, ORDERS, ORDER_WORDS) == "PROVEN"
+
+
+# ── What must never be proven ────────────────────────────────────────────────────────────────────────────────────
+
+FALSE_OR_UNPROVABLE = """
+There were not 20 cash deposits.
+There were hardly 20 cash deposits.
+It is false that there were 20 cash deposits.
+There were 20 illegal cash deposits.
+There were 20 cash deposits by a drug dealer.
+There were 20 cash deposits, all of them illegal.
+There were 20 cash deposits totaling $152,450 of drug money.
+There were 20 cash deposits totaling $152,450, which the owner admitted.
+There were 20 cash deposits totaling €152,450.
+There were 20 cash deposits totaling $152,45.
+There were 20 cash deposits totaling $152,450.01.
+There were 2O cash deposits.
+There were 20 cash deposits in 2024.
+There were 20 cash deposits in 2025.
+There were no cash deposits in 2026.
+There were no cash deposits in January 2025.
+There were 20 cash deposits; the bank closed the account.
+There were 20 cash deposits and 5 outgoing wires to Iran.
+Were there 20 cash deposits?
+Every cash deposit was made at Station Plaza in March 2025.
+Every incoming wire was sent to Pellin Row Holdings Ltd.
+Every cash withdrawal was under $10,000.
+Every cash withdrawal was made at Mill Pond.
+No bank fee was charged by mistake.
+The cash deposits were $8,050 on February 3 and $7,400 on February 6.
+The outgoing wires to Quayside Freight FZE were $20,300 on February 14 and $15,000.
+The outgoing wires to Quayside Freight FZE were $20,300 on February 14 and $20,300 on February 14.
+Nine cash deposits were made at Station Plaza in March and seven at Larkspur Ave.
+The largest cash deposit was $9,850 at Mill Pond.
+The first cash deposit was $8,050 at Station Plaza.
+The largest bank fee was $35 on February 14, 2025.
+The Balance was never over $99,749.
+In March 2025, the Balance was $79,089.76 at the end of April 14, 2025.
+The Balance was $79,089.76 at the end of April 30, 2025.
+By amount, cash deposits made up 86.8 percent of money out.
+By number, cash deposits made up 86.8 percent of money in.
+By amount, outgoing wires made up 59.7 percent of cash deposits.
+Every outgoing wire was sent within 1 day after a cash deposit.
+There were no outgoing wires to Quayside Frieght FZE.
+There were no outgoing wires to Iran.
+There were about 25 cash deposits.
+Of the 20 cash deposits, nine were made at Station Plaza and seven at Larkspur Ave.
+The number of cash deposits fell from 6 in February 2025 to 9 in March 2025.
+The total of cash deposits rose from $66,750 in March 2025 to $44,550 in February 2025.
+There were ~~5~~ 20 cash deposits.
+<!-- There were 20 cash deposits. -->
+There were 20 cash deposits [see note 4].
+There were 20 cash depos\u200bits.
+There were 20 cash deposits\u202e.
+""".strip().splitlines()
+
+
+@pytest.mark.parametrize("sentence", FALSE_OR_UNPROVABLE)
+def test_never_proven(sentence: str) -> None:
+    assert all(s.status in ("WRONG", "PERSON") for s in judge.check(sentence, TABLE, WORDS).sentences)
+
+
+@pytest.mark.parametrize("line", [
+    'Stolen deposits over $5: any row', 'No cash deposits: any row', 'Twenty deposits: any row', 'Deposits in March: any row', 'Rows: Description begins with "CASH"',
+    'Cash deposits: Description begins with "CASH DEPOSIT", verb "stolen"', 'Cash deposits: Description begins with "CASH DEPOSIT", "not at" in Description',
+    'Cash deposits (one: wire): Description begins with "CASH DEPOSIT"', 'Cash deposits: they are illegal', 'Cash deposits', 'Cash deposits: Nowhere is "X"', 'Cash deposits: Description begins with ""',
+    'Cash deposits: any row, amount in Description', "Covers: March 1, 2025 to March 31, 2025", "Currency: dollars", "Dates: Description",
+])
+def test_a_definition_cannot_smuggle_in_a_claim(line: str) -> None:
+    with pytest.raises(judge.CannotRead):
+        judge.check("There were 20 cash deposits.", TABLE, line)
+
+
+def test_a_name_with_two_owners_is_not_read() -> None:
+    table = "Date,Description,Amount\n2025-01-02,CASH DEPOSIT STATION PLAZA,5\n2025-01-03,CASH DEPOSIT STATION ROAD,6\n"
+    words = 'Cash deposits: Description begins with "CASH DEPOSIT", amount in Amount, "at" in Description'
+    assert status("Two cash deposits were made at Station.", table, words) == "PERSON"
+    assert status("One cash deposit was made at Station Road.", table, words) == "PROVEN"
+
+
+def test_a_name_followed_by_a_reference_is_read() -> None:
+    table = "Date,Description,Amount\n2025-01-02,WIRE OUT ORVANTA LTD REF 88123,5\n2025-01-03,WIRE OUT ORVANTA LTD,6\n"
+    assert status("Two wires were sent to Orvanta Ltd.", table, 'Wires: Description begins with "WIRE OUT", amount in Amount, "to" in Description, verb "sent"') == "PROVEN"
+
+
+def test_a_currency_the_table_does_not_name_has_to_be_stated() -> None:
+    table, words = "Date,Sales\n2025-01-02,5.00\n2025-01-03,6.00\n", "Visits: any row, amount in Sales"
+    assert status("There were 2 visits totaling $11.", table, words) == "PERSON"
+    assert status("There were 2 visits totaling 11.", table, words) == "PROVEN"
+    assert status("There were 2 visits totaling $11.", table, words + "\nCurrency: $") == "PROVEN"
+
+
+def test_a_date_that_can_be_two_days_is_asked_about() -> None:
+    table = "Date,Amount\n03/04/2025,5\n05/06/2025,6\n"
+    asked = judge.check("There was one row on March 4, 2025.", table).sentences[0]
+    assert asked.status == "PERSON" and "month first" in asked.why
+    assert status("There was one row on March 4, 2025.", table, "Dates: month first") == "PROVEN"
+    assert status("There was one row on April 3, 2025.", table, "Dates: day first") == "PROVEN"
+
+
+# ── The other direction ──────────────────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(("gone", "label", "rows"), [
+    ("There were three ATM withdrawals totaling $1,000. ", "ATM WITHDRAWAL", 3), ("There were six bank fees totaling $200. ", "WIRE FEE", 5),
+    ("The only incoming wire was $18,500 from Pellin Row Holdings Ltd on March 27, 2025. ", "INCOMING WIRE", 1), ("There were three checks of $1,480 each. ", "CHECK", 3),
+])
+def test_what_a_report_leaves_out_is_told(gone: str, label: str, rows: int) -> None:
+    assert gone in REPORT
+    left = judge.check(REPORT.replace(gone, ""), TABLE).left_out
+    assert (label, rows) in [(g.label, len(g.rows)) for g in left]
+
+
+def test_one_sentence_about_everything_accounts_for_nothing() -> None:
+    words = WORDS + '\n- Transactions: any row\n- Movements: Description is not empty'
+    for sentence in ("There were 47 transactions.", "There were 47 movements.", "There were 46 movements after February 3, 2025."):
+        found = judge.check(sentence, TABLE, words)
+        assert found.sentences[0].status == "PROVEN" and sum(len(g.rows) for g in found.left_out) == 47
+
+
+def test_a_part_of_a_kind_does_not_account_for_the_rest() -> None:
+    left = judge.check("Nine cash deposits were made at Station Plaza.", TABLE, WORDS).left_out
+    assert ("CASH DEPOSIT", 11) in [(g.label, len(g.rows)) for g in left]
+
+
+def test_no_text_is_passed_over() -> None:
+    """Every character that is not a space belongs to a sentence, a title mark, a bullet or the words."""
+    text = "# Title\n\nThere were 20 cash deposits. And more! | a | b |\n- one\n1. two\n> three\n```code```\n"
+    pieces, words = judge.split_report(text)
+    covered = "".join(text[a:b] for a, b, _ in pieces)
+    assert words == [] and all(part in covered for part in ("Title", "And more!", "| a | b |", "one", "two", "> three", "```code```"))
+
+
+def test_lines_that_are_no_rows_are_named() -> None:
+    table = "Bank of Nowhere\nAccount,123\nDate,Description,Amount\n2025-01-02,A,5\n2025-01-03,B,6\nClosing balance,11\n"
+    notes = judge.check("There were 2 rows.", table).notes
+    assert len(notes) == 3 and "Closing balance 11" in notes[2]
+
+
+# ── Random sentences whose truth is worked out elsewhere ─────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_random_sentences(seed: int) -> None:
+    seen, mistakes, _ = oracle.run(seed, 5_000)
+    assert not mistakes, "\n".join(mistakes[:5])
+    assert seen["true", "PROVEN"] > 0.95 * (seen["true", "PROVEN"] + seen["true", "PERSON"])

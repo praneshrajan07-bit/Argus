@@ -1,0 +1,1499 @@
+"""The judge: this one file decides whether a sentence about a table is proven.
+
+It takes a report and a table and gives every sentence one of three answers:
+
+    PROVEN   the sentence has exactly one meaning in the small language below, and the table shows it
+    WRONG    it has one meaning, and the table shows something else
+    PERSON   it is not in the language, or the table cannot show it either way
+
+It uses no AI, no network, no files and nothing outside Python's standard library. The same text and the same
+table always give the same answer. Everything else in this project only helps to write the text or to show the
+answer. If this file is right, a sentence that is false of the table is never marked as proven, whoever wrote it.
+
+How to read it: numbers and dates, the table, the words a report defines, the slots, and then the language. The
+language is the list of `@form(...)`. Each form is one line of English, and the lines under it say exactly what it
+means. A sentence is read only when every word of it has a place in a form. There are no synonyms, no pronouns and
+no guesses. When a sentence fits two forms that disagree, it goes to a person.
+"""
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import re
+from calendar import monthrange
+from collections import Counter
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass, field, replace
+from datetime import date, timedelta
+from fractions import Fraction
+from functools import cached_property, partial
+from typing import Any
+
+VERSION = "0.1.0"
+MAX_REPORT, MAX_TABLE = 200_000, 50_000_000  # characters
+
+
+class CannotRead(ValueError):
+    """The table or the words cannot be used at all. The message says why, and what to do."""
+
+
+class CannotShow(Exception):
+    """The sentence was read, but this table cannot settle it."""
+
+
+# ── Numbers ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+_NUMBER = re.compile(r"([-+(]?)\s*([$€£¥₹]?)\s*([-+]?)([0-9]+(?:,[0-9]{2,3})*)(\.[0-9]+)?\s*([€£%]?)(\)?)")
+_GROUPED = re.compile(r"[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,2}(?:,[0-9]{2})*,[0-9]{3}|[0-9]+")  # 1,234,567 or 12,34,567
+
+
+@dataclass(frozen=True)
+class Num:
+    """A number as it was written: its value, how many decimals it shows, and its sign ($, %, ...)."""
+
+    value: Fraction
+    places: int = 0
+    unit: str = ""
+
+
+def read_number(text: str) -> Num | None:
+    """`$1,234.50`, `(12.00)`, `-3`, `86.8%`. Anything else, such as `12,34` or `N/A`, is not a number."""
+    m = _NUMBER.fullmatch(text.strip())
+    if m is None or not _GROUPED.fullmatch(m[4]) or (m[1] == "(") != (m[7] == ")") or (m[2] and m[6]):
+        return None
+    value = Fraction(m[4].replace(",", "") + (m[5] or ""))
+    return Num(-value if "-" in (m[1], m[3]) or m[1] == "(" else value, len(m[5] or ".") - 1, m[2] or m[6])
+
+
+def rounded(value: Fraction, places: int) -> Fraction:
+    """Half away from zero, as people round."""
+    whole, rest = divmod(abs(value) * 10**places, 1)
+    whole += rest >= Fraction(1, 2)
+    return Fraction(int(whole) if value >= 0 else -int(whole), 10**places)
+
+
+def say(value: Fraction, places: int = 0, unit: str = "") -> str:
+    """A number for a person to read, with more decimals when it would otherwise look like another number."""
+    while places < 6 and rounded(value, places) != value:
+        places += 1
+    whole, part = divmod(abs(rounded(value, places)), 1)
+    text = f"{int(whole):,}" + (f".{int(part * 10**places):0{places}d}" if places else "")
+    return ("-" if value < 0 else "") + (unit if unit != "%" else "") + text + ("%" if unit == "%" else "")
+
+
+# ── Dates ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+MONTHS = {name: n for n, name in enumerate("january february march april may june july august september october november december".split(), 1)}
+_SHORT = {**{name[:3]: n for name, n in MONTHS.items()}, "sept": 9, **MONTHS}
+_CLOCK = r"(?:[T ]\s*[0-9]{1,2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?\s*(?:[AaPp][Mm])?\s*(?:Z|[+-][0-9]{2}:?[0-9]{2})?)?"
+_ISO = re.compile(r"([0-9]{4})[-/]([0-9]{1,2})[-/]([0-9]{1,2})" + _CLOCK)
+_NUMERIC = re.compile(r"([0-9]{1,2})([/.-])([0-9]{1,2})\2([0-9]{4}|[0-9]{2})" + _CLOCK)
+_DAY_THEN_MONTH = re.compile(r"([0-9]{1,2})[- ]([A-Za-z]+)\.?[- ]([0-9]{4}|[0-9]{2})" + _CLOCK)
+_MONTH_THEN_DAY = re.compile(r"([A-Za-z]+)\.? ([0-9]{1,2}),? ([0-9]{4})" + _CLOCK)
+
+
+def _day(year: int, month: int, day: int) -> date | None:
+    try:
+        return date(year if year > 99 else 2000 + year if year < 70 else 1900 + year, month, day)
+    except ValueError:
+        return None
+
+
+def read_date(text: str, day_first: bool = False) -> date | None:
+    text = text.strip()
+    if m := _ISO.fullmatch(text):
+        return _day(int(m[1]), int(m[2]), int(m[3]))
+    if m := _NUMERIC.fullmatch(text):
+        month, day = (m[3], m[1]) if day_first else (m[1], m[3])
+        return _day(int(m[4]), int(month), int(day))
+    if (m := _DAY_THEN_MONTH.fullmatch(text)) and m[2].lower() in _SHORT:
+        return _day(int(m[3]), _SHORT[m[2].lower()], int(m[1]))
+    if (m := _MONTH_THEN_DAY.fullmatch(text)) and m[1].lower() in _SHORT:
+        return _day(int(m[3]), _SHORT[m[1].lower()], int(m[2]))
+    return None
+
+
+def say_day(day: date) -> str:
+    return f"{day:%B} {day.day}, {day.year}"
+
+
+# ── Words and signs ──────────────────────────────────────────────────────────────────────────────────────────────
+
+_SAME = str.maketrans({"\u00a0": " ", "\u202f": " ", "\u2009": " ", "“": '"', "”": '"', "’": "'", "‘": "'", "−": "-", "‑": "-", "\t": " "})
+_TOKEN = re.compile(r'"[^"\n]*"|[-+]?[$€£¥₹]?[0-9]+(?:,[0-9]{2,3})*(?:\.[0-9]+)?%?(?!\w)|[^\W_](?:[\w\'&./#-]*\w)?\.?|\S')
+
+
+@dataclass(frozen=True)
+class Token:
+    text: str
+    low: str
+    start: int
+    end: int
+
+
+def tokens_of(text: str) -> list[Token]:
+    """Every character that is not a space ends up in exactly one token, so nothing can be passed over.
+    Stars and underlines, which only make bold or slanted type, are the one exception."""
+    found = (Token(m[0], m[0].lower().rstrip(".") or ".", m.start(), m.end()) for m in _TOKEN.finditer(text.translate(_SAME)))
+    return [t for t in found if t.text not in ("*", "_")]
+
+
+def words_of(text: str) -> tuple[str, ...]:
+    return tuple(t.low for t in tokens_of(text))
+
+
+def _within(run: tuple[str, ...], words: tuple[str, ...]) -> int | None:
+    """Where a run of words begins inside other words."""
+    return next((i for i in range(len(words) - len(run) + 1) if words[i : i + len(run)] == run), None)
+
+
+def _plain(text: str) -> str:
+    return " ".join(text.lower().split())
+
+
+# ── The table ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Row:
+    number: int  # its line in a spreadsheet, so that a person can find it
+    cells: tuple[str, ...]
+    values: tuple[Any, ...]  # a date, a Num, a text, or None where the cell is empty
+
+
+@dataclass(frozen=True)
+class Table:
+    columns: tuple[str, ...]
+    kinds: tuple[str, ...]  # "date", "number" or "text"
+    rows: tuple[Row, ...]
+    notes: tuple[str, ...] = ()  # lines of the file that are not rows
+    unclear: tuple[str, ...] = ()  # per column: the question to settle before its dates can be used
+
+    def column(self, name: str) -> int | None:
+        return next((i for i, c in enumerate(self.columns) if _plain(c) == _plain(name)), None)
+
+    @cached_property
+    def texts(self) -> tuple[dict[str, tuple[str, ...]], ...]:
+        """Per column, the different texts in it and the words of each."""
+        return tuple({text: words_of(text) for text in {r.cells[i] for r in self.rows if r.cells[i]}} for i in range(len(self.columns)))
+
+    @cached_property
+    def looks(self) -> tuple[tuple[int, str], ...]:
+        """Per column, how its numbers are written: decimals and sign."""
+        numbers = [[r.values[i] for r in self.rows if r.values[i] is not None] if k == "number" else [] for i, k in enumerate(self.kinds)]
+        return tuple((max((n.places for n in ns), default=0), next((n.unit for n in ns if n.unit), "")) for ns in numbers)
+
+
+def read_table(text: str, *, day_first: bool | None = None, empty: Sequence[str] = ()) -> Table:
+    """A CSV file. The first line with as many cells as most lines have holds the names of the columns."""
+    if len(text) > MAX_TABLE:
+        raise CannotRead("The table is too large.")
+    lines: list[tuple[int, list[str]]] = []
+    width = 0
+    for mark in ",;\t|":
+        cut = [(n, line) for n, line in enumerate(csv.reader(io.StringIO(text.removeprefix("\ufeff")), delimiter=mark), 1) if any(c.strip() for c in line)]
+        usual = Counter(len(line) for _, line in cut).most_common(1)
+        if usual and usual[0][0] > width:
+            lines, width = cut, usual[0][0]
+    start = next((i for i, (_, line) in enumerate(lines) if len(line) == width), len(lines))
+    if len(lines) < start + 2:
+        raise CannotRead("I found no table: there must be a line with the names of the columns, and rows below it.")
+    columns = tuple(c.strip() or f"Column {i}" for i, c in enumerate(lines[start][1], 1))
+    twice = [c for c in columns if sum(_plain(c) == _plain(other) for other in columns) > 1]
+    if twice:
+        raise CannotRead(f'Two columns are called "{twice[0]}". Give each its own name.')
+    strange = [(n, line) for i, (n, line) in enumerate(lines) if i < start or len(line) != width]
+    notes = tuple(f'Line {n} is not a row of the table and was left out: "{" ".join(c.strip() for c in line if c.strip())}".' for n, line in strange)
+    nothing = {_plain(e) for e in empty}
+    body = [(n, tuple("" if _plain(c) in nothing else c.strip() for c in line)) for n, line in lines[start + 1 :] if len(line) == width]
+    read = [_read_column([cells[i] for _, cells in body], day_first) for i in range(width)]
+    rows = tuple(Row(n, cells, tuple(column[2][k] for column in read)) for k, (n, cells) in enumerate(body))
+    return Table(columns, tuple(c[0] for c in read), rows, notes, tuple(c[1] for c in read))
+
+
+def _read_column(cells: Sequence[str], day_first: bool | None) -> tuple[str, str, list[Any]]:
+    """What the column holds, what has to be settled first, and its values."""
+    given = [c for c in cells if c]
+    if given and all(read_date(c) or read_date(c, True) for c in given):
+        pairs = [(int(m[1]), int(m[3]), c) for c in given if (m := _NUMERIC.fullmatch(c))]
+        day_leads, month_leads = any(a > 12 for a, _, _ in pairs), any(b > 12 for _, b, _ in pairs)
+        doubtful = next((c for a, b, c in pairs if a != b), "")
+        if not (day_leads and month_leads):
+            question = ""
+            if doubtful and not day_leads and not month_leads and day_first is None:
+                one, other = read_date(doubtful) or date.min, read_date(doubtful, True) or date.min
+                question = f'Does "{doubtful}" mean {say_day(one)} or {say_day(other)}? Say it in the words: "Dates: month first" or "Dates: day first".'
+            first = day_leads or (bool(day_first) and not month_leads)
+            return "date", question, [read_date(c, first) if c else None for c in cells]
+    numbers = [read_number(c) if c else None for c in cells]
+    if all(n is not None for n, c in zip(numbers, cells, strict=True) if c) and len({n.unit for n in numbers if n is not None and n.unit}) <= 1:
+        return "number", "", list(numbers)  # an empty column too: an account can have a month without deposits
+    return "text", "", [c or None for c in cells]
+
+
+# ── The words a report defines ───────────────────────────────────────────────────────────────────────────────────
+#
+# Cash deposits: Description begins with "CASH DEPOSIT", amount in Deposits, "at" in Description
+#
+# The judge knows no trade. What "cash deposits" means stands in the report itself, where its reader can see it. So
+# that a definition cannot smuggle in a claim, a name is made of letters only and may hold none of the words that
+# carry meaning in the language, and links and verbs come from short lists. Four names are settings, for what a table
+# does not say about itself:
+#
+# Covers: February 1, 2025 to April 30, 2025      Currency: $      Dates: Posted, day first      Empty: "N/A"
+
+Test = Callable[[Row], bool]
+_LINKS = frozenset("at to from in by for via through with into against per near".split())
+_VERBS = frozenset("made recorded listed entered booked posted placed sent received paid charged credited debited deposited withdrawn transferred issued drawn".split())
+_ALWAYS = frozenset({"made", "recorded", "listed"})  # these add nothing to "was"
+
+
+@dataclass(frozen=True)
+class Word:
+    name: str
+    one: str  # the same in the singular
+    line: str
+    tests: tuple[Test, ...] = ()
+    amount: int | None = None  # the column that says how much
+    sign: int = 1
+    links: tuple[tuple[str, int, str], ...] = ()  # ("to", column, "in" or "is")
+    verbs: frozenset[str] = _ALWAYS
+
+    def holds(self, row: Row) -> bool:
+        return all(t(row) for t in self.tests)
+
+
+@dataclass(frozen=True)
+class Words:
+    every: Word  # "rows": the whole table
+    names: tuple[Word, ...]
+    when: int | None = None  # the column that says when things happened
+    covers: tuple[date, date] | None = None
+    currency: str = ""
+
+
+_CLAUSE = re.compile(r'(?:[^",;]|"[^"]*"|(?<=[0-9]),(?=[0-9]{3}))+')
+_QUOTED = re.compile(r'"([^"]*)"')
+_NAME = re.compile(r"[^\W\d_]+(?:['-][^\W\d_]+)*(?: [^\W\d_]+(?:['-][^\W\d_]+)*){0,3}")
+_HOW = (("does not begin with", "begins", False), ("begins with", "begins", True), ("does not end with", "ends", False), ("ends with", "ends", True),
+        ("does not contain", "contains", False), ("contains", "contains", True), ("is not", "is", False), ("is", "is", True))
+_THAN: dict[str, Callable[[Any, Any], bool]] = {"=": lambda a, b: a == b, "over": lambda a, b: a > b, "under": lambda a, b: a < b, "at least": lambda a, b: a >= b, "at most": lambda a, b: a <= b}
+
+
+def singular(name: str) -> str:
+    head, _, last = name.rpartition(" ")
+    for pattern, cut, end in ((r".{2}ies$", 3, "y"), (r"(?:ss|sh|ch|x|z)es$", 2, ""), (r"[^s]s$", 1, "")):
+        if re.search(pattern, last):
+            last = last[:-cut] + end
+            break
+    return f"{head} {last}".strip()
+
+
+def _settings(lines: Sequence[str]) -> tuple[bool | None, tuple[str, ...]]:
+    """What the words say about reading the table itself: which comes first, day or month, and what stands for an empty cell."""
+    day_first: bool | None = None
+    empty: tuple[str, ...] = ()
+    for line in lines:
+        name, _, rest = line.translate(_SAME).partition(":")
+        if _plain(name) == "dates" and (m := re.search(r"\b(day|month) first\b", rest, re.IGNORECASE)):
+            day_first = m[1].lower() == "day"
+        elif _plain(name) == "empty":
+            empty = tuple(_QUOTED.findall(rest))
+    return day_first, empty
+
+
+def read_words(lines: Sequence[str], table: Table) -> Words:
+    """The definitions, one on each line. Whatever is not understood stops the check: a report rests on its words."""
+    made: list[Word] = []
+    dates = [i for i, k in enumerate(table.kinds) if k == "date"]
+    when = dates[0] if len(dates) == 1 else None
+    covers: tuple[date, date] | None = None
+    currency = ""
+    for line in lines:
+        name, colon, rest = line.translate(_SAME).partition(":")
+        clauses = [c.strip() for c in _CLAUSE.findall(rest) if c.strip()]
+        if not colon or not clauses:
+            raise CannotRead(f'I cannot read this definition: "{line.strip()}". Write a name, a colon, and what it means.')
+        if _plain(name) == "empty":
+            continue
+        if _plain(name) == "currency":
+            currency = rest.strip()
+            if currency not in ("$", "€", "£", "¥", "₹"):
+                raise CannotRead(f'"{currency}" is not a currency sign I know. Write for example: Currency: $')
+            continue
+        if _plain(name) == "covers":
+            ends = [read_date(x) for x in re.split(r" (?:to|through) ", rest)]
+            if len(ends) != 2 or ends[0] is None or ends[1] is None or ends[0] > ends[1]:
+                raise CannotRead(f'I cannot read "{line.strip()}". Write for example: Covers: February 1, 2025 to April 30, 2025')
+            covers = (ends[0], ends[1])
+            continue
+        if _plain(name) == "dates":
+            for clause in clauses:
+                if _plain(clause) not in ("month first", "day first"):
+                    when = table.column(clause)
+                    if when is None or table.kinds[when] != "date":
+                        raise CannotRead(f'"{clause}" is not a column of dates.')
+            continue
+        word = _named(_plain(name), line.strip())
+        for clause in clauses:
+            word = _with_clause(word, clause, table)
+        if any({w.name, w.one} & {word.name, word.one} for w in made):
+            raise CannotRead(f'"{word.name}" is defined twice.')
+        made.append(word)
+    numbers = [i for i, k in enumerate(table.kinds) if k == "number"]
+    every = Word("rows", "row", "", amount=numbers[0] if len(numbers) == 1 else None)
+    if covers is not None and when is not None:
+        outside = next((r for r in table.rows if isinstance(r.values[when], date) and not covers[0] <= r.values[when] <= covers[1]), None)
+        if outside is not None:
+            raise CannotRead(f"The table is said to cover {say_day(covers[0])} to {say_day(covers[1])}, but row {outside.number} is from {say_day(outside.values[when])}.")
+    return Words(every, (*made, every), when, covers, currency)
+
+
+def _named(name: str, line: str) -> Word:
+    m = re.fullmatch(r"(.+?) \((?:one: )?(.+)\)", name)
+    many, one = (m[1], m[2]) if m else (name, singular(name))
+    for text in (many, one):
+        taken = [w for w in text.split() if w in RESERVED]
+        if not _NAME.fullmatch(text) or taken or text in ("row", "rows"):
+            raise CannotRead(f'"{text}" cannot be a name' + (f': "{taken[0]}" has a meaning of its own.' if taken else ". Use one to four ordinary words, such as: cash deposits."))
+    if many.split()[:-1] != one.split()[:-1] or many.split()[-1][0] != one.split()[-1][0]:
+        raise CannotRead(f'"{one}" does not look like one of the "{many}".')
+    return Word(many, one, line)
+
+
+def _column_at_start(text: str, table: Table) -> tuple[int, str]:
+    bare = " ".join(text.replace('"', " ", 2).split()) if text.startswith('"') else " ".join(text.split())
+    fits = [(len(_plain(c)), i) for i, c in enumerate(table.columns) if re.match(re.escape(_plain(c)) + r"(?!\w)", bare.lower())]
+    if not fits:
+        raise CannotRead(f'I find no column at the start of "{text}". The columns are: {", ".join(table.columns)}.')
+    size, index = max(fits)
+    return index, bare[size:].strip()
+
+
+def _with_clause(word: Word, clause: str, table: Table) -> Word:
+    low = _plain(clause)
+    if low == "any row":
+        return word
+    if m := re.fullmatch(r"amount in (minus )?(.+)", clause, re.IGNORECASE):
+        index, rest = _column_at_start(m[2], table)
+        if rest or table.kinds[index] != "number":
+            raise CannotRead(f'"{clause}": the amount must be in a column of numbers.{_why_no_numbers(table, index)}')
+        return replace(word, amount=index, sign=-1 if m[1] else 1)
+    if m := re.fullmatch(r'verbs? ((?:"[a-z]+"(?: or )?)+)', low):
+        verbs = set(_QUOTED.findall(m[1]))
+        if not verbs <= _VERBS:
+            raise CannotRead(f'"{min(verbs - _VERBS)}" is not a verb I take. The verbs are: {", ".join(sorted(_VERBS))}.')
+        return replace(word, verbs=word.verbs | verbs)
+    if m := re.fullmatch(r'"([^"]+)" (in|is) (.+)', clause, re.IGNORECASE):
+        index, rest = _column_at_start(m[3], table)
+        if rest or _plain(m[1]) not in _LINKS:
+            raise CannotRead(f'I cannot read "{clause}". Write for example: "at" in Description. The linking words are: {", ".join(sorted(_LINKS))}.')
+        return replace(word, links=(*word.links, (_plain(m[1]), index, m[2].lower())))
+    index, rest = _column_at_start(clause, table)
+    quoted, shape = [words_of(q) for q in _QUOTED.findall(rest)], _plain(_QUOTED.sub('""', rest))
+    if shape in ("is empty", "is not empty"):
+        return replace(word, tests=(*word.tests, lambda r: (r.values[index] is None) == (shape == "is empty")))
+    for phrase, how, yes in _HOW:
+        if all(quoted) and re.fullmatch(re.escape(phrase) + r' ""(?: or "")*', shape):
+            return replace(word, tests=(*word.tests, _text_test(index, how, quoted, yes)))
+    if (m := re.fullmatch(r"is(?: (over|under|at least|at most))? (\S+)", shape)) and (number := read_number(m[2])) and table.kinds[index] == "number":
+        value, than = number.value, _THAN[m[1] or "="]
+        return replace(word, tests=(*word.tests, lambda r: r.values[index] is not None and than(r.values[index].value, value)))
+    raise CannotRead(f'I cannot read "{clause}". Write for example: Description begins with "CASH DEPOSIT".')
+
+
+def _text_test(index: int, how: str, runs: Sequence[tuple[str, ...]], yes: bool = True) -> Test:
+    """Whole words, in capitals or not: "CASH" is not in "CASHIERS CHECK"."""
+    known: dict[str, bool] = {}
+
+    def fits(words: tuple[str, ...]) -> bool:
+        if how == "contains":
+            return any(_within(r, words) is not None for r in runs)
+        return any(words == r if how == "is" else words[: len(r)] == r if how == "begins" else words[-len(r) :] == r for r in runs)
+
+    def test(row: Row) -> bool:
+        cell = row.cells[index]
+        if cell not in known:
+            known[cell] = fits(words_of(cell))
+        return known[cell] == yes
+
+    return test
+
+
+def _why_no_numbers(table: Table, index: int) -> str:
+    odd = next((r for r in table.rows if r.cells[index] and read_number(r.cells[index]) is None), None)
+    return f' {table.columns[index]} holds "{odd.cells[index]}" in row {odd.number}.' if odd is not None else ""
+
+
+# ── What a sentence says ─────────────────────────────────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Said:
+    """A number in a sentence, with the words that belong to it: `about 80 percent`, `more than $5,000`."""
+
+    num: Num
+    op: str = "="
+
+    def fits(self, actual: Fraction, *, derived: bool = False) -> bool:
+        """`derived` is for averages and shares, which people write rounded. "About" allows one percent."""
+        if self.op == "about":
+            return abs(self.num.value - actual) <= abs(actual) / 100
+        return _THAN[self.op](rounded(actual, self.num.places) if derived and self.op == "=" else actual, self.num.value)
+
+    def __str__(self) -> str:
+        return ("" if self.op == "=" else self.op + " ") + say(self.num.value, self.num.places, self.num.unit)
+
+
+@dataclass(frozen=True)
+class Set:
+    """Some rows, as a sentence names them: a word, and the conditions that follow it."""
+
+    word: Word
+    label: str
+    tests: tuple[Test, ...] = ()
+    shape: tuple[str, ...] = ()  # which conditions, in their order: ("at", "time")
+
+
+@dataclass(frozen=True)
+class Check:
+    """One comparison: what the sentence says, and what the table shows."""
+
+    what: str
+    said: str
+    found: str
+    ok: bool
+
+
+@dataclass(frozen=True)
+class Reading:
+    checks: tuple[Check, ...]
+    rows: tuple[Row, ...] = ()  # the rows it speaks of
+    told: tuple[tuple[Row, ...], ...] = ()  # the sets of rows it counts, adds up or describes one by one
+
+
+Period = tuple[date | None, date | None, str]
+
+
+@dataclass
+class World:
+    """The table, the words, and the period a sentence opens with: `In March 2024, ...`."""
+
+    table: Table
+    words: Words
+    frame: Period | None = None
+    _cells: dict[tuple[str, int], set[tuple[str, ...]]] = field(default_factory=dict)
+
+    def cells_of(self, word: Word, column: int) -> set[tuple[str, ...]]:
+        """The texts of a column in the rows of one word."""
+        key = (word.name, column)
+        if key not in self._cells:
+            self._cells[key] = {self.table.texts[column][t] for t in {r.cells[column] for r in self.table.rows if word.holds(r)} if t}
+        return self._cells[key]
+
+    def rows(self, s: Set) -> list[Row]:
+        return [r for r in self.table.rows if s.word.holds(r) and all(t(r) for t in s.tests) and (self.frame is None or self.in_period(r, self.frame))]
+
+    def in_period(self, row: Row, period: Period, column: int | None = None) -> bool:
+        day = self.day(row, column)
+        return day is not None and (period[0] is None or day >= period[0]) and (period[1] is None or day <= period[1])
+
+    def day(self, row: Row, column: int | None = None) -> date | None:
+        i = self.words.when if column is None else column
+        if i is None:
+            several = [c for c, k in zip(self.table.columns, self.table.kinds, strict=True) if k == "date"]
+            raise CannotShow(f'Which dates are meant? Say it in the words, for example "Dates: {several[0]}".' if several else "The table has no column of dates.")
+        if self.table.unclear[i]:
+            raise CannotShow(self.table.unclear[i])
+        value = row.values[i]
+        return value if isinstance(value, date) else None
+
+    def amounts(self, s: Set, rows: Sequence[Row]) -> list[Fraction]:
+        if s.word.amount is None:
+            raise CannotShow(f'Which column says how much? Say it in the words: "{s.word.name}: ..., amount in ...".')
+        return self.numbers(s.word.amount, rows, s.word.sign)
+
+    def numbers(self, column: int, rows: Sequence[Row], sign: int = 1) -> list[Fraction]:
+        gap = next((r for r in rows if r.values[column] is None), None)
+        if gap is not None:
+            raise CannotShow(f"Row {gap.number} has no {self.table.columns[column]}.")
+        return [sign * r.values[column].value for r in rows]
+
+    @cached_property
+    def covers(self) -> tuple[date, date] | None:
+        """The time the table speaks about: what the words say, or else from its first day to its last."""
+        i = self.words.when
+        days = [r.values[i] for r in self.table.rows if r.values[i] is not None] if i is not None else []
+        return self.words.covers or ((min(days), max(days)) if days else None)
+
+    def unit(self, column: int) -> str:
+        """The sign of a column: as the table writes it, or as the words say for columns of money."""
+        places, unit = self.table.looks[column]
+        return unit or (self.words.currency if places == 2 or any(w.amount == column for w in self.words.names[:-1]) else "")
+
+    def unit_problem(self, said: Said, column: int | None) -> str:
+        sign, unit = said.num.unit, self.unit(column) if column is not None else ""
+        if not sign or sign == unit:
+            return ""
+        if sign == "%":
+            return "The table does not give this in percent."
+        return f"The sentence says {sign} and the table says {unit}." if unit else f'The table does not say in which currency this is. Say it in the words: "Currency: {sign}".' if column is not None and not self.words.currency else f"The table does not give this in {sign}."
+
+    def compare(self, what: str, said: Said, actual: Fraction, column: int | None = None, *, derived: bool = False) -> Check:
+        """The one place where a number in a sentence meets a number from the table."""
+        if problem := self.unit_problem(said, column):
+            raise CannotShow(problem)
+        return Check(what, str(said), self.show(actual, column, derived), said.fits(actual, derived=derived))
+
+    def show(self, value: Fraction, column: int | None, derived: bool = False) -> str:
+        places = self.table.looks[column][0] if column is not None else 0
+        return say(rounded(value, max(places, 2)) if derived else value, places, self.unit(column) if column is not None else "")
+
+
+def _count(rows: Sequence[Row], s: Set, said: Said) -> Check:
+    return Check(f"number of {s.label}", str(said), f"{len(rows):,}", said.fits(Fraction(len(rows))))
+
+
+def _total(w: World, rows: Sequence[Row], s: Set, said: Said) -> Check:
+    return w.compare(f"total of {s.label}", said, sum(w.amounts(s, rows), Fraction(0)), s.word.amount)
+
+
+def _reading(rows: Sequence[Row], *checks: Check | None, told: bool = False) -> Reading:
+    """A sentence about rows that do not exist proves nothing, so there have to be some."""
+    some = () if rows else (Check("rows it speaks of", "some", "none", False),)
+    return Reading((*some, *(c for c in checks if c is not None)), tuple(rows), (tuple(rows),) if told and rows else ())
+
+
+# ── Slots: what may stand in a form ──────────────────────────────────────────────────────────────────────────────
+
+Found = Iterator[tuple[Any, int]]
+_ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+_TENS = {word: n * 10 for n, word in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+_SPELLED = {**{w: n for n, w in enumerate(_ONES)}, **_TENS, **{f"{t}-{_ONES[k]}": n + k for t, n in _TENS.items() for k in range(1, 10)}}
+_TIMES = {"thousand": 1_000, "million": 1_000_000, "billion": 1_000_000_000}
+_OPS = (("about", "about"), ("more than", "over"), ("over", "over"), ("above", "over"), ("less than", "under"), ("fewer than", "under"), ("under", "under"), ("below", "under"), ("at least", "at least"),
+        ("at most", "at most"), ("exactly", "="))
+_CHOICES = {"middle": "average median", "which": "largest smallest first last", "measure": "total average median highest lowest", "way": "amount number", "size": "more fewer", "turn": "rose fell",
+            "rank": "most fewest", "edge": "highest lowest", "sum": "total average"}
+
+
+class Slots:
+    """Each method reads one kind of thing at a place in the sentence, and gives every way to read it."""
+
+    def __init__(self, world: World, text: str, tokens: Sequence[Token]) -> None:
+        self.w, self.text, self.t = world, text, tokens
+        self.low = [t.low for t in tokens]
+        self.far, self.hint = 0, ""  # how far any reading came, and why it went no further
+
+    def reached(self, i: int, hint: str = "") -> None:
+        if i > self.far or (i == self.far and hint and not self.hint):
+            self.far, self.hint = i, hint
+
+    def is_at(self, i: int, *phrases: str) -> int | None:
+        for words in map(str.split, phrases):
+            if self.low[i : i + len(words)] == words:
+                return i + len(words)
+        return None
+
+    def as_written(self, i: int, j: int) -> str:
+        return self.text[self.t[i].start : self.t[j - 1].end].rstrip(".") if j > i else ""
+
+    def choice(self, i: int, kind: str) -> Found:
+        if i < len(self.t) and self.low[i] in _CHOICES[kind].split():
+            yield self.low[i], i + 1
+
+    # numbers
+
+    def _op(self, i: int) -> tuple[str, int]:
+        return next(((op, j) for phrase, op in _OPS if (j := self.is_at(i, phrase)) is not None), ("=", i))
+
+    def _bare(self, i: int) -> Iterator[tuple[Num, int]]:
+        number = read_number(self.t[i].text.rstrip(".")) if i < len(self.t) and re.match(r"[-+$€£¥₹0-9]", self.t[i].text) else None
+        if number is not None:
+            times = _TIMES.get(self.low[i + 1]) if i + 1 < len(self.t) else None
+            yield (Num(number.value * times, 0, number.unit), i + 2) if times else (number, i + 1)
+
+    def num(self, i: int, env: Any = None) -> Found:
+        op, j = self._op(i)
+        yield from ((Said(n, op), k) for n, k in self._bare(j))
+
+    def cmp(self, i: int, env: Any = None) -> Found:
+        """`over $10,000`: a comparison, never a bare number."""
+        if self._op(i)[1] > i:
+            yield from self.num(i)
+
+    def count(self, i: int, env: Any = None) -> Found:
+        op, j = self._op(i)
+        if j < len(self.t) and self.low[j] in _SPELLED:
+            yield Said(Num(Fraction(_SPELLED[self.low[j]])), op), j + 1
+        yield from ((Said(n, op), k) for n, k in self._bare(j) if not n.unit and not n.places and n.value >= 0)
+
+    def pct(self, i: int, env: Any = None) -> Found:
+        op, j = self._op(i)
+        for n, k in self._bare(j):
+            if n.unit == "%":
+                yield Said(n, op), k
+            elif not n.unit and self.is_at(k, "percent"):
+                yield Said(replace(n, unit="%"), op), k + 1
+
+    # dates
+
+    def when(self, i: int, env: Any = None) -> Found:
+        for (month, day, year), j in self._date(i):
+            year = year if year is not None else self._only_year()
+            if year is not None and (made := _day(year, month, day)):
+                yield made, j
+
+    def _date(self, i: int) -> Iterator[tuple[tuple[int, int, int | None], int]]:
+        """`March 4, 2024`, `4 March 2024` or `2024-03-04`. The year may be missing."""
+        low = [*self.low[i : i + 4], "", "", "", ""]
+        if m := re.fullmatch(r"([0-9]{4})-([0-9]{2})-([0-9]{2})", low[0]):
+            yield (int(m[2]), int(m[3]), int(m[1])), i + 1
+        for month, day, at, comma in ((low[0], low[1], 2, True), (low[1], low[0], 2, False)):
+            if month in MONTHS and re.fullmatch(r"[0-9]{1,2}", day):
+                at += comma and low[2] == "," and re.fullmatch(r"[0-9]{4}", low[3]) is not None
+                year = low[at] if (at == 3 or not comma) and re.fullmatch(r"[0-9]{4}", low[at]) else ""
+                yield (MONTHS[month], int(day), int(year) if year else None), i + at + bool(year)
+
+    def _only_year(self) -> int | None:
+        """A date without a year is clear when every row of the table is from the same year."""
+        i = self.w.words.when
+        years = {r.values[i].year for r in self.w.table.rows if r.values[i] is not None} if i is not None and not self.w.table.unclear[i] else set()
+        return years.pop() if len(years) == 1 else None
+
+    def period(self, i: int, env: Any = None) -> Found:
+        """Only time that the table covers: a table that ends in April cannot show that nothing happened in May."""
+        covers = self.w.covers
+        for (a, b), j in self._period(i):
+            if covers is None or ((a is None or covers[0] <= a <= covers[1] + timedelta(days=1)) and (b is None or covers[0] - timedelta(days=1) <= b <= covers[1])):
+                if a is None or b is None or a <= b:
+                    yield (a, b, self.as_written(i, j)), j
+            else:
+                known = f"{say_day(covers[0])} to {say_day(covers[1])}"
+                self.reached(j, f'"{self.as_written(i, j)}" reaches beyond the table. ' + (f"It covers {known}." if self.w.words.covers else f'Its rows are from {known}. If it covers more, say so in the words: "Covers: ... to ...".'))
+
+    def _period(self, i: int) -> Iterator[tuple[tuple[date | None, date | None], int]]:
+        one = timedelta(days=1)
+        edges: tuple[tuple[str, Callable[[date], tuple[date | None, date | None]]], ...] = (
+            ("on", lambda d: (d, d)), ("before", lambda d: (None, d - one)), ("after", lambda d: (d + one, None)), ("on or before", lambda d: (None, d)), ("on or after", lambda d: (d, None)))
+        for phrase, make in edges:
+            if (j := self.is_at(i, phrase)) is not None:
+                yield from ((make(d), k) for d, k in self.when(j))
+        for opening, middle in (("between", ("and",)), ("from", ("to", "through"))):
+            if (j := self.is_at(i, opening)) is not None:
+                for (month, day, year), k in self._date(j):
+                    for last, end in self.when(self.is_at(k, *middle) or len(self.t)):
+                        if first := _day(year if year is not None else last.year, month, day):
+                            yield (first, last), end
+        if (j := self.is_at(i, "in")) is not None and j < len(self.t):
+            yield from self._span(j)
+
+    def _span(self, i: int) -> Iterator[tuple[tuple[date | None, date | None], int]]:
+        """`March 2024`, `Q1 2024`, `2024`, or `March` when the table covers one year only."""
+        if re.fullmatch(r"(?:19|20)[0-9]{2}", self.low[i]):
+            yield (date(int(self.low[i]), 1, 1), date(int(self.low[i]), 12, 31)), i + 1
+        given = i + 1 < len(self.t) and re.fullmatch(r"(?:19|20)[0-9]{2}", self.low[i + 1]) is not None
+        year = int(self.low[i + 1]) if given else self._only_year()
+        quarter = re.fullmatch(r"q([1-4])", self.low[i])
+        last = MONTHS.get(self.low[i]) or (int(quarter[1]) * 3 if quarter else None)
+        if year is not None and last is not None:
+            yield (date(year, last - 2 if quarter else last, 1), date(year, last, monthrange(year, last)[1])), i + 1 + given
+
+    # columns and their values
+
+    def col(self, i: int, env: Any = None) -> Found:
+        for index, name in enumerate(self.w.table.columns):
+            if (words := words_of(name)) and tuple(self.low[i : i + len(words)]) == words:
+                yield index, i + len(words)
+
+    def numcol(self, i: int, env: Any = None) -> Found:
+        for index, j in self.col(i):
+            if self.w.table.kinds[index] == "number":
+                yield index, j
+            else:
+                self.reached(j, f"{self.w.table.columns[index]} is not a column of numbers.{_why_no_numbers(self.w.table, index)}")
+
+    def _value(self, i: int, column: int, how: str, word: Word | None = None) -> Iterator[tuple[tuple[str, ...], int]]:
+        """A text of this column: a whole cell for "is", for "in" a name that stands inside the cells. A name the table
+        does not know is never read, or a slip of the pen would turn "there were no wires to Quayside Frieght" green."""
+        name, cells = self.w.table.columns[column], set(self.w.table.texts[column].values())
+        quoted = i < len(self.t) and self.t[i].text.startswith('"')
+        longest = max((len(c) for c in cells), default=0)
+        for j in (i + 1,) if quoted else range(i + 1, min(len(self.t), i + longest) + 1):
+            run = words_of(self.t[i].text.strip('"')) if quoted else tuple(self.low[i:j])
+            if how == "is":
+                if run in cells:
+                    yield run, j
+                continue
+            hits = {c: at for c in cells if (at := _within(run, c)) is not None}
+            if hits:  # "Station" is not one name when the table knows Station Plaza and Station Road
+                own = self.w.cells_of(word, column) & hits.keys() if word is not None else set[tuple[str, ...]]()
+                nexts = {_goes_on(c[hits[c] + len(run) :]) for c in own or hits}
+                if len(nexts) == 1:
+                    yield run, j
+                else:
+                    self.reached(j, f'"{self.as_written(i, j)}" stands for several: {", ".join(sorted(" ".join(c) for c in own or hits)[:3])}. Write the whole name, or define a word for them.')
+        self.reached(i, f'No {name} {"is" if how == "is" else "contains"} "{self.as_written(i, min(i + 3, len(self.t)))}".')
+
+    def group(self, i: int, env: Any = None) -> Found:
+        """`North region`: a value, and the name of its column."""
+        for index, kind in enumerate(self.w.table.kinds):
+            if kind == "text":
+                for cell in set(self.w.table.texts[index].values()):
+                    if tuple(self.low[i : i + len(cell)]) == cell and (j := self.is_at(i + len(cell), " ".join(words_of(self.w.table.columns[index])))) is not None:
+                        yield (index, cell), j
+
+    # sets of rows
+
+    def set(self, i: int, env: Any = None, one: bool | None = None) -> Found:
+        for word in self.w.words.names:
+            for name, single in ((word.name, False), (word.one, True)):
+                if (j := self.is_at(i, name)) is not None and (one is None or one == single or word.name == word.one):
+                    yield from self._filters(j, Set(word, self.as_written(i, j)))
+
+    def one(self, i: int, env: Any = None) -> Found:
+        yield from self.set(i, env, one=True)
+
+    def more(self, i: int, env: Any) -> Found:
+        """Conditions behind a verb belong to the rows named before it."""
+        yield from ((s, j) for s, j in self._filters(i, env["s"]) if j > i)
+
+    def verb(self, i: int, env: Any) -> Found:
+        if i < len(self.t) and self.low[i] in env["s"].word.verbs:
+            yield self.low[i], i + 1
+
+    def did(self, i: int, env: Any, all_of_them: bool = False) -> Found:
+        """`were made at Westgate`, `was over $9,000`, `had Status Returned`."""
+        if (j := self.is_at(i, "was", "were")) is not None:
+            for k in {j, self.is_at(j, "all") or j if all_of_them else j}:
+                for m in (k, *(end for _, end in self.verb(k, env))):
+                    yield from self.more(m, env)
+        if (j := self.is_at(i, "had")) is not None:
+            for test, k in self._having(j):
+                yield self._with(env["s"], test, "had", i, k), k
+
+    def all_did(self, i: int, env: Any) -> Found:
+        yield from self.did(i, env, all_of_them=True)
+
+    def _with(self, s: Set, test: Test, shape: str, i: int, j: int) -> Set:
+        return replace(s, label=f"{s.label} {self.as_written(i, j)}", tests=(*s.tests, test), shape=(*s.shape, shape))
+
+    def _filters(self, i: int, s: Set) -> Found:
+        yield s, i
+        self.reached(i)
+        at = i + 1 if s.shape and self.is_at(i, ",") else i
+        for (test, shape), j in self._filter(at, s):
+            yield from self._filters(j, self._with(s, test, shape, at, j))
+
+    def _filter(self, i: int, s: Set) -> Iterator[tuple[tuple[Test, str], int]]:
+        for period, end in self.period(i):
+            yield (self._in_time(period), "time"), end
+        for link, column, how in s.word.links:
+            after = self.is_at(i, link)
+            if after is not None:
+                yield from (((_text_test(column, "is" if how == "is" else "contains", [run]), link), k) for run, k in self._value(after, column, how, s.word))
+        after = self.is_at(i, "in the")
+        if after is not None:
+            yield from (((_text_test(column, "is", [cell]), f"column {column}"), k) for (column, cell), k in self.group(after))
+        after = self.is_at(i, "with", "whose")
+        if after is not None:
+            yield from (((test, "with"), k) for test, k in self._having(after, whose=self.low[i] == "whose"))
+        if s.word.amount is not None:
+            after = self.is_at(i, "of")
+            for test, k in self._numbers(self.num(after) if after is not None else self.cmp(i), s.word.amount, s.word.sign):
+                yield (test, "amount"), (after is not None and self.is_at(k, "each")) or k
+
+    def _having(self, i: int, whose: bool = False) -> Iterator[tuple[Test, int]]:
+        """`Status Returned`, `a Quantity of 5`, `Quantity over 5`, `Ship Date in March 2024`, `no Refund`."""
+        after = None if whose else self.is_at(i, "no")
+        if after is not None:
+            yield from ((self._empty(column), k) for column, k in self.col(after))
+        for column, j in self.col(i if whose else self.is_at(i, "a", "an") or i):
+            k = self.is_at(j, "is", "was") or len(self.t) if whose else self.is_at(j, "of") or j
+            if self.w.table.kinds[column] == "text":
+                yield from ((_text_test(column, "is", [run]), end) for run, end in self._value(k, column, "is"))
+            elif self.w.table.kinds[column] == "number":
+                yield from self._numbers(self.num(k), column)
+            else:
+                yield from ((self._in_time((a, b, ""), column), end) for (a, b), end in self._period(k))
+
+    def _in_time(self, period: Period, column: int | None = None) -> Test:
+        return lambda r: self.w.in_period(r, period, column)
+
+    def _empty(self, column: int) -> Test:
+        return lambda r: r.values[column] is None
+
+    def _numbers(self, found: Found, column: int, sign: int = 1) -> Iterator[tuple[Test, int]]:
+        """A condition on a number of the row. A number in another currency is no condition at all."""
+        def test(said: Said) -> Test:
+            return lambda r: r.values[column] is not None and said.fits(sign * r.values[column].value)
+
+        for said, end in found:
+            if problem := self.w.unit_problem(said, column):
+                self.reached(end, problem)
+            else:
+                yield test(said), end
+
+    # lists
+
+    def items(self, i: int, env: Any) -> Found:
+        """`$20,300 on February 14 and $15,000 on February 28`: an amount with its conditions, again and again."""
+        yield from self._listed(i, lambda k: (((said, s), end) for said, j in self.num(k) for s, end in self._filters(j, env["s"])))
+
+    def parts(self, i: int, env: Any) -> Found:
+        """`nine totaling $67,200 were made at Station Plaza, seven totaling $52,250 at Larkspur and four totaling $33,000 at Mill Pond`."""
+        yield from self._listed(i, partial(self._part, env=env))
+
+    def named_parts(self, i: int, env: Any = None) -> Found:
+        """The same, when the first part names the rows: `Nine cash deposits were made at Station Plaza and seven at Larkspur`."""
+        for n, j in self.count(i):
+            for s, k in self.set(j):
+                if not s.shape:
+                    same = {"s": s}
+                    for first, m in self._part_after(n, k, same, must_be=True):
+                        yield from (([first, *rest], end) for rest, end in self._rest(m, partial(self._part, env=same)) if _alike([first, *rest]))
+
+    def _part(self, i: int, env: Any) -> Iterator[tuple[tuple[Said, Said | None, Set], int]]:
+        for n, j in self.count(i):
+            yield from self._part_after(n, j, env)
+
+    def _part_after(self, n: Said, i: int, env: Any, must_be: bool = False) -> Iterator[tuple[tuple[Said, Said | None, Set], int]]:
+        totals: list[tuple[Said | None, int]] = [(None, i), *(self.num(i + 1) if self.is_at(i, "totaling") else ())]
+        for total, j in totals:
+            be = self.is_at(j, "were", "was")
+            if be is not None or not must_be:
+                for k in (be or j, *(end for _, end in self.verb(be or j, env))):
+                    yield from (((n, total, s), end) for s, end in self.more(k, env))
+
+    def _listed(self, i: int, item: Callable[[int], Iterator[tuple[Any, int]]]) -> Found:
+        for first, j in item(i):
+            yield from (([first, *rest], k) for rest, k in self._rest(j, item) if _alike([first, *rest]))
+
+    def _rest(self, i: int, item: Callable[[int], Iterator[tuple[Any, int]]]) -> Iterator[tuple[list[Any], int]]:
+        """`, x, y and z`: a list ends with "and"."""
+        if (j := self.is_at(i, ", and", "and")) is not None:
+            yield from (([x], k) for x, k in item(j))
+        elif (j := self.is_at(i, ",")) is not None:
+            yield from (([x, *rest], end) for x, k in item(j) for rest, end in self._rest(k, item))
+
+
+def _goes_on(rest: tuple[str, ...]) -> str:
+    """The word that follows a name inside a longer text, unless a number or a reference such as "REF 88123" does."""
+    figure = [re.search(r"[0-9]", x) is not None for x in rest[:2]]
+    return "" if not rest or figure[0] or (figure[1:] == [True] and len(rest[0]) <= 4) else rest[0]
+
+
+def _alike(items: Sequence[tuple[Any, ...]]) -> bool:
+    """`$20,300 on February 14 and $15,000`: nobody can tell whether the second is from that day too, so all parts need the same conditions."""
+    return len({(item[-1].shape, item[1] is None) for item in items}) == 1
+
+
+# ── Matching a sentence with a form ──────────────────────────────────────────────────────────────────────────────
+
+Meaning = Callable[..., Reading]
+
+
+@dataclass(frozen=True)
+class Form:
+    pattern: str
+    example: str
+    means: str
+    parts: tuple[Any, ...]
+    meaning: Meaning
+
+
+FORMS: list[Form] = []
+
+
+def form(pattern: str, example: str, means: str) -> Callable[[Meaning], Meaning]:
+    """`a|b` is a choice without a difference, `[...]` may be left out, and `{n:count}` is read by `Slots.count` and called `n`."""
+    def add(meaning: Meaning) -> Meaning:
+        FORMS.append(Form(pattern, example, means, tuple(tuple(p[1:-1].split()) if p.startswith("[") else p for p in re.findall(r"\[[^\]]*\]|\S+", pattern)), meaning))
+        return meaning
+    return add
+
+
+def _match(slots: Slots, parts: Sequence[Any], i: int, env: dict[str, Any]) -> Iterator[tuple[dict[str, Any], int]]:
+    if not parts:
+        yield env, i
+        return
+    head, rest = parts[0], parts[1:]
+    if isinstance(head, tuple):
+        yield from _match(slots, rest, i, env)
+        for inner, j in _match(slots, head, i, env):
+            yield from _match(slots, rest, j, inner)
+    elif head.startswith("{"):
+        name, _, kind = head[1:-1].partition(":")
+        for value, j in slots.choice(i, kind) if kind in _CHOICES else getattr(slots, kind)(i, env):
+            slots.reached(j)
+            yield from _match(slots, rest, j, {**env, name: value})
+    elif i < len(slots.t) and slots.low[i] in head.split("|"):
+        slots.reached(i + 1)
+        yield from _match(slots, rest, i + 1, env)
+
+
+# ── The language ─────────────────────────────────────────────────────────────────────────────────────────────────
+#
+# {s:set} is a word of the report with the conditions behind it, such as "cash deposits at Station Plaza in March".
+# {m:did} says more about the same rows: "were made at Station Plaza". Numbers are exact unless the sentence says
+# "about", "over", "at least" and so on.
+
+
+@form("there was|were {n:count} {s:set} [totaling {x:num}]", "There were 20 cash deposits totaling $152,450.",
+      "There are exactly so many, and together they come to exactly that.")
+def _(w: World, n: Said, s: Set, x: Said | None = None) -> Reading:
+    rows = w.rows(s)
+    return _reading(rows, _count(rows, s, n), _total(w, rows, s, x) if x else None, told=n.op == "=")
+
+
+@form("there was|were no {s:set}", "There were no cash deposits after April 9, 2025.",
+      "There is none.")
+def _(w: World, s: Set) -> Reading:
+    rows = w.rows(s)
+    return Reading((Check(f"number of {s.label}", "0", str(len(rows)), not rows),), tuple(rows))
+
+
+@form("there was a|an {s:one}", "There was an incoming wire of $18,500 on March 27, 2025.",
+      "There is at least one.")
+def _(w: World, s: Set) -> Reading:
+    rows = w.rows(s)
+    return _reading(rows, Check(f"number of {s.label}", "at least 1", str(len(rows)), bool(rows)), told=len(rows) == 1)
+
+
+@form("{n:count} {s:set} [totaling {x:num}] {m:did}", "Nine cash deposits totaling $67,200 were made at Station Plaza.",
+      "Exactly so many of them are so, and those come to exactly that.")
+def _(w: World, n: Said, s: Set, m: Set, x: Said | None = None) -> Reading:
+    rows = w.rows(m)
+    return _reading(rows, _count(rows, m, n), _total(w, rows, m, x) if x else None, told=n.op == "=")
+
+
+@form("a|an {s:one} {m:did}", "A cash deposit of $9,600 was made at Station Plaza on March 13, 2025.",
+      "At least one is so.")
+def _(w: World, s: Set, m: Set) -> Reading:
+    rows = w.rows(m)
+    return _reading(rows, Check(f"number of {m.label}", "at least 1", str(len(rows)), bool(rows)), told=len(rows) == 1)
+
+
+@form("[the] [{n:count}] {s:set} totaled {x:num}", "Cash deposits totaled $152,450.",
+      "All of them together come to exactly that, and there are exactly so many.")
+def _(w: World, s: Set, x: Said, n: Said | None = None) -> Reading:
+    rows = w.rows(s)
+    return _reading(rows, _count(rows, s, n) if n else None, _total(w, rows, s, x), told=True)
+
+
+@form("[all] the [{n:count}] {s:set} {m:all_did}", "The outgoing wires were all sent on or after February 14, 2025.",
+      "Every one of them is so.")
+def _(w: World, s: Set, m: Set, n: Said | None = None) -> Reading:
+    rows = w.rows(s)
+    return _reading(rows, _count(rows, s, n) if n else None, _share_that(w, s, m, len(rows)), told=n is not None)
+
+
+@form("every|each {s:one} {m:did}", "Every cash deposit was under $10,000.",
+      "There are some, and every one is so.")
+def _(w: World, s: Set, m: Set) -> Reading:
+    rows = w.rows(s)
+    return _reading(rows, _share_that(w, s, m, len(rows)))
+
+
+@form("no {s:one} {m:did}", "No cash deposit was over $10,000.",
+      "There are some, and none is so.")
+def _(w: World, s: Set, m: Set) -> Reading:
+    return _reading(w.rows(s), _share_that(w, s, m, 0))
+
+
+@form("none of the [{n:count}] {s:set} {m:did}", "None of the 20 cash deposits was over $10,000.",
+      "There are some, and none is so.")
+def _(w: World, s: Set, m: Set, n: Said | None = None) -> Reading:
+    rows = w.rows(s)
+    return _reading(rows, _count(rows, s, n) if n else None, _share_that(w, s, m, 0), told=n is not None)
+
+
+def _share_that(w: World, s: Set, m: Set, wanted: int) -> Check:
+    """How many of the rows the rest of the sentence is true of, when it should be all of them or none."""
+    if wanted and len(m.shape) - len(s.shape) > 1 and "time" in m.shape[len(s.shape) :]:
+        raise CannotShow('Put the time first: "In March 2025, every ...". Behind the verb it can mean two things.')
+    rows, fitting = w.rows(s), {r.number for r in w.rows(m)}
+    odd = next((r.number for r in rows if (r.number in fitting) != bool(wanted)), None)
+    return Check(m.label, "all" if wanted else "none", f"{len(fitting):,} of {len(rows):,}" + (f"; look at row {odd}" if odd else ""), len(fitting) == wanted)
+
+
+@form("{k:count} of the [{n:count}] {s:set} {m:did}", "Four of the 20 cash deposits were over $9,000.",
+      "Exactly so many of them are so.")
+def _(w: World, k: Said, s: Set, m: Set, n: Said | None = None) -> Reading:
+    rows, fitting = w.rows(s), w.rows(m)
+    return Reading((*_reading(rows, _count(rows, s, n) if n else None).checks, _count(fitting, m, k)), tuple(fitting), (tuple(fitting),) if k.op == "=" else ())
+
+
+@form("{p:pct} of the [{n:count}] {s:set} {m:did}", "45 percent of the 20 cash deposits were made at Station Plaza.",
+      "That share of them, by number, is so.")
+def _(w: World, p: Said, s: Set, m: Set, n: Said | None = None) -> Reading:
+    rows, fitting = w.rows(s), w.rows(m)
+    share = Fraction(100 * len(fitting), len(rows) or 1)
+    return replace(_reading(rows, _count(rows, s, n) if n else None, Check(f"share of {m.label}", str(p), say(rounded(share, 2), 0, "%"), p.fits(share, derived=True))), rows=tuple(fitting))
+
+
+@form("{p:named_parts}", "Nine cash deposits were made at Station Plaza, seven at Larkspur Ave and four at Mill Pond.",
+      "Each number is exact. It does not say that these are all of them.")
+def _(w: World, p: list[tuple[Said, Said | None, Set]]) -> Reading:
+    return _parts(w, p)
+
+
+@form("of the {n:count} {s:set} , {p:parts}", "Of the 20 cash deposits, nine were made at Station Plaza, seven at Larkspur Ave and four at Mill Pond.",
+      "Each number is exact, and the parts hold every one of them once.")
+def _(w: World, n: Said, s: Set, p: list[tuple[Said, Said | None, Set]]) -> Reading:
+    rows, reading = w.rows(s), _parts(w, p)
+    inside = [r.number for part in reading.told for r in part]
+    whole = Check(f"{s.label} in these parts", f"each of the {len(rows):,} once", f"{len(set(inside)):,} of {len(rows):,}, {len(inside) - len(set(inside))} of them twice", sorted(inside) == [r.number for r in rows])
+    return replace(reading, checks=(_count(rows, s, n), whole, *reading.checks))
+
+
+def _parts(w: World, parts: Sequence[tuple[Said, Said | None, Set]]) -> Reading:
+    sets = [(n, x, s, w.rows(s)) for n, x, s in parts]
+    checks = [c for n, x, s, rows in sets for c in (_count(rows, s, n), _total(w, rows, s, x) if x else None) if c is not None]
+    return Reading(tuple(checks), tuple(r for *_, rows in sets for r in rows), tuple(tuple(rows) for n, _, _, rows in sets if n.op == "="))
+
+
+@form("the {pick:which} {s:one} was {x:num} [{v:verb}] [{m:more}]", "The largest cash deposit was $9,850 on March 5, 2025.",
+      "No other is larger, smaller, earlier or later. With a day or a place behind it, there is only one such.")
+def _(w: World, pick: str, s: Set, x: Said, v: str = "", m: Set | None = None) -> Reading:
+    chosen = _picked(w, s, pick)
+    if len({*w.amounts(s, chosen)}) != 1 or (m is not None and len(chosen) > 1):
+        return _reading(chosen, Check(f"{pick} {s.label}", "one", f"{len(chosen)} rows alike", False))
+    place = Check(m.label, f"the {pick} one", "it" if chosen[0] in w.rows(m) else f"row {chosen[0].number}", chosen[0] in w.rows(m)) if m is not None else None
+    return _reading(chosen, w.compare(f"{pick} {s.label}", x, w.amounts(s, chosen)[0], s.word.amount), place, told=m is not None)
+
+
+@form("the {pick:which} {s:one} {m:did}", "The first cash deposit was made on February 3, 2025.",
+      "The largest, smallest, first or last is so. If several are alike, all of them are.")
+def _(w: World, pick: str, s: Set, m: Set) -> Reading:
+    chosen, fitting = _picked(w, s, pick), w.rows(m)
+    inside = sum(r in fitting for r in chosen)
+    return _reading(chosen, Check(m.label, f"the {pick} one", f"{inside} of {len(chosen)} that are {pick}", inside == len(chosen)))
+
+
+def _picked(w: World, s: Set, pick: str) -> list[Row]:
+    """The first, last, largest or smallest rows. There can be several alike."""
+    rows = w.rows(s)
+    if pick in ("largest", "smallest"):
+        keys: list[Any] = list(w.amounts(s, rows))
+    else:
+        keys = [w.day(r) for r in rows]
+        if None in keys:
+            raise CannotShow(f"Row {rows[keys.index(None)].number} has no date.")
+    edge = (max if pick in ("largest", "last") else min)(keys, default=None)
+    return [r for r, k in zip(rows, keys, strict=True) if k == edge]
+
+
+@form("the only {s:one} was {x:num} [{v:verb}] [{m:more}]", "The only incoming wire was $18,500 from Pellin Row Holdings Ltd on March 27, 2025.",
+      "There is exactly one, and it is so.")
+def _(w: World, s: Set, x: Said, v: str = "", m: Set | None = None) -> Reading:
+    rows = w.rows(s)
+    return _reading(rows, Check(f"number of {s.label}", "1", str(len(rows)), len(rows) == 1), _total(w, rows, s, x), Check(m.label, "it", "it" if w.rows(m) else "not it", bool(w.rows(m))) if m is not None else None, told=True)
+
+
+@form("the only {s:one} {m:did}", "The only incoming wire was received from Pellin Row Holdings Ltd.",
+      "There is exactly one, and it is so.")
+def _(w: World, s: Set, m: Set) -> Reading:
+    rows = w.rows(s)
+    return _reading(rows, Check(f"number of {s.label}", "1", str(len(rows)), len(rows) == 1), Check(m.label, "it", "it" if w.rows(m) else "not it", bool(w.rows(m))), told=True)
+
+
+@form("the [{n:count}] {s:set} was|were {l:items}", "The outgoing wires to Quayside Freight FZE were $20,300 on February 14, 2025 and $15,000 on February 28, 2025.",
+      "The list is complete: every one of them once, and nothing else.")
+def _(w: World, s: Set, l: list[tuple[Said, Set]], n: Said | None = None) -> Reading:
+    """The list has to be complete: every row once, and nothing else."""
+    rows, checks = w.rows(s), []
+    fits = [frozenset(r.number for r in w.rows(one) if said.fits(w.amounts(s, [r])[0])) for said, one in l]
+    for (said, one), f in zip(l, fits, strict=True):
+        if problem := w.unit_problem(said, s.word.amount):
+            raise CannotShow(problem)
+        checks.append(Check(f"rows for {said}{one.label.removeprefix(s.label)}", str(fits.count(f)), str(len(f)), len(f) == fits.count(f)))
+    complete = Check(f"number of {s.label}", str(len(l)), str(len(rows)), len(l) == len(rows) and frozenset[int]().union(*fits) == {r.number for r in rows})
+    return _reading(rows, _count(rows, s, n) if n else None, complete, *checks, told=True)
+
+
+@form("[the] {s:set} ranged from {a:num} to {b:num}", "The cash deposits ranged from $6,100 to $9,850.",
+      "There are several. The smallest and the largest are these.")
+def _(w: World, s: Set, a: Said, b: Said) -> Reading:
+    rows = w.rows(s)
+    amounts = w.amounts(s, rows) or [Fraction(0)]
+    several = Check(f"number of {s.label}", "several", str(len(rows)), len(rows) > 1)
+    return _reading(rows, several, w.compare(f"smallest of {s.label}", a, min(amounts), s.word.amount), w.compare(f"largest of {s.label}", b, max(amounts), s.word.amount))
+
+
+def _middle(values: Sequence[Fraction], which: str) -> Fraction:
+    if which == "average":
+        return sum(values, Fraction(0)) / (len(values) or 1)
+    order = sorted(values) or [Fraction(0)]
+    return (order[(len(order) - 1) // 2] + order[len(order) // 2]) / 2
+
+
+@form("the {pick:middle} {s:one} was {x:num}", "The average cash deposit was $7,622.50.",
+      "The average or the median, rounded as it is written.")
+def _(w: World, pick: str, s: Set, x: Said) -> Reading:
+    rows = w.rows(s)
+    return _reading(rows, w.compare(f"{pick} {s.label}", x, _middle(w.amounts(s, rows), pick), s.word.amount, derived=True))
+
+
+@form("the {pick:measure} {c:numcol} [of {s:set}] was {x:num}", "The highest Balance was $99,749.76.",
+      "The same for any column of numbers, over all rows or those named.")
+def _(w: World, pick: str, c: int, x: Said, s: Set | None = None) -> Reading:
+    s = s or Set(w.words.every, "all rows")
+    rows = [r for r in w.rows(s) if r.values[c] is not None]
+    if pick in ("average", "median") and len(rows) < len(w.rows(s)):
+        raise CannotShow(f"{len(w.rows(s)) - len(rows)} of these rows have no {w.table.columns[c]}. Define a word for the rows that are meant.")
+    values = w.numbers(c, rows)
+    value = _middle(values, pick) if pick in ("average", "median") else sum(values, Fraction(0)) if pick == "total" else (max if pick == "highest" else min)(values, default=Fraction(0))
+    return _reading(rows, w.compare(f"{pick} {w.table.columns[c]} of {s.label}", x, value, c, derived=pick in ("average", "median")), told=pick == "total")
+
+
+@form("by {pick:way} , [the] {s:set} made up {p:pct} of [all] [the] {t:set}", "By amount, cash deposits made up 86.8 percent of money in.",
+      "The first are all among the second, and are that share of them by amount or by number.")
+def _(w: World, pick: str, s: Set, p: Said, t: Set) -> Reading:
+    part, whole = w.rows(s), w.rows(t)
+    if pick == "amount" and s.word.amount != t.word.amount:
+        raise CannotShow(f'The amounts of "{s.label}" and "{t.label}" are in different columns.')
+    a, b = (sum(w.amounts(x, rows), Fraction(0)) if pick == "amount" else Fraction(len(rows)) for x, rows in ((s, part), (t, whole)))
+    if b <= 0:
+        raise CannotShow(f'"{t.label}" come to nothing.')
+    inside = Check(f"{s.label} that are {t.label}", "all", f"{sum(r in whole for r in part):,} of {len(part):,}", all(r in whole for r in part))
+    return _reading(part, inside, Check(f"share of {s.label}", str(p), say(rounded(a / b * 100, 2), 0, "%"), p.fits(a / b * 100, derived=True)))
+
+
+@form("there were {pick:size} {s:set} than {t:set}", "There were more cash deposits than outgoing wires.",
+      "One number is larger than the other.")
+def _(w: World, pick: str, s: Set, t: Set) -> Reading:
+    a, b = w.rows(s), w.rows(t)
+    return Reading((Check(f"{s.label} against {t.label}", pick, f"{len(a):,} against {len(b):,}", len(a) > len(b) if pick == "more" else len(a) < len(b)),), (*a, *b))
+
+
+@form("the total of [the] {s:set} {pick:turn} from {x:num} {a:period} to {y:num} {b:period} [, or {q:pct}]", "The total of cash deposits rose from $44,550 in February 2025 to $66,750 in March 2025, or 49.8 percent.",
+      "Both totals are exact, the second period is later, and the change goes that way.")
+def _(w: World, pick: str, s: Set, x: Said, a: Period, y: Said, b: Period, q: Said | None = None) -> Reading:
+    return _change(w, s, pick, x, a, y, b, q, lambda rows: sum(w.amounts(s, rows), Fraction(0)), s.word.amount)
+
+
+@form("the number of {s:set} {pick:turn} from {x:count} {a:period} to {y:count} {b:period} [, or {q:pct}]", "The number of cash deposits rose from 6 in February 2025 to 9 in March 2025.",
+      "Both numbers are exact, the second period is later, and the change goes that way.")
+def _(w: World, pick: str, s: Set, x: Said, a: Period, y: Said, b: Period, q: Said | None = None) -> Reading:
+    return _change(w, s, pick, x, a, y, b, q, lambda rows: Fraction(len(rows)), None)
+
+
+def _change(w: World, s: Set, pick: str, x: Said, a: Period, y: Said, b: Period, q: Said | None, measure: Callable[[list[Row]], Fraction], column: int | None) -> Reading:
+    if w.frame is not None or a[0] is None or a[1] is None or b[0] is None or b[1] is None or a[1] >= b[0]:
+        raise CannotShow("A change needs two periods, the earlier one first.")
+    before, after = ([r for r in w.rows(s) if w.in_period(r, p)] for p in (a, b))
+    first, second = measure(before), measure(after)
+    checks = [w.compare(f"{s.label} {a[2]}", x, first, column), w.compare(f"{s.label} {b[2]}", y, second, column),
+              Check("change", pick, "rose" if second > first else "fell" if second < first else "stayed the same", second > first if pick == "rose" else second < first)]
+    if q is not None:
+        if first <= 0:
+            raise CannotShow("A percentage needs something to start from.")
+        checks.append(Check("change in percent", str(q), say(rounded(abs(second - first) / first * 100, 2), 0, "%"), q.fits(abs(second - first) / first * 100, derived=True)))
+    return Reading(tuple(checks), (*before, *after), (tuple(before), tuple(after)))
+
+
+@form("the {g:group} had the {pick:rank} {s:set} [, {n:count}]", "The North region had the most orders, 98.",
+      "More, or fewer, than for every other value of that column. A tie does not count.")
+def _(w: World, g: tuple[int, tuple[str, ...]], pick: str, s: Set, n: Said | None = None) -> Reading:
+    return _leader(w, g, pick == "most", s, n, None, "number")
+
+
+@form("the {g:group} had the {pick:edge} {how:sum} {c:numcol} [of {s:set}] [, {n:num}]", "The North region had the highest total Revenue, $41,291.27.",
+      "Higher, or lower, than for every other value of that column. A tie does not count.")
+def _(w: World, g: tuple[int, tuple[str, ...]], pick: str, how: str, c: int, s: Set | None = None, n: Said | None = None) -> Reading:
+    return _leader(w, g, pick == "highest", s or Set(w.words.every, "all rows"), n, c, how)
+
+
+def _leader(w: World, g: tuple[int, tuple[str, ...]], top: bool, s: Set, n: Said | None, c: int | None, how: str) -> Reading:
+    """One value of a column against every other value of it, among the rows of the set. A tie has no leader."""
+    by: dict[tuple[str, ...], list[Row]] = {cell: [] for cell in w.table.texts[g[0]].values()}
+    for r in w.rows(s):
+        if r.cells[g[0]]:
+            by[words_of(r.cells[g[0]])].append(r)
+
+    def of(rows: list[Row]) -> Fraction:
+        return Fraction(len(rows)) if c is None else _middle(w.numbers(c, rows), "average") if how == "average" else sum(w.numbers(c, rows), Fraction(0))
+
+    own, others = of(by[g[1]]), [of(rows) for cell, rows in by.items() if cell != g[1] and (rows or how != "average")]
+    if not others:
+        raise CannotShow(f"{w.table.columns[g[0]]} holds nothing to compare it with.")
+    name = next(text for text, cell in w.table.texts[g[0]].items() if cell == g[1])
+    rival = (max if top else min)(others)
+    shown, next_one = (w.show(v, c, how == "average") for v in (own, rival))
+    ahead = Check(f"{how} for {name}", "ahead of all others" if top else "behind all others", f"{shown}, and the next has {next_one}", own > rival if top else own < rival)
+    return _reading(by[g[1]], ahead, w.compare(f"{how} for {name}", n, own, c, derived=how == "average") if n is not None else None, told=n is not None and how != "average")
+
+
+@form("every|each {s:one} was [{v:verb}] within {k:count} day|days after a|an {t:one}", "Every outgoing wire was sent within 2 days after a cash deposit.",
+      "For every one there is another 1 to so many days before it. The same day does not count.")
+def _(w: World, s: Set, k: Said, t: Set, v: str = "") -> Reading:
+    """The day itself does not count: the table does not say which of two things came first on one day."""
+    if k.op != "=" or w.frame is not None:
+        raise CannotShow("Say the number of days without more or less, and without a period in front.")
+    rows, days = w.rows(s), {w.day(r) for r in w.rows(t)}
+    late = [r for r in rows if (d := w.day(r)) is None or not any(d - timedelta(days=n) in days for n in range(1, min(int(k.num.value), 3650) + 1))]
+    return _reading(rows, Check(f"{t.label} 1 to {k} days before each {s.label}", "always", f"not for row {late[0].number}" if late else "always", not late))
+
+
+@form("the [{n:count}] {s:set} was|were [{v:verb}] on {k:count} different days", "The 20 cash deposits were made on 19 different days.",
+      "The number of different days is exact.")
+def _(w: World, s: Set, k: Said, n: Said | None = None, v: str = "") -> Reading:
+    rows = w.rows(s)
+    days = {w.day(r) for r in rows}
+    return _reading(rows, _count(rows, s, n) if n else None, Check(f"different days of {s.label}", str(k), str(len(days)), None not in days and k.fits(Fraction(len(days)))), told=n is not None)
+
+
+@form("the {c:numcol} was {x:num} at the end of {d:when}", "The Balance was $79,089.76 at the end of April 14, 2025.",
+      "The last row up to that day says so.")
+def _(w: World, c: int, x: Said, d: date) -> Reading:
+    dated = [(day, r) for r in w.table.rows if r.values[c] is not None and (day := w.day(r)) is not None]
+    days = [day for day, _ in dated]
+    if w.frame is not None or w.covers is None or (days != sorted(days) and days != sorted(days, reverse=True)):
+        raise CannotShow("This needs a table in the order of its dates, and no period in front.")
+    upto = [r for day, r in (dated if days == sorted(days) else reversed(dated)) if day <= d]
+    if not upto or d > w.covers[1]:
+        raise CannotShow(f"The table does not reach {say_day(d)}.")
+    return _reading(upto[-1:], w.compare(f"{w.table.columns[c]} at the end of {say_day(d)}", x, upto[-1].values[c].value, c))
+
+
+@form("the {c:numcol} was never {x:cmp}", "The Balance was never over $100,000.",
+      "No row says so.")
+def _(w: World, c: int, x: Said) -> Reading:
+    rows = [r for r in w.rows(Set(w.words.every, "")) if r.values[c] is not None]
+    if problem := w.unit_problem(x, c):
+        raise CannotShow(problem)
+    hit = next((r for r in rows if x.fits(r.values[c].value)), None)
+    return _reading(rows, Check(f"{w.table.columns[c]} {x}", "never", f"{w.show(hit.values[c].value, c)} in row {hit.number}" if hit else "never", hit is None))
+
+
+@form("there were {n:count} different {c:col} values [among {s:set}]", "There were 3 different Region values.",
+      "The number of different values is exact.")
+def _(w: World, n: Said, c: int, s: Set | None = None) -> Reading:
+    rows = [r for r in w.rows(s or Set(w.words.every, "")) if r.cells[c]]
+    return replace(_reading(rows, Check(f"different {w.table.columns[c]} values", str(n), str(len({words_of(r.cells[c]) for r in rows})), n.fits(Fraction(len({words_of(r.cells[c]) for r in rows}))))), rows=())
+
+
+# A name may hold none of the words the language itself uses, or a definition could change what a sentence says.
+RESERVED = frozenset(
+    {w for f in FORMS for w in re.findall(r"[a-z]+", re.sub(r"\{[^}]*\}", " ", f.pattern))} | {w for c in _CHOICES.values() for w in c.split()} | {w for phrase, _ in _OPS for w in phrase.split()}
+    | set(_SPELLED) | set(_TIMES) | set(MONTHS) | {"percent", "with", "whose", "had", "is", "through", "between", "before", "not", "without", "except", "other", "never", "about"}) - {"day", "days"}
+
+
+# ── Judging a sentence ───────────────────────────────────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Sentence:
+    text: str
+    start: int
+    end: int
+    status: str  # PROVEN, WRONG, PERSON, or HEADING for a title without any figure
+    why: str
+    checks: tuple[Check, ...] = ()
+    rows: tuple[int, ...] = ()
+    told: tuple[tuple[Row, ...], ...] = ()
+
+
+_UNSEEN = re.compile("[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff\U000e0000-\U000e01ef]")
+
+
+def judge_sentence(world: World, text: str, start: int = 0) -> Sentence:
+    def answer(status: str, why: str, reading: Reading | None = None) -> Sentence:
+        r = reading or Reading(())
+        return Sentence(text, start, start + len(text), status, why, r.checks, tuple(sorted({row.number for row in r.rows})), r.told if status == "PROVEN" else ())
+
+    if _UNSEEN.search(text):
+        return answer("PERSON", "It holds characters that cannot be seen.")
+    tokens = tokens_of(text)
+    if tokens and tokens[-1].text == ".":
+        tokens = tokens[:-1]
+    slots, readings, problem = Slots(world, text, tokens), list[Reading](), ""
+    openings: list[tuple[Period | None, int]] = [(None, 0), *((p, j + 1) for p, j in slots.period(0) if slots.is_at(j, ","))]
+    for frame, at in openings:
+        for f in FORMS:
+            for env, stop in _match(slots, f.parts, at, {}):
+                if stop == len(tokens) > at:
+                    world.frame = frame
+                    try:
+                        readings.append(f.meaning(world, **env))
+                    except CannotShow as why:
+                        problem = str(why)
+                    finally:
+                        world.frame = None
+    if problem:
+        return answer("PERSON", problem)
+    if not readings:
+        after = slots.as_written(slots.far, min(slots.far + 5, len(tokens)))
+        return answer("PERSON", slots.hint or (f'I can follow it up to "{after}".' if after else "It stops too early."))
+    proven = [bool(r.checks) and all(c.ok for c in r.checks) for r in readings]
+    if len(set(proven)) > 1:
+        return answer("PERSON", "It can be read in two ways, and only one of them is true.")
+    if proven[0]:
+        return answer("PROVEN", "The table shows it.", readings[0])
+    return answer("WRONG", " ".join(f"{c.what[:1].upper()}{c.what[1:]}: {c.found}, not {c.said}." for c in readings[0].checks if not c.ok), readings[0])
+
+
+# ── Judging a report ─────────────────────────────────────────────────────────────────────────────────────────────
+
+_ABBREVIATIONS = frozenset("mr mrs ms dr st no vs inc ltd co corp jr sr etc approx e.g i.e u.s".split())
+_WORDS_TITLE = re.compile(r"#{0,6}\s*\**(?:the )?(?:words|definitions|what the words mean)\**:?", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Defined:
+    """A word of the report with what it stands for, so that a person can see whether the name fits."""
+
+    name: str
+    line: str
+    rows: int
+    total: str
+    examples: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class LeftOut:
+    """Rows that no proven sentence counts, adds up or describes."""
+
+    label: str
+    rows: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class Result:
+    sentences: tuple[Sentence, ...]
+    words: tuple[Defined, ...]
+    by: str  # the column by which the report divides the table, or "" when it does not
+    left_out: tuple[LeftOut, ...]
+    silent: tuple[str, ...]  # columns with a few different values of which the report never speaks
+    rows: int
+    notes: tuple[str, ...]
+    report_sha256: str
+    table_sha256: str
+    version: str = VERSION
+
+    @property
+    def counts(self) -> dict[str, int]:
+        return {k: sum(s.status == k for s in self.sentences) for k in ("PROVEN", "WRONG", "PERSON")}
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "version": self.version, "counts": self.counts, "rows": self.rows, "rows_accounted_for": self.rows - sum(len(g.rows) for g in self.left_out), "by": self.by,
+            "left_out": [{"label": g.label, "rows": list(g.rows)} for g in self.left_out], "silent": list(self.silent),
+            "sentences": [{"text": s.text, "start": s.start, "end": s.end, "status": s.status, "why": s.why, "rows": list(s.rows), "checks": [vars(c) for c in s.checks]} for s in self.sentences],
+            "words": [{**vars(d), "examples": list(d.examples)} for d in self.words], "notes": list(self.notes), "report_sha256": self.report_sha256, "table_sha256": self.table_sha256,
+        }
+
+
+def split_report(text: str) -> tuple[list[tuple[int, int, bool]], list[str]]:
+    """`(start, end, whether it is a title)` for every sentence, and the lines under "Words". Nothing is skipped."""
+    pieces: list[tuple[int, int, bool]] = []
+    words: list[str] = []
+    in_words, begun = False, -1  # where the paragraph began
+
+    def close(end: int) -> None:
+        nonlocal begun
+        if begun >= 0:
+            pieces.extend((a, b, False) for a, b in _sentences(text, begun, end))
+        begun = -1
+
+    for m in re.finditer(r"[^\n]*\n|[^\n]+$", text):
+        line, bare = m[0], m[0].strip()
+        title, bullet = re.match(r"\s*#{1,6}\s+", line), re.match(r"\s*(?:[-*•]|[0-9]{1,3}[.)])\s+", line)
+        if not bare or title or bullet or _WORDS_TITLE.fullmatch(bare):
+            close(m.start())
+        if _WORDS_TITLE.fullmatch(bare):
+            in_words = True
+        elif title:
+            in_words = False
+            pieces.append((m.start() + title.end(), m.start() + len(line.rstrip()), True))
+        elif bare and in_words and ":" in bare:
+            words.append(line[bullet.end() :].strip() if bullet else bare)
+        elif bare:
+            in_words = False
+            if begun < 0:
+                begun = m.start() + (bullet.end() if bullet else len(line) - len(line.lstrip()))
+    close(len(text))
+    return [p for p in pieces if text[p[0] : p[1]].strip()], words
+
+
+def _sentences(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
+    begin = start
+    for m in re.finditer(r"[.!?][\"')*]*(?=\s|$)", text[start:end]):
+        stop = start + m.end()
+        before, after = re.search(r"[\w.]+$", text[begin : start + m.start()]), re.match(r"\s+(\S)", text[stop:end])
+        word = before[0].lower() if before else ""
+        if m[0][0] == "." and after is not None and (word in _ABBREVIATIONS or re.fullmatch(r"[a-z]", word) or after[1].islower()):
+            continue
+        yield begin, stop
+        begin = stop + (len(after[0]) - 1 if after else 0)
+    if text[begin:end].strip():
+        yield begin, begin + len(text[begin:end].rstrip())
+
+
+def check(report: str, table: str, words: str = "") -> Result:
+    """Judge every sentence of a report. `words` are more definitions, for a report that does not carry its own."""
+    if len(report) > MAX_REPORT:
+        raise CannotRead("The report is too long.")
+    pieces, lines = split_report(report)
+    lines = [*(re.sub(r"^[-*•]\s+", "", x.strip()) for x in words.splitlines() if x.strip() and not _WORDS_TITLE.fullmatch(x.strip())), *lines]
+    day_first, empty = _settings(lines)
+    read = read_table(table, day_first=day_first, empty=empty)
+    world, sentences = World(read, read_words(lines, read)), []
+    for start, end, title in pieces:
+        found = judge_sentence(world, report[start:end], start)
+        if title and found.status == "PERSON" and not re.search(r"[0-9]", found.text) and not any(t.low in _SPELLED for t in tokens_of(found.text)):
+            found = replace(found, status="HEADING", why="A title. Nobody has checked it.")
+        sentences.append(found)
+    by, left, silent = _what_is_missing(read, [told for s in sentences for told in s.told])
+    return Result(tuple(sentences), tuple(_defined(world, x) for x in world.words.names if x.line), by, left, silent, len(read.rows), read.notes,
+                  hashlib.sha256(report.encode()).hexdigest(), hashlib.sha256(table.encode()).hexdigest())
+
+
+def _defined(w: World, word: Word) -> Defined:
+    rows = [r for r in w.table.rows if word.holds(r)]
+    known = [word.sign * r.values[word.amount].value for r in rows if r.values[word.amount] is not None] if word.amount is not None else []
+    text = max((i for i, k in enumerate(w.table.kinds) if k == "text"), key=lambda i: len(w.table.texts[i]), default=None)
+    examples = tuple(dict.fromkeys(r.cells[text] for r in rows if r.cells[text]))[:3] if text is not None else ()
+    return Defined(word.name, word.line, len(rows), w.show(sum(known, Fraction(0)), word.amount) if word.amount is not None else "", examples)
+
+
+def _what_is_missing(table: Table, told: Sequence[tuple[Row, ...]]) -> tuple[str, tuple[LeftOut, ...], tuple[str, ...]]:
+    """The other direction. Every sentence was held against the rows. Now every row is held against the sentences.
+
+    The rows are sorted into kinds by a column with few of them. A sentence accounts for its rows only when they are of
+    three kinds at most, and not of all kinds there are: "There were 47 transactions" says how many there are, and
+    nothing about any of them.
+    """
+    best: tuple[int, str, tuple[LeftOut, ...]] | None = None
+    silent: list[str] = []
+    for i, name in enumerate(table.columns):
+        kinds = _kinds_of(table, i)
+        if len(set(kinds.values())) < 2:
+            continue
+        fine = [{r.number for r in rows} for rows in told if len({kinds[r.number] for r in rows}) <= min(3, len(set(kinds.values())) - 1)]
+        covered = set[int]().union(*fine)
+        groups: dict[str, list[int]] = {}
+        for r in table.rows:
+            if r.number not in covered:
+                groups.setdefault(kinds[r.number], []).append(r.number)
+        left = tuple(sorted((LeftOut(kind, tuple(rows)) for kind, rows in groups.items()), key=lambda g: (-len(g.rows), g.label)))
+        if not covered:
+            silent.append(name)
+        elif best is None or len(covered) > best[0]:
+            best = (len(covered), name, left)
+    if best is None:
+        return "", (LeftOut("all rows", tuple(r.number for r in table.rows)),) if table.rows else (), tuple(silent)
+    return best[1], best[2], tuple(silent)
+
+
+def _kinds_of(table: Table, column: int) -> dict[int, str]:
+    """The kind of every row by this column: its first two words without figures, such as CASH DEPOSIT. Nothing when there are too many kinds."""
+    if table.kinds[column] != "text":
+        return {}
+    kinds = {text: " ".join([t.text for t in tokens_of(text) if not re.search(r"[0-9]", t.text)][:2]) for text in table.texts[column]}
+    names = {_plain(kind): kind for kind in kinds.values()}
+    if len(names) > max(2, min(20, len(table.rows) // 2)):
+        return {}
+    return {r.number: names[_plain(kinds[r.cells[column]])] if r.cells[column] else "(empty)" for r in table.rows}
