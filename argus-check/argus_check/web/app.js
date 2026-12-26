@@ -46,7 +46,7 @@ function judgeAll() {
       return title && found.status === "PERSON" && !/[0-9]/.test(text) && !tokensOf(text).some((t) => SPELLED.has(t.low)) ? { ...found, status: "HEADING" } : found;
     });
     const missing = theOtherWay(state.world, sentences);
-    state.result = { sentences, table, missing, words: state.world.words.names.filter((w) => w.line).map((w) => defined(state.world, w)), settings: settingsIn(lines), notes: [...table.notes, ...aboutTime(state.world)] };
+    state.result = { sentences, table, missing, words: state.world.words.names.filter((w) => w.line).map((w) => defined(state.world, w)), settings: settingsIn(lines), taken: granted(state.world, sentences), notes: [...table.notes, ...aboutTime(state.world)] };
   } catch (problem) {
     if (!(problem instanceof CannotRead)) throw problem;
     state.trouble = problem.message;
@@ -62,12 +62,13 @@ function drawVerdict() {
   const box = $("verdict");
   if (!state.result) { box.replaceChildren(make("span", { class: "trouble" }, `The check cannot begin. ${state.trouble}`)); return; }
   const { sentences, missing, table } = state.result, count = (s) => sentences.filter((x) => x.status === s).length;
-  const left = missing.left.reduce((n, g) => n + g.rows.length, 0), wrong = count("WRONG"), yours = count("PERSON"), titles = count("HEADING"), odd = oddParts().length;
+  const left = missing.left.reduce((n, g) => n + g.rows.length, 0), wrong = count("WRONG"), yours = count("PERSON"), titles = count("HEADING"), passed = missing.kinds.filter((k) => k.passed), odd = oddParts().length - passed.length;
   box.replaceChildren(
     make("span", { class: "proven" }, make("b", {}, `✓ ${plural(count("PROVEN"), "sentence")}`), " proven"),
     make("span", { class: wrong ? "wrong" : "quiet" }, make("b", {}, `✗ ${wrong}`), " wrong"),
     make("span", { class: yours ? "person" : "quiet" }, make("b", {}, `? ${yours}`), ` for you to judge${titles ? `, and ${titles === 1 ? "the title" : `${titles} titles`}` : ""}`),
     make("span", { class: left ? "wrong" : "proven" }, left ? make("b", {}, `${plural(left, "row")} left out`) : make("b", {}, `All ${plural(table.rows.length, "row")}`), left ? ` of ${table.rows.length.toLocaleString("en-US")}` : " accounted for"),
+    ...(passed.length ? [make("span", { class: "wrong" }, make("b", {}, and([...passed.slice(0, 3).map((k) => k.label), ...(passed.length > 3 ? [`${passed.length - 3} more`] : [])])), " not told")] : []),
     ...(odd ? [make("span", { class: "person" }, make("b", {}, `? ${plural(odd, "part")}`), " of the table to look at")] : []));
 }
 
@@ -247,7 +248,7 @@ function drawRest() {
     make("dl", {}, r.words.flatMap((w) => [make("dt", {}, written(w)), make("dd", {}, make("b", {}, `${plural(w.rows, "row")}${w.total ? `, ${w.total}` : ""}`), `: ${w.line.slice(w.line.indexOf(":") + 1).trim()}`, w.examples.length ? make("span", { class: "quiet" }, ` (${w.examples.join("; ")})`) : null,
       w.own.length ? make("span", { class: "person" }, ` The table does not say ${and(w.own.map((x) => `“${x}”`))}.`) : null, w.undone.length ? make("span", { class: "person" }, ` Some of these rows say ${and(w.undone.map((x) => `“${x}”`))}.`) : null, w.also.length ? make("span", { class: "person" }, ` The same rows also have ${and(w.also)}.`) : null, w.near.length ? make("span", { class: "wrong" }, ` Not counted: ${w.near.join("; ")}.`) : null)])),
     ...(r.settings.length ? [make("h3", {}, "What the report says about the table"), make("dl", {}, r.settings.flatMap((l) => { const [name, ...rest] = l.replace(/^\s*[-*•]\s*/, "").split(":"); return [make("dt", {}, name.trim()), make("dd", {}, rest.join(":").trim())]; }))] : []),
-    ...r.notes.map((note) => make("p", { class: "quiet" }, note)));
+    ...r.taken.map((x) => make("p", { class: "person" }, `${x} No cell of the table says so, and no program can check it. Do you know it to be so?`)), ...r.notes.map((note) => make("p", { class: "quiet" }, note)));
 }
 
 /** The name of a word as the report writes it: ATM withdrawals. */
@@ -261,7 +262,7 @@ function record(sums = []) {
   return [`${title ? `“${text(title)}”` : "A report"}, checked against ${state.name}`, `argus-check ${VERSION}, ${day.getDate()} ${MONTH_NAMES[day.getMonth()]} ${day.getFullYear()}`, ...sums, "",
     `Proven by the table: ${plural(count("PROVEN"), "sentence")}. Wrong: ${count("WRONG")}. ${left ? `Left out: ${plural(left, "row")} of ${r.table.rows.length}.` : `All ${plural(r.table.rows.length, "row")} are accounted for.`}`,
     ...(wrong.length ? ["", "The table shows something else:", ...wrong] : []), ...(judged.length ? ["", "No row shows these. I have judged those with an x myself:", ...judged] : []),
-    "", "I take these names to be fair for their rows:", ...r.words.map((w) => `  ${written(w)}: ${plural(w.rows, "row")}${w.total ? `, ${w.total}` : ""}`), ...r.settings.map((s) => `  ${s}`),
+    "", "I take these names to be fair for their rows:", ...r.words.map((w) => `  ${written(w)}: ${plural(w.rows, "row")}${w.total ? `, ${w.total}` : ""}`), ...r.settings.map((s) => `  ${s}`), ...r.taken.map((s) => `  ${s}`),
     ...(oddParts().length ? ["", "Large parts of the table that the report does not tell in full under their own name:", ...oddParts().map(([k, odd]) => `  ${k.label} (${[plural(k.rows, "row"), ...k.share].join(", ")}): ${odd}`)] : []), "", "Name and date: ____________________", ""].join("\n");
 }
 /** The fingerprints of both files, where the browser can make them, so that nobody can swap one later. */
