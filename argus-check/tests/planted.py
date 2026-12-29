@@ -147,7 +147,7 @@ IN_PYTHON = [
      "return [i for i in range(len(words) - len(run) + 1) if all(w.startswith(r) for w, r in zip(words[i:], run))]"),
     ("the table's own words follow the report", '        if not large and label in (spoken - elsewhere) | {"(empty)"}:', '        if label in (spoken - elsewhere) | {"(empty)"}:'),
     ("customer receipts are cash deposits", 'best[1].name if best else "", best is not None and stems <=', 'best[1].name if best else "", best is not None or stems <='),
-    ("who got the money is not named, and nobody is told", "if much[name] >= (Fraction(1, 10) if sizes else Fraction(1, 4))]", "if False]"),
+    ("who got the money is not named, and nobody is told", "if much[name] >= (Fraction(1, 10) if parts[name] else Fraction(1, 4))]", "if False]"),
     ("customer 1044 is no name", 'if t.kinds[column] == "number" and column in t.tells_apart and not', "if False and not"),
     ("whoever has most of the money stands below, and not in the first line", "else [k for k in large if k.passed and k.share]", "else []"),
     ("the names of wires that are not told are missed too", "and not untold >= set(rows) and not any(", "and not any("),

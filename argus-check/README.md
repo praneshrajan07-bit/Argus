@@ -92,8 +92,8 @@ writer does. It cannot tell you that an honest report has missed the point: that
   marked as proven, and a report that no longer said who got the money and looked just as complete. Both are repaired, and every
   finding is a test.
 - **By random sentences.** A second program works out the truth of random sentences about invented tables, in every way to
-  read them: ORACLE sentences, no false one proven, no true one called wrong.
-- **By a second judge.** The same rules, written again in JavaScript: TWINS random sentences and damaged tables, no
+  read them: 1,007,604 sentences, no false one proven, no true one called wrong.
+- **By a second judge.** The same rules, written again in JavaScript: 199,000 random sentences and damaged tables, no
   difference.
 - **By faults planted in it on purpose.** One at a time: PLANTED were noticed by the tests. Of 120 at
   random places, half of them by the reviewer, 111 were, and seven of the other nine are now.

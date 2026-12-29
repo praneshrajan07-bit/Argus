@@ -42,10 +42,10 @@ What none of them says is how long a person spends on this before signing, and w
 
 | What was claimed | How it was tried | Result |
 |---|---|---|
-| No false sentence is proven | Random tables and sentences whose truth is worked out separately ([oracle.py](tests/oracle.py)) | ORACLE sentences, no mistake |
-| The same answer everywhere | Two judges, written in Python and in JavaScript, on the same sentences, half of them bent out of shape and many tables damaged ([test_twins.py](tests/test_twins.py)) | TWINS sentences, no difference |
+| No false sentence is proven | Random tables and sentences whose truth is worked out separately ([oracle.py](tests/oracle.py)) | 1,007,604 sentences, no mistake |
+| The same answer everywhere | Two judges, written in Python and in JavaScript, on the same sentences, half of them bent out of shape and many tables damaged ([test_twins.py](tests/test_twins.py)) | 198,698 sentences, no difference |
 | The tests can fail | One fault at a time was built into the judges on purpose ([planted.py](tests/planted.py)) | PLANTED were noticed. Of 120 at random places, 60 by a reviewer and 60 after the repairs, 111 were. Seven of the other nine are caught now, and two sat in conditions that did nothing |
-| It is fast enough | One report on 47 rows; four sentences on 200,000 rows | 30 milliseconds; 12 seconds in Python, 4 in JavaScript |
+| It is fast enough | One report on 47 rows; four sentences on 200,000 rows | 34 milliseconds; 14 seconds in Python, 4 in JavaScript |
 
 ### How the claim was broken, and what that taught
 
@@ -274,7 +274,7 @@ names that as its most immediate next step.
   no program can tell.
 - What its rows, days and amounts stand for, it asks. If the person who signs ticks a point that is false, the marks are worth
   nothing. Whether people read the points or just tick them is the most important thing that nobody has tried.
-- The judge has 3,200 lines, more than twice as many as on its first day. It can still be read from top to bottom, but not over a coffee.
+- The judge has 3,250 lines, more than twice as many as on its first day. It can still be read from top to bottom, but not over a coffee.
 - Many true sentences have no form: comparisons with an average, "twice as many", trends over more than two periods,
   anything that joins two tables.
 - Somebody can still be missed by name. A name inside free text ("Workshop on Saturday - Ray Dunn") is no name for the program, and

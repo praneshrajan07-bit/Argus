@@ -3117,11 +3117,13 @@ def _grouped(kind_of: dict[int, str]) -> dict[str, list[int]]:
     return groups
 
 
-def _sizes(w: World) -> dict[int, dict[int, Fraction]]:
-    """The columns of money, and those of times and lengths that the words use, with what each row says there."""
+def _shares(w: World, groups: dict[str, list[int]]) -> dict[str, dict[int, Fraction]]:
+    """What part every group of rows holds of each column of money, and of the times and lengths that the words use."""
     t = w.table
-    return {i: {r.number: abs(r.values[i].value) for r in t.rows if r.values[i] is not None} for i, k in enumerate(t.kinds)
-            if k == "number" and not t.nouns[i] & (_STATES | _RATES) and i not in t.tells_apart and (i in w.words.money or (t.nouns[i] & _LENGTHS and any(x.amount == i for x in w.words.names)))}
+    amounts = {i: {r.number: abs(r.values[i].value) for r in t.rows if r.values[i] is not None} for i, k in enumerate(t.kinds)
+               if k == "number" and not t.nouns[i] & (_STATES | _RATES) and i not in t.tells_apart and (i in w.words.money or (t.nouns[i] & _LENGTHS and any(x.amount == i for x in w.words.names)))}
+    wholes = [(i, values, whole) for i, values in amounts.items() if (whole := sum(values.values(), Fraction(0)))]
+    return {name: {i: sum((values[n] for n in rows if n in values), Fraction(0)) / whole for i, values, whole in wholes} for name, rows in groups.items()}
 
 
 def _unnamed(w: World, i: int, kind_of: dict[int, str], sets: Sequence[tuple[frozenset[int], tuple[int, ...]]], untold: set[int]) -> tuple[list[Kind], str]:
@@ -3135,20 +3137,17 @@ def _unnamed(w: World, i: int, kind_of: dict[int, str], sets: Sequence[tuple[fro
         return [], ""
     named = [(i in by, set(rows)) for by, rows in sets if rows]
     left = {name: rows for name, rows in groups.items() if frozenset(rows) not in kinds and not untold >= set(rows) and not any(told == set(rows) or (mine and told <= set(rows)) for mine, told in named)}
-    sizes = {c: values for c, values in _sizes(w).items() if sum(values.values())}
+    parts = _shares(w, left)
 
-    def part(rows: Iterable[int], c: int) -> Fraction:
-        return sum((sizes[c].get(n, Fraction(0)) for n in rows), Fraction(0)) / sum(sizes[c].values())
+    def shares(part: dict[int, Fraction]) -> tuple[str, ...]:
+        return tuple(f"{say(rounded(100 * much, 0))}% of {t.columns[c]}" for much, c in sorted(((x, c) for c, x in part.items()), key=lambda x: (-x[0], x[1]))[:2] if much)
 
-    def shares(rows: Collection[int]) -> tuple[str, ...]:
-        return tuple(f"{say(rounded(100 * much, 0))}% of {t.columns[c]}" for much, c in sorted(((part(rows, c), c) for c in sizes), key=lambda x: (-x[0], x[1]))[:2] if much)
-
-    much = {name: max((part(rows, c) for c in sizes), default=Fraction(len(rows), len(t.rows))) for name, rows in left.items()}
-    large = [name for name in sorted(left, key=lambda x: (-much[x], x)) if much[name] >= (Fraction(1, 10) if sizes else Fraction(1, 4))]
+    much = {name: max(parts[name].values(), default=Fraction(len(rows), len(t.rows))) for name, rows in left.items()}
+    large = [name for name in sorted(left, key=lambda x: (-much[x], x)) if much[name] >= (Fraction(1, 10) if parts[name] else Fraction(1, 4))]
     small = {name: rows for name, rows in left.items() if name not in large}
     each, rows = sorted(small, key=lambda x: (-len(small[x]), x)), [n for x in small for n in small[x]]
-    rest = _and([f"{x} ({len(small[x]):,})" for x in each]) if not kinds and len(groups) <= 20 else f"{len(small):,} smaller name{'s' * (len(small) != 1)} with {_and(shares(rows)) or f'{len(rows):,} rows'}" if small else ""
-    return [Kind(t.columns[i], name, len(left[name]), shares(left[name]), "", False, (), False, (), False, 0, 4 * much[name] >= 1, True, True) for name in large], rest
+    rest = _and([f"{x} ({len(small[x]):,})" for x in each]) if not kinds and len(groups) <= 20 else f"{len(small):,} smaller name{'s' * (len(small) != 1)} with {_and(shares(_shares(w, {'': rows})[''])) or f'{len(rows):,} rows'}" if small else ""
+    return [Kind(t.columns[i], name, len(left[name]), shares(parts[name]), "", False, (), False, (), False, 0, 4 * much[name] >= 1, True, True) for name in large], rest
 
 
 def _without_figures(text: str) -> str:
@@ -3178,7 +3177,7 @@ def _large_kinds(w: World, column: int, kind_of: dict[int, str], told: Sequence[
     table, groups = w.table, dict[str, list[Row]]()
     for r in table.rows:
         groups.setdefault(kind_of[r.number], []).append(r)
-    sizes = _sizes(w)
+    parts = _shares(w, {label: [r.number for r in rows] for label, rows in groups.items()})
     held = [{kind_of[r.number] for r in t.rows} for _, t in told] + [{kind_of[n] for n in rows} for rows in met]
     held = [kinds for kinds in held if len(kinds) < len(groups)]  # who speaks of all of them speaks of none
     alone = {kind for kinds in held for kind in kinds if len(kinds) == 1}
@@ -3189,8 +3188,8 @@ def _large_kinds(w: World, column: int, kind_of: dict[int, str], told: Sequence[
     through = 2 * sum(len(rows) for label, rows in groups.items() if label in spoken - {"(empty)"}) >= filled
     for label, rows in sorted(groups.items(), key=lambda g: (-len(g[1]), g[0])):
         own = {r.number for r in rows}
-        share = [(sum((v for n, v in values.items() if n in own), Fraction(0)), sum(values.values(), Fraction(0)), table.columns[i]) for i, values in sizes.items()]
-        large = 4 * len(rows) >= (filled if label != "(empty)" else len(table.rows)) or any(whole and 10 * part >= whole for part, whole, _ in share)
+        share = parts[label]
+        large = 4 * len(rows) >= (filled if label != "(empty)" else len(table.rows)) or any(10 * part >= 1 for part in share.values())
         if not large and label in (spoken - elsewhere) | {"(empty)"}:
             continue
         sets = [(n, t, {r.number for r in t.rows}) for n, t in told if any(r.number in own for r in t.rows)]
@@ -3198,8 +3197,8 @@ def _large_kinds(w: World, column: int, kind_of: dict[int, str], told: Sequence[
         # by its own name first, then the sentence that tells most of it with the fewest others
         best = min(sets, key=lambda x: (not stems <= _stems(words_of(f"{x[1].name} {x[1].said}")), -len(x[2] & own), len(x[2]), x[0]), default=None)
         counted = set[int]().union(*(held for _, t, held in sets if t.much and held <= own))
-        paid = any(r.values[i] is not None and r.values[i].value for i in sizes if i in w.words.money for r in rows)
-        yield Kind(table.columns[column], label, len(rows), tuple(f"{say(rounded(100 * part / whole, 0))}% of {name}" for part, whole, name in share if whole and part),
+        paid = any(r.values[i] is not None and r.values[i].value for i in share if i in w.words.money for r in rows)
+        yield Kind(table.columns[column], label, len(rows), tuple(f"{say(rounded(100 * part, 0))}% of {table.columns[i]}" for i, part in share.items() if part),
                    best[1].name if best else "", best is not None and stems <= _stems(words_of(f"{best[1].name} {best[1].said}")), _own_words(w, best[1].name, itself=False) if best else (), best is not None and own <= best[2],
                    tuple(sorted({kind_of[n] for n in best[2]} - {label})) if best else (), not paid or own <= counted, best[0] if best else 0, through and label not in spoken | {"(empty)"}, large)
 
@@ -3229,8 +3228,7 @@ def _holds(w: World, i: int) -> str:
         return _reach(t, i).split(" goes from ")[1].rstrip(".") + some_
     named = names or _kinds_of(t, i) or {r.number: r.cells[i] for r in filled}
     shown = sorted(Counter(named[r.number] for r in filled).items(), key=lambda x: (-x[1], x[0]))
-    parts = [(sum((x for n, x in values.items() if n in rows), Fraction(0)) / sum(values.values(), Fraction(0)), name, c) for c, values in _sizes(w).items() if c in w.words.money and sum(values.values(), Fraction(0))
-             for name, rows in _grouped({r.number: names.get(r.number) or r.cells[i] for r in filled}).items()]
+    parts = [(part, name, c) for name, own in _shares(w, _grouped({r.number: names.get(r.number) or r.cells[i] for r in filled})).items() for c, part in own.items() if c in w.words.money]
     share, most, c = min(parts, key=lambda x: (-x[0], x[1], x[2]), default=(Fraction(0), "", 0))
     much = f', and "{most}" has {say(rounded(100 * share, 0))}% of {t.columns[c]}' if 10 * share >= 1 else ""
     if len(shown) <= 20 and not each:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -206,6 +207,17 @@ def test_four_more_faults_at_random_places() -> None:
     assert vague.counts["PROVEN"] == 1 and sum(len(g.rows) for g in vague.left_out) == 47  # more than 10, when there are 20, tells of none
     wires = "Date,Type,Text,Amount\n2025-03-03,W,OUTGOING WIRE ACME,10.00\n2025-03-04,W,OUTGOING WIRE BIRCH,20.00\n2025-03-05,X,INCOMING WIRE CEDAR,30.00\n2025-03-06,C,CARD SHOP,5.00\n"
     assert judge.check("There were two wires totaling $30.", wires, 'Currency: $\nWires (wire): Type is "W", amount in Amount').words[0].near == ("INCOMING WIRE CEDAR",)  # a wire by the table's words that the report does not count
+
+
+def test_four_times_the_rows_do_not_take_sixteen_times_as_long() -> None:
+    """With many names and a balance they once did: 50 seconds for 50,000 rows, and 3 now."""
+    def seconds(n: int) -> float:
+        rows = [f"2025-{1 + i * 12 // n:02d}-{1 + i % 28:02d},Payee {chr(65 + i % 26)}{chr(97 + i * 7 % 25)},{'' if i % 2 else 100 + i % 90},{100 + i % 90 if i % 2 else ''},{5000 + i % 90}" for i in range(n)]
+        began = time.perf_counter()
+        judge.check("Every payment was under £1,000.", HEAD + "\n".join(sorted(rows)) + "\n", IN_OUT)
+        return time.perf_counter() - began
+    seconds(500)
+    assert min(seconds(12_000), seconds(12_000)) < 9 * max(seconds(3_000), 0.05)
 
 
 def test_a_workbook_is_no_text(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

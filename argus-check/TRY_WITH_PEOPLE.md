@@ -15,6 +15,12 @@ People who put their name under a report about records, and who did not write al
 
 If the first will not talk about real reports, the invented account in [examples](examples) is enough.
 
+What to write to them, in your own words:
+
+> I want to understand how people check a report about data before they put their name under it. You do that, and I have
+> nothing to sell. Could I have half an hour to hear about the last one you signed? I would also bring two short invented
+> reports and ask you which of them you would sign.
+
 ## 1. The last time (15 minutes)
 
 - Tell me about the last report about data that you signed or sent under your name. Who wrote it?

@@ -155,14 +155,17 @@ def test_both_judges_agree() -> None:
 
 def fixed() -> list[dict[str, str]]:
     """The examples, everything attackers tried, and what the words may not say."""
-    from tests import fifth_attack, fourth_attack, test_review, third_attack
+    from tests import fifth_attack, fourth_attack, test_dishonest, test_review, third_attack
     from tests.attacks import ATTACKS
     from tests.second_attack import CASES
     from tests.test_judge import FALSE_OR_UNPROVABLE, REFUSED
     folder = HERE.parent / "examples" if (HERE.parent / "examples").is_dir() else Path(judge.__file__).resolve().parent.parent / "examples"
     table, report = (folder / "marlow.csv").read_text(encoding="utf-8"), (folder / "marlow.md").read_text(encoding="utf-8")
-    words = report.split("## Words")[1]
-    return [{"report": report, "table": table, "words": ""}, {"report": (folder / "runs.md").read_text(encoding="utf-8"), "table": (folder / "runs.csv").read_text(encoding="utf-8"), "words": ""},
+    words, exam = report.split("## Words")[1], EVIDENCE.parent / "exam"
+    whole = [*((test_dishonest.HERE / "dishonest" / f"{name}.md", test_dishonest.table_of(name)) for name in test_dishonest.SHOWN), *((x, x.with_suffix(".csv").read_text(encoding="utf-8")) for x in sorted(exam.glob("*.md")))]
+    signing = json.loads((EVIDENCE / "signing.json").read_text(encoding="utf-8"))["reports"].values()
+    return [*({"report": x.read_text(encoding="utf-8"), "table": y, "words": ""} for x, y in whole), *({"report": x["report"], "table": (exam / x["table"]).read_text(encoding="utf-8"), "words": ""} for x in signing),
+            {"report": report, "table": table, "words": ""}, {"report": (folder / "runs.md").read_text(encoding="utf-8"), "table": (folder / "runs.csv").read_text(encoding="utf-8"), "words": ""},
             {"report": "There were 47 movements. There were 46 movements after February 3, 2025.", "table": table, "words": words + "\n- Movements: Description is not empty"},
             *({"report": x, "table": table, "words": words} for x in FALSE_OR_UNPROVABLE), *({"report": r, "table": t, "words": w} for _, r, t, w, _ in ATTACKS),
             *({"report": "There were 20 cash deposits.", "table": table, "words": line} for line in REFUSED),
