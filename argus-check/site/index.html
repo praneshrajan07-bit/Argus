@@ -496,7 +496,7 @@ function readColumn(cells, dayFirst, decimalComma, semicolons) {
   const good = ways.map((numbers) => cells.every((c, i) => !c || numbers[i]) && unique(numbers.filter((n) => n?.unit).map((n) => n.unit)).length <= 1);
   if (good[0] || good[1]) {
     const differ = (a, b) => (a === null) !== (b === null) || (a !== null && (a.value.cmp(b.value) !== 0 || a.places !== b.places || a.unit !== b.unit));
-    const points = given.filter((c) => c.includes(".")), odd = semicolons || given.some((c) => /^[^0-9]*0,[0-9]/.test(c)) || (points.length > 0 && points.every((c) => /^[^0-9]*[0-9]{1,3}(?:\.[0-9]{3})+[^0-9]*$/.test(c))); // 1.500 is one and a half, or fifteen hundred
+    const odd = semicolons || given.some((c) => c.includes(".") || /^[^0-9]*0,[0-9]/.test(c)); // 1.500 is one and a half, or fifteen hundred
     const two = decimalComma === null && odd && good[0] && good[1] ? cells.find((_, i) => differ(ways[0][i], ways[1][i])) ?? "" : "";
     return { kind: "number", question: two ? `Is the comma or the point in "${two}" the decimal one? Say it in the words: "Numbers: decimal comma" or "Numbers: decimal point".` : "", values: good[1] && (decimalComma || !good[0]) ? ways[1] : ways[0] };
   }
@@ -1601,7 +1601,6 @@ form("the {g:group} had the {pick:edge} {how:sum} {c:numcol} [of {s:set}] [, {n:
 function leader(w, [column, cell], top, s, n, c, how, common = false) {
   if (c !== null && some(w.table.nouns[c], STATES)) throw new CannotShow(`The ${how} of ${w.table.columns[c]} means nothing.`);
   w.trace.texts.add(column);
-  if (how === "average") w.trace.means.add(c ?? 0);
   if (!top) w.trace.least.add(column);
   if (how === "average" || s.word === w.words.every) w.trace.each.add(c ?? column);
   const by = new Map([...w.table.texts[column].values()].map((x) => [key(x), []])), blank = w.rows(s).filter((r) => !r.cells[column]);

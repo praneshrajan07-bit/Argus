@@ -428,8 +428,7 @@ def _read_column(cells: Sequence[str], day_first: bool | None, comma: bool | Non
     ways = [[read_number(c, way) if c else None for c in cells] for way in (False, True)]
     good = [all(n is not None for n, c in zip(numbers, cells, strict=True) if c) and len({n.unit for n in numbers if n is not None and n.unit}) <= 1 for numbers in ways]
     if any(good):  # an empty column too: an account can have a month without deposits
-        points = [c for c in given if "." in c]
-        odd = semicolons or any(re.match(r"[^0-9]*0,[0-9]", c) for c in cells) or (bool(points) and all(re.fullmatch(r"[^0-9]*[0-9]{1,3}(?:\.[0-9]{3})+[^0-9]*", c) for c in points))  # 1.500 is one and a half, or fifteen hundred
+        odd = semicolons or any("." in c or re.match(r"[^0-9]*0,[0-9]", c) for c in given)  # 1.500 is one and a half, or fifteen hundred
         two = next((c for c, a, b in zip(cells, *ways, strict=True) if all(good) and a != b), "") if comma is None and odd else ""
         question = f'Is the comma or the point in "{two}" the decimal one? Say it in the words: "Numbers: decimal comma" or "Numbers: decimal point".' if two else ""
         return "number", question, list(ways[1] if good[1] and (comma or not good[0]) else ways[0])
@@ -2227,7 +2226,6 @@ def _leader(w: World, g: tuple[int, tuple[str, ...]], top: bool, s: Set, n: Said
         raise CannotShow(f"The {how} of {w.table.columns[c]} means nothing.")
     w.trace.texts.add(g[0])
     w.trace.least |= {g[0]} if not top else set()
-    w.trace.means |= {c or 0} if how == "average" else set()
     w.trace.each |= {c if c is not None else g[0]} if how == "average" or s.word is w.words.every else set()
     by: dict[tuple[str, ...], list[Row]] = {cell: [] for cell in w.table.texts[g[0]].values()}
     blank = [r for r in w.rows(s) if not r.cells[g[0]]]

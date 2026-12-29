@@ -43,9 +43,9 @@ def in_python(case: dict[str, str]) -> dict[str, Any]:
 def in_javascript(cases: list[dict[str, str]]) -> list[dict[str, Any]]:
     assert NODE is not None
     lines = "".join(json.dumps(c) + "\n" for c in cases)
-    done = subprocess.run([NODE, str(HERE / "twin.mjs")], input=lines, capture_output=True, text=True, encoding="utf-8", check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return [json.loads(line) for line in done.stdout.splitlines()]
+    done = subprocess.run([NODE, str(HERE / "twin.mjs")], input=lines.encode("utf-8"), capture_output=True, check=False)  # as bytes: Windows would turn every line end into two characters
+    assert done.returncode == 0, done.stderr.decode("utf-8", errors="replace")[-2000:]
+    return [json.loads(line) for line in done.stdout.decode("utf-8").split("\n") if line]
 
 
 def bent(sentence: str, dice: random.Random) -> str:

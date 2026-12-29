@@ -2,7 +2,7 @@
 import { createInterface } from "node:readline";
 import { CannotRead, judge } from "../argus_check/web/judge.js";
 
-for await (const line of createInterface({ input: process.stdin })) {
+for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
   const { report, table, words } = JSON.parse(line);
   let answer;
   try {

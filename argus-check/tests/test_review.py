@@ -157,6 +157,18 @@ def test_the_exit_code_tells_that_somebody_is_not_named(tmp_path: Path, capsys: 
     capsys.readouterr()
 
 
+def test_faults_that_a_reviewer_planted_and_no_test_noticed() -> None:
+    """60 faults at random places. Three of the five that got through are caught here. The other two showed conditions that did nothing."""
+    words = "Covers: January 1, 2025 to February 28, 2025\nCurrency: $\nPurchases: any row, amount in Spent"
+    table = "Date,Spent,Balance\n2025-01-30,10.00,910.00\n2025-01-31,10.00,900.00\n2025-02-03,400.00,500.00\n2025-02-10,-400.00,900.00\n2025-02-12,200.00,700.00\n"
+    said = {"In February 2025, the highest Balance was $900.": "PROVEN",  # what it was when February began is no more than that
+            "The month with the most purchases was February 2025.": "PROVEN", "The month with the most purchases was 2025.": "PERSON",
+            "In 2025, the month with the most purchases was February 2025.": "PERSON", "The month with the fewest purchases was June 2025.": "PERSON", "The month with the fewest purchases was November 2024.": "PERSON"}
+    assert {x: [s.status for s in judge.check(x, table, words).sentences] for x in said} == {x: [status] for x, status in said.items()}
+    r = judge.check("The North region had the highest average Return rate, 9.", "Date,Region,Orders,Return rate\n2025-01-30,North,2,10\n2025-01-31,North,90,8\n2025-02-03,South,5,1\n2025-02-04,South,7,2\n", "Days: any row")
+    assert r.counts["PROVEN"] == 1 and any(p.says == 'Every row counts once and for the same in "Return rate", and a plain average of it means something.' and "Orders goes from 2 to 90" in p.shown for p in r.premises), r.premises
+
+
 def test_a_workbook_is_no_text(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     for name, begins, what in (("book.xlsx", b"PK\x03\x04", "workbook"), ("old.xls", b"\xd0\xcf\x11\xe0", "workbook"), ("scan.pdf", b"%PDF-1.7", "PDF")):
         (tmp_path / name).write_bytes(begins + b"\x00\x01\x02 rows,and,commas\n1,2,3\n")
