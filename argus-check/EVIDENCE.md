@@ -42,10 +42,14 @@ What none of them says is how long a person spends on this before signing, and w
 
 | What was claimed | How it was tried | Result |
 |---|---|---|
-| No false sentence is proven | Random tables and sentences whose truth is worked out separately ([oracle.py](tests/oracle.py)) | 1,007,604 sentences, no mistake |
-| The same answer everywhere | Two judges, written in Python and in JavaScript, on the same sentences, half of them bent out of shape and many tables damaged ([test_twins.py](tests/test_twins.py)) | 198,698 sentences, no difference |
-| The tests can fail | One fault at a time was built into the judges on purpose ([planted.py](tests/planted.py)) | PLANTED were noticed. Of 120 at random places, 60 by a reviewer and 60 after the repairs, 111 were. Seven of the other nine are caught now, and two sat in conditions that did nothing |
+| No false sentence is proven | Random tables and sentences whose truth is worked out separately ([oracle.py](tests/oracle.py)) | 1,007,546 sentences, no mistake |
+| The same answer everywhere | Two judges, written in Python and in JavaScript, on the same sentences, half of them bent out of shape and many tables damaged ([test_twins.py](tests/test_twins.py)) | 199,720 sentences, no difference |
+| The tests can fail | One fault at a time was built into the judges on purpose ([planted.py](tests/planted.py)) | 161 of 161 were noticed. Of 120 at random places, 60 by a reviewer and 60 after the repairs, 111 were. Seven of the other nine are caught now, and two sat in conditions that did nothing |
 | It is fast enough | One report on 47 rows; four sentences on 200,000 rows | 34 milliseconds; 14 seconds in Python, 4 in JavaScript |
+
+These are the last runs, on the final version. On the way there, two programs that check each other did what they are for: in
+several million sentences the judge was wrong once (a day of a bank statement turned round) and the oracle twice ("on or after
+February 3" is not "after February 3"), and each time the other one showed it.
 
 ### How the claim was broken, and what that taught
 

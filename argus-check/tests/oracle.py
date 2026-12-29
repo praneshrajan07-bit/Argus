@@ -214,7 +214,7 @@ class Teller:
         """`(sentence, whether it is true)`. None: nobody can say, so it must not be proven."""
         for sentence, truth in self._sentences():
             low = sentence.lower()
-            yield sentence, None if any(re.search(re.escape(p.lower()) + r"(?! [0-9]{4})(?!\w)", low) for p in self.beyond) else truth
+            yield sentence, None if any(re.search(r"(?<!\bor )" + re.escape(p.lower()) + r"(?! [0-9]{4})(?!\w)", low) for p in self.beyond) else truth  # "on or after February 3" is not "after February 3"
 
     def _sentences(self) -> Iterator[tuple[str, bool | None]]:
         dice, off = self.dice, self.off
