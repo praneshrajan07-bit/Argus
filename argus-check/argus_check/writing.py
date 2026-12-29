@@ -196,11 +196,24 @@ def _first_words(table: Table, settled: list[str]) -> list[str]:
 # ── Telling what the judge found ─────────────────────────────────────────────────────────────────────────────────
 
 
+def text_of(raw: bytes, name: str) -> str:
+    """The text in a file, as spreadsheets and editors write it. A workbook or a PDF is no text."""
+    if raw[:4] in (b"PK\x03\x04", b"\xd0\xcf\x11\xe0") or raw[:5] == b"%PDF-":
+        raise CannotRead(f"{name} is a {'PDF' if raw[:5] == b'%PDF-' else 'workbook or a document'} and not a plain text. In Excel or another spreadsheet: File, Save As, CSV UTF-8.")
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):  # what spreadsheets call Unicode text
+        return raw.decode("utf-16", errors="replace")
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace")
+
+
 def summary(r: Result) -> str:
     n, told = r.counts, r.rows - sum(len(g.rows) for g in r.left_out)
     rows = f"All {r.rows:,} rows are accounted for." if not r.left_out else f"{told:,} of {r.rows:,} rows are accounted for."
-    titles, passed = sum(s.status == "HEADING" for s in r.sentences), [f"{k.label} ({k.column})" for k in r.kinds if k.passed]
-    rows = rows if not passed else f"{rows[:-1]}{';' if r.left_out else ', but'} {_and([*passed[:3], *([f'{len(passed) - 3} more'] if len(passed) > 3 else [])])} {'are' if len(passed) > 1 else 'is'} not told."
+    titles, over = sum(s.status == "HEADING" for s in r.sentences), [k for k in r.kinds if k.passed]
+    passed = [f"{k.label} ({k.share[0] if k.name and k.share else k.column})" for k in over]
+    rows = rows if not passed else f"{rows[:-1]}{';' if r.left_out else ', but'} {_and([*passed[:3], *([f'{len(passed) - 3} more'] if len(passed) > 3 else [])])} {'are' if len(passed) > 1 else 'is'} not {'named' if all(k.name for k in over) else 'told'}."
     ifs = f" The marks rest on {len(r.premises)} point{'s' * (len(r.premises) > 1)} to confirm." if r.premises else ""
     return f"{n['PROVEN']} proven, {n['WRONG']} wrong, {n['PERSON']} for a person{f', {titles} title' + 's' * (titles > 1) if titles else ''}. {rows}{ifs}"
 
@@ -231,9 +244,11 @@ def in_words(r: Result, *, everything: bool = False) -> str:
         lines += ["", "WHAT THE WORDS MEAN. Everything above rests on this", *(f"  {x}" for x in r.settings)]
         lines += [f"  {d.line}" + f"  [{_rows(d.rows)}{f', {d.total}' if d.total else ''}{'; they say: ' + '; '.join(x[:60] for x in d.examples) if d.examples else ''}{'; not counted: ' + '; '.join(d.near) if d.near else ''}{f'; the table does not say: {_and(d.own)}' if d.own else ''}{f'; some of them say: {_and(d.undone)}' if d.undone else ''}{f'; they also have {_and(d.also)}' if d.also else ''}]" for d in r.words]
     if not r.counts["WRONG"] and not r.left_out:
-        passed = "Most of a column is told and a part of it is not: give it a sentence, or say in the report why it has none. " if any(k.passed for k in r.kinds) else ""
-        lines += ["", "Nothing is wrong and no row is left out. " + passed + ("If the sentences for a person are judgements and not facts, there is nothing left to repair." if r.counts["PERSON"] else "" if passed else "There is nothing left to repair."),
-                  "Whether the report says what matters, and calls things by fair names, no program can tell. That is for the person who signs."]
+        passed = "Most of a column is told and a part of it is not: give it a sentence, or say in the report why it has none. " if any(k.passed and not k.name for k in r.kinds) else ""
+        passed += "Somebody or something with a quarter of the money or more has no sentence: name it, or say in the report why not. " if any(k.passed and k.name for k in r.kinds) else ""
+        facts_left = "What stands under NOT PROVEN has been checked by nobody. " if facts else ""
+        lines += ["", "Nothing is wrong and no row is left out. " + facts_left + passed + "That does not make the report complete.",
+                  "Whether it says what matters, and calls things by fair names, no program can tell. That is for the person who signs."]
     return "\n".join(lines) + "\n"
 
 
@@ -259,20 +274,20 @@ def told_as(k: Kind, sentences: int) -> str:
 
 def _own_words(r: Result) -> list[str]:
     """What the table holds, in its own words, and what became of it in the report. No writer can change this list."""
-    lines, n, silent = list[str](), sum(s.status != "HEADING" for s in r.sentences), {s.column: s.holds for s in r.silent}
+    lines, n, silent = list[str](), sum(s.status != "HEADING" for s in r.sentences), {s.column: s.holds for s in r.silent if not s.part}
     for column in dict.fromkeys(k.column for k in r.kinds):
         kinds = [k for k in r.kinds if k.column == column]
         size = {k.label: f"{k.label} ({', '.join([_rows(k.rows), *k.share])})" for k in kinds}
         if column in silent:
-            lines.append(f"  {column}: the report never speaks of it. It holds {silent[column]}")
+            lines.append(f"  {column}: no proven sentence speaks of it. It holds {silent[column]}")
             continue
-        odd = {k.label: told_as(k, n) for k in kinds if told_as(k, n) and k.large and (column == r.by or not k.sentence or not k.same)}
+        odd = {k.label: told_as(k, n) for k in kinds if told_as(k, n) and (k.large or k.sentence) and (column == r.by or not k.sentence or not k.same)}
         lines += [f"  {column}: {size[label]}: {said}" for label, said in odd.items() if said != "not told"]
         fine = [size[k.label] for k in kinds if k.label not in odd and k.sentence]
         lines += [f"  {column}: told by its own name: {_and(fine)}"] if fine and column == r.by else []
-        untold = [f"{k.label} ({_rows(k.rows)})" for k in kinds if not k.sentence and k.label != "(empty)"]
-        lines += [f"  {column}: not told: {_and(untold)}"] if untold else []
+        untold = [size[k.label] if k.name else f"{k.label} ({_rows(k.rows)})" for k in kinds if not k.sentence and k.label != "(empty)"] + [s.holds for s in r.silent if s.part and s.column == column]
+        lines += [f"  {column}: not {'named' if all(k.sentence or k.name or k.label == '(empty)' for k in kinds) else 'told'}: {_and(untold)}"] if untold else []
     for s in r.silent:
         if s.column not in {k.column for k in r.kinds}:
-            lines.append(f"  {s.column}: not told: {s.holds}" if s.part else f"  {s.column}: the report never speaks of it. It holds {s.holds}")
+            lines.append(f"  {s.column}: not told: {s.holds}" if s.part else f"  {s.column}: no proven sentence speaks of it. It holds {s.holds}")
     return ["", "THE TABLE IN ITS OWN WORDS: what it holds, and what the report calls it", *lines] if lines else []

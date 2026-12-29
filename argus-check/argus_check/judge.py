@@ -1080,10 +1080,16 @@ class World:
         def moved(r: Row, i: int) -> Fraction:
             return r.values[i].value if r.values[i] is not None else Fraction(0)
 
-        ways: list[Callable[[Row], Fraction]] = [*(partial(lambda r, i: moved(r, i), i=i) for i in flows), *(partial(lambda r, i, k: moved(r, i) - moved(r, k), i=i, k=k) for i in flows for k in flows if i != k)]
+        # one column without signs says how much and not which way; two of them, or one with signs, say both, and then both have to fit
+        signs = {i for i in flows if any(r.values[i] is not None and r.values[i].value < 0 for r in rows)}
+        ways: list[Callable[[Row, Fraction], bool]] = [
+            *(partial(lambda r, step, i: abs(step) == moved(r, i), i=i) for i in flows if i not in signs),
+            *(partial(lambda r, step, i, by: step == by * moved(r, i), i=i, by=by) for i in signs for by in (1, -1)),
+            *(partial(lambda r, step, i, k: step == moved(r, i) - moved(r, k), i=i, k=k) for i in flows for k in flows if i != k),
+            *(partial(lambda r, step, i, k, by: step == by * (moved(r, i) + moved(r, k)), i=i, k=k, by=by) for i in signs for k in flows if i != k for by in (1, -1))]
         if only:
-            return any(all(abs(step) == abs(way(r)) for r, step in steps) for way in ways)
-        return len(steps) > 1 and any(5 * sum(abs(step) == abs(way(r)) for r, step in steps) >= 4 * len(steps) for way in ways)
+            return any(all(fits(r, step) for r, step in steps) for fits in ways)
+        return len(steps) > 1 and any(5 * sum(fits(r, step) for r, step in steps) >= 4 * len(steps) for fits in ways)
 
     def two_ways(self, column: int) -> str:
         """In a column of money that also holds minus signs, "over $10,000" and "highest" can mean the number or its size."""
@@ -2267,7 +2273,7 @@ def _(w: World, s: Set, k: Said, t: Set, v: str = "") -> Reading:
         kept = all(any(r.cells[i] == x.cells[i] and 1 <= (w.day_of(r) - w.day_of(x)).days <= int(k.num.value) for x in others) for r in own)
         if w.table.kinds[i] != "date" and w.table.looks[i][0] == 0 and kept != (not late):
             raise CannotShow(f'After any {t.word.one}, or after the one with the same {column}? The two do not say the same.')
-    w.trace.after = f"every {s.word.one} is held against any {t.word.one}, by the calendar and not by the clock"
+    w.trace.after = t.word.one
     return _reading(rows, Check(f"{t.label} 1 to {k} days before each {s.label}", "always", f"not for row {late[0].number}" if late else "always", not late))
 
 
@@ -2463,6 +2469,7 @@ class Kind:
     sentence: int  # the first that tells it, counted from 1
     passed: bool  # whether the report goes through its column, and no sentence tells of this one
     large: bool  # a quarter of the rows, or a tenth of the money
+    name: bool = False  # whether it is one name of many, such as who got the wires, and not a kind
 
 
 @dataclass(frozen=True)
@@ -2711,6 +2718,10 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
     def noun(x: Word) -> str:  # "deposit" for a cash deposit, but "money in" as it is
         return x.one if x.one == x.name or x.one.split()[-1] in ("in", "out") else x.one.split()[-1]
 
+    def countable(words: Iterable[Word]) -> list[Word]:  # one row is one deposit or wire, and nobody says "one money in"
+        every = list(words)
+        return [x for x in every if x.one.split()[-1] not in ("in", "out")] or every
+
     def add(kind: str, key: Any, says: str, *shown: str) -> None:
         said.append(Premise(says, " ".join(x for x in shown if x), tuple(sorted(found[kind, key][1]))))
 
@@ -2742,13 +2753,13 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
         elif kind == "ends":
             add(kind, key, "The rows of one day stand in the order in which things happened, and the last one says how the day ended.")
         elif kind == "after":
-            add(kind, key, f"It is meant so that {key}. Its own one does not count for more.", _differ(t, free))
+            add(kind, key, f'"After" means after any {key}, by the calendar and not by the clock. Whether the two belong together is not said.', _differ(t, free))
         elif kind == "rank":
             add(kind, key, f"A larger number in {column} means more, or higher.", _reach(t, key))
         elif kind == "one":
             part = _in_part(t, beside(kind))
             fate, unsure = " ".join(x for x in (fates(kind, only=True), part) if x), [x for x in found[kind, key][0].values() if not own_name[x.name]]
-            things = list(dict.fromkeys(noun(x) for x in (found[kind, key][0].values() if fate else unsure)))
+            things = list(dict.fromkeys(noun(x) for x in countable(found[kind, key][0].values() if fate else unsure)))
             counts = f"One row is one {_and(things, 'or')}" + (", and each of them counts, whatever became of it." if fate else ".")
             if things:  # that one row is one order the table shows itself when no Order ID comes twice, but not that a failed payment is one
                 spelled = " ".join(_names_in(t, i, every=False) for i, c in enumerate(t.columns) if any(singular(y) == x.one.split()[-1] for x in unsure for y in _name_words(c)))
@@ -2775,7 +2786,7 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
             if left:
                 add(kind, key, f"The {_and(left)} were {key}, all {len(rows):,} of them.", fates(kind, key, only=True) or fates(kind, key))
         elif kind in ("much", "column"):
-            words, unit = list(found[kind, key][0].values()), w.unit(key)
+            words, unit = countable(found[kind, key][0].values()), w.unit(key)
             given = t.looks[key][1]  # a sign in the cells, and not only in the name: "Budget (T€)" is in thousands
             what = [x.one for x in words] if len(words) < 5 else list(dict.fromkeys(noun(x) for x in words))
             # "Consumption kWh" and "Wait (min)" name their unit, and "Glucose" does not
@@ -3006,8 +3017,14 @@ def _the_other_way(w: World, told: Sequence[tuple[int, Told]], spoke: Collection
     table = w.table
     kinds = [_kinds_of(table, i) for i in range(len(table.columns))]
     many = [len(set(k.values())) for k in kinds]
+    groups_of = [{frozenset(rows) for rows in _grouped(k).values()} for k in kinds]
     covered, spoken, clear = set[int](), Counter[int](), list[tuple[int, int, Told]]()
     for n, t in told:
+        own = frozenset(r.number for r in t.rows)
+        for i in (i for i, n_ in enumerate(many) if n_ > 1 and i not in t.by and own in groups_of[i]):  # "receipts" by the column Paid in, and the table calls the same rows Income
+            covered |= own
+            spoken[i] += len(own)
+            clear.append((i, n, t))
         if max(many, default=0) < 2:  # nothing divides the rows, so to count them all is all there is to say
             covered |= {r.number for r in t.rows}
         for i in sorted(t.by):
@@ -3022,34 +3039,99 @@ def _the_other_way(w: World, told: Sequence[tuple[int, Told]], spoke: Collection
         if r.number not in covered:
             groups.setdefault(kinds[by][r.number] if by is not None else "rows", []).append(r.number)
     left = tuple(sorted((LeftOut(kind, tuple(rows)) for kind, rows in groups.items()), key=lambda g: (-len(g.rows), g.label)))
+    sets = [*((t.by, tuple(r.number for r in t.rows)) for _, t in told), *met]
     mentioned = {i for _, t in told for i in t.by} | {i for about, _ in met for i in about} | set(spoke)
     silent = tuple(Silent(c, holds, i in mentioned) for i, c in enumerate(table.columns) if (i != w.words.when or not timed)
-                   and (holds := _holds(w, i) if i not in mentioned else _untold(w, i, [*((t.by, tuple(r.number for r in t.rows)) for _, t in told), *met]) if not kinds[i] else ""))
+                   and (holds := _holds(w, i) if i not in mentioned else _untold(w, i, sets)))
     order = sorted((i for i, n in enumerate(many) if n > 1), key=lambda i: (i != by, i))
-    return table.columns[by] if by is not None else "", left, tuple(k for i in order for k in _large_kinds(w, i, kinds[i], [(n, t) for c, n, t in clear if c == i], [rows for by_, rows in met if i in by_])), silent
+    listed = [k for i in order for k in _large_kinds(w, i, kinds[i], [(n, t) for c, n, t in clear if c == i], [rows for by_, rows in met if i in by_])]
+    for i in sorted(mentioned):
+        large, rest = _unnamed(w, i, kinds[i], sets)
+        listed += large
+        silent += (Silent(table.columns[i], rest, True),) if rest else ()
+    return table.columns[by] if by is not None else "", left, tuple(listed), silent
+
+
+def _grouped(kind_of: dict[int, str]) -> dict[str, list[int]]:
+    """The rows of each kind or name."""
+    groups: dict[str, list[int]] = {}
+    for n, kind in kind_of.items():
+        groups.setdefault(kind, []).append(n)
+    return groups
+
+
+def _sizes(w: World) -> dict[int, dict[int, Fraction]]:
+    """The columns of amounts that the words use, and what each row says there."""
+    t = w.table
+    return {i: {r.number: abs(r.values[i].value) for r in t.rows if r.values[i] is not None} for i, k in enumerate(t.kinds)
+            if k == "number" and not t.nouns[i] & (_STATES | _RATES) and any(x.amount == i for x in w.words.names) and (i in w.words.money or t.nouns[i] & _LENGTHS)}
+
+
+def _unnamed(w: World, i: int, kind_of: dict[int, str], sets: Sequence[tuple[frozenset[int], tuple[int, ...]]]) -> tuple[list[Kind], str]:
+    """Whom or what the report does not name, where a column holds more names than kinds: that wires went out is told, and not to whom.
+
+    A name is told by a sentence about its rows alone. Those with a tenth of the money, or a quarter of the rows where there is
+    no money, are shown one by one. The smaller ones are counted, with what they come to together, or named when they are few
+    and have no kinds."""
+    t, groups, kinds = w.table, _grouped(_names_of(w.table, i)), {frozenset(rows) for rows in _grouped(kind_of).values()}
+    if len(groups) < 2 or _marks(t, i):
+        return [], ""
+    named = [(i in by, set(rows)) for by, rows in sets if rows]
+    left = {name: rows for name, rows in groups.items() if frozenset(rows) not in kinds and not any(told == set(rows) or (mine and told <= set(rows)) for mine, told in named)}
+    sizes = {c: values for c, values in _sizes(w).items() if sum(values.values())}
+
+    def part(rows: Iterable[int], c: int) -> Fraction:
+        return sum((sizes[c].get(n, Fraction(0)) for n in rows), Fraction(0)) / sum(sizes[c].values())
+
+    def shares(rows: Collection[int]) -> tuple[str, ...]:
+        return tuple(f"{say(rounded(100 * part(rows, c), 0))}% of {t.columns[c]}" for c in sizes if part(rows, c))
+
+    much = {name: max((part(rows, c) for c in sizes), default=Fraction(len(rows), len(t.rows))) for name, rows in left.items()}
+    large = [name for name in sorted(left, key=lambda x: (-much[x], x)) if much[name] >= (Fraction(1, 10) if sizes else Fraction(1, 4))]
+    small = {name: rows for name, rows in left.items() if name not in large}
+    each, rows = sorted(small, key=lambda x: (-len(small[x]), x)), [n for x in small for n in small[x]]
+    rest = _and([f"{x} ({len(small[x]):,})" for x in each]) if not kinds and len(groups) <= 20 else f"{len(small):,} smaller name{'s' * (len(small) != 1)} with {_and(shares(rows)) or f'{len(rows):,} rows'}" if small else ""
+    return [Kind(t.columns[i], name, len(left[name]), shares(left[name]), "", False, (), False, (), False, 0, 4 * much[name] >= 1, True, True) for name in large], rest
+
+
+def _without_figures(text: str) -> str:
+    return " ".join(x for x in text.split() if not re.search(r"[0-9]", x))
+
+
+def _names_of(t: Table, column: int) -> dict[int, str]:
+    """The name in every row by this column: its text without the words that hold figures, so that WIRE ORDELL SRL REF 4417 and
+    REF 9023 are one. Nothing when most of its texts are figures."""
+    if t.kinds[column] != "text":
+        return {}
+    names, first = {text: _without_figures(text) for text in t.texts[column]}, dict[str, str]()
+    if 2 * sum(bool(x) for x in names.values()) < len(names):
+        return {}
+    for text, name in names.items():
+        first.setdefault(_plain(name or text), name or text)
+    return {r.number: first[_plain(names[r.cells[column]] or r.cells[column])] for r in t.rows if r.cells[column]}
 
 
 def _large_kinds(w: World, column: int, kind_of: dict[int, str], told: Sequence[tuple[int, Told]], met: Sequence[tuple[int, ...]]) -> Iterator[Kind]:
     """The kinds that hold a quarter of the rows, or a tenth of a column of amounts, and every other one of which no
-    sentence tells, however small it is: two deaths among 44 incidents. Where most cells are empty the filled ones
-    count: "Fraud: yes" in 3 rows of 500 is all that such a column has to say."""
+    sentence tells, or only under a name from another column, however small it is: two deaths among 44 incidents. Where most
+    cells are empty the filled ones count: "Fraud: yes" in 3 rows of 500 is all that such a column has to say."""
     table, groups = w.table, dict[str, list[Row]]()
     for r in table.rows:
         groups.setdefault(kind_of[r.number], []).append(r)
-    sizes = {i: [(r.number, abs(r.values[i].value)) for r in table.rows if r.values[i] is not None] for i, k in enumerate(table.kinds)
-             if k == "number" and not table.nouns[i] & (_STATES | _RATES) and any(x.amount == i for x in w.words.names) and (i in w.words.money or table.nouns[i] & _LENGTHS)}
+    sizes = _sizes(w)
     held = [{kind_of[r.number] for r in t.rows} for _, t in told] + [{kind_of[n] for n in rows} for rows in met]
     held = [kinds for kinds in held if len(kinds) < len(groups)]  # who speaks of all of them speaks of none
     alone = {kind for kinds in held for kind in kinds if len(kinds) == 1}
     # told, but not when it only hides in a wider group ("all but children") whose others have sentences of their own
     spoken = {kind for kinds in held for kind in kinds if len(kinds) == 1 or not kinds - {kind} <= alone}
+    elsewhere = {kind_of[t.rows[0].number] for _, t in told if column not in t.by} - {kind for kinds in [{kind_of[r.number] for r in t.rows} for _, t in told if column in t.by] if len(kinds) == 1 for kind in kinds}
     filled = len(table.rows) - len(groups.get("(empty)", ()))
     through = 2 * sum(len(rows) for label, rows in groups.items() if label in spoken - {"(empty)"}) >= filled
     for label, rows in sorted(groups.items(), key=lambda g: (-len(g[1]), g[0])):
         own = {r.number for r in rows}
-        share = [(sum(v for n, v in values if n in own), sum((v for _, v in values), Fraction(0)), table.columns[i]) for i, values in sizes.items()]
+        share = [(sum((v for n, v in values.items() if n in own), Fraction(0)), sum(values.values(), Fraction(0)), table.columns[i]) for i, values in sizes.items()]
         large = 4 * len(rows) >= (filled if label != "(empty)" else len(table.rows)) or any(whole and 10 * part >= whole for part, whole, _ in share)
-        if not large and label in spoken | {"(empty)"}:
+        if not large and label in (spoken - elsewhere) | {"(empty)"}:
             continue
         sets = [(n, t, {r.number for r in t.rows}) for n, t in told if any(r.number in own for r in t.rows)]
         stems = _stems(words_of(label))
@@ -3063,10 +3145,10 @@ def _large_kinds(w: World, column: int, kind_of: dict[int, str], told: Sequence[
 
 
 def _untold(w: World, i: int, sets: Sequence[tuple[frozenset[int], tuple[int, ...]]]) -> str:
-    """What the report passes over in a column that it speaks of, where there are too many kinds for groups, or where they are numbers: Severity 5."""
+    """What the report passes over in a column of numbers that it speaks of: Severity 5."""
     cells = Counter(r.cells[i] for r in w.table.rows if r.cells[i])
     own = [rows for by, rows in sets if i in by and len(rows) < len(w.table.rows)]
-    if not own or not 1 < len(cells) <= 20 or w.table.kinds[i] == "date" or (w.table.kinds[i] == "number" and (len(cells) > 10 or w.table.looks[i][0])):
+    if not own or w.table.kinds[i] != "number" or w.table.looks[i][0] or not 1 < len(cells) <= 10:
         return ""
     spoken = {n for rows in own for n in rows}
     left = Counter(r.cells[i] for r in w.table.rows if r.cells[i] and r.number not in spoken)
@@ -3097,12 +3179,16 @@ def _holds(w: World, i: int) -> str:
 
 def _kinds_of(table: Table, column: int) -> dict[int, str]:
     """The kind of every row by this column: a short text such as "Left before seen", or else its first two words without
-    figures, such as CASH DEPOSIT. Nothing when there are too many kinds."""
+    figures, such as CASH DEPOSIT, and all of its name when the kind has only one. Nothing when there are too many kinds."""
     if table.kinds[column] != "text":
         return {}
     short = len(table.texts[column]) <= 12 and all(len(words) <= 4 for words in table.texts[column].values())
     kinds = {text: text if short else " ".join(re.findall(r"[^\W\d_]+", text)[:2]) or text for text in table.texts[column]}
-    names = {_plain(kind): kind for kind in kinds.values()}
+    names, whole = {_plain(kind): kind for kind in kinds.values()}, dict[str, dict[str, str]]()
     if len(names) > max(2, min(20, len(table.rows) // 2)):
         return {}
+    for text, kind in kinds.items():
+        name = _without_figures(text)
+        whole.setdefault(_plain(kind), {})[_plain(name)] = name
+    names |= {kind: name for kind, held in whole.items() if len(held) == 1 for name in held.values() if not short and 0 < len(name.split()) <= 6}
     return {r.number: names[_plain(kinds[r.cells[column]])] if r.cells[column] else "(empty)" for r in table.rows}

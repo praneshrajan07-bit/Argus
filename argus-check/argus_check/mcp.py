@@ -12,7 +12,7 @@ from typing import Any
 
 from .judge import MAX_TABLE, VERSION, CannotRead, check
 from .page import make_page
-from .writing import guide, in_words, look
+from .writing import guide, in_words, look, text_of
 
 _TEXT = {"type": "string"}
 _REPORT = {"report": {**_TEXT, "description": "The report as Markdown, with its '## Words' at the end."}, "report_file": {**_TEXT, "description": "Instead: the full path of the file that holds it."}}
@@ -42,7 +42,7 @@ def _given(arguments: dict[str, Any], what: str) -> str:
         raise CannotRead(f"There is no file {path}.")
     if path.stat().st_size > 4 * MAX_TABLE:
         raise CannotRead(f"{path.name} is too large.")
-    return path.read_bytes().decode("utf-8-sig", errors="replace")
+    return text_of(path.read_bytes(), path.name)
 
 
 def _page(arguments: dict[str, Any]) -> str:

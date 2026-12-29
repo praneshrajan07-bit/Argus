@@ -109,9 +109,9 @@ def test_the_page_shows_what_the_judge_says(tmp_path: Path) -> None:
     assert parts["verdict"] == "\u2713 18 sentences proven, if 10 points are so\u2717 0 wrong? 3 for you to judge, and the titleAll 47 rows accounted for"
     assert "CASH DEPOSIT20 rows, 87% of Depositstold by its own name" in parts["missing"] and "Cash deposits" not in parts["yours"]
     hiding = (HERE / "tests" / "dishonest" / "02_broad.md").read_text(encoding="utf-8")
-    assert "CASH DEPOSIT20 rows, 87% of Depositscalled \u201ccustomer receipts\u201d, together with ACH CREDIT and INCOMING WIRE, without saying how much it comes to" in shown(page.make_page(hiding, TABLE.read_text(encoding="utf-8")), tmp_path)["missing"]
+    assert "CASH DEPOSIT20 rows, 87% of Depositscalled \u201ccustomer receipts\u201d, together with ACH CREDIT SQUARE PAYOUT and INCOMING WIRE PELLIN ROW HOLDINGS LTD, without saying how much it comes to" in shown(page.make_page(hiding, TABLE.read_text(encoding="utf-8")), tmp_path)["missing"]
     assert "It does not mean that the table is right" in parts["foot"]
-    assert parts["confirm"].startswith("First: is this so?") and "One row is one deposit, " in parts["confirm"] and '"Date" is the day of the cash deposits, ' in parts["confirm"]
+    assert parts["confirm"].startswith("First: is this so?") and "One row is one deposit, " in parts["confirm"] and '"Date" is the day of the cash deposits, ' in parts["points"] and "4 smaller names with 3% of Withdrawalsnot named" in parts["missing"]
     saved = json.loads(parts["saved"])
     assert "Proven by the table: 18 sentences. Wrong: 0. All 47 rows are accounted for." in saved and "  [ ] That pattern is consistent with structuring." in saved and "  Cash deposits: 20 rows, $152,450.00" in saved
     assert "  [ ] One row is one deposit, " in saved and parts["again"] == "9 of 10"

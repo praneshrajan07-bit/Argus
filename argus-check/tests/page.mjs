@@ -20,7 +20,7 @@ globalThis.document = { getElementById: byId, createElement: (tag) => new Elemen
 globalThis.matchMedia = () => ({ matches: true });
 globalThis.getSelection = () => null;
 const { record, state, confirmFrom } = new Function(`${scripts[1]}\nreturn { record, state, confirmFrom };`)();
-for (const id of ["verdict", "confirm", "report", "missing", "yours", "words", "record", "foot"]) console.log(`${id}: ${byId(id).textContent}`);
+for (const id of ["verdict", "confirm", "report", "missing", "unread", "yours", "points", "words", "record", "foot"]) console.log(`${id}: ${byId(id).textContent}`);
 console.log(`saved: ${JSON.stringify(record())}`);
 if (state.result) { // a record in which everything is confirmed but the first point ticks the same points the next time
   for (const p of state.result.premises.slice(1)) state.agreed.add(p.says);

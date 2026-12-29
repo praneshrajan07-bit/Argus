@@ -70,14 +70,30 @@ class Line(NamedTuple):
     balance: int
 
 
+def filed(dice: random.Random, days: list[date], text: list[str]) -> list[str]:
+    """The lines as a file holds them: in the order in which things happened, or as banks and spreadsheets turn them round. Then the
+    first line of the last day can be the last thing that happened, and with the lines of a day in any order nobody can say."""
+    way, at = dice.random(), range(len(text))
+    if way < 0.6:
+        return text
+    if way < 0.75:
+        return text[::-1]  # newest first, all of it
+    if way < 0.88:
+        return [text[i] for i in sorted(at, key=lambda i: days[i], reverse=True)]  # newest day first, each day from its beginning
+    if way < 0.94:
+        return [text[i] for i in sorted(at, key=lambda i: (days[i], -i))]  # oldest day first, each day from its end
+    return [text[i] for i in sorted(at, key=lambda i: (days[i], dice.random()))]
+
+
 def account(dice: random.Random) -> tuple[list[Line], str, str, tuple[date, date]]:
     """An account over some weeks, sometimes across a new year: its lines, the file its bank would export, the words for it, and the time it covers."""
     day = date(2024, 10, 20) + timedelta(days=dice.randrange(400))
     balance, lines, text = dice.randrange(500_00, 90_000_00), [], ["Date,Description,Withdrawals,Deposits,Balance"]
     kinds = dice.sample(KINDS, dice.randint(3, 6))
     style = dice.choice(("{:%Y-%m-%d}", "{:%m/%d/%Y}", "{:%d-%b-%Y}"))
-    for number in range(2, dice.randint(9, 34)):
-        day += timedelta(days=dice.choice((0, 0, 1, 1, 2, 3, 5, 9)))
+    size, quiet = dice.randint(9, 34), dice.random() < 0.4  # one with several lines on its last day only looks in order from either side
+    for number in range(2, size):
+        day += timedelta(days=dice.choice((0, 0, 1, 1, 2, 3, 5, 9) if not quiet else (1, 1, 2, 3, 5) if number < size - 2 else (0, 0, 1)))
         printed, kind, comes_in, _, names = dice.choice(kinds)
         name = dice.choice(names) if names else ""
         cents = 35_00 if kind == "wire fee" else dice.choice((dice.randrange(1_000_00, 9_990_00, 50_00), dice.randrange(1_000_00, 9_990_00), 9_500_00, 9_000_00))
@@ -91,7 +107,7 @@ def account(dice: random.Random) -> tuple[list[Line], str, str, tuple[date, date
     if dice.random() < 0.7:
         first, last = dice.choice(((first.replace(day=1), last.replace(day=monthrange(last.year, last.month)[1])), (first - timedelta(days=dice.randrange(9)), last + timedelta(days=dice.randrange(9)))))
         words = f"Covers: {on(first)} to {on(last)}\n{words}"
-    return lines, "\n".join(text) + "\n", words, (first, last)
+    return lines, "\n".join([text[0], *filed(dice, [x.day for x in lines], text[1:])]) + "\n", words, (first, last)
 
 
 # ── Saying things ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -317,7 +333,7 @@ class Teller:
         out = sum(x.cents for x in self.all if not x.comes_in)
         told = off(out, out + 100)
         yield f"The total Withdrawals was {money(told)}.", told == out if out else None
-        day = dice.choice(self.all).day + timedelta(days=dice.choice((0, 0, 1)))
+        day = dice.choice((dice.choice(self.all), self.all[-1])).day + timedelta(days=dice.choice((0, 0, 1)))
         upto = [x for x in self.all if x.day <= day]
         end = off(upto[-1].balance, dice.choice(balances))
         yield f"The Balance was {money(end)} at the end of {on(day)}.", (end == upto[-1].balance) if day <= self.covers[1] else None

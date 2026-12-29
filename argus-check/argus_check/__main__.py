@@ -7,19 +7,13 @@ import sys
 from pathlib import Path
 
 from .judge import VERSION, CannotRead, check
-from .writing import guide, in_words, look
+from .writing import guide, in_words, look, text_of
 
 OK, WRONG, CANNOT, PERSON = 0, 1, 2, 3
 
 
 def read(name: str) -> str:
-    raw = sys.stdin.buffer.read() if name == "-" else Path(name).read_bytes()
-    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):  # what spreadsheets call Unicode text
-        return raw.decode("utf-16", errors="replace")
-    try:
-        return raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return raw.decode("cp1252", errors="replace")
+    return text_of(sys.stdin.buffer.read() if name == "-" else Path(name).read_bytes(), "What came in" if name == "-" else Path(name).name)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -29,7 +23,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="argus-check", description="Proves the sentences of a report against its table, and says what the report leaves out.")
     parser.add_argument("--version", action="version", version=VERSION)
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
-    p = commands.add_parser("check", help="judge a report", description="Ends with 0 when everything is proven, 1 when something is wrong, 3 when something is left to a person, 2 when a file cannot be read.")
+    p = commands.add_parser("check", help="judge a report", description="Ends with 0 when everything is proven and nothing is passed over, 1 when something is wrong, 3 when something is left out or left to a person, 2 when a file cannot be read.")
     p.add_argument("report", help="the report, as text or Markdown (- for standard input)")
     p.add_argument("table", help="the table, as CSV")
     p.add_argument("--words", help="a file with definitions, for a report that does not carry its own")
@@ -62,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             found = check(read(args.report), read(args.table), read(args.words) if args.words else "")
             print(json.dumps(found.to_dict(), ensure_ascii=False, indent=1) if args.json else in_words(found, everything=args.all), end="\n" if args.json else "")
-            return WRONG if found.counts["WRONG"] else PERSON if found.counts["PERSON"] else OK
+            return WRONG if found.counts["WRONG"] else PERSON if found.counts["PERSON"] or found.left_out or any(k.passed for k in found.kinds) else OK
     except (CannotRead, OSError) as problem:
         print(problem, file=sys.stderr)
         return CANNOT

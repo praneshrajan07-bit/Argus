@@ -68,6 +68,7 @@ h1 { font: 400 clamp(1.8rem, 4.2vw, 3.1rem)/1.12 var(--text); max-width: 24ch; m
 .said:focus { outline: none; }
 .said.PERSON { text-decoration: underline dotted var(--blue); }
 .said.WRONG { text-decoration: underline wavy var(--red); text-decoration-thickness: 1.5px; }
+.said.UNREAD { text-decoration: underline dotted var(--red); }
 .said.now { background: var(--lit); color: var(--lit-ink); }
 .mark { all: unset; cursor: pointer; font: 700 .82em/1 var(--ui); padding: .1em .3em; margin-left: .12em; border-radius: 3px; vertical-align: .12em; }
 .mark:focus-visible { outline: 3px solid var(--blue); }
@@ -77,9 +78,9 @@ h1 { font: 400 clamp(1.8rem, 4.2vw, 3.1rem)/1.12 var(--text); max-width: 24ch; m
 .why.exactly { color: var(--soft); border-color: var(--line); }
 
 #hint { margin-top: 1rem; }
-#yours, #words, #record, #more section { margin-top: 1.6rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
-#yours:empty, #words:empty, #record:empty, #missing:empty, #more:empty { display: none; }
-#yours h3, #words h3, #record h3, #missing h3 { font: 600 1rem/1.4 var(--ui); margin-bottom: .4rem; }
+#unread, #yours, #points, #words, #record, #more section { margin-top: 1.6rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
+#confirm:empty, #unread:empty, #yours:empty, #points:empty, #words:empty, #record:empty, #missing:empty, #more:empty { display: none; }
+#unread h3, #yours h3, #points h3, #words h3, #record h3, #missing h3 { font: 600 1rem/1.4 var(--ui); margin-bottom: .4rem; }
 #words dl + h3, #words dl + p { margin-top: 1.2rem; }
 #missing { display: flex; flex-wrap: wrap; gap: 1.2rem 3.5rem; margin-bottom: 1.6rem; }
 #missing > div:first-child { flex: 3 1 34rem; } #missing > div + div { flex: 1 1 14rem; }
@@ -94,12 +95,15 @@ h1 { font: 400 clamp(1.8rem, 4.2vw, 3.1rem)/1.12 var(--text); max-width: 24ch; m
 .link:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; border-radius: 3px; }
 .unseen { position: absolute; width: 1px; height: 1px; opacity: 0; } .unseen:focus-visible ~ *, label:has(~ .unseen:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
 #confirm { margin: 0 0 1.4rem; } #confirm > p { margin: .15rem 0 .3rem; }
-#yours ul, #confirm ul { list-style: none; padding: 0; margin: 0; }
-#yours li, #confirm li { display: flex; gap: .6rem; padding: .45rem 0; }
+#unread ul, #yours ul, #points ul, #confirm ul { list-style: none; padding: 0; margin: 0; }
+#yours li, #points li, #confirm li { display: flex; gap: .6rem; padding: .45rem 0; }
+#unread li { padding: .45rem 0; } #unread .link { font-weight: 400; }
+.note { border-left: 3px solid var(--red); padding: .2rem 0 .2rem .9rem; margin-bottom: 1.2rem; max-width: 80ch; }
+#verdict .link { font-weight: inherit; }
 #confirm li { padding: .3rem 0; max-width: 88ch; }
-#yours input, #confirm input { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .2rem; accent-color: var(--blue); }
-#confirm input { accent-color: var(--green); }
-#yours input:checked + span, #confirm input:checked + span, #confirm input:checked + span .person { color: var(--soft); }
+#yours input, #points input:not(.unseen), #confirm input { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .2rem; accent-color: var(--blue); }
+#points input, #confirm input { accent-color: var(--green); }
+#yours input:checked + span, #points input:checked + span, #confirm input:checked + span, #confirm input:checked + span .person { color: var(--soft); }
 dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem 1.1rem; font-size: .93rem; }
 dt { font-weight: 600; } dt::first-letter { text-transform: uppercase; }
 dd { margin: 0; color: var(--soft); overflow-wrap: anywhere; }
@@ -169,7 +173,9 @@ footer p { max-width: 78ch; margin-top: .6rem; }
       <h2 id="report-title" class="tag">The report</h2>
       <article id="report"></article>
       <p id="hint" class="quiet"></p>
+      <section id="unread" aria-labelledby="unread-title"></section>
       <section id="yours" aria-labelledby="yours-title"></section>
+      <section id="points" aria-labelledby="points-title"></section>
       <section id="words" aria-labelledby="words-title"></section>
       <section id="record" aria-labelledby="record-title"></section>
     </section>
@@ -862,10 +868,17 @@ class World {
   /** Whether a column is a running balance: from row to row it changes by what another column says came in or went out. */
   runsOn(column, only = null) { // only: whether it does so in every step into these rows
     const rows = this.inOrder(column).map(([, r]) => r), flows = this.table.kinds.flatMap((k, i) => (k === "number" && i !== column ? [i] : [])), moved = (r, i) => r.values[i]?.value ?? ZERO;
-    const steps = rows.slice(1).map((r, i) => [r, r.values[column].value.minus(rows[i].values[column].value).abs()]).filter(([r]) => !only || only.includes(r));
-    const ways = [...flows.map((i) => (r) => moved(r, i)), ...flows.flatMap((i) => flows.filter((k) => k !== i).map((k) => (r) => moved(r, i).minus(moved(r, k))))];
-    if (only) return ways.some((way) => steps.every(([r, step]) => way(r).abs().cmp(step) === 0));
-    return steps.length > 1 && ways.some((way) => 5 * steps.filter(([r, step]) => way(r).abs().cmp(step) === 0).length >= 4 * steps.length);
+    const steps = rows.slice(1).map((r, i) => [r, r.values[column].value.minus(rows[i].values[column].value)]).filter(([r]) => !only || only.includes(r)), same = (a, b) => a.cmp(b) === 0, against = (v) => ZERO.minus(v);
+    // one column without signs says how much and not which way; two of them, or one with signs, say both, and then both have to fit
+    const signs = flows.filter((i) => rows.some((r) => r.values[i] && r.values[i].value.n < 0n)), others = (i) => flows.filter((k) => k !== i);
+    const ways = [
+      ...flows.filter((i) => !signs.includes(i)).map((i) => (r, step) => same(step.abs(), moved(r, i))),
+      ...signs.flatMap((i) => [(r, step) => same(step, moved(r, i)), (r, step) => same(step, against(moved(r, i)))]),
+      ...flows.flatMap((i) => others(i).map((k) => (r, step) => same(step, moved(r, i).minus(moved(r, k))))),
+      ...signs.flatMap((i) => others(i).flatMap((k) => [(r, step) => same(step, moved(r, i).plus(moved(r, k))), (r, step) => same(step, against(moved(r, i).plus(moved(r, k))))])),
+    ];
+    if (only) return ways.some((fits) => steps.every(([r, step]) => fits(r, step)));
+    return steps.length > 1 && ways.some((fits) => 5 * steps.filter(([r, step]) => fits(r, step)).length >= 4 * steps.length);
   }
   /** In a column of money that also holds minus signs, "over $10,000" and "highest" can mean the number or its size. */
   twoWays(column) {
@@ -1616,7 +1629,7 @@ form("every|each {s:one} was [{v:verb}] within {k:count} day|days after a|an {t:
     const kept = own.every((r) => others.some((x) => r.cells[i] === x.cells[i] && w.dayOf(r) - w.dayOf(x) >= 1 && w.dayOf(r) - w.dayOf(x) <= Number(k.num.value.n)));
     if (w.table.kinds[i] !== "date" && w.table.looks[i].places === 0 && kept !== !late) throw new CannotShow(`After any ${t.word.one}, or after the one with the same ${column}? The two do not say the same.`);
   });
-  w.trace.after = `every ${s.word.one} is held against any ${t.word.one}, by the calendar and not by the clock`;
+  w.trace.after = t.word.one;
   return reading(rows, [check(`${t.label} 1 to ${told(k)} days before each ${s.label}`, "always", late ? `not for row ${late.number}` : "always", !late)]);
 });
 form("the [{n:count}] {s:set} was|were [{v:verb}] on {k:count} different days", (w, { n, s, k, v }) => {
@@ -1812,7 +1825,7 @@ const alsoIn = (w, word, rows) => (rows.length ? [...w.words.money].sort((a, b) 
 const stems = (words) => new Set([...words].map(singular));
 /** What the writer added: words of a name that neither its rows nor the names of the columns have. */
 function ownWords(w, name, itself = true) { // itself: also the word that the report has for all rows
-  const used = stems(w.table.columns.flatMap(wordsOf)), held = w.held.get(name), rows = w.table.rows.filter((r) => held.has(r.number));
+  const used = stems(w.table.nouns.flatMap((x) => [...x])), held = w.held.get(name), rows = w.table.rows.filter((r) => held.has(r.number));
   w.table.kinds.forEach((k, i) => { if (k === "text") for (const text of new Set(rows.map((r) => r.cells[i]).filter(Boolean))) for (const x of w.table.texts[i].get(text)) used.add(singular(x)); });
   const rowsAre = new Set(w.words.names.filter((x) => !x.tests.length).map((x) => x.name)); // "test runs", where the report calls all rows runs
   return wordsOf(name).filter((x) => !used.has(singular(x)) && !LINKS.has(singular(x)) && singular(x) !== "out" && !(rowsAre.has(x) && (x !== name || !itself) && name.endsWith(x)));
@@ -1876,6 +1889,7 @@ function premises(w, sentences) {
   const beside = (words) => { const sought = [...words.values()].map((x) => new Set(x.seeks.map(([i]) => i))), madeOf = new Set([...(sought[0] ?? [])].filter((i) => sought.every((s) => s.has(i)))); return columns.filter((i) => i !== when && !madeOf.has(i)); };
   const fates = (words, only = false) => differ(t, beside(words).filter((i) => some(t.nouns[i], FATES) || (free.includes(i) && !only))); // what became of the rows, and what the report passes over
   const names = (kind, id = "", without = []) => [...(has(kind, id)?.words.keys() ?? [])].filter((x) => !without.includes(x)), wordOf = (name) => w.words.names.find((x) => x.name === name);
+  const countable = (all) => { const some = all.filter((x) => !["in", "out"].includes(x.one.split(" ").at(-1))); return some.length ? some : all; }; // one row is one deposit or wire, and nobody says "one money in"
   const noun = (x) => (x.one === x.name || ["in", "out"].includes(x.one.split(" ").at(-1)) ? x.one : x.one.split(" ").at(-1)); // "deposit" for a cash deposit, but "money in" as it is
   const add = (numbers, says, ...shown) => said.push({ says, shown: shown.filter(Boolean).join(" "), sentences: [...numbers].sort((a, b) => a - b) });
   const above = t.notes.filter((n) => n.includes(" stands above the table: ") || n.includes(" is said to be no record: ")).join(" "), alike = new Map(); // columns that only have to be in dollars, or can be added up, share a line
@@ -1893,10 +1907,10 @@ function premises(w, sentences) {
     else if (kind === "clock") add(numbers, `In ${column}, 1.30 is one and three tenths, and not 1 hour and 30 minutes.`);
     else if (kind === "quarter") add(numbers, "Quarters are those of the calendar: Q1 is January to March.");
     else if (kind === "ends") add(numbers, "The rows of one day stand in the order in which things happened, and the last one says how the day ended.");
-    else if (kind === "after") add(numbers, `It is meant so that ${id}. Its own one does not count for more.`, differ(t, free));
+    else if (kind === "after") add(numbers, `"After" means after any ${id}, by the calendar and not by the clock. Whether the two belong together is not said.`, differ(t, free));
     else if (kind === "rank") add(numbers, `A larger number in ${column} means more, or higher.`, reach(t, id));
     else if (kind === "one") {
-      const part = inPart(t, beside(words)), fate = [fates(words, true), part].filter(Boolean).join(" "), unsure = [...words.values()].filter((x) => !ownName.has(x.name)), things = unique((fate ? [...words.values()] : unsure).map(noun)), rest = beside(words);
+      const part = inPart(t, beside(words)), fate = [fates(words, true), part].filter(Boolean).join(" "), unsure = [...words.values()].filter((x) => !ownName.has(x.name)), things = unique(countable(fate ? [...words.values()] : unsure).map(noun)), rest = beside(words);
       // that one row is one order the table shows itself when no Order ID comes twice, but not that a failed payment is one
       if (things.length) add(numbers, `One row is one ${and(things, "or")}${fate ? ", and each of them counts, whatever became of it" : ""}.`, ...(unsure.length ? [t.columns.flatMap((c, i) => (unsure.some((x) => nameWords(c).some((y) => singular(y) === x.one.split(" ").at(-1))) ? [namesIn(t, i, false)] : [])).join(" "), again(t, rest), severalIn(w, free), fates(words), part] : [fate]));
     } else if (kind === "none") add(numbers, `An empty ${column} means that there is none.`, `It is empty in ${comma(t.rows.filter((r) => !r.cells[id]).length)} of ${comma(t.rows.length)} rows.`);
@@ -1911,7 +1925,7 @@ function premises(w, sentences) {
       const left = names(kind, id, names("day", id)), rows = new Set(left.flatMap((x) => [...w.held.get(x)])), differs = fates(words, true) || fates(words); // "is the day when they were sent" says that they were
       if (left.length) add(numbers, `The ${and(left)} were ${id}, all ${comma(rows.size)} of them.`, differs);
     } else if (kind === "much" || kind === "column") {
-      const unit = w.unit(id), given = t.looks[id].unit, all = [...words.values()]; // a sign in the cells, and not only in the name: "Budget (T€)" is in thousands
+      const unit = w.unit(id), given = t.looks[id].unit, all = countable([...words.values()]); // a sign in the cells, and not only in the name: "Budget (T€)" is in thousands
       const what = all.length < 5 ? all.map((x) => x.one) : unique(all.map(noun)), one = !unit && !given && !some(t.nouns[id], UNITS) && !(w.words.money.has(id) && w.words.currency); // "Consumption kWh" and "Wait (min)" name their unit, and "Glucose" does not
       const inUnit = unit && !given ? `is in ${unit}` : one ? "has one unit in all rows" : "", sums = has("sum", id) ? "can be added up" : "";
       if (kind === "much") {
@@ -2086,7 +2100,12 @@ function theOtherWay(w, sentences) {
   const { table } = w, told = sentences.filter((s) => s.status !== "HEADING").flatMap((s, n) => s.told.map((t) => [n + 1, t])), traces = sentences.filter((s) => s.status === "PROVEN").flatMap((s) => s.traces), timed = traces.some((x) => x.sets.some(([, , chosen]) => chosen));
   const kinds = table.columns.map((_, i) => kindsOf(table, i)), many = kinds.map((k) => new Set(k.values()).size);
   const covered = new Set(), spoken = many.map(() => 0), mentioned = new Set([...told.flatMap(([, t]) => [...t.by]), ...traces.flatMap((x) => [...x.spoke, ...x.sets.flatMap(([, , , about]) => [...about])])]), clear = many.map(() => []);
+  const sets = [...told.map(([, x]) => [x.by, x.rows.map((r) => r.number)]), ...traces.flatMap((x) => x.sets).map(([, , , about, rows]) => [about, rows])], groupsOf = kinds.map((k) => [...grouped(k).values()]);
   for (const [n, t] of told) {
+    const own = new Set(t.rows.map((r) => r.number));
+    many.forEach((size, i) => { // "receipts" by the column Paid in, and the table calls the same rows Income
+      if (size > 1 && !t.by.has(i) && groupsOf[i].some((rows) => sameRows(rows, own))) { for (const x of own) covered.add(x); spoken[i] += own.size; clear[i].push([n, t]); }
+    });
     if (Math.max(0, ...many) < 2) for (const r of t.rows) covered.add(r.number); // nothing divides the rows, so to count them all is all there is to say
     for (const i of t.by) {
       const few = kinds[i].size ? new Set(t.rows.map((r) => kinds[i].get(r.number))).size <= Math.min(3, many[i] - 1) : table.kinds[i] === "text" && 2 * t.rows.length <= table.rows.length;
@@ -2099,24 +2118,68 @@ function theOtherWay(w, sentences) {
   for (const r of table.rows) if (!covered.has(r.number)) { const kind = by === null ? "rows" : kinds[by].get(r.number); if (!groups.has(kind)) groups.set(kind, []); groups.get(kind).push(r.number); }
   const left = [...groups].map(([label, rows]) => ({ label, rows })).sort((a, b) => b.rows.length - a.rows.length || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
   const order = many.flatMap((n, i) => (n > 1 ? [i] : [])).sort((a, b) => (a !== by) - (b !== by) || a - b);
-  return { by: by === null ? "" : table.columns[by], left, kinds: order.flatMap((i) => largeKinds(w, i, kinds[i], clear[i], traces.flatMap((x) => x.sets).filter(([, , , about]) => about.has(i)).map(([, , , , rows]) => rows))), silent: table.columns.flatMap((column, i) => {
-    const part = mentioned.has(i), holds_ = i === w.words.when && timed ? "" : !part ? holdsOf(w, i) : kinds[i].size ? "" : untoldIn(w, i, [...told.map(([, x]) => [x.by, x.rows.map((r) => r.number)]), ...traces.flatMap((x) => x.sets).map(([, , , about, rows]) => [about, rows])]);
+  const listed = order.flatMap((i) => largeKinds(w, i, kinds[i], clear[i], traces.flatMap((x) => x.sets).filter(([, , , about]) => about.has(i)).map(([, , , , rows]) => rows)));
+  const silent = table.columns.flatMap((column, i) => {
+    const part = mentioned.has(i), holds_ = i === w.words.when && timed ? "" : !part ? holdsOf(w, i) : untoldIn(w, i, sets);
     return holds_ ? [{ column, holds: holds_, part }] : [];
-  }) };
+  });
+  for (const i of [...mentioned].sort((a, b) => a - b)) { const { large, rest } = unnamed(w, i, kinds[i], sets); listed.push(...large); if (rest) silent.push({ column: table.columns[i], holds: rest, part: true }); }
+  return { by: by === null ? "" : table.columns[by], left, kinds: listed, silent };
+}
+
+/** The rows of each kind or name. */
+function grouped(kindOf) {
+  const groups = new Map();
+  for (const [n, kind] of kindOf) { if (!groups.has(kind)) groups.set(kind, []); groups.get(kind).push(n); }
+  return groups;
+}
+const sameRows = (rows, set) => rows.length === set.size && rows.every((n) => set.has(n));
+/** The columns of amounts that the words use, and what each row says there. */
+const sizesIn = ({ table: t, words }) => new Map(t.kinds.flatMap((k, i) => (k === "number" && !some(t.nouns[i], STATES) && !some(t.nouns[i], RATES) && words.names.some((x) => x.amount === i) && (words.money.has(i) || some(t.nouns[i], LENGTHS))
+  ? [[i, new Map(t.rows.filter((r) => r.values[i] !== null).map((r) => [r.number, r.values[i].value.abs()]))]] : [])));
+
+/** Whom or what the report does not name, where a column holds more names than kinds: that wires went out is told, and not to whom.
+ *  A name is told by a sentence about its rows alone. Those with a tenth of the money, or a quarter of the rows where there is no
+ *  money, are shown one by one. The smaller ones are counted, with what they come to together, or named when they are few and have no kinds. */
+function unnamed(w, i, kindOf, sets) {
+  const t = w.table, groups = grouped(namesOf(t, i)), kinds = [...grouped(kindOf).values()];
+  if (groups.size < 2 || marks(t, i)) return { large: [], rest: "" };
+  const named = sets.filter(([, rows]) => rows.length).map(([by, rows]) => [by.has(i), new Set(rows)]);
+  const left = [...groups].filter(([, rows]) => { const own = new Set(rows); return !kinds.some((x) => sameRows(x, own)) && !named.some(([mine, told]) => (mine || told.size === own.size) && [...told].every((n) => own.has(n))); });
+  const sizes = [...sizesIn(w)].map(([c, values]) => [c, values, sum([...values.values()])]).filter(([, , whole]) => whole.n);
+  const part = (rows, values, whole) => sum(rows.map((n) => values.get(n) ?? ZERO)).over(whole);
+  const shares = (rows) => sizes.map(([c, values, whole]) => [c, part(rows, values, whole)]).filter(([, x]) => x.n).map(([c, x]) => `${say(rounded(x.times(HUNDRED), 0))}% of ${t.columns[c]}`);
+  const much = new Map(left.map(([name, rows]) => [name, sizes.length ? sizes.map(([, values, whole]) => part(rows, values, whole)).reduce((a, b) => (b.cmp(a) > 0 ? b : a)) : new Q(BigInt(rows.length), BigInt(t.rows.length))]));
+  const large = left.filter(([name]) => much.get(name).times(q(sizes.length ? 10 : 4)).cmp(q(1)) >= 0).sort((a, b) => much.get(b[0]).cmp(much.get(a[0])) || (a[0] < b[0] ? -1 : 1)), small = left.filter((x) => !large.includes(x)), rows = small.flatMap(([, x]) => x);
+  const rest = !small.length ? "" : !kinds.length && groups.size <= 20 ? and(small.sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1)).map(([name, x]) => `${name} (${comma(x.length)})`))
+    : `${comma(small.length)} smaller name${small.length === 1 ? "" : "s"} with ${and(shares(rows)) || `${comma(rows.length)} rows`}`;
+  return { large: large.map(([name, x]) => ({ column: t.columns[i], label: name, rows: x.length, share: shares(x), called: "", same: false, added: [], whole: false, among: [], much: false, sentence: 0, passed: much.get(name).times(q(4)).cmp(q(1)) >= 0, large: true, name: true })), rest };
+}
+
+const withoutFigures = (text) => text.split(/\s+/).filter((x) => x && !digit(x)).join(" ");
+/** The name in every row by this column: its text without the words that hold figures, so that WIRE ORDELL SRL REF 4417 and
+ *  REF 9023 are one. Nothing when most of its texts are figures. */
+function namesOf(t, column) {
+  if (t.kinds[column] !== "text") return new Map();
+  const names = new Map([...t.texts[column].keys()].map((text) => [text, withoutFigures(text)])), first = new Map();
+  if (2 * [...names.values()].filter(Boolean).length < names.size) return new Map();
+  for (const [text, name] of names) if (!first.has(plain(name || text))) first.set(plain(name || text), name || text);
+  return new Map(t.rows.filter((r) => r.cells[column]).map((r) => [r.number, first.get(plain(names.get(r.cells[column]) || r.cells[column]))]));
 }
 
 /** The kinds that hold a quarter of the rows, or a tenth of a column of amounts. */
 function largeKinds(w, column, kindOf, told, met) {
   const { table, words } = w, groups = new Map(), found = [];
   for (const r of table.rows) { const kind = kindOf.get(r.number); if (!groups.has(kind)) groups.set(kind, []); groups.get(kind).push(r); }
-  const amounts = table.kinds.flatMap((k, i) => (k === "number" && !some(table.nouns[i], STATES) && !some(table.nouns[i], RATES) && words.names.some((x) => x.amount === i) && (words.money.has(i) || some(table.nouns[i], LENGTHS)) ? [i] : []));
+  const amounts = [...sizesIn(w).keys()];
   const size = (rows, i) => sum(rows.filter((r) => r.values[i] !== null).map((r) => r.values[i].value.abs())), whole = new Map(amounts.map((i) => [i, size(table.rows, i)]));
   const held = [...told.map(([, t]) => t.rows.map((r) => r.number)), ...met].map((rows) => new Set(rows.map((n) => kindOf.get(n)))).filter((s) => s.size < groups.size), alone = new Set(held.filter((s) => s.size === 1).flatMap((s) => [...s]));
   // told, but not when it only hides in a wider group ("all but children") whose others have sentences of their own
-  const spoken = new Set(held.flatMap((s) => [...s].filter((x) => s.size === 1 || [...s].some((y) => y !== x && !alone.has(y))))), filled = table.rows.length - (groups.get("(empty)")?.length ?? 0), through = 2 * [...groups].reduce((n, [label, rows]) => n + (spoken.has(label) && label !== "(empty)" ? rows.length : 0), 0) >= filled;
+  const spoken = new Set(held.flatMap((s) => [...s].filter((x) => s.size === 1 || [...s].some((y) => y !== x && !alone.has(y))))), filled = table.rows.length - (groups.get("(empty)")?.length ?? 0), byItself = new Set(told.filter(([, t]) => t.by.has(column)).map(([, t]) => new Set(t.rows.map((r) => kindOf.get(r.number)))).filter((s) => s.size === 1).flatMap((s) => [...s]));
+  const elsewhere = new Set(told.filter(([, t]) => !t.by.has(column)).map(([, t]) => kindOf.get(t.rows[0].number)).filter((x) => !byItself.has(x))), through = 2 * [...groups].reduce((n, [label, rows]) => n + (spoken.has(label) && label !== "(empty)" ? rows.length : 0), 0) >= filled;
   for (const [label, rows] of [...groups].sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))) {
     const own = new Set(rows.map((r) => r.number)), parts = amounts.map((i) => [i, size(rows, i)]).filter(([i, part]) => part.n && whole.get(i).n);
-    if (4 * rows.length < (label === "(empty)" ? table.rows.length : filled) && !parts.some(([i, part]) => part.times(q(10)).cmp(whole.get(i)) >= 0) && (spoken.has(label) || label === "(empty)")) continue;
+    if (4 * rows.length < (label === "(empty)" ? table.rows.length : filled) && !parts.some(([i, part]) => part.times(q(10)).cmp(whole.get(i)) >= 0) && ((spoken.has(label) && !elsewhere.has(label)) || label === "(empty)")) continue;
     const mine = stems(wordsOf(label)), named = (t) => { const its = stems(wordsOf(`${t.name} ${t.said}`)); return [...mine].every((x) => its.has(x)); };
     const sets = told.map(([n, t]) => ({ n, t, held: new Set(t.rows.map((r) => r.number)) })).filter((x) => [...x.held].some((k) => own.has(k)));
     for (const x of sets) { x.same = named(x.t); x.both = [...x.held].filter((k) => own.has(k)).length; }
@@ -2125,15 +2188,15 @@ function largeKinds(w, column, kindOf, told, met) {
     const counted = new Set(sets.filter((x) => x.t.much && x.both === x.held.size).flatMap((x) => [...x.held])), paid = parts.some(([i]) => words.money.has(i));
     found.push({ column: table.columns[column], label, rows: rows.length, share: parts.map(([i, part]) => `${say(rounded(part.over(whole.get(i)).times(HUNDRED), 0))}% of ${table.columns[i]}`), called: best?.t.name ?? "", same: best?.same ?? false, added: best ? ownWords(w, best.t.name, false) : [], whole: best?.both === rows.length,
       among: best ? unique([...best.held].map((k) => kindOf.get(k))).filter((k) => k !== label).sort((a, b) => (a < b ? -1 : 1)) : [], much: !paid || [...own].every((k) => counted.has(k)), sentence: best?.n ?? 0, passed: through && !spoken.has(label) && label !== "(empty)",
-      large: 4 * rows.length >= (label === "(empty)" ? table.rows.length : filled) || parts.some(([i, part]) => part.times(q(10)).cmp(whole.get(i)) >= 0) });
+      large: 4 * rows.length >= (label === "(empty)" ? table.rows.length : filled) || parts.some(([i, part]) => part.times(q(10)).cmp(whole.get(i)) >= 0), name: false });
   }
   return found;
 }
 
-/** What the report passes over in a column that it speaks of, where there are too many kinds for groups, or where they are numbers: Severity 5. */
+/** What the report passes over in a column of numbers that it speaks of: Severity 5. */
 function untoldIn(w, i, sets) {
   const t = w.table, cells = new Set(t.rows.map((r) => r.cells[i]).filter(Boolean)), own = sets.filter(([by, rows]) => by.has(i) && rows.length < t.rows.length).map(([, rows]) => rows);
-  if (!own.length || cells.size < 2 || cells.size > 20 || t.kinds[i] === "date" || (t.kinds[i] === "number" && (cells.size > 10 || t.looks[i].places))) return "";
+  if (!own.length || t.kinds[i] !== "number" || t.looks[i].places || cells.size < 2 || cells.size > 10) return "";
   const spoken = new Set(own.flat());
   return and(bySize(countEach(t.rows.filter((r) => r.cells[i] && !spoken.has(r.number)).map((r) => r.cells[i]))).map(([k, n]) => `${k} (${comma(n)})`));
 }
@@ -2162,8 +2225,10 @@ function kindsOf(table, column) {
   if (table.kinds[column] !== "text") return new Map();
   const short = table.texts[column].size <= 12 && [...table.texts[column].values()].every((words) => words.length <= 4); // "Left before seen" as it is
   const kinds = new Map([...table.texts[column].keys()].map((text) => [text, short ? text : (text.match(/[\p{L}\p{Nl}\p{No}]+/gu) ?? []).slice(0, 2).join(" ") || text]));
-  const names = new Map([...kinds.values()].map((kind) => [plain(kind), kind]));
+  const names = new Map([...kinds.values()].map((kind) => [plain(kind), kind])), whole = new Map();
   if (names.size > Math.max(2, Math.min(20, Math.floor(table.rows.length / 2)))) return new Map();
+  for (const [text, kind] of kinds) { const k = plain(kind), name = withoutFigures(text); if (!whole.has(k)) whole.set(k, new Map()); whole.get(k).set(plain(name), name); }
+  if (!short) for (const [kind, held] of whole) { const [name] = held.values(), words = name.split(/\s+/).filter(Boolean).length; if (held.size === 1 && words > 0 && words <= 6) names.set(kind, name); } // all of its name when the kind has only one
   return new Map(table.rows.map((r) => [r.number, r.cells[column] ? names.get(plain(kinds.get(r.cells[column]))) : "(empty)"]));
 }
 
@@ -2172,7 +2237,7 @@ function kindsOf(table, column) {
 const DATA = JSON.parse(document.getElementById("data").textContent);
 const SITE = DATA.site === true;
 const $ = (id) => document.getElementById(id);
-const MARK = { PROVEN: "✓", WRONG: "✗", PERSON: "?", HEADING: "?" }, NAMED = { PROVEN: "proven", WRONG: "wrong", PERSON: "for you to judge", HEADING: "not checked" }, PENCIL = { PROVEN: "proven", WRONG: "wrong", PERSON: "person", HEADING: "person" };
+const MARK = { PROVEN: "✓", WRONG: "✗", PERSON: "?", HEADING: "?", UNREAD: "!" }, NAMED = { PROVEN: "proven", WRONG: "wrong", PERSON: "for you to judge", HEADING: "not checked", UNREAD: "nobody has checked this" }, PENCIL = { PROVEN: "proven", WRONG: "wrong", PERSON: "person", HEADING: "person", UNREAD: "wrong" };
 const MOST_ROWS = 400;
 
 /** An element with its text and children. Text always goes in as text, never as HTML. */
@@ -2185,6 +2250,10 @@ function make(tag, attributes = {}, ...children) {
   el.append(...children.flat(9).filter((c) => c !== null && c !== undefined && c !== false));
   return el;
 }
+/** A sentence that looks like a fact and could not be read is no matter of judgement: it may be wrong. The same as in writing.py. */
+const looksOf = (s) => (s.status === "PERSON" && (/[0-9]/.test(s.text) || !/^(This is not in the language|It stops too early)/.test(s.why)) ? "UNREAD" : s.status);
+/** How many sentences the program could read, and of how many. When it read none, it cannot say what the report leaves out. */
+const readOf = () => { const all = (state.result?.sentences ?? []).filter((s) => s.status !== "HEADING"); return [all.filter((s) => s.status !== "PERSON").length, all.length]; };
 const plural = (n, one, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 // ── What is being looked at ────────────────────────────────────────────────────────────────────────────────────────
@@ -2229,14 +2298,16 @@ function drawAll() { drawReport(); drawTable(); drawRest(); choose(state.chosen,
 function drawVerdict() {
   const box = $("verdict");
   if (!state.result) { box.replaceChildren(make("span", { class: "trouble" }, `The check cannot begin. ${state.trouble}`)); return; }
-  const { sentences, missing, table } = state.result, count = (s) => sentences.filter((x) => x.status === s).length;
-  const left = missing.left.reduce((n, g) => n + g.rows.length, 0), wrong = count("WRONG"), yours = count("PERSON"), titles = count("HEADING"), passed = missing.kinds.filter((k) => k.passed), odd = oddParts().filter(([k]) => !k.passed).length, ifs = state.result.premises.filter((p) => !state.agreed.has(p.says)).length;
+  const { sentences, missing, table, premises: points } = state.result, count = (s) => sentences.filter((x) => looksOf(x) === s).length;
+  const left = missing.left.reduce((n, g) => n + g.rows.length, 0), wrong = count("WRONG"), unread = count("UNREAD"), yours = count("PERSON"), titles = count("HEADING"), passed = missing.kinds.filter((k) => k.passed), odd = oddParts().filter(([k]) => !k.passed).length, ifs = points.filter((p) => !state.agreed.has(p.says)).length;
+  const toPoints = () => { const box = $(`so${points.findIndex((p) => !state.agreed.has(p.says))}`); box?.scrollIntoView({ block: "center", behavior: "smooth" }); box?.focus({ preventScroll: true }); };
   box.replaceChildren(
-    make("span", { class: "proven" }, make("b", {}, `✓ ${plural(count("PROVEN"), "sentence")}`), " proven", ifs ? make("span", { class: "person" }, `, if ${plural(ifs, "point")} ${ifs === 1 ? "is" : "are"} so`) : ""),
+    make("span", { class: "proven" }, make("b", {}, `✓ ${plural(count("PROVEN"), "sentence")}`), " proven", ifs ? make("span", { class: "person" }, ", ", make("button", { class: "link", type: "button", onclick: toPoints }, `if ${plural(ifs, "point")} ${ifs === 1 ? "is" : "are"} so`)) : ""),
     make("span", { class: wrong ? "wrong" : "quiet" }, make("b", {}, `✗ ${wrong}`), " wrong"),
+    ...(unread ? [make("span", { class: "wrong" }, make("b", {}, `! ${unread}`), " that nobody has checked")] : []),
     make("span", { class: yours ? "person" : "quiet" }, make("b", {}, `? ${yours}`), ` for you to judge${titles ? `, and ${titles === 1 ? "the title" : `${titles} titles`}` : ""}`),
-    make("span", { class: left ? "wrong" : "proven" }, left ? make("b", {}, `${plural(left, "row")} left out`) : make("b", {}, `All ${plural(table.rows.length, "row")}`), left ? ` of ${table.rows.length.toLocaleString("en-US")}` : " accounted for"),
-    ...(passed.length ? [make("span", { class: "wrong" }, make("b", {}, and([...passed.slice(0, 3).map((k) => k.label), ...(passed.length > 3 ? [`${passed.length - 3} more`] : [])])), " not told")] : []),
+    ...(!readOf()[0] ? [] : [make("span", { class: left ? "wrong" : "proven" }, left ? make("b", {}, `${plural(left, "row")} left out`) : make("b", {}, `All ${plural(table.rows.length, "row")}`), left ? ` of ${table.rows.length.toLocaleString("en-US")}` : " accounted for")]),
+    ...(passed.length ? [make("span", { class: "wrong" }, make("b", {}, and([...passed.slice(0, 3).map((k) => (k.name && k.share.length ? `${k.label} (${k.share[0]})` : k.label)), ...(passed.length > 3 ? [`${passed.length - 3} more`] : [])])), passed.every((k) => k.name) ? " not named" : " not told")] : []),
     ...(odd ? [make("span", { class: "person" }, make("b", {}, `? ${plural(odd, "part")}`), " of the table to look at")] : []));
 }
 
@@ -2279,7 +2350,7 @@ function inBold(text) {
   });
 }
 function sentenceIn(i) {
-  const s = state.result.sentences[i], text = make("span", { class: `said ${s.status}`, contenteditable: "plaintext-only", spellcheck: "false", "data-i": i, role: "textbox", "aria-label": `Sentence, ${NAMED[s.status] ?? "a title"}` }, inBold(state.report.slice(s.start, s.end)));
+  const s = state.result.sentences[i], text = make("span", { class: `said ${looksOf(s)}`, contenteditable: "plaintext-only", spellcheck: "false", "data-i": i, role: "textbox", "aria-label": `Sentence, ${NAMED[looksOf(s)] ?? "a title"}` }, inBold(state.report.slice(s.start, s.end)));
   text.addEventListener("focus", () => choose(+text.dataset.i));
   text.addEventListener("dblclick", () => { for (const chosen = getSelection(); /\s$/.test(chosen.toString()); ) chosen.modify("extend", "backward", "character"); }); // Windows takes the space behind a word too
   text.addEventListener("input", () => edited(text));
@@ -2287,8 +2358,8 @@ function sentenceIn(i) {
   return [text, markOf(i), whyOf(i)];
 }
 function markOf(i) {
-  const s = state.result.sentences[i];
-  return make("button", { class: `mark ${PENCIL[s.status]}`, type: "button", "data-mark": i, title: NAMED[s.status], "aria-label": `${NAMED[s.status]}: show what was compared`, onclick: (e) => choose(+e.currentTarget.dataset.mark) }, MARK[s.status]);
+  const how = looksOf(state.result.sentences[i]);
+  return make("button", { class: `mark ${PENCIL[how]}`, type: "button", "data-mark": i, title: NAMED[how], "aria-label": `${NAMED[how]}: show what was compared`, onclick: (e) => choose(+e.currentTarget.dataset.mark) }, MARK[how]);
 }
 /** Under a wrong sentence what the table shows, and behind a vague one ("over $5,000") the number itself. */
 function whyOf(i) {
@@ -2309,7 +2380,7 @@ function edited(text) {
   } else {
     drawVerdict();
     const now = state.result.sentences[i];
-    text.className = `said now ${now.status}`;
+    text.className = `said now ${looksOf(now)}`;
     document.querySelector(`[data-mark="${i}"]`)?.replaceWith(markOf(i));
     document.querySelector(`[data-why="${i}"]`)?.remove();
     const why = whyOf(i);
@@ -2329,7 +2400,7 @@ function choose(i, scroll = true) {
   document.querySelector(`[data-i="${i}"]`)?.classList.add("now");
   slip.replaceChildren(...[s.checks.length
     ? make("table", {}, make("tbody", {}, s.checks.map((c) => make("tr", { class: c.ok ? "" : "wrong" }, make("td", {}, `${c.ok ? "✓" : "✗"} ${c.what}`), make("td", {}, c.ok || !c.said || c.found === c.said ? c.found : `${c.found}, not ${c.said}`)))))
-    : [make("p", {}, "No row was found to show this. It is for you to judge."), make("p", { class: "quiet" }, s.why)], restsOn(s)].flat().filter(Boolean));
+    : [make("p", { class: looksOf(s) === "UNREAD" ? "wrong" : "" }, looksOf(s) === "UNREAD" ? "Nobody has checked this. It may be right or wrong." : "The program could not hold this against the rows. It is for you to judge."), make("p", { class: "quiet" }, s.why)], restsOn(s)].flat().filter(Boolean));
   lightRows(s.rows, scroll);
 }
 
@@ -2360,15 +2431,15 @@ function drawTable(only = null) {
     make("thead", {}, make("tr", {}, make("th", { class: "n" }, "Row"), make("th", { "aria-label": "Accounted for" }, "✓"), table.columns.map((c, i) => make("th", { class: numeric[i] ? "n" : "" }, c)))),
     make("tbody", {}, shown.map((r) => make("tr", { "data-row": r.number, onclick: () => speaksOf(r.number) }, make("td", {}, String(r.number)),
       make("td", { class: untold.has(r.number) ? "untold" : "told", title: untold.has(r.number) ? "Left out of the report" : "Accounted for" }, untold.has(r.number) ? "○" : "✓"), r.cells.map((c, i) => make("td", { class: numeric[i] ? "n" : "" }, c)))))));
-  const parts = tableItself();
-  if (missing.left.length) parts.push(make("div", {}, make("h3", { class: "wrong" }, "What the report leaves out"), make("dl", {}, missing.left.slice(0, 12).flatMap((g) => [make("dt", {}, g.label), make("dd", {}, make("button", { class: "plain", type: "button", onclick: () => { choose(-1); lightRows(g.rows, true); } }, plural(g.rows.length, "row")))]))));
+  const parts = readOf()[0] ? tableItself() : [];
+  if (missing.left.length && readOf()[0]) parts.push(make("div", {}, make("h3", { class: "wrong" }, "What the report leaves out"), make("dl", {}, missing.left.slice(0, 12).flatMap((g) => [make("dt", {}, g.label), make("dd", {}, make("button", { class: "plain", type: "button", onclick: () => { choose(-1); lightRows(g.rows, true); } }, plural(g.rows.length, "row")))]))));
   $("missing").replaceChildren(...parts);
   $("shown").textContent = table.rows.length > shown.length ? `${plural(shown.length, "row")} of ${table.rows.length.toLocaleString("en-US")} are shown. Click a sentence to see its own.` : "";
 }
 
 /** What became of a large part of the table in the report, or nothing when it is told in full under its own name. */
 function toldAs(k, sentences) {
-  if (!k.sentence) return "not told";
+  if (!k.sentence) return k.name ? "not named" : "not told";
   const said = k.same && !k.added.length ? [] : [`called “${k.called}”${k.same ? ` (the table does not say ${and(k.added)})` : ""}`];
   if (k.among.length) said.push(`together with ${and(k.among)}`);
   if (!k.whole) said.push("only in parts");
@@ -2379,18 +2450,28 @@ function toldAs(k, sentences) {
 
 /** The large parts of the table that the report does not tell in full under their own name. */
 function oddParts() {
-  const { missing: { kinds: all, silent: columns, by }, sentences } = state.result, kinds = all.filter((k) => k.large), silent = columns.map((x) => x.column), n = sentences.filter((s) => s.status !== "HEADING").length;
+  const { missing: { kinds: all, silent: columns, by }, sentences } = state.result, kinds = all.filter((k) => k.large || k.sentence), silent = columns.filter((x) => !x.part).map((x) => x.column), n = sentences.filter((s) => s.status !== "HEADING").length;
   return kinds.map((k) => [k, toldAs(k, n)]).filter(([k, odd]) => odd && !silent.includes(k.column) && (k.column === by || !k.sentence || !k.same));
 }
 
-/** What the marks take for granted. Only somebody who knows the table can say whether it is so. */
+/** What the marks take for granted. Only somebody who knows the table can say whether it is so. What the table itself casts doubt
+ *  on stands before the report, and the rest after it, where one signs. */
 function drawConfirm() {
-  const points = state.result?.premises ?? [];
-  $("confirm").replaceChildren(...(points.length ? [make("h3", { id: "confirm-title" }, "First: is this so?"), make("p", { class: "quiet" }, "The ✓ rest on these points. No cell of the table says them, and no program can know them. Tick what you know to be so."),
-    make("ul", {}, points.map((p, i) => make("li", {}, make("input", { type: "checkbox", id: `so${i}`, checked: state.agreed.has(p.says), onchange: (e) => { if (e.target.checked) state.agreed.add(p.says); else state.agreed.delete(p.says); drawVerdict(); } }),
-      make("span", {}, make("label", { for: `so${i}` }, p.says), p.shown ? make("span", { class: "person" }, ` In the table: ${p.shown}`) : null)))),
+  const points = (state.result?.premises ?? []).map((p, i) => [p, i]), doubted = points.filter(([p]) => p.shown), other = points.filter(([p]) => !p.shown);
+  const list = (some) => make("ul", {}, some.map(([p, i]) => make("li", {}, make("input", { type: "checkbox", id: `so${i}`, checked: state.agreed.has(p.says), onchange: (e) => { if (e.target.checked) state.agreed.add(p.says); else state.agreed.delete(p.says); drawVerdict(); } }),
+    make("span", {}, make("label", { for: `so${i}` }, p.says), p.shown ? make("span", { class: "person" }, ` In the table: ${p.shown}`) : null))));
+  $("confirm").replaceChildren(...notWrittenForThis(), ...(doubted.length ? [make("h3", { id: "confirm-title" }, "First: is this so?"), make("p", { class: "quiet" }, "The ✓ rest on this, and the table itself gives a reason to ask. Tick what you know to be so."), list(doubted)] : []));
+  $("points").replaceChildren(...(points.length ? [make("h3", { id: "points-title" }, doubted.length ? "And is this so?" : "Is this so?"), ...(other.length ? [make("p", { class: "quiet" }, "The ✓ rest on these points too. No cell of the table says them, and no program can know them. Tick what you know to be so."), list(other)] : []),
     make("p", { class: "quiet" }, "A report like last month's? ", make("label", { class: "link", for: "earlier" }, "Open the record you saved then"), ": what you confirmed and has not changed is ticked, and only the rest is new.",
       make("input", { id: "earlier", type: "file", accept: ".txt,text/plain", class: "unseen", onchange: async (e) => { const file = e.target.files?.[0]; if (file) { confirmFrom(await file.text()); drawConfirm(); drawVerdict(); } } }))] : []));
+}
+/** A report in free prose gets almost no marks. That says nothing against it, and the reader has to know why. */
+function notWrittenForThis() {
+  const [read, all] = readOf();
+  if (4 * read >= all) return [];
+  const words = `Say the report below again so that a program can check it. Keep what it says, and leave out what you cannot say in one of the forms. ${DATA.prompt}\n\n${DATA.guide}\n\nTHE TABLE\n\n${state.table.trim()}\n\nTHE REPORT\n\n${state.report.trim()}\n`;
+  return [make("div", { class: "note" }, make("p", {}, make("b", {}, `This report was not written for this check. The program could read ${read || "none"} of its ${plural(all, "sentence")}.`), `${read ? " The others" : " They"} may be right or wrong: nobody has checked them. The AI that wrote it can say the same again in sentences that can be checked.`),
+    SITE ? make("p", { class: "row" }, make("button", { class: "plain", type: "button", onclick: (e) => navigator.clipboard.writeText(words).then(() => { e.target.textContent = "Copied. Give them to the AI"; }, () => { e.target.textContent = "The browser did not let me copy"; }) }, "Copy the instructions, with this report"), make("span", { class: "quiet" }, "They hold your table too, and that AI will see it.")) : make("p", { class: "quiet" }, "The instructions for its writer: argus-check guide."))];
 }
 /** Ticks the points that an earlier record confirms word for word, with the same answer of the table. A point that names a time is new every time. */
 function confirmFrom(text) {
@@ -2399,21 +2480,21 @@ function confirmFrom(text) {
   for (const p of state.result.premises) if (before.get(p.says) === p.shown) state.agreed.add(p.says);
 }
 
-/** What the table holds, in its own words, and what the report calls it. No writer can change this list. */
+/** What the table holds, in its own words, and what the report calls it. The names and sizes are the table's, whatever a writer does. */
 function tableItself() {
-  const { table, missing } = state.result, { kinds, silent, by } = missing, columns = [...new Set(kinds.map((k) => k.column))], quiet = new Set(silent.map((x) => x.column)), lines = [], told = new Map(oddParts());
-  const size = (k) => [plural(k.rows, "row"), ...k.share].join(", "), several = columns.length + silent.filter((x) => !columns.includes(x.column)).length > 1;
-  const rowsOf = (k) => { const i = table.columns.indexOf(k.column), kind = kindsOf(table, i); return table.rows.filter((r) => kind.get(r.number) === k.label).map((r) => r.number); };
-  const named = (k) => make("button", { class: "link", type: "button", onclick: () => { choose(-1); lightRows(rowsOf(k), true); } }, k.label), list = (some) => some.map((k, i) => [i ? ", " : "", named(k), ` (${plural(k.rows, "row")})`]);
+  const { table, missing } = state.result, { kinds, silent, by } = missing, columns = [...new Set(kinds.map((k) => k.column))], quiet = new Set(silent.filter((x) => !x.part).map((x) => x.column)), lines = [], told = new Map(oddParts());
+  const size = (k) => [plural(k.rows, "row"), ...k.share].join(", "), several = columns.length + silent.filter((x) => !columns.includes(x.column)).length > 1, isText = (column) => table.kinds[table.columns.indexOf(column)] === "text";
+  const rowsOf = (k) => { const i = table.columns.indexOf(k.column), kind = k.name ? namesOf(table, i) : kindsOf(table, i); return table.rows.filter((r) => kind.get(r.number) === k.label).map((r) => r.number); };
+  const named = (k) => make("button", { class: "link", type: "button", onclick: () => { choose(-1); lightRows(rowsOf(k), true); } }, k.label), list = (some, rest) => [...some.map((k) => [named(k), ` (${k.name ? size(k) : plural(k.rows, "row")})`]), ...(rest ? [[rest]] : [])].map((x, i, all) => [!i ? "" : i === all.length - 1 ? " and " : ", ", x]);
   const head = (column) => (several ? make("span", { class: "quiet" }, `${column}: `) : null), row = (column, holds, what, tone) => lines.push(make("tr", {}, make("td", { colspan: 2 }, head(column), holds), make("td", { class: tone }, what)));
   for (const column of columns) {
-    const mine = kinds.filter((k) => k.column === column), untold = mine.filter((k) => !k.sentence && k.label !== "(empty)");
-    if (quiet.has(column)) { row(column, list(mine), "never spoken of", "wrong"); continue; }
-    for (const k of mine) if (k.sentence && k.large && (told.has(k) || column === by)) lines.push(make("tr", {}, make("td", {}, head(column), named(k)), make("td", {}, size(k)), make("td", { class: told.has(k) ? "person" : "quiet" }, told.get(k) || "told by its own name")));
-    if (untold.length) row(column, list(untold), "not told", "wrong");
+    const mine = kinds.filter((k) => k.column === column), untold = mine.filter((k) => !k.sentence && k.label !== "(empty)"), rest = silent.find((x) => x.part && x.column === column)?.holds;
+    if (quiet.has(column)) { row(column, list(mine), "in no proven sentence", "wrong"); continue; }
+    for (const k of mine) if (k.sentence && (told.has(k) || column === by)) lines.push(make("tr", {}, make("td", {}, head(column), named(k)), make("td", {}, size(k)), make("td", { class: told.has(k) ? "person" : "quiet" }, told.get(k) || "told by its own name")));
+    if (untold.length || rest) row(column, list(untold, rest), untold.some((k) => !k.name) ? "not told" : "not named", untold.length ? "wrong" : "quiet");
   }
-  for (const x of silent) if (!columns.includes(x.column)) row(x.column, x.holds, x.part ? "not told" : "never spoken of", "wrong");
-  return lines.length ? [make("div", {}, make("h3", {}, "What the table holds, in its own words"), make("table", { class: "kinds" }, make("tbody", {}, lines)), make("p", { class: "quiet" }, "And what the report calls it. No writer can change this list."))] : [];
+  for (const x of silent) if (!columns.includes(x.column)) row(x.column, x.holds, !x.part ? "in no proven sentence" : isText(x.column) ? "not named" : "not told", x.part && isText(x.column) ? "quiet" : "wrong");
+  return lines.length ? [make("div", {}, make("h3", {}, "What the table holds, in its own words"), make("table", { class: "kinds" }, make("tbody", {}, lines)), make("p", { class: "quiet" }, "And what the report calls it. Names and sizes are the table's own, whatever the writer says."))] : [];
 }
 
 /** From a row back to the sentences that speak of it. */
@@ -2427,11 +2508,13 @@ function speaksOf(row) {
 function drawRest() {
   const r = state.result;
   drawConfirm();
-  if (!r) { $("yours").replaceChildren(); $("words").replaceChildren(); $("record").replaceChildren(); return; }
+  if (!r) { $("unread").replaceChildren(); $("yours").replaceChildren(); $("words").replaceChildren(); $("record").replaceChildren(); return; }
   $("record").replaceChildren(make("h3", { id: "record-title" }, "When you have judged it"), make("p", { class: "quiet" }, "A record of what the table shows, what you have confirmed and judged, and the names you accept, to keep with your signature."),
     make("p", { class: "row" }, make("button", { class: "solid", type: "button", onclick: async () => save("record.txt", record(await sums()), "text/plain") }, "Save the record")));
-  const open = r.sentences.map((s, i) => [i, s]).filter(([, s]) => s.status === "PERSON" || s.status === "HEADING");
-  $("yours").replaceChildren(...(open.length ? [make("h3", { id: "yours-title", class: "person" }, `For you to judge: ${open.length}`), make("p", { class: "quiet" }, "No row shows these. Tick what you stand by."),
+  const open = r.sentences.map((s, i) => [i, s]).filter(([, s]) => ["PERSON", "HEADING"].includes(looksOf(s))), unread = r.sentences.map((s, i) => [i, s]).filter(([, s]) => looksOf(s) === "UNREAD");
+  $("unread").replaceChildren(...(unread.length ? [make("h3", { id: "unread-title", class: "wrong" }, `Nobody has checked these: ${unread.length}`), make("p", { class: "quiet" }, "They look like facts, and the program could not read them. They may be right or wrong. Check them yourself, or have the writer say them in one of the forms."),
+    make("ul", {}, unread.map(([i, s]) => make("li", {}, make("button", { class: "link", type: "button", onclick: () => choose(i) }, state.report.slice(s.start, s.end)), make("span", { class: "quiet" }, ` ${s.why}`))))] : []));
+  $("yours").replaceChildren(...(open.length ? [make("h3", { id: "yours-title", class: "person" }, `For you to judge: ${open.length}`), make("p", { class: "quiet" }, "The program did not hold these against the rows. Tick what you stand by."),
     make("ul", {}, open.map(([i, s]) => { const text = state.report.slice(s.start, s.end); return make("li", {}, make("input", { type: "checkbox", id: `own${i}`, checked: state.settled.has(text), onchange: (e) => (e.target.checked ? state.settled.add(text) : state.settled.delete(text)) }), make("span", {}, make("label", { for: `own${i}` }, text))); }))] : []));
   $("words").replaceChildren(make("h3", { id: "words-title" }, "What the words mean"), make("p", { class: "quiet" }, "The writer of the report chose these names. Check that each is a fair name for its rows: everything above rests on it, and no program can judge it."),
     make("dl", {}, r.words.flatMap((w) => [make("dt", {}, written(w)), make("dd", {}, make("b", {}, `${plural(w.rows, "row")}${w.total ? `, ${w.total}` : ""}`), `: ${w.line.slice(w.line.indexOf(":") + 1).trim()}`, w.examples.length ? make("span", { class: "quiet" }, ` (${w.examples.join("; ")})`) : null,
@@ -2445,12 +2528,12 @@ const written = (w) => w.line.slice(0, w.line.indexOf(":")).trim();
 
 /** What somebody takes on by signing: what the table shows, what they have judged themselves, and the names they accept. */
 function record(sums = []) {
-  const r = state.result, count = (s) => r.sentences.filter((x) => x.status === s).length, text = (s) => state.report.slice(s.start, s.end).replace(/\s+/g, " ");
+  const r = state.result, count = (s) => r.sentences.filter((x) => looksOf(x) === s).length, text = (s) => state.report.slice(s.start, s.end).replace(/\s+/g, " ");
   const title = r.sentences.find((s) => s.title), left = r.missing.left.reduce((n, g) => n + g.rows.length, 0), day = new Date();
-  const judged = r.sentences.filter((s) => s.status === "PERSON" || s.status === "HEADING").map((s) => `  [${state.settled.has(state.report.slice(s.start, s.end)) ? "x" : " "}] ${text(s)}`), wrong = r.sentences.filter((s) => s.status === "WRONG").map((s) => `  ${text(s)}\n      ${s.why}`);
+  const unread = r.sentences.filter((s) => looksOf(s) === "UNREAD").map((s) => `  ${text(s)}`), judged = r.sentences.filter((s) => ["PERSON", "HEADING"].includes(looksOf(s))).map((s) => `  [${state.settled.has(state.report.slice(s.start, s.end)) ? "x" : " "}] ${text(s)}`), wrong = r.sentences.filter((s) => s.status === "WRONG").map((s) => `  ${text(s)}\n      ${s.why}`);
   return [`${title ? `“${text(title)}”` : "A report"}, checked against ${state.name}`, `argus-check ${VERSION}, ${day.getDate()} ${MONTH_NAMES[day.getMonth()]} ${day.getFullYear()}`, ...sums, "",
     `Proven by the table: ${plural(count("PROVEN"), "sentence")}. Wrong: ${count("WRONG")}. ${left ? `Left out: ${plural(left, "row")} of ${r.table.rows.length}.` : `All ${plural(r.table.rows.length, "row")} are accounted for.`}`,
-    ...(wrong.length ? ["", "The table shows something else:", ...wrong] : []), ...(judged.length ? ["", "No row shows these. I have judged those with an x myself:", ...judged] : []),
+    ...(wrong.length ? ["", "The table shows something else:", ...wrong] : []), ...(unread.length ? ["", "These look like facts, and nobody has checked them:", ...unread] : []), ...(judged.length ? ["", "The program did not check these. I have judged those with an x myself:", ...judged] : []),
     "", "I take these names to be fair for their rows:", ...r.words.map((w) => `  ${written(w)}: ${plural(w.rows, "row")}${w.total ? `, ${w.total}` : ""}`), ...r.settings.map((s) => `  ${s}`),
     ...(r.premises.length ? ["", "All of this rests on the points below. I know those with an x to be so:", ...r.premises.map((p) => `  [${state.agreed.has(p.says) ? "x" : " "}] ${p.says}${p.shown ? `\n      In the table: ${p.shown}` : ""}`)] : []),
     ...(oddParts().length ? ["", "Large parts of the table that the report does not tell in full under their own name:", ...oddParts().map(([k, odd]) => `  ${k.label} (${[plural(k.rows, "row"), ...k.share].join(", ")}): ${odd}`)] : []), "", "Name and date: ____________________", ""].join("\n");
@@ -2477,14 +2560,22 @@ function drawFrame() {
   } else {
     document.body.classList.add("proof");
     top.append(brand, make("h1", {}, "This report was checked against its table, here in your browser."),
-      make("p", { class: "lead" }, "A ✓ means that the rows show the sentence, if the points below are so. The page uses no AI and sends nothing: its second line forbids it. Click a sentence to see its rows, or change a number and see what happens."));
+      make("p", { class: "lead" }, "A ✓ means that the rows show the sentence, if the points to confirm are so. The page uses no AI and sends nothing: its second line forbids it. Click a sentence to see its rows, or change a number and see what happens."));
   }
   $("foot").append(
-    make("p", {}, "A ✓ means that the table shows the sentence, in every fair way to read it, if the points at the top are so and the words mean what they are said to mean. It does not mean that the table is right, or that the names are fair. A report can be proven in every sentence, leave no row out, and still not say what matters. That is for you to see: read what the table holds in its own words, and look at the rows."),
+    make("p", {}, "A ✓ means that the table shows the sentence, in every fair way to read it, if the points to confirm are so and the words mean what they are said to mean. It does not mean that the table is right, or that the names are fair. A report can be proven in every sentence, leave no row out, and still not say what matters. That is for you to see: read what the table holds in its own words, and look at the rows."),
     SITE ? make("p", {}, "The examples are an invented bank account and the real history of the software project that this program belongs to. Nothing you open here leaves this tab.")
       : make("p", {}, "Whoever sent you this page could have changed it. If it matters, take the two files out and check them with your own copy of the program: ",
         make("button", { class: "plain", type: "button", onclick: () => save("report.md", state.report + (state.words ? `\n\n## Words\n\n${state.words}\n` : ""), "text/markdown") }, "report.md"), " ", make("button", { class: "plain", type: "button", onclick: () => save(DATA.items[0].name, state.table, "text/csv") }, DATA.items[0].name)),
     make("p", {}, `argus-check ${VERSION}. `, make("a", { href: DATA.home, rel: "noreferrer" }, "What it is, how it was tested, and what it cannot do")));
+}
+
+/** The text in a file, as spreadsheets and editors write it. A workbook or a PDF is no text. */
+async function textIn(file) {
+  const raw = new Uint8Array(await file.arrayBuffer()), begins = (...bytes) => bytes.every((b, i) => raw[i] === b), pdf = begins(0x25, 0x50, 0x44, 0x46, 0x2d);
+  if (pdf || begins(0x50, 0x4b, 3, 4) || begins(0xd0, 0xcf, 0x11, 0xe0)) throw new CannotRead(`${file.name} is a ${pdf ? "PDF" : "workbook or a document"} and not a plain text. In Excel or another spreadsheet: File, Save As, CSV UTF-8.`);
+  if (begins(0xff, 0xfe) || begins(0xfe, 0xff)) return new TextDecoder(raw[0] === 0xff ? "utf-16le" : "utf-16be").decode(raw);
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(raw); } catch { return new TextDecoder("windows-1252").decode(raw); }
 }
 
 function drawMore() {
@@ -2499,7 +2590,7 @@ function drawMore() {
   };
   field.addEventListener("input", ask);
   const report = make("textarea", { id: "own-report", spellcheck: "false", placeholder: "Paste a report here, with its ## Words at the end." }), table = make("textarea", { id: "own-table", spellcheck: "false", placeholder: "Paste a table here, as CSV, or open a file." }), trouble = make("p", { class: "trouble", role: "alert" });
-  const fill = (area) => make("input", { type: "file", accept: ".csv,.md,.txt,text/*", "aria-label": `Open a file for: ${area.placeholder}`, onchange: async (e) => { const file = e.target.files[0]; if (file) { area.value = await file.text(); area.dataset.name = file.name; } } });
+  const fill = (area) => make("input", { type: "file", accept: ".csv,.md,.txt,text/*", "aria-label": `Open a file for: ${area.placeholder}`, onchange: async (e) => { const file = e.target.files[0]; if (!file) return; try { area.value = await textIn(file); area.dataset.name = file.name; say(""); } catch (problem) { say(problem.message); } } });
   const say = (text) => { trouble.textContent = text; };
   const prompt = () => `Write a report about the table below. ${DATA.prompt}\n\n${DATA.guide}\n\nTHE TABLE\n\n${table.value.trim()}\n`;
   $("more").append(

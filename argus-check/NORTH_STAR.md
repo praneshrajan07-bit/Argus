@@ -1,6 +1,7 @@
 # North Star
 
-Written on 26 December 2026, before the first line of code. What was found out since stands in [EVIDENCE.md](EVIDENCE.md).
+Written on 26 December 2026, before the first line of code. The column "So far" and the last part are of 29 December. What was
+found out in between stands in [EVIDENCE.md](EVIDENCE.md).
 
 ## Where this began
 
@@ -45,7 +46,7 @@ A report that cannot be checked looks as odd as books that do not balance.
 
 | Leap | It has failed if | So far |
 |---|---|---|
-| A judge in one file, for any table | one false sentence is ever marked proven: in a million random tries, or by somebody who tries to | **Failed four times** by this measure, each time to an attacker, never to random tries. The third time the claim itself was wrong: no program can know what a row stands for. So a mark names what it rests on now, and the fourth attacker found 56 gaps in that list. They are closed. Nobody should promise that they were the last. And it is no longer small: every attack added lines, from 1,500 to 3,100. Our second principle is the one we have kept worst |
+| A judge in one file, for any table | one false sentence is ever marked proven: in a million random tries, or by somebody who tries to | **Failed four times** by this measure, each time to an attacker, never to random tries. The third time the claim itself was wrong: no program can know what a row stands for. So a mark names what it rests on now, and the fourth attacker found 64 gaps in that list. They are closed. Nobody should promise that they were the last. And it is no longer small: every attack added lines, from 1,500 to 3,100. Our second principle is the one we have kept worst |
 | Both directions: it shows what a report leaves out | a group of records is taken out of a report and nobody is told | Failed once, repaired. 114 gaps in eight reports all show, and every column that is never mentioned is named |
 | A proof page: one file that anybody can open and check again, without a network | a newcomer cannot find a planted lie in it | A fresh small AI found all three planted lies in four screenshots. No person has tried |
 | AI writers write to it | fresh AIs cannot get 90% of their factual sentences proven, or the result does not read like a report | Six of six did, with about 96%. Two others worked out the proven sentences: none is false, two have an unfair name |
@@ -58,3 +59,12 @@ way to find an error. It is a way to see that there is none, without having to b
 - People who sign reports are asked, and do not care whether a sentence is proven or only likely.
 - The large AI products prove their own reports in a form that anybody can check without them.
 - The language turns out too narrow for the reports people need.
+
+## What comes next
+
+1. **People.** Everything so far was tried by AIs. [TRY_WITH_PEOPLE.md](TRY_WITH_PEOPLE.md) is ready for five of them, and says which
+   answer ends this. Until somebody has done it, nothing below is worth building.
+2. **What they stumble over**, first of all the list of points: whether it is read, or only ticked.
+3. **Fewer lines.** The judge should be half as long. The way there is one table of sentence forms and points from which both
+   judges are made, not two programs kept equal by tests.
+4. Only then what writers miss most: comparing two sums, and working with two columns (what is left after costs).

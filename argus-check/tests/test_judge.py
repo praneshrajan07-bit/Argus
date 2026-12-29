@@ -229,7 +229,7 @@ def test_a_date_that_can_be_two_days_is_asked_about() -> None:
 
 @pytest.mark.parametrize(("gone", "label", "rows"), [
     ("There were three ATM withdrawals totaling $1,000. ", "ATM WITHDRAWAL", 3), ("There were six bank fees totaling $200. ", "WIRE FEE", 5),
-    ("The only incoming wire was $18,500 from Pellin Row Holdings Ltd on March 27, 2025. ", "INCOMING WIRE", 1), ("There were three checks of $1,480 each. ", "CHECK", 3),
+    ("The only incoming wire was $18,500 from Pellin Row Holdings Ltd on March 27, 2025. ", "INCOMING WIRE PELLIN ROW HOLDINGS LTD", 1), ("There were three checks of $1,480 each. ", "CHECK", 3),
 ])
 def test_what_a_report_leaves_out_is_told(gone: str, label: str, rows: int) -> None:
     assert gone in REPORT
