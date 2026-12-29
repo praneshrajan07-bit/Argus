@@ -955,7 +955,6 @@ class Trace:
     amounts: set[str] = field(default_factory=set)  # the words whose amounts it used
     spoke: set[int] = field(default_factory=set)  # the columns whose numbers it used
     summed: set[int] = field(default_factory=set)  # those that it added up
-    means: set[int] = field(default_factory=set)  # those of which it took an average
     lows: set[int] = field(default_factory=set)  # those in which a number that stands for "no answer" would have changed the answer
     each: set[int] = field(default_factory=set)  # those of which it took an average or a favourite over all rows
     ranked: set[int] = field(default_factory=set)  # those in which it took a larger number for more
@@ -1192,6 +1191,11 @@ class World:
     def covers(self) -> tuple[date, date] | None:
         """The time the table speaks about: what the words say, or else from its first day to its last."""
         return self.words.covers or self.span
+
+    def averaged(self, column: int | None) -> None:
+        """A plain average of rates takes every row for as much as any other: 9% of two orders, and 1% of ninety."""
+        if column is not None and (self.table.nouns[column] & _RATES or self.unit(column) == "%"):
+            self.trace.each.add(column)
 
     def unit(self, column: int) -> str:
         """The sign of a column: as its cells or its name have it, or as the table or the words say for columns of money."""
@@ -2066,7 +2070,7 @@ def _middle(values: Sequence[Fraction], which: str) -> Fraction:
       "The average or the median, rounded as it is written.")
 def _(w: World, pick: str, s: Set, x: Said) -> Reading:
     rows = w.rows(s)
-    w.trace.means |= {s.word.amount or 0}
+    w.averaged(s.word.amount)
     w.trace.lows |= {s.word.amount or 0}
     return _reading(rows, w.compare(f"{pick} {s.label}", x, _middle(w.amounts(s, rows), pick), s.word.amount, derived=True))
 
@@ -2084,7 +2088,6 @@ def _(w: World, pick: str, c: int, x: Said, s: Set | None = None) -> Reading:
     values = w.numbers(c, rows)
     if pick in ("average", "median") and w.table.nouns[c] & _STATES:
         raise CannotShow(f"The {pick} of {w.table.columns[c]} depends on how long each one stood, and the rows do not say that.")
-    w.trace.means |= {c} if pick in ("average", "median") else set()
     w.trace.each |= {c} if pick in ("average", "median") else set()
     w.trace.lows |= {c} if pick in ("average", "median", "lowest") else set()
     if pick in ("highest", "lowest"):
@@ -2149,7 +2152,7 @@ def _(w: World, pick: str, s: Set, t: Set) -> Reading:
 @form("the {how:middle} {s:one} {pick:turn} from {x:num} {a:period} to {y:num} {b:period} [, or {q:pct}]", "The average cash deposit fell from $7,425 in February 2025 to $7,416.67 in March 2025.",
       "Both averages are right as they are rounded, the second period is later, and the change goes that way.")
 def _(w: World, how: str, pick: str, s: Set, x: Said, a: Period, y: Said, b: Period, q: Said | None = None) -> Reading:
-    w.trace.means |= {s.word.amount or 0}
+    w.averaged(s.word.amount)
     return _change(w, s, pick, x, a, y, b, q, lambda rows: _middle(w.amounts(s, rows), how), s.word.amount, derived=True)
 
 
@@ -2696,7 +2699,7 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
             real = {i for i in trace.lows if i not in w.words.money or i in trace.each or i in zeros}  # amounts of money are seldom 99 for "no answer", but often 0
             twins = {i for i in trace.exact | trace.spoke if not (t.nouns[i] & _MONEY or w.unit(i)) and _one_number(t, i)}
             clock = {i for i in trace.spoke | trace.exact if t.nouns[i] & _LENGTHS and t.looks[i][0] == 2 and all(v.value % 1 < Fraction(6, 10) for r in t.rows if (v := r.values[i]) is not None)}
-            for kind, columns in (("least", trace.least), ("same", twins), ("clock", clock), ("real", real), ("rank", rank), ("mean", {i for i in trace.means - trace.each if t.nouns[i] & _RATES or w.unit(i) == "%"}), ("none", trace.none), ("apart", trace.texts), ("picked", trace.picked - trace.texts), ("between", trace.between)):
+            for kind, columns in (("least", trace.least), ("same", twins), ("clock", clock), ("real", real), ("rank", rank), ("none", trace.none), ("apart", trace.texts), ("picked", trace.picked - trace.texts), ("between", trace.between)):
                 for i in sorted(columns):
                     rests(n, kind, i, *([trace.named[i]] if kind == "apart" and i in trace.named else []))
     plain_day = found.get(("day", ""))
@@ -2733,7 +2736,7 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
     above = " ".join(n for n in t.notes if " stands above the table: " in n or " is said to be no record: " in n)
     alike: dict[tuple[str, str], list[int]] = {}  # columns that only have to be in dollars, or can be added up, share a line
     alone: list[int] = []  # columns of names, which share one line too
-    order = ("all", "one", "each", "blank", "none", "rest", "day", "quarter", "did", "after", "much", "column", "same", "clock", "real", "mean", "rank", "apart", "picked", "least", "between", "ends", "sum")
+    order = ("all", "one", "each", "blank", "none", "rest", "day", "quarter", "did", "after", "much", "column", "same", "clock", "real", "rank", "apart", "picked", "least", "between", "ends", "sum")
     for kind, key in sorted(found, key=lambda k: (order.index(k[0]), k[1] if isinstance(k[1], int) else 0, str(k[1]))):
         column, day = f'"{t.columns[key]}"' if isinstance(key, int) else "", f'"{t.columns[when]}"' if when is not None else ""
         if kind == "all":
@@ -2802,9 +2805,6 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
                 add(kind, key, f"{column} is what each {_and(what, 'or')} comes to{f', in {unit}' if unit and not given else ', in one unit' if one else ''}{', and can be added up' if said_of[1] else ''}.", f"There is also {_and(others)}." if others else "", _several_in(w, free, _RATES | _STATES), _in_units(t, free) if said_of[0] else "", above if said_of[0] else "")
             elif any(said_of) and ("much", key) not in found:
                 alike.setdefault(said_of, []).append(key)
-        elif kind == "mean":
-            wide = next((i for i in free if t.kinds[i] == "number" and not _marks(t, i)), None)
-            add(kind, key, f"Every row counts the same in the average of {column}.", _reach(t, wide) if wide is not None else "")
         elif kind == "apart" and found[kind, key][0]:
             for x in found[kind, key][0].values():
                 add(kind, key, f"Names in {column} are always written the same way, and one name is one {x.one}." if t.kinds[key] == "text" else f"One value of {column} is one {x.one}.", _names_in(t, key))

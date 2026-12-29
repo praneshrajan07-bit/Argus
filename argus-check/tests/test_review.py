@@ -160,15 +160,32 @@ def test_the_exit_code_tells_that_somebody_is_not_named(tmp_path: Path, capsys: 
 
 
 def test_faults_that_a_reviewer_planted_and_no_test_noticed() -> None:
-    """60 faults at random places. Three of the five that got through are caught here. The other two showed conditions that did nothing."""
+    """60 faults at random places. Three of the five that got through are caught here. The other two sat in conditions that did nothing."""
     words = "Covers: January 1, 2025 to February 28, 2025\nCurrency: $\nPurchases: any row, amount in Spent"
     table = "Date,Spent,Balance\n2025-01-30,10.00,910.00\n2025-01-31,10.00,900.00\n2025-02-03,400.00,500.00\n2025-02-10,-400.00,900.00\n2025-02-12,200.00,700.00\n"
     said = {"In February 2025, the highest Balance was $900.": "PROVEN",  # what it was when February began is no more than that
             "The month with the most purchases was February 2025.": "PROVEN", "The month with the most purchases was 2025.": "PERSON",
             "In 2025, the month with the most purchases was February 2025.": "PERSON", "The month with the fewest purchases was June 2025.": "PERSON", "The month with the fewest purchases was November 2024.": "PERSON"}
     assert {x: [s.status for s in judge.check(x, table, words).sentences] for x in said} == {x: [status] for x, status in said.items()}
+    more = {"In February 2025, the highest Balance was $900 on February 10, 2025.": table, "In February 2025, the lowest Balance was $300 on February 10, 2025.": "Date,Spent,Balance\n2025-01-31,10.00,300.00\n2025-02-03,-200.00,500.00\n2025-02-10,200.00,300.00\n"}
+    assert [judge.check(x, y, words).sentences[0].status for x, y in more.items()] == ["PROVEN", "PROVEN"]  # it had been so before, and it is so again
+    assert judge.check("In February 2025, the month with the most purchases was February 2025.", table, words).sentences[0].status == "PERSON"
+    assert judge.check("The month with the most purchases was February 2025.", "Shop,Spent\nA,10.00\nB,20.00\n", "Currency: $\nPurchases: any row, amount in Spent").sentences[0].status == "PERSON"  # a table without days
     r = judge.check("The North region had the highest average Return rate, 9.", "Date,Region,Orders,Return rate\n2025-01-30,North,2,10\n2025-01-31,North,90,8\n2025-02-03,South,5,1\n2025-02-04,South,7,2\n", "Days: any row")
     assert r.counts["PROVEN"] == 1 and any(p.says == 'Every row counts once and for the same in "Return rate", and a plain average of it means something.' and "Orders goes from 2 to 90" in p.shown for p in r.premises), r.premises
+
+
+def test_four_more_faults_at_random_places() -> None:
+    """The same again with 60 others, after the repairs. 56 were noticed, and these are the rest."""
+    cities = "City,Year,Sales,Cost\nCologne,2025,100,40\nBonn,2025,80,30\nRhineland,,180,70\nBerlin,2025,50,20\nPotsdam,2025,30,10\nCottbus,2025,20,5\n"
+    with pytest.raises(judge.CannotRead, match="Line 4 looks like a sum"):  # that every row says 2025 does not number them
+        judge.check("There were six cities totaling $460.", cities, "Currency: $ in Sales\nCities: any row, amount in Sales")
+    orders = "Order,Date,Quarter,Revenue\nA1,2025-01-20,Q1 2025,10.00\nA2,2025-03-02,Q1 2025,20.00\nA3,2025-04-07,Q2 2025,30.00\nA4,2025-05-09,Q2 2025,40.00\n"
+    assert [s.status for s in judge.check("In Q2 2025, there were two orders.", orders, 'Covers: January 1, 2025 to June 30, 2025\nCurrency: $\nOrders: any row, amount in Revenue').sentences] == ["PROVEN"]  # the column and the calendar agree
+    vague = judge.check("None of the more than 10 cash deposits was over $10,000.", TABLE, REPORT.split("## Words")[1])
+    assert vague.counts["PROVEN"] == 1 and sum(len(g.rows) for g in vague.left_out) == 47  # more than 10, when there are 20, tells of none
+    wires = "Date,Type,Text,Amount\n2025-03-03,W,OUTGOING WIRE ACME,10.00\n2025-03-04,W,OUTGOING WIRE BIRCH,20.00\n2025-03-05,X,INCOMING WIRE CEDAR,30.00\n2025-03-06,C,CARD SHOP,5.00\n"
+    assert judge.check("There were two wires totaling $30.", wires, 'Currency: $\nWires (wire): Type is "W", amount in Amount').words[0].near == ("INCOMING WIRE CEDAR",)  # a wire by the table's words that the report does not count
 
 
 def test_a_workbook_is_no_text(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

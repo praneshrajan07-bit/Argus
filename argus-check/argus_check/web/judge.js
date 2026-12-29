@@ -597,7 +597,7 @@ const check = (what, said, found, ok) => ({ what, said, found, ok });
 const comma = (n) => n.toLocaleString("en-US");
 
 /** What a proof made use of. From this follows everything that it takes for granted: see `premises`. sets: a word, its verb, whether a time chose its rows, the columns that did, and the rows. */
-const newTrace = () => ({ sets: [], called: new Set(), amounts: new Set(), spoke: new Set(), summed: new Set(), means: new Set(), lows: new Set(), none: new Set(), picked: new Set(), texts: new Set(), named: new Map(), exact: new Set(), least: new Set(), between: new Set(), each: new Set(), ranked: new Set(), ends: false, after: "" });
+const newTrace = () => ({ sets: [], called: new Set(), amounts: new Set(), spoke: new Set(), summed: new Set(), lows: new Set(), none: new Set(), picked: new Set(), texts: new Set(), named: new Map(), exact: new Set(), least: new Set(), between: new Set(), each: new Set(), ranked: new Set(), ends: false, after: "" });
 
 class World {
   constructor(table, words) {
@@ -768,6 +768,9 @@ class World {
     if (gap) throw new CannotShow(`Row ${gap.number} has no ${this.table.columns[column]}. Define a word for the rows where it "is not empty".`);
     this.trace.spoke.add(column);
     return rows.map((r) => (sign < 0 ? ZERO.minus(r.values[column].value) : r.values[column].value));
+  }
+  averaged(column) { // a plain average of rates takes every row for as much as any other: 9% of two orders, and 1% of ninety
+    if (column !== null && column !== undefined && (some(this.table.nouns[column], RATES) || this.unit(column) === "%")) this.trace.each.add(column);
   }
   unit(column) {
     const { unit } = this.table.looks[column], name = this.table.columns[column];
@@ -1323,7 +1326,7 @@ form("[the] {s:set} ranged from {a:num} to {b:num}", (w, { s, a, b }) => {
   const rows = w.rows(s), amounts = rows.length ? w.amounts(s, rows) : (w.amounts(s, []), [ZERO]);
   return reading(rows, [check(`number of ${s.label}`, "several", String(rows.length), rows.length > 1), w.compare(`smallest of ${s.label}`, a, least(amounts), s.word.amount), w.compare(`largest of ${s.label}`, b, most(amounts), s.word.amount)]);
 });
-form("the {pick:middle} {s:one} was {x:num}", (w, { pick, s, x }) => { const rows = w.rows(s); w.trace.means.add(s.word.amount ?? 0); w.trace.lows.add(s.word.amount ?? 0); return reading(rows, [w.compare(`${pick} ${s.label}`, x, middle(w.amounts(s, rows), pick), s.word.amount, true)]); });
+form("the {pick:middle} {s:one} was {x:num}", (w, { pick, s, x }) => { const rows = w.rows(s); w.averaged(s.word.amount); w.trace.lows.add(s.word.amount ?? 0); return reading(rows, [w.compare(`${pick} ${s.label}`, x, middle(w.amounts(s, rows), pick), s.word.amount, true)]); });
 form("the {pick:measure} {c:numcol} [of {s:set}] was {x:num}", (w, { pick, c, s, x }) => {
   s ??= everyRow(w);
   const all = w.rows(s), rows = all.filter((r) => r.values[c] !== null), derived = pick === "average" || pick === "median";
@@ -1332,7 +1335,7 @@ form("the {pick:measure} {c:numcol} [of {s:set}] was {x:num}", (w, { pick, c, s,
   if (pick === "highest" || pick === "lowest") w.highest(c);
   const values = w.numbers(c, rows);
   if (derived && some(w.table.nouns[c], STATES)) throw new CannotShow(`The ${pick} of ${w.table.columns[c]} depends on how long each one stood, and the rows do not say that.`);
-  if (derived) { w.trace.means.add(c); w.trace.each.add(c); }
+  if (derived) w.trace.each.add(c);
   if (pick === "highest" || pick === "lowest") { w.trace.ranked.add(c); if (!w.words.names.some((x) => x.amount === c)) w.trace.between.add(c); }
   if (derived || pick === "lowest") w.trace.lows.add(c);
   if (pick === "highest" || pick === "lowest") stillSo(w, c, (v) => values.length > 0 && (pick === "highest" ? v.cmp(most(values)) > 0 : v.cmp(least(values)) < 0));
@@ -1371,7 +1374,7 @@ form("there were {pick:size} {s:set} than {t:set}", (w, { pick, s, t }) => {
   if (column !== null && b.every((r) => r.values[column] !== null)) { const other = sizeOf(b, column); inMoneyToo(w, s, so, (size) => (more ? size(a).cmp(other) > 0 : size(a).cmp(other) < 0)); }
   return { checks: [check(`${s.label} against ${t.label}`, pick, `${comma(a.length)} against ${comma(b.length)}`, so)], rows: [...a, ...b], told: [] };
 });
-form("the {how:middle} {s:one} {pick:turn} from {x:num} {a:period} to {y:num} {b:period} [, or {q:pct}]", (w, e) => { w.trace.means.add(e.s.word.amount ?? 0); return change(w, e, (rows) => middle(w.amounts(e.s, rows), e.how), e.s.word.amount, true); });
+form("the {how:middle} {s:one} {pick:turn} from {x:num} {a:period} to {y:num} {b:period} [, or {q:pct}]", (w, e) => { w.averaged(e.s.word.amount); return change(w, e, (rows) => middle(w.amounts(e.s, rows), e.how), e.s.word.amount, true); });
 form("the total of [the] {s:set} {pick:turn} from {x:num} {a:period} to {y:num} {b:period} [, or {q:pct}]", (w, e) => change(w, e, (rows) => w.added(e.s.word.amount, w.amounts(e.s, rows)), e.s.word.amount));
 form("the number of {s:set} {pick:turn} from {x:count} {a:period} to {y:count} {b:period} [, or {q:pct}]", (w, e) => change(w, e, (rows) => q(rows.length), null));
 function change(w, { s, pick, x, a, y, b, q: percent }, measure, column, derived = false) {
@@ -1689,7 +1692,7 @@ export function premises(w, sentences) {
       const real = [...trace.lows].filter((i) => !w.words.money.has(i) || trace.each.has(i) || zeros.has(i)); // amounts of money are seldom 99 for "no answer", but often 0
       const numbersUsed = unique([...trace.exact, ...trace.spoke]), sixty = new Q(6n, 10n), rest = (v) => v.minus(q(v.n >= 0n ? v.n / v.d : -((-v.n + v.d - 1n) / v.d)));
       const same = numbersUsed.filter((i) => !some(t.nouns[i], MONEY) && !w.unit(i) && oneNumber(t, i).length), clock = numbersUsed.filter((i) => some(t.nouns[i], LENGTHS) && t.looks[i].places === 2 && t.rows.every((r) => !r.values[i] || rest(r.values[i].value).cmp(sixty) < 0));
-      for (const [kind, set] of [["least", [...trace.least]], ["same", same], ["clock", clock], ["real", real], ["rank", rank], ["mean", [...trace.means].filter((i) => !trace.each.has(i)).filter((i) => some(t.nouns[i], RATES) || w.unit(i) === "%")], ["none", [...trace.none]], ["apart", [...trace.texts]], ["picked", [...trace.picked].filter((i) => !trace.texts.has(i))], ["between", [...trace.between]]]) for (const i of set.sort((a, b) => a - b)) rests(n, kind, i, ...(kind === "apart" && trace.named.has(i) ? [trace.named.get(i)] : []));
+      for (const [kind, set] of [["least", [...trace.least]], ["same", same], ["clock", clock], ["real", real], ["rank", rank], ["none", [...trace.none]], ["apart", [...trace.texts]], ["picked", [...trace.picked].filter((i) => !trace.texts.has(i))], ["between", [...trace.between]]]) for (const i of set.sort((a, b) => a - b)) rests(n, kind, i, ...(kind === "apart" && trace.named.has(i) ? [trace.named.get(i)] : []));
     }
   });
   const plainDay = has("day"), fuller = plainDay?.words.size ? [...found.values()].filter((f) => f.kind === "day" && f.id && [...plainDay.words.keys()].every((x) => f.words.has(x))).sort((a, b) => (a.id < b.id ? -1 : 1))[0] : null;
@@ -1703,7 +1706,7 @@ export function premises(w, sentences) {
   const noun = (x) => (x.one === x.name || ["in", "out"].includes(x.one.split(" ").at(-1)) ? x.one : x.one.split(" ").at(-1)); // "deposit" for a cash deposit, but "money in" as it is
   const add = (numbers, says, ...shown) => said.push({ says, shown: shown.filter(Boolean).join(" "), sentences: [...numbers].sort((a, b) => a - b) });
   const above = t.notes.filter((n) => n.includes(" stands above the table: ") || n.includes(" is said to be no record: ")).join(" "), alike = new Map(); // columns that only have to be in dollars, or can be added up, share a line
-  const alone = [], order = ["all", "one", "each", "blank", "none", "rest", "day", "quarter", "did", "after", "much", "column", "same", "clock", "real", "mean", "rank", "apart", "picked", "least", "between", "ends", "sum"], number = (id) => (typeof id === "number" ? id : 0);
+  const alone = [], order = ["all", "one", "each", "blank", "none", "rest", "day", "quarter", "did", "after", "much", "column", "same", "clock", "real", "rank", "apart", "picked", "least", "between", "ends", "sum"], number = (id) => (typeof id === "number" ? id : 0);
   const amountsToo = new Set([...RATES, ...STATES]), done = [...found.values()].some((f) => (f.kind === "did" || f.kind === "day") && f.id);
   for (const { kind, id, words, numbers } of [...found.values()].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || number(a.id) - number(b.id) || (String(a.id) < String(b.id) ? -1 : 1))) {
     const column = typeof id === "number" ? `"${t.columns[id]}"` : "", day = when === null ? "" : `"${t.columns[when]}"`;
@@ -1742,7 +1745,7 @@ export function premises(w, sentences) {
         const others = free.filter((i) => w.words.money.has(i)).map((i) => t.columns[i]);
         add(numbers, `${column} is what each ${and(what, "or")} comes to${unit && !given ? `, in ${unit}` : one ? ", in one unit" : ""}${sums ? ", and can be added up" : ""}.`, others.length ? `There is also ${and(others)}.` : "", severalIn(w, free, amountsToo), inUnit ? inUnits(t, free) : "", inUnit ? above : "");
       } else if ((inUnit || sums) && !has("much", id)) { const k = inUnit + JOIN + sums; if (!alike.has(k)) alike.set(k, { inUnit, sums, same: [] }); alike.get(k).same.push(id); }
-    } else if (kind === "mean") { const wide = free.find((i) => t.kinds[i] === "number" && !marks(t, i)); add(numbers, `Every row counts the same in the average of ${column}.`, wide === undefined ? "" : reach(t, wide)); }
+    }
     else if (kind === "apart" && words.size) for (const x of words.values()) add(numbers, t.kinds[id] === "text" ? `Names in ${column} are always written the same way, and one name is one ${x.one}.` : `One value of ${column} is one ${x.one}.`, namesIn(t, id));
     else if (kind === "apart" || kind === "picked") alone.push(id);
     else if (kind === "between") add(numbers, `Between two rows, ${column} was not higher or lower than they say, and it is always the ${column} of the same thing.`, differ(t, beside(words)));
