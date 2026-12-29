@@ -34,6 +34,8 @@ CASES: list[tuple[str, str, str, tuple[tuple[str, str], ...]]] = [
     ("newest day first, each day from its beginning", file(GRANT, KIT, *EARLY[::-1]), IN_OUT, (("The Balance was £828 at the end of February 20, 2026.", "PERSON"), ("The Balance was £1,678 at the end of February 20, 2026.", "PERSON"))),
     ("oldest day first, each day from its end", file(*EARLY, KIT, GRANT), IN_OUT, (("The Balance was £828 at the end of February 20, 2026.", "PERSON"), ("The Balance was £1,678 at the end of February 20, 2026.", "PERSON"))),
     ("the right sizes and the wrong signs", file(*EARLY, *SAME[::-1]), IN_OUT, (("The Balance was £678 at the end of February 20, 2026.", "PERSON"), ("The Balance was £878 at the end of February 20, 2026.", "PERSON"))),
+    ("a wire and a check of one size, turned round", file(*EARLY, "2026-02-20,Wire,120.00,,778.00", "2026-02-20,Check,,120.00,658.00"), IN_OUT,  # "it moves by what is paid out" fits both rows, and not the statement
+     (("The Balance was £778 at the end of February 20, 2026.", "PERSON"), ("The Balance was £658 at the end of February 20, 2026.", "PERSON"))),
     ("one column with signs, newest first", "Date,Text,Amount,Balance\n2026-02-20,Kit order,-850.00,828.00\n2026-02-20,Grant,900.00,1678.00\n2026-02-16,Fees,120.00,778.00\n2026-02-12,Kit,-60.00,658.00\n",
      "Currency: £\nEntries: any row, amount in Amount", (("The Balance was £828 at the end of February 20, 2026.", "PROVEN"), ("The Balance was £1,678 at the end of February 20, 2026.", "WRONG"))),
     ("a debt that grows with what is spent", "Date,Text,Spent,Owed balance\n2026-02-12,Kit,60.00,660.00\n2026-02-16,Shoes,120.00,780.00\n2026-02-20,Tea,8.00,788.00\n2026-02-20,Cake,5.00,793.00\n",

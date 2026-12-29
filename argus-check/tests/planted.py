@@ -156,6 +156,7 @@ IN_PYTHON = [
     ("a parcel that went back was delivered, and nobody is asked", "            if things:\n                spelled", "            if unsure:\n                spelled"),
     ("patients who came back are new", "or added.get(x.name) else x.one.split()[-1]", "else x.one.split()[-1]"),
     ("what somebody wrote by hand about a row is not shown", ", _remarks(t, free))", ")"),
+    ("one day of a statement may move by a rule of its own", "        self._moves[column] = steps, [fits for fits in ways if explains(fits)]", "        self._moves[column] = steps, ways if any(explains(fits) for fits in ways) else []"),
     ("a balance may go the wrong way by the right size", "lambda r, step, i, k: step == moved(r, i) - moved(r, k)", "lambda r, step, i, k: abs(step) == abs(moved(r, i) - moved(r, k))"),
     ("the average invoice is the average of the invoice numbers", "if index in self.w.table.tells_apart and any(", "if False and any("),
     ("what was told under another name is not told", "        for i in (i for i, n_ in enumerate(many) if n_ > 1 and", "        for i in (i for i, n_ in enumerate(many) if False and"),

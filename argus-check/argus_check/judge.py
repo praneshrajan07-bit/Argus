@@ -985,6 +985,7 @@ class World:
     doubt: str = ""  # set while a sentence is read: see Set.doubt
     trace: Trace = field(default_factory=Trace)
     _cells: dict[tuple[str, int], set[tuple[str, ...]]] = field(default_factory=dict)
+    _moves: dict[int, tuple[dict[int, Fraction], list[Callable[[Row, Fraction], bool]]]] = field(default_factory=dict)
 
     @cached_property
     def held(self) -> dict[str, frozenset[int]]:
@@ -1079,15 +1080,25 @@ class World:
         up, down = moments == sorted(moments), moments == sorted(moments, reverse=True)
         return [] if not (up or down) or (up and down and len(dated) > 1) else dated if up else dated[::-1]
 
-    def runs_on(self, column: int, only: Sequence[Row] = ()) -> bool:
-        """Whether a column is a running balance: from row to row it changes by what another column says came in or went out.
-        `only`: whether it does so in every step into these rows."""
+    def moves(self, column: int) -> tuple[dict[int, Fraction], list[Callable[[Row, Fraction], bool]]]:
+        """By how much a column changes at every row, and what explains at least four of five of these steps: what another column
+        says came in or went out, or what came in less what went out."""
+        if column in self._moves:
+            return self._moves[column]
         rows = [r for _, r in self.in_order(column)]
         flows = [i for i, k in enumerate(self.table.kinds) if k == "number" and i != column]
-        steps = [(b, b.values[column].value - a.values[column].value) for a, b in pairwise(rows) if not only or b in only]
+        steps = {b.number: b.values[column].value - a.values[column].value for a, b in pairwise(rows)}
 
         def moved(r: Row, i: int) -> Fraction:
             return r.values[i].value if r.values[i] is not None else Fraction(0)
+
+        def explains(fits: Callable[[Row, Fraction], bool]) -> bool:
+            may_miss = len(steps) // 5
+            for r in rows[1:]:
+                may_miss -= not fits(r, steps[r.number])
+                if may_miss < 0:
+                    return False
+            return len(steps) > 1
 
         # one column without signs says how much and not which way; two of them, or one with signs, say both, and then both have to fit
         signs = {i for i in flows if any(r.values[i] is not None and r.values[i].value < 0 for r in rows)}
@@ -1096,9 +1107,14 @@ class World:
             *(partial(lambda r, step, i, by: step == by * moved(r, i), i=i, by=by) for i in signs for by in (1, -1)),
             *(partial(lambda r, step, i, k: step == moved(r, i) - moved(r, k), i=i, k=k) for i in flows for k in flows if i != k),
             *(partial(lambda r, step, i, k, by: step == by * (moved(r, i) + moved(r, k)), i=i, k=k, by=by) for i in signs for k in flows if i != k for by in (1, -1))]
-        if only:
-            return any(all(fits(r, step) for r, step in steps) for fits in ways)
-        return len(steps) > 1 and any(5 * sum(fits(r, step) for r, step in steps) >= 4 * len(steps) for fits in ways)
+        self._moves[column] = steps, [fits for fits in ways if explains(fits)]
+        return self._moves[column]
+
+    def runs_on(self, column: int, only: Sequence[Row] = ()) -> bool:
+        """Whether a column is a running balance: something explains how it moves from row to row. `only`: whether the same thing
+        explains every step into these rows. On a day turned round, "it moves by the withdrawals" can fit a wire and a check."""
+        steps, ways = self.moves(column)
+        return any(all(r.number not in steps or fits(r, steps[r.number]) for r in only) for fits in ways)
 
     def two_ways(self, column: int) -> str:
         """In a column of money that also holds minus signs, "over $10,000" and "highest" can mean the number or its size."""

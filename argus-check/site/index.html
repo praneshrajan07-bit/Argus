@@ -871,9 +871,18 @@ class World {
     return !(up || down) || (up && down && dated.length > 1) ? [] : up ? dated : dated.reverse();
   }
   /** Whether a column is a running balance: from row to row it changes by what another column says came in or went out. */
-  runsOn(column, only = null) { // only: whether it does so in every step into these rows
+  /** By how much a column changes at every row, and what explains at least four of five of these steps: what another column says
+   *  came in or went out, or what came in less what went out. */
+  movesOf(column) {
+    this.moves ??= new Map();
+    if (this.moves.has(column)) return this.moves.get(column);
     const rows = this.inOrder(column).map(([, r]) => r), flows = this.table.kinds.flatMap((k, i) => (k === "number" && i !== column ? [i] : [])), moved = (r, i) => r.values[i]?.value ?? ZERO;
-    const steps = rows.slice(1).map((r, i) => [r, r.values[column].value.minus(rows[i].values[column].value)]).filter(([r]) => !only || only.includes(r)), same = (a, b) => a.cmp(b) === 0, against = (v) => ZERO.minus(v);
+    const steps = new Map(rows.slice(1).map((r, i) => [r.number, r.values[column].value.minus(rows[i].values[column].value)])), same = (a, b) => a.cmp(b) === 0, against = (v) => ZERO.minus(v);
+    const explains = (fits) => {
+      let mayMiss = Math.floor(steps.size / 5);
+      for (const r of rows.slice(1)) if (!fits(r, steps.get(r.number)) && --mayMiss < 0) return false;
+      return steps.size > 1;
+    };
     // one column without signs says how much and not which way; two of them, or one with signs, say both, and then both have to fit
     const signs = flows.filter((i) => rows.some((r) => r.values[i] && r.values[i].value.n < 0n)), others = (i) => flows.filter((k) => k !== i);
     const ways = [
@@ -882,8 +891,14 @@ class World {
       ...flows.flatMap((i) => others(i).map((k) => (r, step) => same(step, moved(r, i).minus(moved(r, k))))),
       ...signs.flatMap((i) => others(i).flatMap((k) => [(r, step) => same(step, moved(r, i).plus(moved(r, k))), (r, step) => same(step, against(moved(r, i).plus(moved(r, k))))])),
     ];
-    if (only) return ways.some((fits) => steps.every(([r, step]) => fits(r, step)));
-    return steps.length > 1 && ways.some((fits) => 5 * steps.filter(([r, step]) => fits(r, step)).length >= 4 * steps.length);
+    this.moves.set(column, { steps, ways: ways.filter(explains) });
+    return this.moves.get(column);
+  }
+  /** Whether something explains how a column moves, as in a running balance. `only`: whether the same thing explains every step into
+   *  these rows. On a day turned round, "it moves by the withdrawals" can fit a wire and a check. */
+  runsOn(column, only = []) {
+    const { steps, ways } = this.movesOf(column);
+    return ways.some((fits) => only.every((r) => !steps.has(r.number) || fits(r, steps.get(r.number))));
   }
   /** In a column of money that also holds minus signs, "over $10,000" and "highest" can mean the number or its size. */
   twoWays(column) {
