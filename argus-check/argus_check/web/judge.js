@@ -1722,7 +1722,7 @@ export function premises(w, sentences) {
     else if (kind === "one") {
       const part = inPart(t, beside(words)), fate = [fates(words, true), part].filter(Boolean).join(" "), unsure = [...words.values()].filter((x) => !ownName.has(x.name)), things = unique(countable(fate ? [...words.values()] : unsure).map(noun)), rest = beside(words);
       // that one row is one order the table shows itself when no Order ID comes twice, but not that a failed payment is one
-      if (things.length) add(numbers, `One row is one ${and(things, "or")}${fate ? ", and each of them counts, whatever became of it" : ""}.`, ...(unsure.length ? [t.columns.flatMap((c, i) => (unsure.some((x) => nameWords(c).some((y) => singular(y) === x.one.split(" ").at(-1))) ? [namesIn(t, i, false)] : [])).join(" "), again(t, rest), severalIn(w, free), fates(words), part] : [fate]));
+      if (things.length) add(numbers, `One row is one ${and(things, "or")}${fate ? ", and each of them counts, whatever became of it" : ""}.`, ...(unsure.length ? [t.columns.flatMap((c, i) => (unsure.some((x) => nameWords(c).some((y) => singular(y) === x.one.split(" ").at(-1))) ? [namesIn(t, i, false)] : [])).filter(Boolean).join(" "), again(t, rest, stems(things.map((x) => x.split(" ").at(-1)))), severalIn(w, free), fates(words), part] : [fate]));
     } else if (kind === "none") add(numbers, `An empty ${column} means that there is none.`, `It is empty in ${comma(t.rows.filter((r) => !r.cells[id]).length)} of ${comma(t.rows.length)} rows.`);
     else if (kind === "blank") add(numbers, `An empty ${column} means that a row is not one of the ${and(names(kind, id), "or")}.`, `It is empty in ${comma(t.rows.filter((r) => !r.cells[id]).length)} of ${comma(t.rows.length)} rows.`);
     else if (kind === "real") { const low = t.rows.filter((r) => r.values[id] && r.values[id].value.n === 0n); add(numbers, `Every number in ${column} is a real one, and none stands for a missing answer.`, reach(t, id), !low.length ? "" : `It is 0 in row ${low[0].number}${low.length > 1 ? ` and ${comma(low.length - 1)} more` : ""}.`); }
@@ -1810,10 +1810,11 @@ function hole(w) {
 const countEach = (list) => { const n = new Map(); for (const x of list) n.set(x, (n.get(x) ?? 0) + 1); return n; };
 const bySize = (n) => [...n].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 /** A name that stands in several rows, in the column that comes closest to one for each row: "Ana Ruiz" among many. */
-function again(t, free) {
+function again(t, free, things = new Set()) { // where most texts say what the row is, as CASH DEPOSIT STATION PLAZA does for deposits, that they come again is no reason to doubt
   let best = null;
   for (const i of free) {
     const cells = t.kinds[i] === "text" || marks(t, i) ? countEach(t.rows.map((r) => r.cells[i]).filter(Boolean)) : new Map(), all = [...cells.values()].reduce((a, b) => a + b, 0);
+    if (t.kinds[i] === "text" && cells.size && 2 * [...cells.keys()].filter((c) => t.texts[i].get(c).some((x) => things.has(singular(x)))).length >= cells.size) continue;
     if ((marks(t, i) || /\p{L}/u.test([...cells.keys()].join(""))) && cells.size > 6 && cells.size < all && all <= 4 * cells.size && (!best || cells.size > best.size)) { const [name, times] = [...cells].reduce((a, b) => (b[1] > a[1] ? b : a)); best = { size: cells.size, column: t.columns[i], name, times }; }
   }
   return best ? `${best.column} "${best.name}" stands in ${best.times} rows.` : "";

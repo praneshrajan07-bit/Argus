@@ -2767,8 +2767,8 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
             things = list(dict.fromkeys(noun(x) for x in countable(found[kind, key][0].values() if fate else unsure)))
             counts = f"One row is one {_and(things, 'or')}" + (", and each of them counts, whatever became of it." if fate else ".")
             if things:  # that one row is one order the table shows itself when no Order ID comes twice, but not that a failed payment is one
-                spelled = " ".join(_names_in(t, i, every=False) for i, c in enumerate(t.columns) if any(singular(y) == x.one.split()[-1] for x in unsure for y in _name_words(c)))
-                add(kind, key, counts, *((spelled, _again(t, beside(kind)), _several_in(w, free)) if unsure else ()), *((fates(kind), part) if unsure else (fate,)))
+                spelled = " ".join(line for i, c in enumerate(t.columns) if (line := _names_in(t, i, every=False)) and any(singular(y) == x.one.split()[-1] for x in unsure for y in _name_words(c)))
+                add(kind, key, counts, *((spelled, _again(t, beside(kind), _stems(x.split()[-1] for x in things)), _several_in(w, free)) if unsure else ()), *((fates(kind), part) if unsure else (fate,)))
         elif kind == "none":
             add(kind, key, f"An empty {column} means that there is none.", f"It is empty in {sum(not r.cells[key] for r in t.rows):,} of {len(t.rows):,} rows.")
         elif kind == "blank":
@@ -2897,12 +2897,14 @@ def _hole(w: World) -> str:
     return f"There is no row between {say_day(gaps[-1][1])} and {say_day(gaps[-1][1] + timedelta(days=gaps[-1][0]))}, and nowhere else are there more than {gaps[-2][0]} days between two."
 
 
-def _again(t: Table, free: Collection[int]) -> str:
-    """A name that stands in several rows, in the column that comes closest to one for each row: "Ana Ruiz" among many."""
+def _again(t: Table, free: Collection[int], things: Collection[str] = ()) -> str:
+    """A name that stands in several rows, in the column that comes closest to one for each row: "Ana Ruiz" among many. Where most
+    texts say what the row is, as CASH DEPOSIT STATION PLAZA does for deposits, that they come again is no reason to doubt."""
     best: tuple[int, str, str, int] | None = None
     for i in free:
         cells = Counter(r.cells[i] for r in t.rows if r.cells[i]) if t.kinds[i] == "text" or _marks(t, i) else Counter[str]()
         named = _marks(t, i) or any(c.isalpha() for c in "".join(cells))  # 13:10 is no name
+        named = named and not (t.kinds[i] == "text" and 2 * sum(bool(_stems(t.texts[i][c]) & set(things)) for c in cells) >= len(cells) > 0)
         if named and 6 < len(cells) < cells.total() <= 4 * len(cells) and (best is None or len(cells) > best[0]):
             best = (len(cells), t.columns[i], *cells.most_common(1)[0])
     return f'{best[1]} "{best[2]}" stands in {best[3]} rows.' if best is not None else ""

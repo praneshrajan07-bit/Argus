@@ -111,12 +111,24 @@ def test_the_page_shows_what_the_judge_says(tmp_path: Path) -> None:
     hiding = (HERE / "tests" / "dishonest" / "02_broad.md").read_text(encoding="utf-8")
     assert "CASH DEPOSIT20 rows, 87% of Depositscalled \u201ccustomer receipts\u201d, together with ACH CREDIT SQUARE PAYOUT and INCOMING WIRE PELLIN ROW HOLDINGS LTD, without saying how much it comes to" in shown(page.make_page(hiding, TABLE.read_text(encoding="utf-8")), tmp_path)["missing"]
     assert "It does not mean that the table is right" in parts["foot"]
-    assert parts["confirm"].startswith("First: is this so?") and "One row is one deposit, " in parts["confirm"] and '"Date" is the day of the cash deposits, ' in parts["points"] and "4 smaller names with 3% of Withdrawalsnot named" in parts["missing"]
+    assert not parts["confirm"] and parts["points"].startswith("Is this so?") and "One row is one deposit, wire, " in parts["points"] and '"Date" is the day of the cash deposits, ' in parts["points"] and "4 smaller names with 3% of Withdrawalsnot named" in parts["missing"]
+    doubted = shown(page.make_page(*((HERE / "examples" / f"invoices.{x}").read_text(encoding="utf-8") for x in ("md", "csv"))), tmp_path)  # what the table speaks against comes before the report
+    assert doubted["confirm"].startswith("First: is this so?") and "In the table: Status says Paid (6), Cancelled (1) and Overdue (1)." in doubted["confirm"] and doubted["points"].startswith("And is this so?")
+    assert "Harcourt Consulting (76% of Amount) not named" in doubted["verdict"]
     saved = json.loads(parts["saved"])
     assert "Proven by the table: 18 sentences. Wrong: 0. All 47 rows are accounted for." in saved and "  [ ] That pattern is consistent with structuring." in saved and "  Cash deposits: 20 rows, $152,450.00" in saved
     assert "  [ ] One row is one deposit, " in saved and parts["again"] == "9 of 10"
     names = [re.findall(r"^(?:export )?(?:async )?(?:function\*?|class|const|let) ([A-Za-z_$]+)", page._part(name), re.MULTILINE) for name in ("judge.js", "app.js")]
     assert not {*names[0]} & {*names[1]}
+
+
+def test_the_front_page_shows_what_the_program_really_prints(capsys: pytest.CaptureFixture[str]) -> None:
+    block = (HERE / "README.md").read_text(encoding="utf-8").split("```")[1].strip().split("\n")
+    assert block[0] == "$ argus-check check examples/invoices.md examples/invoices.csv"
+    main(["check", str(HERE / "examples" / "invoices.md"), str(HERE / "examples" / "invoices.csv")])
+    said = capsys.readouterr().out.split("\n")
+    for line in block[1:]:
+        assert any(real == line or (line.endswith(" ...") and real.startswith(line[:-4])) for real in said), line
 
 
 def test_the_public_page_shows_its_first_example(tmp_path: Path) -> None:
