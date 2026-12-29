@@ -92,10 +92,11 @@ writer does. It cannot tell you that an honest report has missed the point: that
   marked as proven, and a report that no longer said who got the money and looked just as complete. Both are repaired, and every
   finding is a test.
 - **By random sentences.** A second program works out the truth of random sentences about invented tables, in every way to
-  read them: 1,007,546 sentences, no false one proven, no true one called wrong.
-- **By a second judge.** The same rules, written again in JavaScript: 200,000 random sentences and damaged tables, no
+  read them: 3,222,961 sentences, no false one proven, no true one called wrong. An earlier version had passed a million and still
+  held a fault. It is told in the evidence.
+- **By a second judge.** The same rules, written again in JavaScript: 248,000 random sentences and damaged tables, no
   difference.
-- **By faults planted in it on purpose.** One at a time: 161 of 161 were noticed by the tests. Of 120 at
+- **By faults planted in it on purpose.** One at a time: 163 of 163 were noticed by the tests. Of 120 at
   random places, half of them by the reviewer, 111 were, and seven of the other nine are now.
 - **By six AI writers** who got a table they had never seen. All reached a report without a wrong sentence and with every row
   accounted for. Two other AIs worked out all 182 proven sentences with code of their own: none is false, two have an unfair name.

@@ -42,14 +42,21 @@ What none of them says is how long a person spends on this before signing, and w
 
 | What was claimed | How it was tried | Result |
 |---|---|---|
-| No false sentence is proven | Random tables and sentences whose truth is worked out separately ([oracle.py](tests/oracle.py)) | 1,007,546 sentences, no mistake |
-| The same answer everywhere | Two judges, written in Python and in JavaScript, on the same sentences, half of them bent out of shape and many tables damaged ([test_twins.py](tests/test_twins.py)) | 199,720 sentences, no difference |
-| The tests can fail | One fault at a time was built into the judges on purpose ([planted.py](tests/planted.py)) | 161 of 161 were noticed. Of 120 at random places, 60 by a reviewer and 60 after the repairs, 111 were. Seven of the other nine are caught now, and two sat in conditions that did nothing |
+| No false sentence is proven | Random tables and sentences whose truth is worked out separately ([oracle.py](tests/oracle.py)) | 3,222,961 sentences, no mistake |
+| A closing balance is right, whatever the order of the rows | Every statement of five rows with three amounts, in every order in which a file can list them ([test_review.py](tests/test_review.py)) | 144,504 balances, no mistake. Most are asked about, because their rows do not follow one another |
+| The same answer everywhere | Two judges, written in Python and in JavaScript, on the same sentences, half of them bent out of shape and many tables damaged ([test_twins.py](tests/test_twins.py)) | 248,185 sentences, no difference |
+| The tests can fail | One fault at a time was built into the judges on purpose ([planted.py](tests/planted.py)) | 163 of 163 were noticed. Of 120 at random places, 60 by a reviewer and 60 after the repairs, 111 were. Seven of the other nine are caught now, and two sat in conditions that did nothing |
 | It is fast enough | One report on 47 rows; four sentences on 200,000 rows | 34 milliseconds; 14 seconds in Python, 4 in JavaScript |
 
-These are the last runs, on the final version. On the way there, two programs that check each other did what they are for: in
-several million sentences the judge was wrong once (a day of a bank statement turned round) and the oracle twice ("on or after
-February 3" is not "after February 3"), and each time the other one showed it.
+These are the last runs, on the final version. On the way there, two programs that check each other did what they are for. In
+several million sentences the oracle was wrong twice ("on or after February 3" is not "after February 3"), and the judge twice,
+both times about the closing balance of a day whose rows are turned round.
+
+**The second of these came out only after this page had said "no mistake"**, in the first run on another computer. A million clean
+sentences had come before it. The repair had closed the example and not the class, the same mistake as after the first attack (see
+below). So the rule has a reason now instead of a threshold: when one thing explains every step of a statement, a day ends with what
+it began with and all that moved in it, whatever the order of its rows. And it was not left to chance again, but tried on every
+statement of five rows that three amounts allow. On the version before, the same test with four rows finds 144 mistakes in 4,788.
 
 ### How the claim was broken, and what that taught
 
@@ -172,7 +179,7 @@ and for every sentence that says more than the program shows. Besides the missin
 
 | Found | What became of it |
 |---|---|
-| A statement that lists the newest day first, but each day from its beginning, got a wrong closing balance proven and the right one called wrong | The program asks. Every step of the balance has to fit in size and direction. The random tests never turned the rows of a day round. They do now. They find the fault in the old version, and they found another in the repaired one: in a million sentences two true balances were called wrong, on a day with a wire and a check of one size |
+| A statement that lists the newest day first, but each day from its beginning, got a wrong closing balance proven and the right one called wrong | The program asks. Every step of the balance has to fit in size and direction. The random tests never turned the rows of a day round. They do now. They find the fault in the old version, and they found two more in the repaired ones, one after the other (see above) |
 | "There is nothing left to repair" stood under 11 of the 24 deceptive reports, although this file said that such a sentence had been given up | It says: "That does not make the report complete." |
 | A figure that the program could not read stood under "No row shows these. Tick what you stand by." | It is marked as checked by nobody, on the first line too, and cannot be ticked |
 | "Your files never leave your computer", which is not so when an AI writes the report | The front page says who sees the table |
@@ -278,7 +285,7 @@ names that as its most immediate next step.
   no program can tell.
 - What its rows, days and amounts stand for, it asks. If the person who signs ticks a point that is false, the marks are worth
   nothing. Whether people read the points or just tick them is the most important thing that nobody has tried.
-- The judge has 3,250 lines, more than twice as many as on its first day. It can still be read from top to bottom, but not over a coffee.
+- The judge has 3,270 lines, more than twice as many as on its first day. It can still be read from top to bottom, but not over a coffee.
 - Many true sentences have no form: comparisons with an average, "twice as many", trends over more than two periods,
   anything that joins two tables.
 - Somebody can still be missed by name. A name inside free text ("Workshop on Saturday - Ray Dunn") is no name for the program, and
