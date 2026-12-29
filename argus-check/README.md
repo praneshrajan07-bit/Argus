@@ -61,7 +61,19 @@ has missed the point: that stays with you.
 
 ## How it was tested
 
-{{TESTS}}
+- **By attackers.** {{ATTACKS}}
+- **By random sentences.** {{ORACLE_LINE}}
+- **By a second judge.** The same rules, written again in JavaScript: {{TWINS_LINE}}
+- **By faults planted in it on purpose.** {{PLANTED_LINE}}
+- **By six AI writers** who got a table they had never seen. All reached a report without a wrong sentence and with every row
+  accounted for. Two other AIs worked out all 182 proven sentences with code of their own: none is false, two have an unfair name.
+- **By taking things out.** Every group of rows that eight reports tell was removed from them, one at a time: 114 gaps, and each
+  one shows.
+
+**And against its likeliest replacement.** A strong AI that may write code found every changed figure and every omission in 18
+reports, one more than this program did then. If you only want to know whether a report is right, ask one. What it gives
+you is its word. This gives you the rows behind every sentence, the same answer every time, and a page that anybody can check
+again without an AI, a network or you.
 
 All of it, with what went wrong on the way, stands in [EVIDENCE.md](EVIDENCE.md).
 

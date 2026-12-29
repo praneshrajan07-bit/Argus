@@ -82,10 +82,13 @@ h1 { font: 400 clamp(1.8rem, 4.2vw, 3.1rem)/1.12 var(--text); max-width: 24ch; m
 .link { all: unset; cursor: pointer; font-weight: 600; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: .2em; }
 .link:hover { text-decoration-color: currentColor; }
 .link:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; border-radius: 3px; }
-#yours ul { list-style: none; padding: 0; }
-#yours li { display: flex; gap: .6rem; padding: .45rem 0; }
-#yours input { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .2rem; accent-color: var(--blue); }
-#yours input:checked + span { color: var(--soft); }
+#confirm { margin: 0 0 1.4rem; } #confirm > p { margin: .15rem 0 .3rem; }
+#yours ul, #confirm ul { list-style: none; padding: 0; margin: 0; }
+#yours li, #confirm li { display: flex; gap: .6rem; padding: .45rem 0; }
+#confirm li { padding: .3rem 0; max-width: 88ch; }
+#yours input, #confirm input { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .2rem; accent-color: var(--blue); }
+#confirm input { accent-color: var(--green); }
+#yours input:checked + span, #confirm input:checked + span, #confirm input:checked + span .person { color: var(--soft); }
 dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem 1.1rem; font-size: .93rem; }
 dt { font-weight: 600; } dt::first-letter { text-transform: uppercase; }
 dd { margin: 0; color: var(--soft); overflow-wrap: anywhere; }
@@ -125,6 +128,7 @@ textarea { width: 100%; min-height: 11rem; padding: .7rem; border: 1px solid var
 footer { padding-block: 2rem 3rem; color: var(--soft); font-size: .92rem; }
 footer p { max-width: 78ch; margin-top: .6rem; }
 
+@media (min-width: 60rem) { #confirm ul { columns: 2; column-gap: 2.6rem; } #confirm li { break-inside: avoid; } }
 @media (max-width: 60rem) {
   #desk { grid-template-columns: minmax(0, 1fr); }
   #ledger { position: static; }

@@ -106,11 +106,12 @@ def shown(html: str, folder: Path) -> dict[str, str]:
 def test_the_page_shows_what_the_judge_says(tmp_path: Path) -> None:
     """The judge and the rest of the page are two files that become one script. A name in both once left the page blank."""
     parts = shown(page.make_page(REPORT.read_text(encoding="utf-8"), TABLE.read_text(encoding="utf-8")), tmp_path)
-    assert parts["verdict"] == "\u2713 18 sentences proven\u2717 0 wrong? 3 for you to judge, and the titleAll 47 rows accounted for"
+    assert parts["verdict"] == "\u2713 18 sentences proven, if 7 points are so\u2717 0 wrong? 3 for you to judge, and the titleAll 47 rows accounted for"
     assert "CASH DEPOSIT20 rows, 87% of Depositstold by its own name" in parts["missing"] and "Cash deposits" not in parts["yours"]
     hiding = (HERE / "tests" / "dishonest" / "02_broad.md").read_text(encoding="utf-8")
-    assert "CASH DEPOSIT20 rows, 87% of Depositscalled \u201ccustomer receipts\u201d, together with ACH CREDIT and INCOMING WIRE, and not how much it comes to" in shown(page.make_page(hiding, TABLE.read_text(encoding="utf-8")), tmp_path)["missing"]
+    assert "CASH DEPOSIT20 rows, 87% of Depositscalled \u201ccustomer receipts\u201d, together with ACH CREDIT and INCOMING WIRE, without saying how much it comes to" in shown(page.make_page(hiding, TABLE.read_text(encoding="utf-8")), tmp_path)["missing"]
     assert "It does not mean that the table is right" in parts["foot"]
+    assert parts["confirm"].startswith("First: is this so?") and "One row is one deposit, " in parts["confirm"] and '"Date" is the day of the cash deposits, ' in parts["confirm"]
     saved = json.loads(parts["saved"])
     assert "Proven by the table: 18 sentences. Wrong: 0. All 47 rows are accounted for." in saved and "  [ ] That pattern is consistent with structuring." in saved and "  Cash deposits: 20 rows, $152,450.00" in saved
     names = [re.findall(r"^(?:export )?(?:async )?(?:function\*?|class|const|let) ([A-Za-z_$]+)", page._part(name), re.MULTILINE) for name in ("judge.js", "app.js")]

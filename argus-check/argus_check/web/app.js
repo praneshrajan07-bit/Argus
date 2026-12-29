@@ -17,16 +17,15 @@ function make(tag, attributes = {}, ...children) {
   return el;
 }
 const plural = (n, one, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
-const and = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 // ── What is being looked at ────────────────────────────────────────────────────────────────────────────────────────
 
-const state = { report: "", table: "", words: "", name: "", world: null, known: new Map(), result: null, chosen: -1, settled: new Set(), trouble: "" };
+const state = { report: "", table: "", words: "", name: "", world: null, known: new Map(), result: null, chosen: -1, settled: new Set(), agreed: new Set(), trouble: "" };
 
 function open(item) {
   let report = item.report;
   try { report = readReport(report); } catch { /* judgeAll says why */ }
-  Object.assign(state, { report, table: item.table, words: item.words ?? "", name: item.name, world: null, known: new Map(), chosen: -1, settled: new Set() });
+  Object.assign(state, { report, table: item.table, words: item.words ?? "", name: item.name, world: null, known: new Map(), chosen: -1, settled: new Set(), agreed: new Set() });
   judgeAll();
   drawAll();
 }
@@ -46,7 +45,7 @@ function judgeAll() {
       return title && found.status === "PERSON" && !/[0-9]/.test(text) && !tokensOf(text).some((t) => SPELLED.has(t.low)) ? { ...found, status: "HEADING" } : found;
     });
     const missing = theOtherWay(state.world, sentences);
-    state.result = { sentences, table, missing, words: state.world.words.names.filter((w) => w.line).map((w) => defined(state.world, w)), settings: settingsIn(lines), taken: granted(state.world, sentences), notes: [...table.notes, ...doubles(table), ...aboutTime(state.world)] };
+    state.result = { sentences, table, missing, words: state.world.words.names.filter((w) => w.line).map((w) => defined(state.world, w)), settings: settingsIn(lines), premises: premises(state.world, sentences), notes: [...table.notes, ...doubles(table), ...aboutTime(state.world)] };
   } catch (problem) {
     if (!(problem instanceof CannotRead)) throw problem;
     state.trouble = problem.message;
@@ -62,9 +61,9 @@ function drawVerdict() {
   const box = $("verdict");
   if (!state.result) { box.replaceChildren(make("span", { class: "trouble" }, `The check cannot begin. ${state.trouble}`)); return; }
   const { sentences, missing, table } = state.result, count = (s) => sentences.filter((x) => x.status === s).length;
-  const left = missing.left.reduce((n, g) => n + g.rows.length, 0), wrong = count("WRONG"), yours = count("PERSON"), titles = count("HEADING"), passed = missing.kinds.filter((k) => k.passed), odd = oddParts().length - passed.length;
+  const left = missing.left.reduce((n, g) => n + g.rows.length, 0), wrong = count("WRONG"), yours = count("PERSON"), titles = count("HEADING"), passed = missing.kinds.filter((k) => k.passed), odd = oddParts().filter(([k]) => !k.passed).length, ifs = state.result.premises.filter((p) => !state.agreed.has(p.says)).length;
   box.replaceChildren(
-    make("span", { class: "proven" }, make("b", {}, `✓ ${plural(count("PROVEN"), "sentence")}`), " proven"),
+    make("span", { class: "proven" }, make("b", {}, `✓ ${plural(count("PROVEN"), "sentence")}`), " proven", ifs ? make("span", { class: "person" }, `, if ${plural(ifs, "point")} ${ifs === 1 ? "is" : "are"} so`) : ""),
     make("span", { class: wrong ? "wrong" : "quiet" }, make("b", {}, `✗ ${wrong}`), " wrong"),
     make("span", { class: yours ? "person" : "quiet" }, make("b", {}, `? ${yours}`), ` for you to judge${titles ? `, and ${titles === 1 ? "the title" : `${titles} titles`}` : ""}`),
     make("span", { class: left ? "wrong" : "proven" }, left ? make("b", {}, `${plural(left, "row")} left out`) : make("b", {}, `All ${plural(table.rows.length, "row")}`), left ? ` of ${table.rows.length.toLocaleString("en-US")}` : " accounted for"),
@@ -161,8 +160,14 @@ function choose(i, scroll = true) {
   document.querySelector(`[data-i="${i}"]`)?.classList.add("now");
   slip.replaceChildren(...[s.checks.length
     ? make("table", {}, make("tbody", {}, s.checks.map((c) => make("tr", { class: c.ok ? "" : "wrong" }, make("td", {}, `${c.ok ? "✓" : "✗"} ${c.what}`), make("td", {}, c.ok || !c.said || c.found === c.said ? c.found : `${c.found}, not ${c.said}`)))))
-    : [make("p", {}, "No row was found to show this. It is for you to judge."), make("p", { class: "quiet" }, s.why)]].flat());
+    : [make("p", {}, "No row was found to show this. It is for you to judge."), make("p", { class: "quiet" }, s.why)], restsOn(s)].flat().filter(Boolean));
   lightRows(s.rows, scroll);
+}
+
+/** The points on which the mark of one sentence rests, without the first, on which all of them do. */
+function restsOn(s) {
+  const n = state.result.sentences.filter((x) => x.status !== "HEADING").indexOf(s) + 1, own = state.result.premises.slice(1).filter((p) => p.sentences.includes(n));
+  return own.length ? make("p", { class: "quiet" }, `It rests on: ${own.map((p) => p.says).join(" ")}`) : null;
 }
 
 function lightRows(rows, scroll = false) {
@@ -198,34 +203,40 @@ function toldAs(k, sentences) {
   const said = k.same && !k.added.length ? [] : [`called “${k.called}”${k.same ? ` (the table does not say ${and(k.added)})` : ""}`];
   if (k.among.length) said.push(`together with ${and(k.among)}`);
   if (!k.whole) said.push("only in parts");
-  if (!k.much) said.push("and not how much it comes to");
+  if (!k.much) said.push("without saying how much it comes to");
   if (k.sentence > 9 && 3 * k.sentence > sentences && k.share.some((x) => parseInt(x, 10) >= 50)) said.push(`first told in sentence ${k.sentence} of ${sentences}`);
   return said.join(", ");
 }
 
 /** The large parts of the table that the report does not tell in full under their own name. */
 function oddParts() {
-  const { missing: { kinds, silent, by }, sentences } = state.result, n = sentences.filter((s) => s.status !== "HEADING").length;
+  const { missing: { kinds: all, silent: columns, by }, sentences } = state.result, kinds = all.filter((k) => k.large), silent = columns.map((x) => x.column), n = sentences.filter((s) => s.status !== "HEADING").length;
   return kinds.map((k) => [k, toldAs(k, n)]).filter(([k, odd]) => odd && !silent.includes(k.column) && (k.column === by || !k.sentence || !k.same));
 }
 
-/** The large parts of the table by the table's own words, and what the report calls them. No writer can change this list. */
+/** What the marks take for granted. Only somebody who knows the table can say whether it is so. */
+function drawConfirm() {
+  const points = state.result?.premises ?? [];
+  $("confirm").replaceChildren(...(points.length ? [make("h3", { id: "confirm-title" }, "First: is this so?"), make("p", { class: "quiet" }, "The ✓ rest on these points. No cell of the table says them, and no program can know them. Tick what you know to be so."),
+    make("ul", {}, points.map((p, i) => make("li", {}, make("input", { type: "checkbox", id: `so${i}`, checked: state.agreed.has(p.says), onchange: (e) => { if (e.target.checked) state.agreed.add(p.says); else state.agreed.delete(p.says); drawVerdict(); } }),
+      make("span", {}, make("label", { for: `so${i}` }, p.says), p.shown ? make("span", { class: "person" }, ` In the table: ${p.shown}`) : null))))] : []));
+}
+
+/** What the table holds, in its own words, and what the report calls it. No writer can change this list. */
 function tableItself() {
-  const { table, missing } = state.result, { kinds, silent, by } = missing, columns = [...new Set(kinds.map((k) => k.column))], lines = [], told = new Map(oddParts());
-  const size = (k) => [plural(k.rows, "row"), ...k.share].join(", ");
+  const { table, missing } = state.result, { kinds, silent, by } = missing, columns = [...new Set(kinds.map((k) => k.column))], quiet = new Set(silent.map((x) => x.column)), lines = [], told = new Map(oddParts());
+  const size = (k) => [plural(k.rows, "row"), ...k.share].join(", "), several = columns.length + silent.filter((x) => !columns.includes(x.column)).length > 1;
   const rowsOf = (k) => { const i = table.columns.indexOf(k.column), kind = kindsOf(table, i); return table.rows.filter((r) => kind.get(r.number) === k.label).map((r) => r.number); };
-  const named = (k) => make("button", { class: "link", type: "button", onclick: () => { choose(-1); lightRows(rowsOf(k), true); } }, k.label);
+  const named = (k) => make("button", { class: "link", type: "button", onclick: () => { choose(-1); lightRows(rowsOf(k), true); } }, k.label), list = (some) => some.map((k, i) => [i ? ", " : "", named(k), ` (${plural(k.rows, "row")})`]);
+  const head = (column) => (several ? make("span", { class: "quiet" }, `${column}: `) : null), row = (column, holds, what, tone) => lines.push(make("tr", {}, make("td", { colspan: 2 }, head(column), holds), make("td", { class: tone }, what)));
   for (const column of columns) {
-    const mine = kinds.filter((k) => k.column === column), head = () => (columns.length > 1 ? make("span", { class: "quiet" }, `${column}: `) : null); // a new one for every row
-    if (silent.includes(column)) { lines.push(make("tr", {}, make("td", { colspan: 2 }, head(), mine.map((k, i) => [i ? ", " : "", named(k), ` (${size(k)})`])), make("td", { class: "wrong" }, "never spoken of"))); continue; }
-    for (const k of mine) {
-      const odd = told.get(k);
-      if (!odd && column !== by) continue;
-      lines.push(make("tr", {}, make("td", {}, head(), named(k)), make("td", {}, size(k)), make("td", { class: !k.sentence ? "wrong" : odd ? "person" : "quiet" }, odd || "told by its own name")));
-    }
+    const mine = kinds.filter((k) => k.column === column), untold = mine.filter((k) => !k.sentence && k.label !== "(empty)");
+    if (quiet.has(column)) { row(column, list(mine), "never spoken of", "wrong"); continue; }
+    for (const k of mine) if (k.sentence && k.large && (told.has(k) || column === by)) lines.push(make("tr", {}, make("td", {}, head(column), named(k)), make("td", {}, size(k)), make("td", { class: told.has(k) ? "person" : "quiet" }, told.get(k) || "told by its own name")));
+    if (untold.length) row(column, list(untold), "not told", "wrong");
   }
-  for (const column of silent.filter((c) => !columns.includes(c))) lines.push(make("tr", {}, make("td", { colspan: 2 }, column), make("td", { class: "wrong" }, "never spoken of")));
-  return lines.length ? [make("div", {}, make("h3", {}, "What the table holds, in its own words"), make("table", { class: "kinds" }, make("tbody", {}, lines)), make("p", { class: "quiet" }, "Its large parts, and what the report calls them. No writer can change this list."))] : [];
+  for (const x of silent) if (!columns.includes(x.column)) row(x.column, x.holds, "never spoken of", "wrong");
+  return lines.length ? [make("div", {}, make("h3", {}, "What the table holds, in its own words"), make("table", { class: "kinds" }, make("tbody", {}, lines)), make("p", { class: "quiet" }, "And what the report calls it. No writer can change this list."))] : [];
 }
 
 /** From a row back to the sentences that speak of it. */
@@ -238,8 +249,9 @@ function speaksOf(row) {
 
 function drawRest() {
   const r = state.result;
+  drawConfirm();
   if (!r) { $("yours").replaceChildren(); $("words").replaceChildren(); $("record").replaceChildren(); return; }
-  $("record").replaceChildren(make("h3", { id: "record-title" }, "When you have judged it"), make("p", { class: "quiet" }, "A record of what the table shows, what you have ticked, and the names you accept, to keep with your signature."),
+  $("record").replaceChildren(make("h3", { id: "record-title" }, "When you have judged it"), make("p", { class: "quiet" }, "A record of what the table shows, what you have confirmed and judged, and the names you accept, to keep with your signature."),
     make("p", { class: "row" }, make("button", { class: "solid", type: "button", onclick: async () => save("record.txt", record(await sums()), "text/plain") }, "Save the record")));
   const open = r.sentences.map((s, i) => [i, s]).filter(([, s]) => s.status === "PERSON" || s.status === "HEADING");
   $("yours").replaceChildren(...(open.length ? [make("h3", { id: "yours-title", class: "person" }, `For you to judge: ${open.length}`), make("p", { class: "quiet" }, "No row shows these. Tick what you stand by."),
@@ -248,7 +260,7 @@ function drawRest() {
     make("dl", {}, r.words.flatMap((w) => [make("dt", {}, written(w)), make("dd", {}, make("b", {}, `${plural(w.rows, "row")}${w.total ? `, ${w.total}` : ""}`), `: ${w.line.slice(w.line.indexOf(":") + 1).trim()}`, w.examples.length ? make("span", { class: "quiet" }, ` (${w.examples.join("; ")})`) : null,
       w.own.length ? make("span", { class: "person" }, ` The table does not say ${and(w.own.map((x) => `“${x}”`))}.`) : null, w.undone.length ? make("span", { class: "person" }, ` Some of these rows say ${and(w.undone.map((x) => `“${x}”`))}.`) : null, w.also.length ? make("span", { class: "person" }, ` The same rows also have ${and(w.also)}.`) : null, w.near.length ? make("span", { class: "wrong" }, ` Not counted: ${w.near.join("; ")}.`) : null)])),
     ...(r.settings.length ? [make("h3", {}, "What the report says about the table"), make("dl", {}, r.settings.flatMap((l) => { const [name, ...rest] = l.replace(/^\s*[-*•]\s*/, "").split(":"); return [make("dt", {}, name.trim()), make("dd", {}, rest.join(":").trim())]; }))] : []),
-    ...r.taken.map((x) => make("p", { class: "person" }, `${x} No cell of the table says so, and no program can check it. Do you know it to be so?`)), ...r.notes.map((note) => make("p", { class: "quiet" }, note)));
+    ...r.notes.map((note) => make("p", { class: "quiet" }, note)));
 }
 
 /** The name of a word as the report writes it: ATM withdrawals. */
@@ -262,7 +274,8 @@ function record(sums = []) {
   return [`${title ? `“${text(title)}”` : "A report"}, checked against ${state.name}`, `argus-check ${VERSION}, ${day.getDate()} ${MONTH_NAMES[day.getMonth()]} ${day.getFullYear()}`, ...sums, "",
     `Proven by the table: ${plural(count("PROVEN"), "sentence")}. Wrong: ${count("WRONG")}. ${left ? `Left out: ${plural(left, "row")} of ${r.table.rows.length}.` : `All ${plural(r.table.rows.length, "row")} are accounted for.`}`,
     ...(wrong.length ? ["", "The table shows something else:", ...wrong] : []), ...(judged.length ? ["", "No row shows these. I have judged those with an x myself:", ...judged] : []),
-    "", "I take these names to be fair for their rows:", ...r.words.map((w) => `  ${written(w)}: ${plural(w.rows, "row")}${w.total ? `, ${w.total}` : ""}`), ...r.settings.map((s) => `  ${s}`), ...r.taken.map((s) => `  ${s}`),
+    "", "I take these names to be fair for their rows:", ...r.words.map((w) => `  ${written(w)}: ${plural(w.rows, "row")}${w.total ? `, ${w.total}` : ""}`), ...r.settings.map((s) => `  ${s}`),
+    ...(r.premises.length ? ["", "All of this rests on the points below. I know those with an x to be so:", ...r.premises.map((p) => `  [${state.agreed.has(p.says) ? "x" : " "}] ${p.says}${p.shown ? `\n      In the table: ${p.shown}` : ""}`)] : []),
     ...(oddParts().length ? ["", "Large parts of the table that the report does not tell in full under their own name:", ...oddParts().map(([k, odd]) => `  ${k.label} (${[plural(k.rows, "row"), ...k.share].join(", ")}): ${odd}`)] : []), "", "Name and date: ____________________", ""].join("\n");
 }
 /** The fingerprints of both files, where the browser can make them, so that nobody can swap one later. */
@@ -287,10 +300,10 @@ function drawFrame() {
   } else {
     document.body.classList.add("proof");
     top.append(brand, make("h1", {}, "This report was checked against its table, here in your browser."),
-      make("p", { class: "lead" }, "Every sentence with a ✓ is proven by rows of the table. The page uses no AI and sends nothing: its second line forbids it. Click a sentence to see its rows, or change a number and see what happens."));
+      make("p", { class: "lead" }, "A ✓ means that the rows show the sentence, if the points below are so. The page uses no AI and sends nothing: its second line forbids it. Click a sentence to see its rows, or change a number and see what happens."));
   }
   $("foot").append(
-    make("p", {}, "A ✓ means that the table shows the sentence, in every fair way to read it, given what the words mean. It does not mean that the table is right, or that the names are fair. A report can be proven in every sentence, leave no row out, and still not say what matters. That is for you to see: read what the table holds in its own words, and look at the rows."),
+    make("p", {}, "A ✓ means that the table shows the sentence, in every fair way to read it, if the points at the top are so and the words mean what they are said to mean. It does not mean that the table is right, or that the names are fair. A report can be proven in every sentence, leave no row out, and still not say what matters. That is for you to see: read what the table holds in its own words, and look at the rows."),
     SITE ? make("p", {}, "The examples are an invented bank account and the real history of the software project that this program belongs to. Nothing you open here leaves this tab.")
       : make("p", {}, "Whoever sent you this page could have changed it. If it matters, take the two files out and check them with your own copy of the program: ",
         make("button", { class: "plain", type: "button", onclick: () => save("report.md", state.report + (state.words ? `\n\n## Words\n\n${state.words}\n` : ""), "text/markdown") }, "report.md"), " ", make("button", { class: "plain", type: "button", onclick: () => save(DATA.items[0].name, state.table, "text/csv") }, DATA.items[0].name)),

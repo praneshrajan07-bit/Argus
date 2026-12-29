@@ -273,7 +273,7 @@ def test_the_reader_is_told_what_a_word_leaves_open() -> None:
 def test_the_few_filled_cells_of_a_column_are_shown() -> None:
     table = "Item,Fraud,Sales\n" + "".join(f"{'Pen' if n % 2 else 'Cup'},{'yes' if n in (3, 4) else ''},10\n" for n in range(40))
     found = judge.check("There were 40 orders totaling $400.", table, "Currency: $ in Sales\nOrders: any row, amount in Sales")
-    assert "Fraud" in found.silent and ("Fraud", "yes", 2) in {(k.column, k.label, k.rows) for k in found.kinds}
+    assert "Fraud" in {s.column for s in found.silent} and ("Fraud", "yes", 2) in {(k.column, k.label, k.rows) for k in found.kinds}
 
 
 def test_a_group_that_hides_in_a_wider_one_is_named() -> None:
@@ -298,7 +298,7 @@ def test_lines_that_are_no_rows_are_named() -> None:
         judge.check("There were 2 rows.", table)
     notes = judge.check("There were 2 rows.", table, "Not rows: line 6").notes
     said = [n for n in notes if n.startswith("Line")]
-    assert len(said) == 3 and "Closing balance 11" in said[2] and any(n.startswith("Taken for granted") for n in notes)
+    assert len(said) == 3 and "Closing balance 11" in said[2]
 
 
 # ── Random sentences whose truth is worked out elsewhere ─────────────────────────────────────────────────────────

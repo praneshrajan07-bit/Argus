@@ -20,5 +20,5 @@ globalThis.document = { getElementById: byId, createElement: (tag) => new Elemen
 globalThis.matchMedia = () => ({ matches: true });
 globalThis.getSelection = () => null;
 const { record } = new Function(`${scripts[1]}\nreturn { record };`)();
-for (const id of ["verdict", "report", "missing", "yours", "words", "record", "foot"]) console.log(`${id}: ${byId(id).textContent}`);
+for (const id of ["verdict", "confirm", "report", "missing", "yours", "words", "record", "foot"]) console.log(`${id}: ${byId(id).textContent}`);
 console.log(`saved: ${JSON.stringify(record())}`);
