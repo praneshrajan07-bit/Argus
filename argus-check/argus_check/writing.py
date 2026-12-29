@@ -23,7 +23,8 @@ allowed too, but it is left to a person, so keep those for what no table can sho
 6. Check, repair and check again until nothing is wrong:  argus-check check report.md table.csv
 7. Look at "left out". Give every kind of row its sentence, the dull ones too: that is what makes a report complete.
 8. Look at "the table in its own words". Call things as the table calls them. A large part of the table that stands there
-   under another name, or not at all, is the first thing that the person who signs will ask about.
+   under another name, or not at all, is the first thing that the person who signs will ask about. "Not named" means that
+   somebody or something with a tenth of the money, or more, has no sentence: that wires went out does not say to whom.
 9. Look at "to confirm". The proofs rest on these points, no cell says them, and the table often speaks against one: "One row
    is one patient. The table: Name says Ana Ruiz (3), ..." means that you have counted visits. (For patients there is
    "Patients: each different Name", and "There were six different patients.") Change your words until every point is so, as

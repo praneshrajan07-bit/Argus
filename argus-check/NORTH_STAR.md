@@ -39,15 +39,15 @@ A report that cannot be checked looks as odd as books that do not balance.
 ## What we will not trade away
 
 - No AI takes part in the judging.
-- Nothing you check leaves your computer.
+- The program sends nothing anywhere. If an AI is to see your table, you are told so first.
 - Failures are published where the successes are.
 
 ## The leaps, what would show that each has failed, and what became of it
 
 | Leap | It has failed if | So far |
 |---|---|---|
-| A judge in one file, for any table | one false sentence is ever marked proven: in a million random tries, or by somebody who tries to | **Failed four times** by this measure, each time to an attacker, never to random tries. The third time the claim itself was wrong: no program can know what a row stands for. So a mark names what it rests on now, and the fourth attacker found 64 gaps in that list. They are closed. Nobody should promise that they were the last. And it is no longer small: every attack added lines, from 1,500 to 3,100. Our second principle is the one we have kept worst |
-| Both directions: it shows what a report leaves out | a group of records is taken out of a report and nobody is told | Failed once, repaired. 114 gaps in eight reports all show, and every column that is never mentioned is named |
+| A judge in one file, for any table | one false sentence is ever marked proven: in a million random tries, or by somebody who tries to | **Failed four times** by this measure, each time to an attacker, never to random tries. The third time the claim itself was wrong: no program can know what a row stands for. So a mark names what it rests on now, and the fourth attacker found 64 gaps in that list. They are closed. FIFTHSTAR And it is no longer small: every attack added lines, from 1,500 to LINES. Our second principle is the one we have kept worst |
+| Both directions: it shows what a report leaves out | a group of records is taken out of a report and nobody is told | **Failed twice**, repaired twice. The second time a fresh reviewer took out who had received the money, and only the number of proven sentences changed. Now everybody with a tenth of the money whom a report does not name is listed. 114 groups and NAMES names were taken out of eight reports, and each one shows |
 | A proof page: one file that anybody can open and check again, without a network | a newcomer cannot find a planted lie in it | A fresh small AI found all three planted lies in four screenshots. No person has tried |
 | AI writers write to it | fresh AIs cannot get 90% of their factual sentences proven, or the result does not read like a report | Six of six did, with about 96%. Two others worked out the proven sentences: none is false, two have an unfair name |
 

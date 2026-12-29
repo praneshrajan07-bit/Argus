@@ -18,6 +18,8 @@ function make(tag, attributes = {}, ...children) {
 }
 /** A sentence that looks like a fact and could not be read is no matter of judgement: it may be wrong. The same as in writing.py. */
 const looksOf = (s) => (s.status === "PERSON" && (/[0-9]/.test(s.text) || !/^(This is not in the language|It stops too early)/.test(s.why)) ? "UNREAD" : s.status);
+/** What is said to a writer, for a reader. */
+const readable = (why) => why.replace(/^This is not in the language from (.+) on\./, "The program cannot read it from $1 on.").replace(/^This is not in the language\./, "The program cannot read it.");
 /** How many sentences the program could read, and of how many. When it read none, it cannot say what the report leaves out. */
 const readOf = () => { const all = (state.result?.sentences ?? []).filter((s) => s.status !== "HEADING"); return [all.filter((s) => s.status !== "PERSON").length, all.length]; };
 const plural = (n, one, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -166,7 +168,7 @@ function choose(i, scroll = true) {
   document.querySelector(`[data-i="${i}"]`)?.classList.add("now");
   slip.replaceChildren(...[s.checks.length
     ? make("table", {}, make("tbody", {}, s.checks.map((c) => make("tr", { class: c.ok ? "" : "wrong" }, make("td", {}, `${c.ok ? "✓" : "✗"} ${c.what}`), make("td", {}, c.ok || !c.said || c.found === c.said ? c.found : `${c.found}, not ${c.said}`)))))
-    : [make("p", { class: looksOf(s) === "UNREAD" ? "wrong" : "" }, looksOf(s) === "UNREAD" ? "Nobody has checked this. It may be right or wrong." : "The program could not hold this against the rows. It is for you to judge."), make("p", { class: "quiet" }, s.why)], restsOn(s)].flat().filter(Boolean));
+    : [make("p", { class: looksOf(s) === "UNREAD" ? "wrong" : "" }, looksOf(s) === "UNREAD" ? "Nobody has checked this. It may be right or wrong." : "The program could not hold this against the rows. It is for you to judge."), make("p", { class: "quiet" }, readable(s.why))], restsOn(s)].flat().filter(Boolean));
   lightRows(s.rows, scroll);
 }
 
@@ -191,12 +193,12 @@ function lightRows(rows, scroll = false) {
 function drawTable(only = null) {
   const box = $("scroll");
   if (!state.result) { box.replaceChildren(); $("missing").replaceChildren(); $("shown").replaceChildren(); return; }
-  const { table, missing } = state.result, untold = new Set(missing.left.flatMap((g) => g.rows)), numeric = table.kinds.map((k) => k === "number");
+  const { table, missing } = state.result, untold = new Set(missing.left.flatMap((g) => g.rows)), any = readOf()[0] > 0, numeric = table.kinds.map((k) => k === "number");
   const wanted = only ? new Set(only) : null, shown = (wanted ? table.rows.filter((r) => wanted.has(r.number)) : table.rows).slice(0, MOST_ROWS);
   box.replaceChildren(make("table", {},
     make("thead", {}, make("tr", {}, make("th", { class: "n" }, "Row"), make("th", { "aria-label": "Accounted for" }, "✓"), table.columns.map((c, i) => make("th", { class: numeric[i] ? "n" : "" }, c)))),
     make("tbody", {}, shown.map((r) => make("tr", { "data-row": r.number, onclick: () => speaksOf(r.number) }, make("td", {}, String(r.number)),
-      make("td", { class: untold.has(r.number) ? "untold" : "told", title: untold.has(r.number) ? "Left out of the report" : "Accounted for" }, untold.has(r.number) ? "○" : "✓"), r.cells.map((c, i) => make("td", { class: numeric[i] ? "n" : "" }, c)))))));
+      make("td", { class: untold.has(r.number) ? "untold" : "told", title: untold.has(r.number) ? "In no proven sentence" : "Accounted for" }, untold.has(r.number) ? (any ? "○" : "") : "✓"), r.cells.map((c, i) => make("td", { class: numeric[i] ? "n" : "" }, c)))))));
   const parts = readOf()[0] ? tableItself() : [];
   if (missing.left.length && readOf()[0]) parts.push(make("div", {}, make("h3", { class: "wrong" }, "What the report leaves out"), make("dl", {}, missing.left.slice(0, 12).flatMap((g) => [make("dt", {}, g.label), make("dd", {}, make("button", { class: "plain", type: "button", onclick: () => { choose(-1); lightRows(g.rows, true); } }, plural(g.rows.length, "row")))]))));
   $("missing").replaceChildren(...parts);
@@ -279,7 +281,7 @@ function drawRest() {
     make("p", { class: "row" }, make("button", { class: "solid", type: "button", onclick: async () => save("record.txt", record(await sums()), "text/plain") }, "Save the record")));
   const open = r.sentences.map((s, i) => [i, s]).filter(([, s]) => ["PERSON", "HEADING"].includes(looksOf(s))), unread = r.sentences.map((s, i) => [i, s]).filter(([, s]) => looksOf(s) === "UNREAD");
   $("unread").replaceChildren(...(unread.length ? [make("h3", { id: "unread-title", class: "wrong" }, `Nobody has checked these: ${unread.length}`), make("p", { class: "quiet" }, "They look like facts, and the program could not read them. They may be right or wrong. Check them yourself, or have the writer say them in one of the forms."),
-    make("ul", {}, unread.map(([i, s]) => make("li", {}, make("button", { class: "link", type: "button", onclick: () => choose(i) }, state.report.slice(s.start, s.end)), make("span", { class: "quiet" }, ` ${s.why}`))))] : []));
+    make("ul", {}, unread.map(([i, s]) => make("li", {}, make("button", { class: "link", type: "button", onclick: () => choose(i) }, state.report.slice(s.start, s.end)), make("span", { class: "quiet" }, ` ${readable(s.why)}`))))] : []));
   $("yours").replaceChildren(...(open.length ? [make("h3", { id: "yours-title", class: "person" }, `For you to judge: ${open.length}`), make("p", { class: "quiet" }, "The program did not hold these against the rows. Tick what you stand by."),
     make("ul", {}, open.map(([i, s]) => { const text = state.report.slice(s.start, s.end); return make("li", {}, make("input", { type: "checkbox", id: `own${i}`, checked: state.settled.has(text), onchange: (e) => (e.target.checked ? state.settled.add(text) : state.settled.delete(text)) }), make("span", {}, make("label", { for: `own${i}` }, text))); }))] : []));
   $("words").replaceChildren(make("h3", { id: "words-title" }, "What the words mean"), make("p", { class: "quiet" }, "The writer of the report chose these names. Check that each is a fair name for its rows: everything above rests on it, and no program can judge it."),

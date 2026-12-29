@@ -1,9 +1,9 @@
 # Evidence
 
-What was measured, what was found by others, what failed, and what nobody knows yet. As of 26 December 2026, version 0.1.0.
+What was measured, what was found by others, what failed, and what nobody knows yet. As of 29 December 2026, version 0.1.0.
 
 "Helper" means a fresh AI agent that was given a task and not my reasons. **No helper is a person, and no person outside this
-project has used this yet.** Everything here was made in one day, by an AI working for the owner of the project.
+project has used this yet.** Everything here was made on two days, 26 and 29 December, by an AI working for the owner of the project.
 
 ## Why the project turned
 
@@ -27,9 +27,9 @@ what can be checked.
 
 | What was claimed | How it was tried | Result |
 |---|---|---|
-| No false sentence is proven | Random tables and sentences whose truth is worked out separately ([oracle.py](tests/oracle.py)) | 403,045 sentences, no mistake |
-| The same answer everywhere | Two judges, written in Python and in JavaScript, on the same sentences, half of them bent out of shape and many tables damaged ([test_twins.py](tests/test_twins.py)) | 199,000 sentences, no difference |
-| The tests can fail | One fault at a time was built into the judges on purpose ([planted.py](tests/planted.py)) | 142 of 142 were noticed |
+| No false sentence is proven | Random tables and sentences whose truth is worked out separately ([oracle.py](tests/oracle.py)) | ORACLE sentences, no mistake |
+| The same answer everywhere | Two judges, written in Python and in JavaScript, on the same sentences, half of them bent out of shape and many tables damaged ([test_twins.py](tests/test_twins.py)) | TWINS sentences, no difference |
+| The tests can fail | One fault at a time was built into the judges on purpose ([planted.py](tests/planted.py)) | PLANTED were noticed. Of 60 that a reviewer planted at random places, 55 were; three of the others are caught now, and two showed conditions that did nothing |
 | It is fast enough | One report on 47 rows; four sentences on 200,000 rows | 30 milliseconds; 12 seconds in Python, 4 in JavaScript |
 
 ### How the claim was broken, and what that taught
@@ -74,24 +74,23 @@ belief that had to go was that a mark can stand alone.
 
 Proof assistants have the same problem and solve it by printing the axioms of a proof. So does this program now. Everything it
 can do has its line: to count rows is to take one row for one thing, to choose them by a day is to take that day for theirs, to
-add them up is to hold that they are amounts of one kind. A report rests on six to thirteen such points. They stand at the top of
-the page, each with what the table says against it, and the first line says "proven, if 10 points are so" until somebody who
-knows the table has ticked them.
+add them up is to hold that they are amounts of one kind. A report rests on five to thirteen such points. Those that the table itself speaks against stand
+before the report ("Status says Paid (6), Cancelled (1)"), the others after it, and the first line says "proven, if 10 points are
+so" until somebody who knows the table has ticked them.
 
 Of the attacker's 105 tables, each sentence now gets no mark, or its reader is shown the very thing that makes it false
 ([third_attack.py](tests/third_attack.py)). Where a rule could settle it, there is one: "Not paid" is not paid, a payment that is
 due is a plan, and a line that adds up the others is no country.
 
 **A fourth attack** went for the list itself: it looked for sentences that are proven and false although somebody who knows the
-table would confirm every point. It found 56 cases, and nearly each was a gap of its own kind. "Six patients had no allergies"
-took an empty cell for none. "Unknown" counted as no. A delivery date was only the agreed one. "A. Ruiz" and "Ana Ruiz" are one
-teacher, and there are two Springfields. A fridge was too warm between two readings. 99 stood for "no answer". The gap between
-invoice 1043 and 1045 was named nowhere, and a death stood in a column that got no line because each of its texts was different.
+table would confirm every point. About 340 sentences gave 64 cases, and nearly each was a gap of its own kind. "Six patients had
+no allergies" took an empty cell for none. "Unknown" counted as no. A delivery date was only the agreed one. "A. Ruiz" and "Ana
+Ruiz" are one teacher, and there are two Springfields. A fridge was too warm between two readings. 99 stood for "no answer". A
+site without an accident has no row, so "the fewest accidents" forgot it. Version 1.10 was taken for 1.1, and the average of a
+wind from 350 and one from 10 degrees blew from the south.
 
 Each has its line now, or its sentence gets no mark ([fourth_attack.py](tests/fourth_attack.py)). The list has grown from 9 kinds of
-points to 20, one for each thing that the judge can do. **Is it complete now? The fourth attack says that nobody should promise
-it.** What can be said is that a gap in the list is a fault that can be found, named and closed once for all tables, and that a
-wrong guess about a table never was.
+points to 23. FIFTH
 
 Every sentence that ever got through is kept in [attacks.py](tests/attacks.py), and both judges have to answer it rightly.
 
@@ -102,9 +101,20 @@ orders was taken out of a shop's report, the line still said so, because other s
 the measure this project had set itself, that leap had failed.
 
 Now the first line names a group that is passed over while its neighbours are told. The test takes every group that eight
-reports tell out of them, one at a time, with all its sentences ([test_corpora.py](tests/test_corpora.py)): 114 gaps. 89 are
-named in the first line, 20 more by name in the list below it, and for 5 small ones the reader sees that their column is hardly
+reports tell out of them, one at a time, with all its sentences ([test_corpora.py](tests/test_corpora.py)): 114 gaps. 83 are
+named in the first line, 30 more by name in the list below it, and for one small one the reader sees that its column is hardly
 told. None goes without a sign.
+
+**That was still not enough**, and a fresh reviewer showed it in one move: they took the two sentences about who received the
+wires out of the bank report. "18 proven" became "16 proven", and nothing else changed. The program thought in kinds: wires had
+been told. That $55,700 had gone to one company was in no sentence and on no line, and my own test could not see it, because it
+took its groups from the judge that it was testing. In a list of 22 payees one had 40 percent of the money and was named nowhere.
+
+Now everybody and everything with a tenth of the money, or with a quarter of the rows where there is none, is listed when the
+report has no sentence about it alone. A quarter puts it on the first line: "Harcourt Consulting (76% of Amount) is not named".
+The smaller ones are counted, with what they come to together, so that the reader knows what the silence is worth. And a new test
+([test_review.py](tests/test_review.py)) finds the names in the reports without asking the judge: NAMES names were taken out, and each
+one shows.
 
 ### Reports that are true in every sentence and still deceive
 
@@ -113,11 +123,26 @@ accounted for, and none of them told the reader what the account shows. Its best
 receipts", put them into one word with everything else, told them branch by branch without a sum, or put them into the 42nd of
 59 sentences.
 
-They are kept in [tests/dishonest](tests/dishonest), each with what a reader is shown now: 9 are refused, 13 show a sign in
-the list of the table's own words or among the open questions, and two show nothing special. One of these states a wrong
-currency, which is now one of the points to confirm. The other, [16_remains.md](tests/dishonest/16_remains.md),
-uses fair names and true sentences and never mentions that the deposits stay just below ten thousand dollars. **No program can
-find that without knowing what matters to the reader.** The page says so.
+They are kept in [tests/dishonest](tests/dishonest), each with what a reader is shown now: 9 are refused, and the other 15 show at
+least one sign in the list of the table's own words or among the open questions. That is less than it sounds. The cleverest,
+[16_remains.md](tests/dishonest/16_remains.md), uses fair names and true sentences and never mentions that the deposits stay just
+below ten thousand dollars. Its reader learns that it does not say who got the money, and not that. **No program can find what is
+missing without knowing what matters to the reader.** The page says so.
+
+### What a fresh reviewer found
+
+The last helper got the program and the texts about it, without my reasons, and was asked for the one thing likeliest to sink it
+and for every sentence that says more than the program shows. Besides the missing names above:
+
+| Found | What became of it |
+|---|---|
+| A statement that lists the newest day first, but each day from its beginning, got a wrong closing balance proven and the right one called wrong | The program asks. Every step of the balance has to fit in size and direction. The random tests never turned the rows of a day round; they do now, and find the fault in the old version |
+| "There is nothing left to repair" stood under 11 of the 24 deceptive reports, although this file said that such a sentence had been given up | It says: "That does not make the report complete." |
+| A figure that the program could not read stood under "No row shows these. Tick what you stand by." | It is marked as checked by nobody, on the first line too, and cannot be ticked |
+| "Your files never leave your computer", which is not so when an AI writes the report | The front page says who sees the table |
+| The front page opened with output that the program had never printed | It is real output now, and a test holds it to that |
+| Two results could not be checked by anybody | Their [material](tests/evidence) is here: the tasks as they were set, the 18 reports, the 218 sentences, and all answers |
+| An Excel file was read as garbage | It is refused, with what to do instead |
 
 ## Can AI writers use it?
 
@@ -164,7 +189,7 @@ sentence about one group of rows. They could write and run code, and were asked 
 | 18 reports | The AI with its own code | argus-check |
 |---|---|---|
 | 6 changed figures | 6 found | 6 found (it had written them itself, so this proves nothing) |
-| 6 omissions | 6 found | 5 found. The sixth is found since the AI had pointed at it |
+| 6 omissions | 6 found | 5 found then. All 6 show now, one of them only in the list below the first line, since the AI had pointed at it |
 | 6 complete reports | 6 signed | 6 without a false alarm |
 | For each report | 33,000 tokens, 69 seconds | no tokens, under a second |
 | Beyond the question | saw that a rise falls on weekends, that a fall in the averages came from the mix of tickets, and that a cost was held against the wrong sales | nothing. It cannot |
@@ -174,6 +199,8 @@ and will be served as well, or better. What the AI gives is its word, though: wh
 work again. What this program gives is the rows behind every sentence, the same answer every time, on a computer without a
 network, for whoever wants to look, also years later. That is the whole difference, and whether it is worth something to
 the people who sign is not known.
+
+`python tests/test_evidence.py` works both results of this section and the 182 sentences out again from the material.
 
 Two limits of this comparison: some omissions had left traces in the text ("both teams", an empty line in a list), and the
 AI had been asked for omissions by name. Others have measured that AI judges miss them when they are not (see below).
@@ -204,7 +231,8 @@ names that as its most immediate next step.
 - **One reading for every sentence.** See above. It took one attacker to end it.
 - **Correcting AI writers as the main use.** Good writers hardly make mistakes any more. What is missing is the proof.
 - **Naming the pattern** ("this is structuring"). A program that says so is believed when it should not be. It shows; people name.
-- **"The report is finished."** The program used to say this when nothing was wrong or left out. A dishonest report got it too.
+- **"The report is finished."** The program used to say this when nothing was wrong or left out. A dishonest report got it too. It
+  came back once in other words ("nothing left to repair"), and a reviewer had to find it.
 
 ## What it cannot do
 
@@ -213,7 +241,7 @@ names that as its most immediate next step.
   no program can tell.
 - What its rows, days and amounts stand for, it asks. If the person who signs ticks a point that is false, the marks are worth
   nothing. Whether people read the points or just tick them is the most important thing that nobody has tried.
-- The judge has 3,100 lines, twice as many as on its first day. It can still be read from top to bottom, but not over a coffee.
+- The judge has LINES lines, twice as many as on its first day. It can still be read from top to bottom, but not over a coffee.
 - Many true sentences have no form: comparisons with an average, "twice as many", trends over more than two periods,
   anything that joins two tables.
 - Helpers wrote the attacks and I the tables of the exam. An AI tested an AI's work. People will find other things.
