@@ -286,7 +286,8 @@ def test_what_a_mark_rests_on_is_said() -> None:
     assert found['The meetings were held, all 4 of them.'] == "Status says Took place (3) and Cancelled (1)."
     assert {'One row is one meeting, and each of them counts, whatever became of it.', '"Date" is the day of the meetings.', '"Cost" is what each meeting comes to, in $, and can be added up.', "What the table says is right and up to date. Nothing stands in it twice or by mistake, and nothing is missing, from February 3, 2025 to February 12, 2025. What was before or after, it does not say."} <= found.keys()
     own = judge.check("There were 4 orders.", "Order ID,Item\n1,Pen\n2,Cup\n3,Pen\n4,Pen\n", "Orders: any row").premises
-    assert [p.says for p in own] == ["What the table says is right and up to date. Nothing stands in it twice or by mistake, and nothing is missing."]  # the table shows itself that one row is one order
+    assert [p.says for p in own] == ["What the table says is right and up to date. Nothing stands in it twice or by mistake, and nothing is missing.",
+                                     "Each order counts, whatever became of it."]  # that one row is one order the table shows itself
 
 
 def test_patients_are_counted_by_their_names() -> None:

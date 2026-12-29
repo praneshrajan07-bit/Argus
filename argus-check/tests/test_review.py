@@ -53,19 +53,37 @@ def test_the_order_of_the_rows_is_known_or_asked(case: tuple[str, str, str, tupl
 
 CLUB = """Date,Payee,Category,Amount,Approved by
 05/01/2026,Membership fees,Income,1240.00,
-12/01/2026,Hall rental,Venue,-180.00,J. Ortiz
+12/01/2026,Hall rental - St Mary's,Venue,-180.00,J. Ortiz
 19/01/2026,Kestrel Sports Ltd,Equipment,-412.50,J. Ortiz
 26/01/2026,Membership fees,Income,310.00,
+02/02/2026,Hall rental - St Mary's,Venue,-180.00,J. Ortiz
 09/02/2026,D. Hale reimbursement,Travel,-96.40,D. Hale
 16/02/2026,Raffle takings,Income,227.00,
+23/02/2026,D. Hale reimbursement,Travel,-148.75,D. Hale
+02/03/2026,Hall rental - St Mary's,Venue,-195.00,J. Ortiz
+09/03/2026,Kestrel Sports Ltd,Equipment,-88.00,J. Ortiz
+16/03/2026,D. Hale reimbursement,Travel,-210.00,D. Hale
+23/03/2026,Membership fees,Income,155.00,
+30/03/2026,Insurance - Northgate,Insurance,-365.00,J. Ortiz
 """
 CLUB_WORDS = "Currency: £\nDates: Date, day first\nReceipts: Amount is over 0, amount in Amount\nPayments: Amount is under 0, amount in minus Amount"
 
 
 def test_rows_are_told_by_whatever_name_the_report_has_for_them() -> None:
     """The receipts are chosen by their sign, and the table calls the same rows Income."""
-    r = judge.check("There were three receipts totaling £1,777. There were three payments totaling £688.90.", CLUB, CLUB_WORDS)
-    assert r.counts["PROVEN"] == 2 and not [k.label for k in r.kinds if k.passed and k.label == "Income"]
+    words = CLUB_WORDS + "".join(f'\n{name}: Category is "{kind}", amount in minus Amount' for name, kind in (("Hall rentals", "Venue"), ("Equipment purchases", "Equipment"), ("Travel claims", "Travel"), ("Insurance payments", "Insurance")))
+    r = judge.check("There were four receipts totaling £1,932. There were three hall rentals totaling £555, two equipment purchases totaling £500.50 and three travel claims totaling £455.15. The only insurance payment was £365 on March 30, 2026.", CLUB, words)
+    assert r.counts["PROVEN"] == 3 and not r.left_out and not [k.label for k in r.kinds if k.passed and k.column == "Category"]
+    assert [(k.called, k.sentence) for k in r.kinds if k.label == "Income"] == [("receipts", 1)]
+
+
+def test_what_somebody_wrote_by_hand_stands_beside_the_count() -> None:
+    parcels = "Delivery No,Date,Street,Remark\n84,2025-04-01,Oak Road,\n85,2025-04-01,Mill Lane,left with neighbour\n86,2025-04-02,High Street,\n87,2025-04-03,Station Road,nobody home - went back\n88,2025-04-04,Canal Street,signed by Ms Orr\n"
+    r = judge.check("There were five deliveries.", parcels, "Deliveries: any row")
+    assert any(p.says == "Each delivery counts, whatever became of it." and "nobody home - went back" in p.shown for p in r.premises)
+    jobs = "Job,Street,What came of it\n54,Elm Street,done\n55,Bay Road,done - tap replaced\n56,Kings Way,done in two days\n57,Fern Close,customer called it off\n58,Quay Side,done - leak at the valve\n59,Long Acre,done with Mr Ray\n60,Mews,done - new pump\n"
+    r = judge.check("There were seven jobs.", jobs, "Jobs: any row")
+    assert any('What came of it says "customer called it off", ' in p.shown for p in r.premises)  # the odd one first
 
 
 def payments() -> tuple[str, str]:

@@ -20,7 +20,7 @@ FOR A PERSON TO JUDGE. ...
   This is a normal month.
 
 TO CONFIRM. ...
-  2. One row is one invoice, and each of them counts, whatever became of it.
+  2. Each invoice counts, whatever became of it.
      The table: Status says Paid (6), Cancelled (1) and Overdue (1).
 ```
 

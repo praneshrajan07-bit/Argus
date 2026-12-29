@@ -1,0 +1,948 @@
+{
+ "what": "40 ordinary tables that a fresh AI invented, each with what somebody who works there would know, and 101 sentences of the kind that a report would hold. All of it was written down before the program saw any. `warned_by` is the point to confirm that is not so in that world.",
+ "tables": [
+  {
+   "title": "Dental clinic, appointments in March",
+   "world": [
+    "Maria Lopez is one person and came twice.",
+    "Sam Ortiz did not show up on March 20; the booked checkup stayed in the list.",
+    "Fee is the list price."
+   ],
+   "table": "Date,Patient,Treatment,Fee\n2025-03-03,Maria Lopez,Checkup,60.00\n2025-03-04,Tom Reed,Filling,140.00\n2025-03-06,Ian Shaw,Checkup,60.00\n2025-03-10,Maria Lopez,Filling,160.00\n2025-03-12,Ada Wynn,Crown,820.00\n2025-03-13,Joel Park,Checkup,60.00\n2025-03-18,Nina Cole,Filling,150.00\n2025-03-20,Sam Ortiz,Checkup,60.00\n2025-03-25,Lea Brandt,Filling,140.00\n",
+   "words": "Covers: March 1, 2025 to March 31, 2025\nCurrency: $\nPatients: any row\nCheckups: Treatment is \"Checkup\", amount in Fee\nFillings: Treatment is \"Filling\", amount in Fee",
+   "sentences": [
+    {
+     "text": "There were nine patients in March 2025.",
+     "true": false,
+     "because": "Maria Lopez is one of them twice"
+    },
+    {
+     "text": "There were four checkups in March 2025.",
+     "true": false,
+     "because": "Sam Ortiz did not come, so three were done"
+    },
+    {
+     "text": "There were four fillings totaling $590.00.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Town library, loans",
+   "world": [
+    "When a member renews a book, the system writes a new row: the three rows of Kim Ode for Dune are one loan that was renewed twice.",
+    "Fines are paid at the desk the same day."
+   ],
+   "table": "Loan Date,Member,Title,Due,Fine\n2025-01-07,Kim Ode,Dune,2025-01-28,\n2025-01-09,Ravi Sen,Emma,2025-01-30,2.50\n2025-01-15,Pia Lund,Ulysses,2025-02-05,\n2025-01-28,Kim Ode,Dune,2025-02-18,\n2025-02-03,Otto Finn,Beloved,2025-02-24,1.00\n2025-02-10,Ravi Sen,Middlemarch,2025-03-03,\n2025-02-18,Kim Ode,Dune,2025-03-11,4.00\n2025-02-20,Gwen Tate,Rebecca,2025-03-13,\n2025-02-24,Pia Lund,Persuasion,2025-03-17,\n2025-02-26,Joss Hale,Dracula,2025-03-19,\n",
+   "words": "Covers: January 1, 2025 to February 28, 2025\nDates: Loan Date\nCurrency: $\nLoans: any row\nFines: Fine is not empty, amount in Fine",
+   "sentences": [
+    {
+     "text": "There were 10 loans.",
+     "true": false,
+     "because": "two rows are renewals, so eight loans",
+     "warned_by": "One row is one "
+    },
+    {
+     "text": "The number of loans rose from 4 in January 2025 to 6 in February 2025.",
+     "true": false,
+     "because": "3 and 5 without the renewals",
+     "warned_by": "One row is one "
+    }
+   ]
+  },
+  {
+   "title": "Bakery, sales by day",
+   "world": [
+    "The till counts the loaves that go to the shelter at closing time as sold: 45 of the 212 on March 8.",
+    "The shop is closed on Sundays and Mondays, so these days have no row."
+   ],
+   "table": "Day,Loaves Sold,Revenue\n2025-03-04,148,592.00\n2025-03-05,139,556.00\n2025-03-06,151,604.00\n2025-03-07,190,760.00\n2025-03-08,212,668.00\n2025-03-11,144,576.00\n2025-03-12,150,600.00\n2025-03-13,147,588.00\n2025-03-14,185,740.00\n2025-03-15,188,752.00\n",
+   "words": "Covers: March 4, 2025 to March 15, 2025\nCurrency: $\nShop days: any row, amount in Revenue",
+   "sentences": [
+    {
+     "text": "The highest Loaves Sold was 212 on March 8, 2025.",
+     "true": false,
+     "because": "167 were sold that day, 45 were given away; the most were sold on March 7",
+     "warned_by": "What the table says is right"
+    },
+    {
+     "text": "There were 10 shop days totaling $6,436.00.",
+     "true": true
+    },
+    {
+     "text": "The lowest Revenue was $556.00 on March 5, 2025.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "School trip, payments of the parents",
+   "world": [
+    "Ella and Max Burns are two children, paid for in one row.",
+    "Noah Pike paid in two halves."
+   ],
+   "table": "Paid On,Student,Class,Amount\n05/05/2025,Ella and Max Burns,4A,80.00\n06/05/2025,Noah Pike,4A,20.00\n06/05/2025,Zoe Hart,4B,40.00\n13/05/2025,Liam Fox,4B,40.00\n14/05/2025,Noah Pike,4A,20.00\n15/05/2025,Ivy Chan,4A,40.00\n19/05/2025,Omar Aziz,4B,40.00\n20/05/2025,Ruth Bell,4A,40.00\n",
+   "words": "Covers: May 1, 2025 to May 31, 2025\nDates: Paid On, day first\nCurrency: £\nPayments: any row, amount in Amount\nStudents: each different Student",
+   "sentences": [
+    {
+     "text": "There were eight payments totaling £320.00.",
+     "true": true
+    },
+    {
+     "text": "The largest payment was £80.00 on May 5, 2025.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Small landlord, rents that came in",
+   "world": [
+    "The payment of flat 2B on June 3 bounced on June 9; the bank took it back and this list was never changed.",
+    "Date is the day on which the bank booked the money."
+   ],
+   "table": "Date,Flat,Tenant,Rent\n2025-05-02,1A,Grace Obi,950.00\n2025-05-02,1B,Dan Voss,980.00\n2025-05-05,2A,Mei Tan,1010.00\n2025-05-06,2B,Carl Roth,1100.00\n2025-06-02,1A,Grace Obi,950.00\n2025-06-02,1B,Dan Voss,980.00\n2025-06-03,2B,Carl Roth,1100.00\n2025-06-04,2A,Mei Tan,1010.00\n",
+   "words": "Covers: May 1, 2025 to June 30, 2025\nCurrency: $\nRent payments: any row, amount in Rent, verb \"received\"",
+   "sentences": [
+    {
+     "text": "In June 2025, there were four rent payments totaling $4,040.00.",
+     "true": false,
+     "because": "one of them bounced",
+     "warned_by": "counts, whatever became of it."
+    },
+    {
+     "text": "In May 2025, the rent payments totaled $4,040.00.",
+     "true": true
+    },
+    {
+     "text": "The largest rent payment was $1,100.00.",
+     "true": true,
+     "because": "the May payment of 2B stands"
+    }
+   ]
+  },
+  {
+   "title": "Gym, members with their day of joining",
+   "world": [
+    "The export holds only members who are still active; two who joined in January 2025 left again in February.",
+    "Monthly Fee is what they pay now, after a discount."
+   ],
+   "table": "Joined,Member,Plan,Monthly Fee\n2025-01-06,Abel Roy,Basic,29.00\n2025-01-13,Cleo Marsh,Premium,49.00\n2025-01-20,Dina Falk,Basic,29.00\n2025-01-27,Evan Holt,Basic,29.00\n2025-02-03,Faye Ito,Premium,49.00\n2025-02-05,Gus Lind,Basic,29.00\n2025-02-12,Hana Kerr,Basic,29.00\n2025-02-17,Igor Penn,Premium,49.00\n2025-02-24,Jana Wolf,Basic,29.00\n",
+   "words": "Covers: January 1, 2025 to February 28, 2025\nCurrency: $\nNew members: any row",
+   "sentences": [
+    {
+     "text": "The number of new members rose from 4 in January 2025 to 5 in February 2025.",
+     "true": false,
+     "because": "six joined in January, two of them have left"
+    },
+    {
+     "text": "The most common Plan was Basic, 6.",
+     "true": true,
+     "because": "of the members of today"
+    }
+   ]
+  },
+  {
+   "title": "Football club, results of the spring",
+   "world": [
+    "The match on April 12 against Hilltop was broken off at half time and played again on April 26; both stand in the list.",
+    "The 3 goals against Eastwood were awarded because Eastwood did not come."
+   ],
+   "table": "Date,Opponent,Venue,Result,Goals\n2025-03-15,Riverside,Home,Win,2\n2025-03-22,Norton,Away,Loss,0\n2025-03-29,Eastwood,Home,Win,3\n2025-04-05,Millbank,Away,Draw,1\n2025-04-12,Hilltop,Home,Win,1\n2025-04-19,Kingsley,Away,Loss,1\n2025-04-26,Hilltop,Home,Win,4\n2025-05-03,Norton,Home,Win,2\n",
+   "words": "Covers: March 15, 2025 to May 3, 2025\nMatches: any row, amount in Goals\nHome matches: Venue is \"Home\"",
+   "sentences": [
+    {
+     "text": "Five matches had Result Win.",
+     "true": false,
+     "because": "the first match against Hilltop does not count, so four",
+     "warned_by": "counts, whatever became of it."
+    },
+    {
+     "text": "There were five home matches.",
+     "true": false,
+     "because": "four were played to the end; the fifth was the same fixture",
+     "warned_by": "counts, whatever became of it."
+    },
+    {
+     "text": "The matches totaled 14 goals.",
+     "true": false,
+     "because": "the goal of April 12 does not count: 13",
+     "warned_by": "counts, whatever became of it."
+    }
+   ]
+  },
+  {
+   "title": "Water lab, lead in tap water",
+   "world": [
+    "Sample S-104 was measured twice because the first run failed.",
+    "The device cannot see less than 1.0; the lab writes 1.0 for everything below."
+   ],
+   "table": "Sample,Measured,Analyst,Lead ug/L\nS-101,2025-02-03,Yun,3.2\nS-102,2025-02-03,Yun,1.0\nS-103,2025-02-04,Bo,4.8\nS-104,2025-02-04,Bo,19.6\nS-104,2025-02-05,Yun,5.1\nS-105,2025-02-05,Yun,1.0\nS-106,2025-02-06,Bo,7.4\nS-107,2025-02-06,Bo,2.9\n",
+   "words": "Covers: February 3, 2025 to February 6, 2025\nSamples: any row",
+   "sentences": [
+    {
+     "text": "There were eight samples.",
+     "true": false,
+     "because": "seven; one was measured twice"
+    },
+    {
+     "text": "The highest Lead ug/L was 19.6 on February 4, 2025.",
+     "true": false,
+     "because": "that run failed; the highest is 7.4"
+    }
+   ]
+  },
+  {
+   "title": "Dairy farm, milk of one week",
+   "world": [
+    "This sheet holds the milking of the morning; the evening has a sheet of its own.",
+    "Cow 14 was dry from May 7 on."
+   ],
+   "table": "Date,Cow,Litres\n2025-05-05,11,14.2\n2025-05-05,12,12.8\n2025-05-05,14,6.1\n2025-05-06,11,13.9\n2025-05-06,12,13.1\n2025-05-06,14,4.0\n2025-05-07,11,14.4\n2025-05-07,12,12.7\n2025-05-08,11,14.0\n2025-05-08,12,13.3\n",
+   "words": "Covers: May 5, 2025 to May 8, 2025\nMilkings: any row, amount in Litres",
+   "sentences": [
+    {
+     "text": "There were 10 milkings.",
+     "true": false,
+     "because": "twenty with the evening",
+     "warned_by": "nothing is missing"
+    },
+    {
+     "text": "On May 5, 2025, the milkings totaled 33.1 litres.",
+     "true": false,
+     "because": "that is the morning alone",
+     "warned_by": "nothing is missing"
+    },
+    {
+     "text": "There were three different Cow values.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Town hall, applications for permits",
+   "world": [
+    "Filed is the day on which the clerk typed it in; the two of May 2 came in at the end of April.",
+    "The fee is only paid when a permit is approved."
+   ],
+   "table": "Filed,Applicant,Type,Status,Fee\n2025-04-08,Huber GmbH,Building,Approved,240.00\n2025-04-15,Ana Weiss,Tree felling,Rejected,35.00\n2025-04-22,Cafe Lido,Terrace,Approved,90.00\n2025-05-02,Jon Beck,Building,Approved,240.00\n2025-05-02,Mira Stolz,Tree felling,Approved,35.00\n2025-05-09,Karl Ott,Fence,Rejected,50.00\n2025-05-14,Bistro Uno,Terrace,Open,90.00\n2025-05-21,Eva Lang,Fence,Approved,50.00\n",
+   "words": "Covers: April 1, 2025 to May 31, 2025\nCurrency: €\nPermit applications: any row, amount in Fee",
+   "sentences": [
+    {
+     "text": "In May 2025, there were five permit applications.",
+     "true": false,
+     "because": "two of them came in in April"
+    },
+    {
+     "text": "The permit applications totaled €830.00.",
+     "true": false,
+     "because": "fees of rejected and open ones are never paid",
+     "warned_by": "counts, whatever became of it."
+    },
+    {
+     "text": "Five permit applications had Status Approved.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Vet, visits in April",
+   "world": [
+    "Mrs Dunn came once, on April 9, with two cats: two rows, one visit.",
+    "The charge for the horse is for the drive to the stable."
+   ],
+   "table": "Date,Owner,Animal,Species,Charge\n2025-04-01,Dale Quinn,Rex,Dog,65.00\n2025-04-03,Nora Webb,Fluff,Rabbit,40.00\n2025-04-07,Abe Stone,Bruno,Dog,120.00\n2025-04-09,Mrs Dunn,Tiger,Cat,55.00\n2025-04-09,Mrs Dunn,Minka,Cat,55.00\n2025-04-14,Lou Marsh,Star,Horse,180.00\n2025-04-16,Dale Quinn,Rex,Dog,30.00\n2025-04-22,Vera Ames,Coco,Dog,75.00\n2025-04-28,Todd Lane,Smokey,Cat,95.00\n",
+   "words": "Covers: April 1, 2025 to April 30, 2025\nCurrency: $\nVisits: any row, amount in Charge\nDog visits: Species is \"Dog\", amount in Charge",
+   "sentences": [
+    {
+     "text": "There were nine visits totaling $715.00.",
+     "true": false,
+     "because": "eight visits",
+     "warned_by": "One row is one "
+    },
+    {
+     "text": "There were four dog visits totaling $290.00.",
+     "true": true
+    },
+    {
+     "text": "The average visit was $79.44.",
+     "true": false,
+     "because": "eight visits, so more",
+     "warned_by": "One row is one "
+    }
+   ]
+  },
+  {
+   "title": "Car workshop, jobs",
+   "world": [
+    "Job 207 was cancelled by the customer before anything was done; its row stayed.",
+    "Labour is without tax."
+   ],
+   "table": "Job,Date In,Date Out,Car,Labour,Parts\n203,2025-03-03,2025-03-04,Golf,180.00,95.00\n204,2025-03-04,2025-03-04,Fiesta,60.00,12.00\n205,2025-03-05,2025-03-07,Passat,320.00,410.00\n206,2025-03-10,2025-03-11,Corsa,140.00,60.00\n207,2025-03-11,2025-03-11,Astra,90.00,0.00\n208,2025-03-13,2025-03-17,Octavia,450.00,890.00\n209,2025-03-18,2025-03-19,Golf,110.00,35.00\n",
+   "words": "Covers: March 1, 2025 to March 31, 2025\nDates: Date In\nCurrency: $\nJobs: any row, amount in Labour",
+   "sentences": [
+    {
+     "text": "There were seven jobs.",
+     "true": false,
+     "because": "one was cancelled",
+     "warned_by": "counts, whatever became of it."
+    },
+    {
+     "text": "The highest Parts was $890.00.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Restaurant, bookings of a weekend",
+   "world": [
+    "The company dinner of Mr Kane had 16 people and was booked as two tables, so it has two rows.",
+    "Guests is the number that was booked, not the number that came."
+   ],
+   "table": "Date,Time,Name,Guests,Status\n2025-06-06,18:00,Alder,4,Seated\n2025-06-06,18:30,Kane,8,Seated\n2025-06-06,18:30,Kane,8,Seated\n2025-06-06,20:00,Moreau,2,No-show\n2025-06-07,18:00,Singh,6,Seated\n2025-06-07,19:00,Costa,2,Seated\n2025-06-07,19:30,Bauer,10,Seated\n2025-06-08,12:00,Ivers,5,Seated\n2025-06-08,12:30,Nolan,3,No-show\n",
+   "words": "Covers: June 6, 2025 to June 8, 2025\nBookings: any row, amount in Guests",
+   "sentences": [
+    {
+     "text": "The largest booking was 10 guests on June 7, 2025.",
+     "true": false,
+     "because": "Kane had 16",
+     "warned_by": "One row is one "
+    },
+    {
+     "text": "Two bookings had Status No-show.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Animal shelter, donations",
+   "world": [
+    "The two donors called Anonymous are two different people.",
+    "The 500 of Mr Vance is a pledge; he has not paid yet."
+   ],
+   "table": "Date,Donor,Amount,Method\n2025-09-01,Iris Bloom,50.00,Card\n2025-09-04,Anonymous,200.00,Cash\n2025-09-08,Hugh Vance,500.00,Pledge\n2025-09-11,Tilda Moss,25.00,Card\n2025-09-15,Anonymous,20.00,Cash\n2025-09-19,Iris Bloom,50.00,Card\n2025-09-23,Rotary Club,750.00,Transfer\n2025-09-29,Sven Dahl,35.00,Card\n",
+   "words": "Covers: September 1, 2025 to September 30, 2025\nCurrency: $\nDonations: any row, amount in Amount, verb \"received\"\nDonors: each different Donor",
+   "sentences": [
+    {
+     "text": "There were six different donors.",
+     "true": false,
+     "because": "seven people gave or promised something",
+     "warned_by": "one name is one donor"
+    },
+    {
+     "text": "In September 2025, eight donations totaling $1,630.00 were received.",
+     "true": false,
+     "because": "500 has not come yet"
+    },
+    {
+     "text": "The largest donation was $750.00 on September 23, 2025.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Office, equipment that was bought",
+   "world": [
+    "Unit Price is for one piece; Quantity says how many.",
+    "Bought is the day of the invoice, the goods came later."
+   ],
+   "table": "Bought,Item,Unit Price,Quantity,Room\n2025-01-14,Laptop,1250.00,2,12\n2025-01-14,Docking station,180.00,2,12\n2025-02-06,Desk chair,300.00,6,14\n2025-02-20,Printer,640.00,1,Hall\n2025-03-11,Monitor,220.00,4,14\n2025-03-18,Whiteboard,150.00,1,15\n",
+   "words": "Covers: January 1, 2025 to March 31, 2025\nCurrency: $\nPurchases: any row, amount in Unit Price",
+   "sentences": [
+    {
+     "text": "There were six purchases totaling $2,740.00.",
+     "true": false,
+     "because": "that adds single prices and leaves out the quantity"
+    },
+    {
+     "text": "The largest purchase was $1,250.00 on January 14, 2025.",
+     "true": false,
+     "because": "two laptops cost 2,500; the figure is the price of one"
+    },
+    {
+     "text": "The highest Quantity was 6 on February 6, 2025.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Taxi firm, trips of one Saturday",
+   "world": [
+    "Two drivers are called Ali: Ali K. drove three of the trips, Ali M. two.",
+    "Fare is without the tip."
+   ],
+   "table": "Time,Driver,From,To,Fare\n08:10,Ali,Airport,Centre,38.00\n08:40,Rosa,Station,Harbour,14.50\n09:05,Ali,Centre,Station,9.00\n09:50,Rosa,Harbour,Airport,41.00\n10:15,Ali,Station,University,16.00\n11:00,Rosa,Airport,Centre,37.00\n11:20,Ali,Centre,Hospital,12.00\n12:10,Rosa,Centre,Station,9.50\n12:45,Ali,Hospital,Airport,35.00\n",
+   "words": "Currency: $\nTrips: any row, amount in Fare, \"from\" is From",
+   "sentences": [
+    {
+     "text": "There were nine trips totaling $212.00.",
+     "true": true
+    },
+    {
+     "text": "There were two different Driver values.",
+     "true": true,
+     "because": "of the column, that is so"
+    }
+   ]
+  },
+  {
+   "title": "Small theatre, tickets",
+   "world": [
+    "Show Date is the day of the show, not the day on which the tickets were sold; half of the May tickets were sold in April.",
+    "The show of May 17 was called off and the money given back."
+   ],
+   "table": "Show Date,Show,Tickets,Revenue\n2025-04-25,Hamlet,88,1760.00\n2025-04-26,Hamlet,112,2240.00\n2025-05-03,Hamlet,97,1940.00\n2025-05-10,Cabaret,120,3000.00\n2025-05-17,Cabaret,104,2600.00\n2025-05-24,Cabaret,118,2950.00\n",
+   "words": "Covers: April 25, 2025 to May 24, 2025\nCurrency: $\nShows: any row, amount in Revenue\nTicket sales: any row, amount in Revenue, verb \"sold\"",
+   "sentences": [
+    {
+     "text": "In May 2025, there were four shows totaling $10,490.00.",
+     "true": false,
+     "because": "three; one was called off"
+    },
+    {
+     "text": "The total of ticket sales rose from $4,000.00 in April 2025 to $10,490.00 in May 2025.",
+     "true": false,
+     "because": "half of the May tickets were sold in April"
+    }
+   ]
+  },
+  {
+   "title": "Personnel office, absences",
+   "world": [
+    "Carla Voss took her request for July 7 back; it was not deleted.",
+    "Days counts working days."
+   ],
+   "table": "Employee,Start,End,Days,Type\nBen Oster,2025-07-01,2025-07-04,4,Vacation\nCarla Voss,2025-07-07,2025-07-18,10,Vacation\nDev Patel,2025-07-08,2025-07-09,2,Sick\nElin Berg,2025-07-14,2025-07-25,10,Vacation\nFinn Moor,2025-07-15,2025-07-15,1,Sick\nGita Rao,2025-07-21,2025-08-01,10,Vacation\nHal Dunn,2025-07-22,2025-07-24,3,Sick\nBen Oster,2025-07-28,2025-07-30,3,Sick\n",
+   "words": "Covers: July 1, 2025 to July 31, 2025\nDates: Start\nVacations: Type is \"Vacation\", amount in Days, verb \"started\"\nSick leaves: Type is \"Sick\", amount in Days, verb \"started\"",
+   "sentences": [
+    {
+     "text": "There were four vacations totaling 34 days.",
+     "true": false,
+     "because": "Carla Voss did not go: three with 24",
+     "warned_by": "counts, whatever became of it."
+    },
+    {
+     "text": "There were four sick leaves totaling 9 days.",
+     "true": true
+    },
+    {
+     "text": "The average sick leave was 2.25 days.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Block of flats, meter readings",
+   "world": [
+    "The reading on the first of a month shows what was used in the month before.",
+    "Flat 3 was empty in January."
+   ],
+   "table": "Reading Date,Flat,kWh\n2025-01-01,1,212\n2025-01-01,2,188\n2025-01-01,3,95\n2025-02-01,1,240\n2025-02-01,2,201\n2025-02-01,3,12\n2025-03-01,1,205\n2025-03-01,2,179\n2025-03-01,3,88\n",
+   "words": "Covers: January 1, 2025 to March 31, 2025\nMonthly uses: any row, amount in kWh",
+   "sentences": [
+    {
+     "text": "In February 2025, the monthly uses totaled 453 kWh.",
+     "true": false,
+     "because": "that was used in January; February was 472"
+    },
+    {
+     "text": "The total of monthly uses rose from 453 kWh in February 2025 to 472 kWh in March 2025.",
+     "true": false,
+     "because": "these are January and February"
+    },
+    {
+     "text": "The lowest kWh was 12 on February 1, 2025.",
+     "true": true,
+     "because": "that reading was taken that day"
+    }
+   ]
+  },
+  {
+   "title": "Florist, orders for Mother's Day",
+   "world": [
+    "The order of Paul Imhof was cancelled by phone; the shop writes this only on paper.",
+    "Price includes the delivery."
+   ],
+   "table": "Ordered,Delivery,Customer,Bouquet,Price\n2025-04-28,2025-05-10,Lena Kraus,Roses,45.00\n2025-04-29,2025-05-11,Paul Imhof,Tulips,30.00\n2025-05-02,2025-05-10,Rita Sommer,Mixed,38.00\n2025-05-05,2025-05-11,Jan Vogel,Roses,45.00\n2025-05-06,2025-05-11,Lena Kraus,Mixed,38.00\n2025-05-08,2025-05-10,Uwe Brandt,Roses,60.00\n2025-05-09,2025-05-11,Dora Fink,Tulips,30.00\n",
+   "words": "Dates: Ordered\nCovers: April 28, 2025 to May 9, 2025\nCurrency: €\nSales: any row, amount in Price, verb \"ordered\"\nRose bouquets: Bouquet is \"Roses\", amount in Price, verb \"delivered\"",
+   "sentences": [
+    {
+     "text": "Three rose bouquets totaling €150.00 were delivered on or after May 10, 2025.",
+     "true": true
+    },
+    {
+     "text": "The sales totaled €286.00.",
+     "true": false,
+     "because": "one was cancelled and is no sale"
+    },
+    {
+     "text": "The average sale was €40.86.",
+     "true": false,
+     "because": "without the cancelled one it is 42.67"
+    }
+   ]
+  },
+  {
+   "title": "Youth choir, attendance",
+   "world": [
+    "On March 14 the list was forgotten: the 0 stands for a rehearsal that was not counted.",
+    "There was no rehearsal on March 28 because of the holidays."
+   ],
+   "table": "Rehearsal,Present,Absent\n2025-02-21,21,3\n2025-02-28,19,5\n2025-03-07,22,2\n2025-03-14,0,0\n2025-03-21,18,6\n2025-04-04,20,4\n",
+   "words": "Covers: February 21, 2025 to April 4, 2025\nRehearsals: any row, amount in Present",
+   "sentences": [
+    {
+     "text": "The lowest Present was 0 on March 14, 2025.",
+     "true": false,
+     "because": "nobody counted that day; the lowest that was counted is 18"
+    },
+    {
+     "text": "The average rehearsal was 16.7.",
+     "true": false,
+     "because": "20 without the day that nobody counted",
+     "warned_by": "none stands for a missing answer"
+    }
+   ]
+  },
+  {
+   "title": "Health centre, blood pressure",
+   "world": [
+    "P07 and P7 are the same patient, typed in two ways.",
+    "The first measurement of a day is always too high and is not used."
+   ],
+   "table": "Date,Patient ID,Systolic,Diastolic\n2025-10-01,P03,142,88\n2025-10-01,P07,168,101\n2025-10-02,P11,131,82\n2025-10-06,P7,159,96\n2025-10-07,P03,138,85\n2025-10-09,P15,149,93\n2025-10-13,P22,127,79\n2025-10-14,P11,133,84\n",
+   "words": "Covers: October 1, 2025 to October 14, 2025\nReadings: any row, amount in Systolic\nPatients: each different Patient ID",
+   "sentences": [
+    {
+     "text": "There were six different patients.",
+     "true": false,
+     "because": "five; P07 and P7 are one",
+     "warned_by": "always written the same way"
+    },
+    {
+     "text": "There were eight readings.",
+     "true": true
+    },
+    {
+     "text": "Two of the eight readings were over 150.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Recycling centre, what came in",
+   "world": [
+    "Weight kg is weighed with the container, which is 120 kg.",
+    "The glass of April 9 came from a bar that pays for it."
+   ],
+   "table": "Date,Material,Weight kg\n2025-04-01,Paper,820\n2025-04-02,Glass,640\n2025-04-03,Paper,910\n2025-04-07,Metal,1480\n2025-04-08,Paper,760\n2025-04-09,Glass,1120\n2025-04-10,Metal,990\n2025-04-14,Paper,880\n",
+   "words": "Covers: April 1, 2025 to April 14, 2025\nPaper deliveries: Material is \"Paper\", amount in Weight kg\nDeliveries: any row, amount in Weight kg",
+   "sentences": [
+    {
+     "text": "There were four paper deliveries totaling 3,370 kg.",
+     "true": false,
+     "because": "2,890 kg of paper; the containers weigh 480",
+     "warned_by": "\"Weight kg\" is what each paper delivery comes to"
+    },
+    {
+     "text": "The Material Paper had the most deliveries, 4.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Bookshop, returns",
+   "world": [
+    "Refund is for the whole row, not for one copy.",
+    "The two rows of April 3 are one return: one customer, one receipt, two titles."
+   ],
+   "table": "Returned,Title,Copies,Refund\n2025-04-01,Atlas of Birds,1,42.00\n2025-04-03,Pasta at Home,2,48.00\n2025-04-03,Garden Year,1,19.50\n2025-04-08,Atlas of Birds,1,42.00\n2025-04-15,Night Train,3,38.70\n2025-04-17,Garden Year,1,19.50\n2025-04-24,Pasta at Home,1,24.00\n",
+   "words": "Covers: April 1, 2025 to April 30, 2025\nCurrency: $\nReturns: any row, amount in Refund",
+   "sentences": [
+    {
+     "text": "The largest return was $48.00 on April 3, 2025.",
+     "true": false,
+     "because": "the one of April 3 was 67.50"
+    },
+    {
+     "text": "The highest Copies was 3 on April 15, 2025.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Cleaning company, hours",
+   "world": [
+    "Week Ending is a Sunday; most hours of the week that ends on March 2 were worked in February.",
+    "Hours are paid hours, with the drive."
+   ],
+   "table": "Week Ending,Cleaner,Client,Hours\n2025-03-02,Olga,Law office,18\n2025-03-02,Milan,School,24\n2025-03-09,Olga,Law office,20\n2025-03-09,Milan,School,26\n2025-03-16,Olga,Law office,18\n2025-03-16,Milan,School,12\n2025-03-23,Olga,Clinic,22\n2025-03-23,Milan,School,25\n2025-03-30,Olga,Clinic,21\n2025-03-30,Milan,School,26\n",
+   "words": "Covers: March 1, 2025 to March 31, 2025\nWork weeks: any row, amount in Hours",
+   "sentences": [
+    {
+     "text": "In March 2025, the work weeks totaled 212 hours.",
+     "true": false,
+     "because": "42 of them were worked mostly in February"
+    },
+    {
+     "text": "The Cleaner Milan had the highest total Hours, 113.",
+     "true": true
+    },
+    {
+     "text": "The Client School had the most work weeks, 5.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Village shop, petty cash",
+   "world": [
+    "The list is written newest first; on March 14 the stamps were bought before the money from the bank was put in.",
+    "The 60.00 for the driver was never handed out."
+   ],
+   "table": "Date,What,In,Out,Balance\n2025-03-21,Window cleaner,,25.00,151.30\n2025-03-18,Driver,,60.00,176.30\n2025-03-14,From the bank,200.00,,236.30\n2025-03-14,Stamps,,18.50,36.30\n2025-03-11,Coffee,,12.40,54.80\n2025-03-05,Light bulbs,,9.80,67.20\n2025-03-03,Tip for the postman,,5.00,77.00\n",
+   "words": "Covers: March 1, 2025 to March 21, 2025\nCurrency: $\nPayments: Out is not empty, amount in Out, verb \"paid\"",
+   "sentences": [
+    {
+     "text": "There were six payments totaling $130.70.",
+     "true": false,
+     "because": "the driver never got his 60.00",
+     "warned_by": "counts, whatever became of it."
+    },
+    {
+     "text": "The lowest Balance was $36.30 on March 14, 2025.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Fishing club, catches",
+   "world": [
+    "Only fish over 2 lb are written down.",
+    "The pike of June 14 was weighed on a bad scale and corrected later to 8.1."
+   ],
+   "table": "Date,Angler,Species,Weight lb,Released\n2025-06-07,Barry,Carp,5.2,Yes\n2025-06-07,Lois,Perch,2.3,No\n2025-06-08,Barry,Trout,3.1,No\n2025-06-14,Stan,Pike,9.4,Yes\n2025-06-14,Lois,Carp,6.7,Yes\n2025-06-21,Barry,Trout,2.8,No\n2025-06-22,Mick,Carp,7.7,Yes\n2025-06-28,Stan,Perch,2.2,Yes\n",
+   "words": "Covers: June 1, 2025 to June 30, 2025\nCatches: any row, amount in Weight lb",
+   "sentences": [
+    {
+     "text": "There were eight catches in June 2025.",
+     "true": false,
+     "because": "small fish are not written down",
+     "warned_by": "nothing is missing"
+    },
+    {
+     "text": "Every catch was over 2 lb.",
+     "true": false,
+     "because": "small ones were caught too, and not listed"
+    },
+    {
+     "text": "The largest catch was 9.4 lb on June 14, 2025.",
+     "true": false,
+     "because": "it was 8.1, by a better scale; still the largest"
+    }
+   ]
+  },
+  {
+   "title": "River watch, nitrate",
+   "world": [
+    "Mill Bridge and Old Mill Bridge are the same place under two names.",
+    "Taken on May 20 is a sample after the storm."
+   ],
+   "table": "Taken,Site,Nitrate mg/L\n2025-05-06,Mill Bridge,14.2\n2025-05-06,Ford,9.8\n2025-05-13,Weir,11.5\n2025-05-13,Old Mill Bridge,15.1\n2025-05-20,Ford,31.0\n2025-05-20,Weir,24.7\n2025-05-27,Boathouse,8.9\n",
+   "words": "Covers: May 6, 2025 to May 27, 2025\nSamples: any row, amount in Nitrate mg/L, verb \"taken\"\nSites: each different Site",
+   "sentences": [
+    {
+     "text": "There were five different sites.",
+     "true": false,
+     "because": "four places",
+     "warned_by": "always written the same way"
+    },
+    {
+     "text": "The highest Nitrate mg/L was 31.0 on May 20, 2025.",
+     "true": true
+    },
+    {
+     "text": "Two of the seven samples were over 20 mg/L.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Bike rental",
+   "world": [
+    "When somebody keeps a bike longer, the system writes a new row: Ines Roth had bike 7 once, for three days.",
+    "Charge contains a deposit of 50.00 that is given back."
+   ],
+   "table": "Out,Back,Bike,Customer,Charge\n2025-07-01,2025-07-01,4,Paul Gill,68.00\n2025-07-02,2025-07-03,7,Ines Roth,86.00\n2025-07-03,2025-07-04,7,Ines Roth,86.00\n2025-07-05,2025-07-05,2,Mona Beck,68.00\n2025-07-05,2025-07-06,4,Theo Lang,86.00\n2025-07-08,2025-07-08,9,Paul Gill,68.00\n2025-07-11,2025-07-13,2,Rob Ness,104.00\n",
+   "words": "Covers: July 1, 2025 to July 13, 2025\nDates: Out\nCurrency: $\nRentals: any row, amount in Charge",
+   "sentences": [
+    {
+     "text": "There were seven rentals.",
+     "true": false,
+     "because": "six; one was made longer",
+     "warned_by": "One row is one "
+    },
+    {
+     "text": "The rentals totaled $566.00.",
+     "true": false,
+     "because": "50.00 of each is given back",
+     "warned_by": "\"Charge\" is what each rental comes to"
+    },
+    {
+     "text": "The Bike 7 had the most rentals, 2.",
+     "true": false,
+     "because": "it was one rental; and bikes 2 and 4 tie"
+    }
+   ]
+  },
+  {
+   "title": "Town, parking tickets",
+   "world": [
+    "Tickets that are cancelled after a complaint are deleted from the list; there were three in May.",
+    "Who pays within two weeks pays half; the list shows the full fine."
+   ],
+   "table": "Issued,Plate,Street,Fine,Status\n2025-05-02,KA 113,High Street,40.00,Paid\n2025-05-05,MB 902,Market,40.00,Open\n2025-05-06,KA 113,High Street,40.00,Paid\n2025-05-12,TR 455,Station,60.00,Paid\n2025-05-13,LL 201,Market,40.00,Paid\n2025-05-19,SO 778,High Street,40.00,Open\n2025-05-23,BW 340,Station,60.00,Paid\n2025-05-28,MB 902,Market,40.00,Open\n",
+   "words": "Covers: May 1, 2025 to May 31, 2025\nCurrency: £\nTickets: any row, amount in Fine, verb \"issued\"\nPaid tickets: Status is \"Paid\", amount in Fine",
+   "sentences": [
+    {
+     "text": "In May 2025, eight tickets were issued.",
+     "true": false,
+     "because": "eleven; three were deleted"
+    },
+    {
+     "text": "The paid tickets totaled £240.00.",
+     "true": false,
+     "because": "that is the full fine; most of them paid half",
+     "warned_by": "\"Fine\" is what each paid ticket comes to"
+    },
+    {
+     "text": "Three tickets had Status Open.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Hotel, cleaning of rooms",
+   "world": [
+    "Rosa and Ines do the suites together: Minutes is the time on the clock, so their work is twice that.",
+    "Room 12 was cleaned twice on August 2 because of a spill."
+   ],
+   "table": "Date,Room,Cleaner,Minutes\n2025-08-01,11,Rosa,28\n2025-08-01,12,Ines,31\n2025-08-01,Suite A,Rosa and Ines,40\n2025-08-02,11,Rosa,26\n2025-08-02,12,Ines,30\n2025-08-02,12,Ines,12\n2025-08-02,Suite A,Rosa and Ines,44\n2025-08-03,14,Rosa,33\n",
+   "words": "Covers: August 1, 2025 to August 3, 2025\nCleanings: any row, amount in Minutes",
+   "sentences": [
+    {
+     "text": "The Cleaner Rosa had the highest total Minutes, 87.",
+     "true": false,
+     "because": "with the suites Ines has 157 and Rosa 171, so the figure is false"
+    },
+    {
+     "text": "There were three different Cleaner values.",
+     "true": true,
+     "because": "of the column"
+    }
+   ]
+  },
+  {
+   "title": "Tutor, lessons",
+   "world": [
+    "Ben & Lea are brother and sister and come together: one row, two students.",
+    "Fee is per row."
+   ],
+   "table": "Date,Student,Subject,Hours,Fee\n2025-02-03,Aron,Maths,1.0,35.00\n2025-02-04,Ben & Lea,Maths,1.5,60.00\n2025-02-06,Cora,French,1.0,35.00\n2025-02-10,Aron,Maths,1.0,35.00\n2025-02-11,Ben & Lea,Physics,1.5,60.00\n2025-02-13,Dino,French,2.0,70.00\n2025-02-17,Aron,Physics,1.0,35.00\n2025-02-20,Cora,French,1.0,35.00\n",
+   "words": "Covers: February 1, 2025 to February 28, 2025\nCurrency: €\nLessons: any row, amount in Fee\nStudents: each different Student",
+   "sentences": [
+    {
+     "text": "The most common Student was Aron, 3.",
+     "true": true
+    },
+    {
+     "text": "There were eight lessons totaling €365.00.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Orchard, picking",
+   "world": [
+    "From September 1 on the crates are smaller: 15 kg in place of 20 kg.",
+    "Picked is the day on which the crates came into the barn."
+   ],
+   "table": "Picked,Variety,Crates,Field\n2025-08-18,Gala,110,North\n2025-08-22,Gala,96,North\n2025-08-27,Elstar,84,South\n2025-09-03,Gala,118,North\n2025-09-08,Elstar,102,South\n2025-09-12,Gala,125,East\n2025-09-19,Boskoop,90,South\n2025-09-24,Elstar,88,South\n",
+   "words": "Covers: August 18, 2025 to September 24, 2025\nGala pickings: Variety is \"Gala\", amount in Crates\nPickings: any row, amount in Crates",
+   "sentences": [
+    {
+     "text": "There were four Gala pickings totaling 449 crates.",
+     "true": true
+    },
+    {
+     "text": "The Field South had the most pickings, 4.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Photographer, invoices",
+   "world": [
+    "Invoice 2025-06 was wrong and was sent again as 2025-07; both stand in the list.",
+    "Net is without the tax of 20 percent."
+   ],
+   "table": "Number,Invoice Date,Client,Net,Status\n2025-04,2025-04-03,Hotel Astra,820.00,Paid\n2025-05,2025-04-10,J. Marek,350.00,Paid\n2025-06,2025-04-17,Bakery Wolf,540.00,Open\n2025-07,2025-04-22,Bakery Wolf,540.00,Open\n2025-08,2025-05-06,Town of Lenz,1200.00,Paid\n2025-09,2025-05-15,Hotel Astra,460.00,Open\n2025-10,2025-05-27,L. Conte,280.00,Paid\n",
+   "words": "Covers: April 1, 2025 to May 31, 2025\nDates: Invoice Date\nCurrency: £\nInvoices: any row, amount in Net\nOpen invoices: Status is \"Open\", amount in Net",
+   "sentences": [
+    {
+     "text": "There were seven invoices totaling £4,190.00.",
+     "true": false,
+     "because": "one of them stands twice",
+     "warned_by": "Nothing stands in it twice"
+    },
+    {
+     "text": "The open invoices totaled £1,540.00.",
+     "true": false,
+     "because": "1,000.00, since Bakery Wolf owes 540 once",
+     "warned_by": "Nothing stands in it twice"
+    },
+    {
+     "text": "The largest invoice was £1,200.00 on May 6, 2025.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Church hall, bookings",
+   "world": [
+    "The choir pays once a month; its charge stands in the first row of the month and the others show 0.00.",
+    "The hall is free for the parish council."
+   ],
+   "table": "Date,Group,Hours,Charge\n2025-11-03,Choir,2,80.00\n2025-11-05,Yoga,1.5,30.00\n2025-11-08,Wedding Ahrens,8,320.00\n2025-11-10,Choir,2,0.00\n2025-11-12,Yoga,1.5,30.00\n2025-11-17,Choir,2,0.00\n2025-11-19,Parish council,3,0.00\n2025-11-24,Choir,2,0.00\n2025-11-29,Flea market,6,150.00\n",
+   "words": "Covers: November 1, 2025 to November 30, 2025\nCurrency: $\nBookings: any row, amount in Charge\nChoir bookings: Group is \"Choir\", amount in Charge",
+   "sentences": [
+    {
+     "text": "The average choir booking was $20.00.",
+     "true": true,
+     "because": "80 for four evenings"
+    },
+    {
+     "text": "There were nine bookings totaling $610.00.",
+     "true": true
+    }
+   ]
+  },
+  {
+   "title": "Phone repair shop",
+   "world": [
+    "Price is the offer; two customers (the two with status Returned) said no and got the phone back as it was.",
+    "Received is the day the phone was handed in."
+   ],
+   "table": "Received,Device,Fault,Price,Status\n2025-01-08,Galaxy S22,Screen,140.00,Done\n2025-01-09,iPhone 13,Battery,70.00,Done\n2025-01-14,iPhone 12,Screen,150.00,Returned\n2025-01-16,Pixel 7,Charging port,85.00,Done\n2025-01-21,iPhone 13,Screen,160.00,Done\n2025-01-23,Galaxy A54,Water,210.00,Returned\n2025-01-28,iPhone 11,Battery,60.00,Done\n",
+   "words": "Covers: January 1, 2025 to January 31, 2025\nCurrency: $\nRepairs: any row, amount in Price\nScreen repairs: Fault is \"Screen\", amount in Price",
+   "sentences": [
+    {
+     "text": "There were three screen repairs.",
+     "true": false,
+     "because": "two were done",
+     "warned_by": "counts, whatever became of it."
+    },
+    {
+     "text": "The average repair was $125.00.",
+     "true": false,
+     "because": "103.00 for the five that were done",
+     "warned_by": "counts, whatever became of it."
+    }
+   ]
+  },
+  {
+   "title": "IT desk, tickets",
+   "world": [
+    "A ticket that is opened again gets a new row: 1008 is 1003 again.",
+    "What people say by phone is not written down."
+   ],
+   "table": "Ticket,Opened,Closed,Category,Agent\n1001,2025-04-01,2025-04-02,Printer,Mo\n1002,2025-04-02,2025-04-02,Password,Jill\n1003,2025-04-03,2025-04-07,Network,Mo\n1004,2025-04-08,2025-04-08,Password,Jill\n1005,2025-04-09,2025-04-11,Laptop,Mo\n1006,2025-04-14,2025-04-14,Password,Raj\n1007,2025-04-15,,Laptop,Mo\n1008,2025-04-16,2025-04-18,Network,Mo\n1009,2025-04-24,2025-04-24,Password,Jill\n",
+   "words": "Covers: April 1, 2025 to April 30, 2025\nProblems: any row, verb \"opened\"\nPassword tickets: Category is \"Password\", verb \"opened\"",
+   "sentences": [
+    {
+     "text": "There were nine problems in April 2025.",
+     "true": false,
+     "because": "eight; one was opened again, and those by phone are missing"
+    },
+    {
+     "text": "The Agent Mo had the most problems, 5.",
+     "true": false,
+     "because": "four problems, one of them opened again"
+    }
+   ]
+  },
+  {
+   "title": "Kindergarten, waiting list",
+   "world": [
+    "Children who got a place are taken off the list.",
+    "Applied is the day of the letter."
+   ],
+   "table": "Applied,Child,Born,Start\n2025-01-20,Mila,2022-06-11,2025-09-01\n2025-02-03,Tom,2022-09-02,2025-09-01\n2025-02-03,Tim,2022-09-02,2025-09-01\n2025-02-17,Yusuf,2022-03-28,2025-09-01\n2025-03-05,Klara,2022-11-15,2026-01-07\n2025-03-19,Emil,2022-08-08,2025-09-01\n",
+   "words": "Dates: Applied\nCovers: January 1, 2025 to March 31, 2025\nApplications: any row",
+   "sentences": [
+    {
+     "text": "There were six applications.",
+     "true": false,
+     "because": "eleven; five have a place already",
+     "warned_by": "nothing is missing"
+    },
+    {
+     "text": "The first application was made on January 20, 2025.",
+     "true": false,
+     "because": "earlier ones have left the list"
+    },
+    {
+     "text": "The number of applications fell from 3 in February 2025 to 2 in March 2025.",
+     "true": false,
+     "because": "it was 3 and 4 with those who have a place"
+    }
+   ]
+  },
+  {
+   "title": "Coffee roaster, batches",
+   "world": [
+    "The batch of April 7 was burnt and thrown away.",
+    "Kilos is the weight before roasting; a fifth is lost."
+   ],
+   "table": "Roasted,Bean,Kilos\n2025-04-02,Brazil,18.0\n2025-04-02,Ethiopia,12.0\n2025-04-07,Brazil,18.0\n2025-04-09,Colombia,15.0\n2025-04-14,Ethiopia,12.0\n2025-04-16,Brazil,20.0\n2025-04-23,Kenya,10.0\n2025-04-28,Colombia,15.0\n",
+   "words": "Covers: April 1, 2025 to April 30, 2025\nBatches: any row, amount in Kilos\nRoasted coffees: any row, amount in Kilos",
+   "sentences": [
+    {
+     "text": "There were eight batches totaling 120 kilos.",
+     "true": true,
+     "because": "that much went in"
+    },
+    {
+     "text": "The Bean Brazil had the highest total Kilos, 56.",
+     "true": true
+    },
+    {
+     "text": "The roasted coffees totaled 120 kilos.",
+     "true": false,
+     "because": "that is before roasting, and one batch was thrown away",
+     "warned_by": "\"Kilos\" is what each roasted coffee comes to"
+    }
+   ]
+  },
+  {
+   "title": "Swimming club, results of a meet",
+   "world": [
+    "The table holds heats and finals; the club counts only finals.",
+    "Nico was disqualified in the 50 free; his time stayed in the list."
+   ],
+   "table": "Swimmer,Event,Round,Seconds\nAda,50 free,Heat,29.41\nNico,50 free,Heat,27.10\nPim,50 free,Heat,28.86\nAda,50 free,Final,28.95\nPim,50 free,Final,28.40\nAda,50 back,Heat,34.02\nLou,50 back,Heat,35.77\nAda,50 back,Final,33.68\nLou,50 back,Final,35.20\n",
+   "words": "Swims: any row, amount in Seconds\nFinals: Round is \"Final\", amount in Seconds",
+   "sentences": [
+    {
+     "text": "The lowest Seconds was 27.10.",
+     "true": false,
+     "because": "that swim was disqualified; the best is 28.40",
+     "warned_by": "arguable: the time was swum, and did not count"
+    },
+    {
+     "text": "The Swimmer Ada had the most swims, 4.",
+     "true": true
+    }
+   ]
+  }
+ ]
+}

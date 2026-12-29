@@ -1,7 +1,7 @@
-"""Two results that EVIDENCE.md gives, worked out again from what the helpers were given and what they answered. Both files hold
-the tasks as they were set, so that anybody can give them to another AI, or to a person.
+"""Three results that EVIDENCE.md gives, worked out again from what the helpers were given and what they answered. Two of the files
+hold the tasks as they were set, so that anybody can give them to another AI, or to a person.
 
-    python tests/test_evidence.py      prints both"""
+    python tests/test_evidence.py      prints all three"""
 from __future__ import annotations
 
 import json
@@ -16,7 +16,8 @@ if __name__ == "__main__":
 
 from argus_check import judge, writing
 
-SIGNING, TRUTH = [json.loads((HERE / "evidence" / f"{name}.json").read_text(encoding="utf-8")) for name in ("signing", "truth")]
+SIGNING, TRUTH, ORDINARY = [json.loads((HERE / "evidence" / f"{name}.json").read_text(encoding="utf-8")) for name in ("signing", "truth", "ordinary")]
+GENERAL = "What the table says is right"  # the first point, on which everything rests
 
 
 def the_ai(name: str, case: dict[str, Any]) -> bool:
@@ -41,6 +42,35 @@ def the_program(case: dict[str, Any]) -> str:
     return "list" if any(case.get("about", "?") in line and "told by its own name" not in line for line in writing._own_words(r)) else "nowhere"
 
 
+def ordinary() -> Counter[str]:
+    """What became of 101 ordinary sentences, of which somebody who knows the world behind the table can say whether they are true."""
+    found = Counter[str]()
+    for t in ORDINARY["tables"]:
+        for s in t["sentences"]:
+            try:
+                r = judge.check(s["text"], t["table"], t["words"])
+            except judge.CannotRead:
+                found["refused"] += 1
+                continue
+            status, by = r.sentences[0].status, s.get("warned_by", "")
+            if status == "PERSON":
+                found["left to a person"] += 1
+            elif (status == "PROVEN") == s["true"]:
+                found["marked, and so in that world"] += 1
+            elif by.startswith("arguable"):
+                found["marked, and arguable in that world"] += 1
+            elif not by or not any(by in p.says for p in r.premises):
+                found["marked, false in that world, and no point warns of it"] += 1
+            else:
+                found["marked, false in that world, and warned of by " + ("the first point" if any(by in p.says for p in r.premises[:1]) else "a point of its own")] += 1
+    return found
+
+
+def test_no_ordinary_sentence_gets_a_false_mark_without_a_warning() -> None:
+    assert ordinary() == {"refused": 15, "left to a person": 27, "marked, and so in that world": 27, "marked, and arguable in that world": 1,
+                          "marked, false in that world, and warned of by a point of its own": 24, "marked, false in that world, and warned of by the first point": 7}
+
+
 def test_the_comparison_with_an_ai_that_checks() -> None:
     kinds = Counter(x["kind"] for x in SIGNING["reports"].values())
     assert kinds == {"altered": 6, "omitted": 6, "clean": 6}
@@ -56,6 +86,7 @@ def test_what_was_proven_is_true() -> None:
 
 
 if __name__ == "__main__":
+    print("101 ordinary sentences about 40 tables", *(f"  {n:3}  {what}" for what, n in ordinary().most_common()), sep="\n")
     print("18 reports, and who was right about them")
     for kind_ in ("altered", "omitted", "clean"):
         cases = {name: x for name, x in SIGNING["reports"].items() if x["kind"] == kind_}

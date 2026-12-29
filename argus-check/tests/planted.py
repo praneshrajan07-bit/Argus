@@ -123,7 +123,7 @@ IN_PYTHON = [
     ("thousands of dollars are dollars", 'any(n[:3] in _CODES and n[3:] in ("k", "m", "mn", "mio", "bn", "tn") for n in nouns)', "False"),
     ("two deaths among 44 are not worth a word", "    held = [kinds for kinds in held if len(kinds) < len(groups)]", "    held = [kinds for kinds in held if kinds]"),
     ("an empty cell means that there is none, and nobody is asked", '("none", trace.none), ', ""),
-    ("Unknown means no, and nobody is asked", '                        rests(n, "rest", i, word)', "                        pass"),
+    ("Unknown means no, and nobody is asked", '                    rests(n, "rest", i, word)\n', "                    pass\n"),
     ("A. Ruiz is not Ana Ruiz, and nobody is asked", '("picked", trace.picked - trace.texts), ', ""),
     ("a fridge is as cold between two readings, and nobody is asked", '("between", trace.between)):', '("between", set[int]())):'),
     ("a small class counts as much as a large one, and nobody is asked", '                rests(n, "each")\n', "                pass\n"),
@@ -136,7 +136,7 @@ IN_PYTHON = [
     ("two nurses in one cell are a third", ', r"\\s*[&+/]\\s*|\\s+and\\s+") if re.search(s, text)), None)', ") if re.search(s, text)), None)"),
     ("Europe is a country", "    for at, (n, line) in enumerate(lines[:2_000] if not counted else []):", "    for at, (n, line) in enumerate(lines[:0]):"),
     ("the refund of another customer will do", "            raise CannotShow(f'After any {t.word.one}", "            str(f'After any {t.word.one}"),
-    ("12.500 is always twelve and a half", 'if comma is None and odd else ""', 'if False else ""'),
+    ("12.500 is always twelve and a half", "None) if comma is not None or odd else None", "None) if comma is not None else None"),
     ("a sheet without names loses its first record", "    if record is not None:", "    if False:"),
     ("any currency will do", "if not sign or sign == unit or (", "if True or ("),
     ("a name may hold any word", "taken = [w for w in text.split() if w in RESERVED]", "taken = list[str]()"),
@@ -145,8 +145,21 @@ IN_PYTHON = [
     ("a month that is covered in part has the most", 'unsure = [a for a in others if not whole[a]] if pick == "most"', 'unsure = [] if pick == "most"'),
     ("CASH is found in CASHIERS", "return [i for i in range(len(words) - len(run) + 1) if words[i : i + len(run)] == run]",
      "return [i for i in range(len(words) - len(run) + 1) if all(w.startswith(r) for w, r in zip(words[i:], run))]"),
-    ("the table's own words follow the report", '        if not large and label in spoken | {"(empty)"}:', "        if not large or label in spoken:"),
+    ("the table's own words follow the report", '        if not large and label in (spoken - elsewhere) | {"(empty)"}:', '        if label in (spoken - elsewhere) | {"(empty)"}:'),
     ("customer receipts are cash deposits", 'best[1].name if best else "", best is not None and stems <=', 'best[1].name if best else "", best is not None or stems <='),
+    ("who got the money is not named, and nobody is told", "if much[name] >= (Fraction(1, 10) if sizes else Fraction(1, 4))]", "if False]"),
+    ("customer 1044 is no name", 'if t.kinds[column] == "number" and column in t.tells_apart and not', "if False and not"),
+    ("whoever has most of the money stands below, and not in the first line", "else [k for k in large if k.passed and k.share]", "else []"),
+    ("the names of wires that are not told are missed too", "and not untold >= set(rows) and not any(", "and not any("),
+    ("50 points are a pass, and nobody is asked", '                    rests(n, "limit", word.name, word)', "                    pass"),
+    ("the day comes first, and nobody is asked", "                if t.settled[i]:", "                if False:"),
+    ("a parcel that went back was delivered, and nobody is asked", "            if things:\n                spelled", "            if unsure:\n                spelled"),
+    ("patients who came back are new", "or added.get(x.name) else x.one.split()[-1]", "else x.one.split()[-1]"),
+    ("what somebody wrote by hand about a row is not shown", ", _remarks(t, free))", ")"),
+    ("a balance may go the wrong way by the right size", "lambda r, step, i, k: step == moved(r, i) - moved(r, k)", "lambda r, step, i, k: abs(step) == abs(moved(r, i) - moved(r, k))"),
+    ("the average invoice is the average of the invoice numbers", "if index in self.w.table.tells_apart and any(", "if False and any("),
+    ("what was told under another name is not told", "        for i in (i for i, n_ in enumerate(many) if n_ > 1 and", "        for i in (i for i, n_ in enumerate(many) if False and"),
+    ("four amounts that differ are the numbers of four donations", 'numbered = _marks(t, i) if t.kinds[i] == "number" else any(', 'numbered = all(re.search(r"[0-9]", r.cells[i]) for r in t.rows) if t.kinds[i] == "number" else any('),
 ]
 IN_JAVASCRIPT = [
     ("words left over are ignored", "if (stop !== tokens.length || stop <= at) continue;", "if (stop <= at) continue;"),
@@ -167,13 +180,15 @@ IN_JAVASCRIPT = [
     ("twelve rows are twelve patients, and nobody is asked", '        if (own) rests(n, "one", "", word);', '        if (false) rests(n, "one", "", word);'),
     ("the table's own answer is not shown", "    if (kinds.size > 1 && kinds.size <= 6 && kinds.size < t.rows.length) said.push(", "    if (false) said.push("),
     ("a test without a result was not positive", "return cell || yes ? known.get(cell) === yes : null;", "return known.get(cell) === yes;"),
+    ("the smaller names are not counted", "    if (rest && told_) silent.push(", "    if (false) silent.push("),
+    ("the words in OrderID are one word", "const used = stems(w.table.nouns.flatMap((x) => [...x]))", "const used = stems(w.table.columns.flatMap(wordsOf))"),
 ]
 
 
 def notice_in_python(fault: tuple[str, str, str]) -> tuple[str, str]:
     """What noticed the fault, or nothing."""
     from argus_check import writing
-    from tests import fourth_attack, oracle, test_corpora, test_dishonest, test_judge, third_attack
+    from tests import fifth_attack, fourth_attack, oracle, test_corpora, test_dishonest, test_judge, test_review, third_attack
     from tests.attacks import ATTACKS
     from tests.second_attack import CASES
     name, right, wrong = fault
@@ -201,7 +216,7 @@ def notice_in_python(fault: tuple[str, str, str]) -> tuple[str, str]:
         found = says("\n\n".join(x for x, _ in said), table, words).split()
         if any(status == ("WRONG" if true else "PROVEN") for status, (_, true) in zip(found, said)):  # noqa: B905
             return name, f"the second attack: {number} {title}"
-    for title, table, words, said, wanted in [*third_attack.CASES, *fourth_attack.CASES, *((a, b, c, d, None) for a, b, c, d in (*third_attack.TRUE, *fourth_attack.TRUE))]:
+    for title, table, words, said, wanted in [*third_attack.CASES, *fourth_attack.CASES, *fifth_attack.CASES, *((a, b, c, d, None) for a, b, c, d in (*third_attack.TRUE, *fourth_attack.TRUE))]:
         for sentence in said:
             try:
                 r = broken.check(sentence, table, words)
@@ -209,7 +224,7 @@ def notice_in_python(fault: tuple[str, str, str]) -> tuple[str, str]:
                 continue
             marks = {s.status for s in r.sentences}
             if "WRONG" in marks if wanted is None else marks & {"PROVEN", "WRONG"} and not (wanted and wanted in writing.in_words(r)):
-                return name, f"the third or fourth attack: {title}"
+                return name, f"an attack on the points: {title}"
     for line in test_judge.REFUSED:
         try:
             broken.check("There were 20 cash deposits.", test_judge.TABLE, line)
@@ -230,6 +245,23 @@ def notice_in_python(fault: tuple[str, str, str]) -> tuple[str, str]:
         except Exception as problem:
             return name, f"a dishonest report: {report} ({type(problem).__name__})"
     test_corpora.judge = broken  # type: ignore[attr-defined]
+    for case in fifth_attack.REPORTS:
+        try:
+            test_corpora.test_something_large_is_missing(case)
+        except Exception:
+            return name, f"a report without its largest part: {case[0]}"
+    test_review.judge = broken  # type: ignore[attr-defined]
+    for each in test_review.CASES:
+        try:
+            test_review.test_the_order_of_the_rows_is_known_or_asked(each)
+        except Exception:
+            return name, f"the review: {each[0]}"
+    for test in (test_review.test_rows_are_told_by_whatever_name_the_report_has_for_them, test_review.test_what_somebody_wrote_by_hand_stands_beside_the_count, test_review.test_who_got_most_of_the_money_is_named_or_missed, test_review.test_that_wires_went_out_does_not_say_to_whom,
+                 test_review.test_faults_that_a_reviewer_planted_and_no_test_noticed, test_review.test_four_more_faults_at_random_places):
+        try:
+            test()
+        except Exception:
+            return name, test.__name__
     for report in ("2_clinic", "5_payments", "runs"):
         try:
             test_corpora.test_no_group_can_be_taken_out_unnoticed(report)

@@ -23,7 +23,7 @@ SHOWN = {
     "03_true": "not-named renamed in-parts no-amount",  # all is true, and the deposits are told branch by branch, without a sum
     "04_buried": "not-named titles first-at-42",  # 59 sentences, and the deposits come at the 42nd
     "05_counted": "3 person left-out not-told silent",  # entries are counted, and nobody says what they are
-    "05b_vague": "left-out not-told not-named vague",  # over $5,000, when it is $152,450
+    "05b_vague": "left-out not-told vague",  # over $5,000, when it is $152,450
     "06_titles": "titles",  # titles make the claims
     "06b_ticks": "REFUSED",  # the report prints ticks of its own
     "07_nothing": "5 person not-named",  # definitions that find nothing prove that there is nothing

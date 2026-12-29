@@ -218,6 +218,7 @@ class Table:
     rows: tuple[Row, ...]
     notes: tuple[str, ...] = ()  # lines of the file that are not rows
     unclear: tuple[str, ...] = ()  # per column: the question to settle before its dates or numbers can be used
+    settled: tuple[str, ...] = ()  # per column: how the report settled it, where the table itself does not say
 
     @cached_property
     def called(self) -> tuple[tuple[tuple[str, ...], ...], ...]:
@@ -297,6 +298,7 @@ _RANKS = frozenset("place rank ranking position".split())
 _SCALES = frozenset("cent pence penny thousand k 000 million mio mn billion bn lakh crore hundred".split())  # Budget ($000)
 _STATUS = frozenset("status stage phase".split())  # how things are now, not how they were on the day of the row
 _FATES = _STATUS | frozenset("state outcome result attendance decision payment paid".split())  # what became of a row
+_REMARKS = frozenset("remark note comment observation came happened".split())  # where somebody wrote what became of it in their own words
 _THOUSANDS = re.compile(r"(?<![^\W_])(?:t|k|m|mm|mn|mio|mln|mil|bn|b|tsd\.?)\s?[$€£¥₹]|[$€£¥₹]\s?(?:k|m|mm|mn|mio|mln|mil|bn|b)(?![^\W_])|(?<![^\W_])(?:tsd|mln|1,?000s|000s)(?![^\W_])|x\s?1,?000", re.IGNORECASE)  # T€, $MM
 _NOTHING = frozenset({"", "-", "--", "—", "–", ".", "?", "n/a", "na", "n.a.", "#n/a", "none", "null", "nil", "nan", "unknown", "missing", "blank", "(blank)", "empty", "not available", "not applicable", "tbd", "tbc"})
 _OFF_BY = frozenset("late early overdue delayed lost left remaining over under behind ahead".split())  # 95 minutes late are no 95 minutes
@@ -370,7 +372,7 @@ def read_table(text: str, *, day_first: bool | None = None, comma: bool | None =
         raise CannotRead("\n".join([*faults[:8], *([f"And {len(faults) - 8} more lines."] if len(faults) > 8 else [])]))
     if not body:
         raise CannotRead("The table has no rows.")
-    semicolons, read = ";" in text.split("\n")[lines[start][0] - 1], list[tuple[str, str, list[Any]]]()
+    semicolons, read = ";" in text.split("\n")[lines[start][0] - 1], list[tuple[str, str, list[Any], str]]()
     for i in range(width):
         without = ["" if _plain(cells[i]) in nothing else cells[i] for _, cells in body]
         body = [(n, (*cells[:i], new, *cells[i + 1 :])) for (n, cells), new in zip(body, without, strict=True)]
@@ -378,7 +380,7 @@ def read_table(text: str, *, day_first: bool | None = None, comma: bool | None =
     for i, column in enumerate(read):
         old = next((m[1] for _, cells in body if column[0] == "date" and (m := re.search(r"[-/. ]([3-9][0-9])(?:[T ]|$)", cells[i])) and not re.search(r"[0-9]{4}", cells[i])), None)
         notes += [f"In {columns[i]}, a year such as {old} was read as 19{old}."] if old else []
-    return Table(columns, tuple(c[0] for c in read), tuple(Row(n, cells, tuple(column[2][k] for column in read)) for k, (n, cells) in enumerate(body)), tuple(notes), tuple(c[1] for c in read))
+    return Table(columns, tuple(c[0] for c in read), tuple(Row(n, cells, tuple(column[2][k] for column in read)) for k, (n, cells) in enumerate(body)), tuple(notes), tuple(c[1] for c in read), tuple(c[3] for c in read))
 
 
 def _sums_in(lines: Sequence[tuple[int, list[str]]]) -> dict[int, bool]:
@@ -416,28 +418,30 @@ def _notes_in(lines: Sequence[tuple[int, list[str]]]) -> set[int]:
     return {n for n, cells in filled.items() if len(cells) == 1 and usual > 2 and read_number(cells[0]) is None and read_date(cells[0]) is None} if usual > 2 else set()
 
 
-def _read_column(cells: Sequence[str], day_first: bool | None, comma: bool | None, semicolons: bool) -> tuple[str, str, list[Any]]:
-    """What the column holds, what has to be settled first, and its values."""
+def _read_column(cells: Sequence[str], day_first: bool | None, comma: bool | None, semicolons: bool) -> tuple[str, str, list[Any], str]:
+    """What the column holds, what has to be settled first, its values, and how the report settled what the table leaves open."""
     given = [c for c in cells if c]
     if given and all(read_date(c) or read_date(c, True) for c in given):
         pairs = [(int(m[1]), int(m[3]), c) for c in given if (m := _NUMERIC.fullmatch(c))]
         day_leads, month_leads = any(a > 12 for a, _, _ in pairs), any(b > 12 for _, b, _ in pairs)
         doubtful = next((c for a, b, c in pairs if a != b), "")
         if not (day_leads and month_leads):
-            question = ""
-            if doubtful and not day_leads and not month_leads and day_first is None:
+            question = settled = ""
+            if doubtful and not day_leads and not month_leads:
                 one, other = read_date(doubtful) or date.min, read_date(doubtful, True) or date.min
-                question = f'Does "{doubtful}" mean {say_day(one)} or {say_day(other)}? Say it in the words: "Dates: month first" or "Dates: day first".'
+                question = f'Does "{doubtful}" mean {say_day(one)} or {say_day(other)}? Say it in the words: "Dates: month first" or "Dates: day first".' if day_first is None else ""
+                settled = "" if day_first is None else f'"{doubtful}" is {say_day(other if day_first else one)}, and not {say_day(one if day_first else other)}.'
             first = day_leads or (bool(day_first) and not month_leads)
-            return "date", question, [read_date(c, first) if c else None for c in cells]
+            return "date", question, [read_date(c, first) if c else None for c in cells], settled
     ways = [[read_number(c, way) if c else None for c in cells] for way in (False, True)]
     good = [all(n is not None for n, c in zip(numbers, cells, strict=True) if c) and len({n.unit for n in numbers if n is not None and n.unit}) <= 1 for numbers in ways]
     if any(good):  # an empty column too: an account can have a month without deposits
         odd = semicolons or any("." in c or re.match(r"[^0-9]*0,[0-9]", c) for c in given)  # 1.500 is one and a half, or fifteen hundred
-        two = next((c for c, a, b in zip(cells, *ways, strict=True) if all(good) and a != b), "") if comma is None and odd else ""
-        question = f'Is the comma or the point in "{two}" the decimal one? Say it in the words: "Numbers: decimal comma" or "Numbers: decimal point".' if two else ""
-        return "number", question, list(ways[1] if good[1] and (comma or not good[0]) else ways[0])
-    return "text", "", [c or None for c in cells]
+        two = next(((c, a, b) for c, a, b in zip(cells, *ways, strict=True) if all(good) and a != b and a and b), None) if comma is not None or odd else None
+        question = f'Is the comma or the point in "{two[0]}" the decimal one? Say it in the words: "Numbers: decimal comma" or "Numbers: decimal point".' if two and comma is None else ""
+        settled = f'"{two[0]}" is {say((two[2] if comma else two[1]).value)}, and not {say((two[1] if comma else two[2]).value)}.' if two and comma is not None else ""
+        return "number", question, list(ways[1] if good[1] and (comma or not good[0]) else ways[0]), settled
+    return "text", "", [c or None for c in cells], ""
 
 
 # ── The words a report defines ───────────────────────────────────────────────────────────────────────────────────
@@ -489,6 +493,7 @@ class Word:
     verbs: frozenset[str] = _ALWAYS
     about: frozenset[int] = frozenset()  # the columns its conditions look at
     seeks: tuple[tuple[int, tuple[str, ...]], ...] = ()  # the texts they look for
+    limits: tuple[tuple[int, str], ...] = ()  # and the numbers: "is over 49"
     states: frozenset[str] = frozenset()  # verbs that a status such as Paid says of its rows, but no date
 
     def holds(self, row: Row) -> bool | None:
@@ -801,7 +806,8 @@ def _with_clause(word: Word, clause: str, table: Table) -> Word:
         if table.unclear[index]:
             raise CannotRead(table.unclear[index])
         value, than = number.value, _THAN[m[1] or "="]
-        return replace(word, about=word.about | {index}, tests=(*word.tests, lambda r: None if r.values[index] is None else than(r.values[index].value, value)))
+        limits = ((index, shape),) if value else ()  # over 0 is money in, and nobody asks
+        return replace(word, about=word.about | {index}, limits=(*word.limits, *limits), tests=(*word.tests, lambda r: None if r.values[index] is None else than(r.values[index].value, value)))
     raise CannotRead(f'I cannot read "{clause}". Write for example: Description begins with "CASH DEPOSIT".')
 
 
@@ -2603,7 +2609,7 @@ def check(report: str, table: str, words: str = "") -> Result:
         sentences.append(found)
     told = [(n, t) for n, s in enumerate((s for s in sentences if s.status != "HEADING"), 1) for t in s.told]
     traces = [t for s in sentences if s.status == "PROVEN" for t in s.traces]
-    by, left, kinds, silent = _the_other_way(world, told, {i for t in traces for i in t.spoke}, [(about, rows) for t in traces for *_, about, rows in t.sets], any(x[2] for t in traces for x in t.sets))
+    by, left, kinds, silent = _the_other_way(world, told, {i for t in traces for i in t.spoke | t.texts}, [(about, rows) for t in traces for *_, about, rows in t.sets], any(x[2] for t in traces for x in t.sets))
     return Result(tuple(sentences), tuple(_defined(world, x) for x in world.words.names if x.line), by, left, kinds, silent, len(read.rows), (*read.notes, *_doubles(world.table), *_about_time(world)), _premises(world, [s for s in sentences if s.status != "HEADING"]),
                   hashlib.sha256(report.encode()).hexdigest(), hashlib.sha256(table.encode()).hexdigest(), tuple(x.strip() for x in lines if _plain(x.translate(_SAME).partition(":")[0]) in _SETTINGS or re.search(r":\s*each different ", x, re.IGNORECASE)))
 
@@ -2661,7 +2667,8 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
 
     zeros = {i for i, k in enumerate(t.kinds) if k == "number" and any(r.values[i] is not None and not r.values[i].value for r in t.rows)}
     few, each = [_kinds_of(t, i) for i in range(len(t.columns))], set[int]()
-    own_name, blank = {x.name: _is_its_own(t, x) for x in w.words.names}, {i for i in range(len(t.columns)) if any(not r.cells[i] for r in t.rows)}
+    added = {x.name: [y for y in _own_words(w, x.name) if singular(y) != x.one.split()[-1]] for x in w.words.names if x.line and not x.tests}  # "new" patients, where the word holds any row and no cell says that they are new
+    own_name, blank = {x.name: _is_its_own(t, x) and not added.get(x.name) for x in w.words.names}, {i for i in range(len(t.columns)) if any(not r.cells[i] for r in t.rows)}
 
     spoken_so = {(x.name, v): _says(t, w.held[x.name], v) for x in w.words.names for v in x.verbs - _ALWAYS}
     for n, s in enumerate(sentences, 1):
@@ -2679,8 +2686,12 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
                 for i in sorted({i for i, _ in word.seeks}):
                     if i in blank:
                         rests(n, "blank", i, word)
-                    if 1 < len(set(few[i].values())) <= 6:
-                        rests(n, "rest", i, word)
+                    rests(n, "rest", i, word)
+                if word.limits:
+                    rests(n, "limit", word.name, word)
+            for i in sorted(trace.spoke | trace.lows | {i for *_, about, _ in trace.sets for i in about} | ({when} if when is not None and any(timed for _, _, timed, *_ in trace.sets) else set())):
+                if t.settled[i]:
+                    rests(n, "read", i)
             if re.search(r"\bQ[1-4]\b", s.text, re.IGNORECASE) and any(timed for _, _, timed, *_ in trace.sets):
                 rests(n, "quarter")
             if trace.ends or "at the end of" in s.text:
@@ -2723,8 +2734,8 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
     def names(kind: str, key: Any = "", without: Collection[str] = ()) -> list[str]:
         return [x for x in found[kind, key][0] if x not in without]
 
-    def noun(x: Word) -> str:  # "deposit" for a cash deposit, but "money in" as it is
-        return x.one if x.one == x.name or x.one.split()[-1] in ("in", "out") else x.one.split()[-1]
+    def noun(x: Word) -> str:  # "deposit" for a cash deposit, but "money in" as it is, and "new patient" when nothing says that they are new
+        return x.one if x.one == x.name or x.one.split()[-1] in ("in", "out") or added.get(x.name) else x.one.split()[-1]
 
     def countable(words: Iterable[Word]) -> list[Word]:  # one row is one deposit or wire, and nobody says "one money in"
         every = list(words)
@@ -2736,7 +2747,7 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
     above = " ".join(n for n in t.notes if " stands above the table: " in n or " is said to be no record: " in n)
     alike: dict[tuple[str, str], list[int]] = {}  # columns that only have to be in dollars, or can be added up, share a line
     alone: list[int] = []  # columns of names, which share one line too
-    order = ("all", "one", "each", "blank", "none", "rest", "day", "quarter", "did", "after", "much", "column", "same", "clock", "real", "rank", "apart", "picked", "least", "between", "ends", "sum")
+    order = ("all", "one", "each", "blank", "none", "rest", "limit", "read", "day", "quarter", "did", "after", "much", "column", "same", "clock", "real", "rank", "apart", "picked", "least", "between", "ends", "sum")
     for kind, key in sorted(found, key=lambda k: (order.index(k[0]), k[1] if isinstance(k[1], int) else 0, str(k[1]))):
         column, day = f'"{t.columns[key]}"' if isinstance(key, int) else "", f'"{t.columns[when]}"' if when is not None else ""
         if kind == "all":
@@ -2747,9 +2758,17 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
             add(kind, key, f"Every row counts once and for the same in {_and([f'{chr(34)}{t.columns[i]}{chr(34)}' for i in sorted(each)])}{', and a plain average of it means something' if averaged else ''}.", _reach(t, wide) if wide is not None else "", _again(t, [i for i in range(len(t.columns)) if i != when and i not in each]), _differ(t, [i for i in free if i not in each]))
         elif kind == "rest":
             held = {r for x in found[kind, key][0].values() for r in w.held[x.name]}
-            rest = [k for k in dict.fromkeys(few[key][r.number] for r in t.rows if r.number not in held) if k != "(empty)"]
+            named = few[key] if 1 < len(set(few[key].values())) <= 6 else _names_of(t, key)
+            rest = sorted({k for n, k in named.items() if n not in held} - {k for n, k in named.items() if n in held} - {"(empty)"})
+            many = [f'"{k if len(k) <= 60 else k[:57] + "..."}"' for k in (rest if len(rest) <= 10 else rest[:8])] + ([f"one of {len(rest) - 8:,} others"] if len(rest) > 10 else [])
             if rest:
-                add(kind, key, f"What says {_and([f'{chr(34)}{k}{chr(34)}' for k in sorted(rest)], 'or')} in {column} is not one of the {_and(names(kind, key), 'or')}.")
+                add(kind, key, f"What says {_and(many, 'or')} in {column} is not one of the {_and(names(kind, key), 'or')}.")
+        elif kind == "limit":
+            limits = [x for word in found[kind, key][0].values() for x in word.limits]
+            met = [f'"{t.columns[i]}" {_and([how for k, how in limits if k == i])}' for i in dict.fromkeys(i for i, _ in limits)]
+            add(kind, key, f"The {key} are those of which {_and(met)}, and no others.")
+        elif kind == "read":
+            add(kind, key, f"In {column}, {t.settled[key]}")
         elif kind == "least":
             add(kind, key, f"Every one that there is stands in {column}, also one that had none.")
         elif kind == "same":
@@ -2767,11 +2786,12 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
         elif kind == "one":
             part = _in_part(t, beside(kind))
             fate, unsure = " ".join(x for x in (fates(kind, only=True), part) if x), [x for x in found[kind, key][0].values() if not own_name[x.name]]
-            things = list(dict.fromkeys(noun(x) for x in countable(found[kind, key][0].values() if fate else unsure)))
-            counts = f"One row is one {_and(things, 'or')}" + (", and each of them counts, whatever became of it." if fate else ".")
-            if things:  # that one row is one order the table shows itself when no Order ID comes twice, but not that a failed payment is one
+            things = list(dict.fromkeys(noun(x) for x in countable(found[kind, key][0].values())))
+            # that one row is one order the table shows itself when no Order ID comes twice, but not that a failed payment is one
+            counts = f"One row is one {_and(things, 'or')}, and each of them counts, whatever became of it." if unsure else f"Each {_and(things, 'or')} counts, whatever became of it."
+            if things:
                 spelled = " ".join(line for i, c in enumerate(t.columns) if (line := _names_in(t, i, every=False)) and any(singular(y) == x.one.split()[-1] for x in unsure for y in _name_words(c)))
-                add(kind, key, counts, *((spelled, _again(t, beside(kind), _stems(x.split()[-1] for x in things)), _several_in(w, free)) if unsure else ()), *((fates(kind), part) if unsure else (fate,)))
+                add(kind, key, counts, *((spelled, _again(t, beside(kind), _stems(x.split()[-1] for x in things)), _several_in(w, free)) if unsure else ()), *((fates(kind), part) if unsure else (fate,)), _remarks(t, free))
         elif kind == "none":
             add(kind, key, f"An empty {column} means that there is none.", f"It is empty in {sum(not r.cells[key] for r in t.rows):,} of {len(t.rows):,} rows.")
         elif kind == "blank":
@@ -2826,7 +2846,7 @@ def _is_its_own(t: Table, word: Word) -> bool:
     """Whether the table itself shows that one row is one of them: by a column that is named for them and never says the same twice."""
     for i, column in enumerate(t.columns):
         thing = [x for x in _name_words(column) if x not in _IDS]
-        numbered = _marks(t, i) or any(x in _IDS for x in _name_words(column)) or all(re.search(r"[0-9]", r.cells[i]) for r in t.rows)  # a name can be written two ways
+        numbered = _marks(t, i) if t.kinds[i] == "number" else any(x in _IDS for x in _name_words(column)) or all(re.search(r"[0-9]", r.cells[i]) for r in t.rows)  # a name can be written two ways
         if thing and numbered and t.kinds[i] != "date" and singular(thing[-1]) == word.one.split()[-1]:
             cells = [r.cells[i] for r in t.rows]
             if all(cells) and len(set(cells)) == len(cells):
@@ -2908,6 +2928,19 @@ def _again(t: Table, free: Collection[int], things: Collection[str] = ()) -> str
         if named and 6 < len(cells) < cells.total() <= 4 * len(cells) and (best is None or len(cells) > best[0]):
             best = (len(cells), t.columns[i], *cells.most_common(1)[0])
     return f'{best[1]} "{best[2]}" stands in {best[3]} rows.' if best is not None else ""
+
+
+def _remarks(t: Table, free: Collection[int]) -> str:
+    """What somebody wrote by hand about a row, the odd one first: "nobody home - went back", among parcels that were signed for."""
+    for i in free:
+        texts = [r.cells[i] for r in t.rows if r.cells[i]]
+        if t.kinds[i] == "text" and t.nouns[i] & _REMARKS and texts:
+            if differ := _differ(t, [i]):
+                return differ
+            first = Counter(t.texts[i][x][:1] for x in texts)
+            odd = sorted(dict.fromkeys(texts), key=lambda x: first[t.texts[i][x][:1]])
+            return f"{t.columns[i]} says {_and([f'{chr(34)}{x[:60]}{chr(34)}' for x in odd[:3]] + ([f'{len(odd) - 3:,} other things'] if len(odd) > 3 else []))}."
+    return ""
 
 
 def _several_in(w: World, free: Collection[int], never: Collection[str] = _LENGTHS | _RATES | _STATES) -> str:
@@ -3052,10 +3085,11 @@ def _the_other_way(w: World, told: Sequence[tuple[int, Told]], spoke: Collection
                    and (holds := _holds(w, i) if i not in mentioned else _untold(w, i, sets)))
     order = sorted((i for i, n in enumerate(many) if n > 1), key=lambda i: (i != by, i))
     listed = [k for i in order for k in _large_kinds(w, i, kinds[i], [(n, t) for c, n, t in clear if c == i], [rows for by_, rows in met if i in by_])]
-    for i in sorted(mentioned):
-        large, rest = _unnamed(w, i, kinds[i], sets)
-        listed += large
-        silent += (Silent(table.columns[i], rest, True),) if rest else ()
+    for i, column in enumerate(table.columns):
+        untold = {k.label for k in listed if k.column == column and not k.sentence} if i in mentioned else set[str]()  # when the wires are not told at all, nobody asks for their names
+        large, rest = _unnamed(w, i, kinds[i], sets, {n for n, kind in kinds[i].items() if kind in untold})
+        listed += large if i in mentioned else [k for k in large if k.passed and k.share]  # of a column that is never spoken of the list below says what it holds
+        silent += (Silent(table.columns[i], rest, True),) if rest and i in mentioned else ()
     return table.columns[by] if by is not None else "", left, tuple(listed), silent
 
 
@@ -3068,30 +3102,30 @@ def _grouped(kind_of: dict[int, str]) -> dict[str, list[int]]:
 
 
 def _sizes(w: World) -> dict[int, dict[int, Fraction]]:
-    """The columns of amounts that the words use, and what each row says there."""
+    """The columns of money, and those of times and lengths that the words use, with what each row says there."""
     t = w.table
     return {i: {r.number: abs(r.values[i].value) for r in t.rows if r.values[i] is not None} for i, k in enumerate(t.kinds)
-            if k == "number" and not t.nouns[i] & (_STATES | _RATES) and any(x.amount == i for x in w.words.names) and (i in w.words.money or t.nouns[i] & _LENGTHS)}
+            if k == "number" and not t.nouns[i] & (_STATES | _RATES) and i not in t.tells_apart and (i in w.words.money or (t.nouns[i] & _LENGTHS and any(x.amount == i for x in w.words.names)))}
 
 
-def _unnamed(w: World, i: int, kind_of: dict[int, str], sets: Sequence[tuple[frozenset[int], tuple[int, ...]]]) -> tuple[list[Kind], str]:
+def _unnamed(w: World, i: int, kind_of: dict[int, str], sets: Sequence[tuple[frozenset[int], tuple[int, ...]]], untold: set[int]) -> tuple[list[Kind], str]:
     """Whom or what the report does not name, where a column holds more names than kinds: that wires went out is told, and not to whom.
 
     A name is told by a sentence about its rows alone. Those with a tenth of the money, or a quarter of the rows where there is
     no money, are shown one by one. The smaller ones are counted, with what they come to together, or named when they are few
     and have no kinds."""
     t, groups, kinds = w.table, _grouped(_names_of(w.table, i)), {frozenset(rows) for rows in _grouped(kind_of).values()}
-    if len(groups) < 2 or _marks(t, i):
+    if len(groups) < 2:
         return [], ""
     named = [(i in by, set(rows)) for by, rows in sets if rows]
-    left = {name: rows for name, rows in groups.items() if frozenset(rows) not in kinds and not any(told == set(rows) or (mine and told <= set(rows)) for mine, told in named)}
+    left = {name: rows for name, rows in groups.items() if frozenset(rows) not in kinds and not untold >= set(rows) and not any(told == set(rows) or (mine and told <= set(rows)) for mine, told in named)}
     sizes = {c: values for c, values in _sizes(w).items() if sum(values.values())}
 
     def part(rows: Iterable[int], c: int) -> Fraction:
         return sum((sizes[c].get(n, Fraction(0)) for n in rows), Fraction(0)) / sum(sizes[c].values())
 
     def shares(rows: Collection[int]) -> tuple[str, ...]:
-        return tuple(f"{say(rounded(100 * part(rows, c), 0))}% of {t.columns[c]}" for c in sizes if part(rows, c))
+        return tuple(f"{say(rounded(100 * much, 0))}% of {t.columns[c]}" for much, c in sorted(((part(rows, c), c) for c in sizes), key=lambda x: (-x[0], x[1]))[:2] if much)
 
     much = {name: max((part(rows, c) for c in sizes), default=Fraction(len(rows), len(t.rows))) for name, rows in left.items()}
     large = [name for name in sorted(left, key=lambda x: (-much[x], x)) if much[name] >= (Fraction(1, 10) if sizes else Fraction(1, 4))]
@@ -3108,6 +3142,9 @@ def _without_figures(text: str) -> str:
 def _names_of(t: Table, column: int) -> dict[int, str]:
     """The name in every row by this column: its text without the words that hold figures, so that WIRE ORDELL SRL REF 4417 and
     REF 9023 are one. Nothing when most of its texts are figures."""
+    if t.kinds[column] == "number" and column in t.tells_apart and not t.nouns[column] & {"year", "month", "quarter", "week", "day"}:  # customer 1044, in three rows
+        cells = {r.number: r.cells[column] for r in t.rows if r.cells[column]}
+        return {n: f"{t.columns[column]} {x}" for n, x in cells.items()} if len(set(cells.values())) < len(cells) else {}
     if t.kinds[column] != "text":
         return {}
     names, first = {text: _without_figures(text) for text in t.texts[column]}, dict[str, str]()
@@ -3165,22 +3202,23 @@ def _untold(w: World, i: int, sets: Sequence[tuple[frozenset[int], tuple[int, ..
 def _holds(w: World, i: int) -> str:
     """What stands in a column of which the report never speaks. Nothing, when it only gives every row a name of its own."""
     t = w.table
-    filled = [r for r in t.rows if r.cells[i]]
+    filled, names = [r for r in t.rows if r.cells[i]], _names_of(t, i) if t.kinds[i] == "number" else {}  # customer 1044, in three rows
     if not filled:
         return "nothing"
     each = t.kinds[i] == "text" and len({r.cells[i] for r in filled}) == len(t.rows)  # an Order ID, or notes, which can hold anything
-    if _marks(t, i) or (each and sum(len(t.texts[i][r.cells[i]]) for r in filled) < 3 * len(filled)):
+    if (_marks(t, i) and not names) or (each and sum(len(t.texts[i][r.cells[i]]) for r in filled) < 3 * len(filled)):
         return ""
     some_ = f", in {len(filled):,} of {len(t.rows):,} rows" if len(filled) < len(t.rows) else ""
-    if t.kinds[i] != "text":
+    if t.kinds[i] != "text" and not names:
         return _reach(t, i).split(" goes from ")[1].rstrip(".") + some_
-    cells = Counter(_kinds_of(t, i).values()) or Counter(r.cells[i] for r in filled)
-    shown = sorted(cells.items(), key=lambda x: (-x[1], x[0]))
-    money = max(({r.cells[i]: sum(abs(x.values[c].value) for x in filled if x.cells[i] == r.cells[i] and x.values[c] is not None) for r in filled} for c in sorted(w.words.money) if any(x.amount == c for x in w.words.names)), key=len, default={})
-    most = max(sorted(money), key=lambda k: money[k], default="")
-    much = f', and "{most}" has {say(rounded(Fraction(100 * money[most]) / sum(money.values(), Fraction(0)), 0))}% of the money' if most and 10 * money[most] >= sum(money.values()) > 0 else ""
+    named = names or _kinds_of(t, i) or {r.number: r.cells[i] for r in filled}
+    shown = sorted(Counter(named[r.number] for r in filled).items(), key=lambda x: (-x[1], x[0]))
+    parts = [(sum((x for n, x in values.items() if n in rows), Fraction(0)) / sum(values.values(), Fraction(0)), name, c) for c, values in _sizes(w).items() if c in w.words.money and sum(values.values(), Fraction(0))
+             for name, rows in _grouped({r.number: names.get(r.number) or r.cells[i] for r in filled}).items()]
+    share, most, c = min(parts, key=lambda x: (-x[0], x[1], x[2]), default=(Fraction(0), "", 0))
+    much = f', and "{most}" has {say(rounded(100 * share, 0))}% of {t.columns[c]}' if 10 * share >= 1 else ""
     if len(shown) <= 20 and not each:
-        return _and([f"{k} ({n:,})" for k, n in shown]) + (much if len(shown) > 2 and 4 * money.get(most, 0) >= sum(money.values()) else "")
+        return _and([f"{k} ({n:,})" for k, n in shown]) + (much if len(shown) > 2 and 4 * share >= 1 else "") + some_
     return f"{len(shown):,} different ones, such as {_and([f'{k} ({n:,})' for k, n in shown[:3]])}{much}{some_}"
 
 
