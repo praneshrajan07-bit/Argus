@@ -70,20 +70,24 @@ the words mean what the report says they mean.
 
 "Every cash deposit was under $10,000" gets a ✓. "The cash deposits were under $10,000" does not, because it could mean each
 of them or all together. And "There were 12 patients" gets one together with a question: *One row is one patient?* No table says
-what its rows, its days and its amounts stand for, so no program can know it. What this one does is to name such points, six to
-thirteen in a report, with what the table itself says against them. Proof assistants in mathematics do the same when they print
+what its rows, its days and its amounts stand for, so no program can know it. What this one does is to name such points, five to
+eleven in a report, with what the table itself says against them. Proof assistants in mathematics do the same when they print
 the axioms of a proof. The list has had gaps, and nobody should promise that it has none left.
 
 A ✓ does not mean that the table is right, that the names are fair, or that the report says what matters. An AI that was told
 to deceive wrote reports in which every sentence was proven and every row accounted for, and which still hid the one thing
 the reader needed to know. So the program also lists what the table holds in the table's own words, with the name the report
-gives it, and everybody with a tenth of the money whom the report does not name. The names and sizes in that list are the
-table's, whatever the writer does. It cannot tell you that an honest report has missed the point:
-that stays with you.
+gives it, and who has much of the money without being named. The names and sizes in that list are the table's, whatever the
+writer does. It cannot tell you that an honest report has missed the point: that stays with you.
 
 ## How it was tested
 
-- **By attackers.** ATTACKERS
+- **By attackers.** Five AIs, one after the other, were asked to get a lie past it. Each of the first four found a kind that nobody
+  had thought of: sentences that English leaves open, lines that are no records, ordinary tables where twelve rows are not
+  twelve patients, and 64 gaps in the list of points itself. Each time the rule was changed and not only the cases. The fifth
+  measured first: of 101 ordinary sentences about 40 ordinary tables, 31 got a mark that was false in the world behind the
+  table, and each of the 31 came with a point that warns of it. Then it aimed at what looked weak, and found 17 more gaps with
+  four causes. They are closed. A sixth would find something too.
 - **By a fresh reviewer**, who was given the program and these texts and none of the reasons. They found a wrong closing balance
   marked as proven, and a report that no longer said who got the money and looked just as complete. Both are repaired, and every
   finding is a test.
@@ -91,12 +95,12 @@ that stays with you.
   read them: ORACLE sentences, no false one proven, no true one called wrong.
 - **By a second judge.** The same rules, written again in JavaScript: TWINS random sentences and damaged tables, no
   difference.
-- **By faults planted in it on purpose.** One at a time: PLANTED were noticed by the tests. Of 60 that the reviewer
-  planted at random places, 55 were.
+- **By faults planted in it on purpose.** One at a time: PLANTED were noticed by the tests. Of 120 at
+  random places, half of them by the reviewer, 111 were, and seven of the other nine are now.
 - **By six AI writers** who got a table they had never seen. All reached a report without a wrong sentence and with every row
   accounted for. Two other AIs worked out all 182 proven sentences with code of their own: none is false, two have an unfair name.
 - **By taking things out.** Every group of rows that eight reports tell was removed from them, one at a time: 114 gaps, and each
-  one shows. So do all NAMES names that were removed, found without the judge's help.
+  one shows. So do all 61 names that were removed, found without the judge's help.
 
 **And against its likeliest replacement.** A strong AI that may write code found every changed figure and every omission in 18
 reports. This program finds them too, and learned one of them from the AI. If you only want to know whether a report is right,

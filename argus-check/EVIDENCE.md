@@ -44,7 +44,7 @@ What none of them says is how long a person spends on this before signing, and w
 |---|---|---|
 | No false sentence is proven | Random tables and sentences whose truth is worked out separately ([oracle.py](tests/oracle.py)) | ORACLE sentences, no mistake |
 | The same answer everywhere | Two judges, written in Python and in JavaScript, on the same sentences, half of them bent out of shape and many tables damaged ([test_twins.py](tests/test_twins.py)) | TWINS sentences, no difference |
-| The tests can fail | One fault at a time was built into the judges on purpose ([planted.py](tests/planted.py)) | PLANTED were noticed. Of 60 that a reviewer planted at random places, 55 were; three of the others are caught now, and two showed conditions that did nothing |
+| The tests can fail | One fault at a time was built into the judges on purpose ([planted.py](tests/planted.py)) | PLANTED were noticed. Of 120 at random places, 60 by a reviewer and 60 after the repairs, 111 were. Seven of the other nine are caught now, and two sat in conditions that did nothing |
 | It is fast enough | One report on 47 rows; four sentences on 200,000 rows | 30 milliseconds; 12 seconds in Python, 4 in JavaScript |
 
 ### How the claim was broken, and what that taught
@@ -89,7 +89,7 @@ belief that had to go was that a mark can stand alone.
 
 Proof assistants have the same problem and solve it by printing the axioms of a proof. So does this program now. Everything it
 can do has its line: to count rows is to take one row for one thing, to choose them by a day is to take that day for theirs, to
-add them up is to hold that they are amounts of one kind. A report rests on five to thirteen such points. Those that the table itself speaks against stand
+add them up is to hold that they are amounts of one kind. A report rests on five to eleven such points. Those that the table itself speaks against stand
 before the report ("Status says Paid (6), Cancelled (1)"), the others after it, and the first line says "proven, if 10 points are
 so" until somebody who knows the table has ticked them.
 
@@ -104,8 +104,24 @@ Ruiz" are one teacher, and there are two Springfields. A fridge was too warm bet
 site without an accident has no row, so "the fewest accidents" forgot it. Version 1.10 was taken for 1.1, and the average of a
 wind from 350 and one from 10 degrees blew from the south.
 
-Each has its line now, or its sentence gets no mark ([fourth_attack.py](tests/fourth_attack.py)). The list has grown from 9 kinds of
-points to 23. FIFTH
+Each has its line now, or its sentence gets no mark ([fourth_attack.py](tests/fourth_attack.py)).
+
+**A fifth look** was short on purpose, to see how often this happens and not only that it does. A helper invented 40 ordinary
+tables, wrote down for each what somebody who works there would know, then 101 sentences that a report might hold, and only
+then ran the program, once. It marked 59 of them, and refused the others or left them to a person. 31 marks were false in the
+world behind the table: a cancelled job, a loan that was a renewal, a deposit inside an amount, the evening milk that nobody had
+entered. **Each of the 31 rests on a point that is not so in that world**, 24 of them on one of their own and 7 on the first, that
+the table is right and complete. So few cannot show that it never happens; one in ten would still be possible. The tables,
+their worlds and the sentences are in [ordinary.json](tests/evidence/ordinary.json).
+
+Then it was allowed to aim. 33 more tries gave 17 gaps with four causes, most of them in what the writer decides: the rows that a
+word leaves out (a cut finger was not called an accident), a limit ("passed" from 50 points on, when the school says 60), a name
+that nothing in the table backs ("new" patients), what became of a parcel, and dates whose order only the writer knew. Each is
+asked about now ([fifth_attack.py](tests/fifth_attack.py)).
+
+The list has grown from 9 kinds of points to 24, one for each thing that the judge can do or the writer can decide. **Is it
+complete? Nobody should promise it.** What can be said is that a gap in the list is a fault that can be found, named and closed
+once for all tables, and that a wrong guess about a table never was.
 
 Every sentence that ever got through is kept in [attacks.py](tests/attacks.py), and both judges have to answer it rightly.
 
@@ -125,10 +141,11 @@ wires out of the bank report. "18 proven" became "16 proven", and nothing else c
 been told. That $55,700 had gone to one company was in no sentence and on no line, and my own test could not see it, because it
 took its groups from the judge that it was testing. In a list of 22 payees one had 40 percent of the money and was named nowhere.
 
-Now everybody and everything with a tenth of the money, or with a quarter of the rows where there is none, is listed when the
-report has no sentence about it alone. A quarter puts it on the first line: "Harcourt Consulting (76% of Amount) is not named".
-The smaller ones are counted, with what they come to together, so that the reader knows what the silence is worth. And a new test
-([test_review.py](tests/test_review.py)) finds the names in the reports without asking the judge: NAMES names were taken out, and each
+Now, in every column that the report speaks of, everybody and everything with a tenth of the money, or with a quarter of the rows
+where there is none, is listed when no sentence is about it alone. The smaller ones are counted, with what they come to together,
+so that the reader knows what the silence is worth. A quarter of the money puts a name on the first line, whatever the report
+speaks of: "Harcourt Consulting (76% of Amount) is not named". And a new test
+([test_review.py](tests/test_review.py)) finds the names in the reports without asking the judge: 61 names were taken out, and each
 one shows.
 
 ### Reports that are true in every sentence and still deceive
@@ -156,7 +173,7 @@ and for every sentence that says more than the program shows. Besides the missin
 | A figure that the program could not read stood under "No row shows these. Tick what you stand by." | It is marked as checked by nobody, on the first line too, and cannot be ticked |
 | "Your files never leave your computer", which is not so when an AI writes the report | The front page says who sees the table |
 | The front page opened with output that the program had never printed | It is real output now, and a test holds it to that |
-| Two results could not be checked by anybody | Their [material](tests/evidence) is here: the tasks as they were set, the 18 reports, the 218 sentences, and all answers |
+| Two results could not be worked out again by anybody | Their [material](tests/evidence) is here: the tasks as they were set, the 18 reports, the 218 sentences, and all answers |
 | An Excel file was read as garbage | It is refused, with what to do instead |
 
 ## Can AI writers use it?
@@ -215,7 +232,8 @@ work again. What this program gives is the rows behind every sentence, the same 
 network, for whoever wants to look, also years later. That is the whole difference, and whether it is worth something to
 the people who sign is not known.
 
-`python tests/test_evidence.py` works both results of this section and the 182 sentences out again from the material.
+`python tests/test_evidence.py` works out this comparison, the truth of the 182 sentences and the 101 ordinary ones again from the
+material.
 
 Two limits of this comparison: some omissions had left traces in the text ("both teams", an empty line in a list), and the
 AI had been asked for omissions by name. Others have measured that AI judges miss them when they are not (see below).
@@ -256,10 +274,13 @@ names that as its most immediate next step.
   no program can tell.
 - What its rows, days and amounts stand for, it asks. If the person who signs ticks a point that is false, the marks are worth
   nothing. Whether people read the points or just tick them is the most important thing that nobody has tried.
-- The judge has LINES lines, twice as many as on its first day. It can still be read from top to bottom, but not over a coffee.
+- The judge has 3,200 lines, more than twice as many as on its first day. It can still be read from top to bottom, but not over a coffee.
 - Many true sentences have no form: comparisons with an average, "twice as many", trends over more than two periods,
   anything that joins two tables.
-- Helpers wrote the attacks and I the tables of the exam. An AI tested an AI's work. People will find other things.
+- Somebody can still be missed by name. A name inside free text ("Workshop on Saturday - Ray Dunn") is no name for the program, and
+  one supplier in three spellings is three suppliers, each with a smaller share.
+- The tables, the attacks and the reports were invented by helpers, and those are AIs of the same kind as the one that made the
+  program. People will find other things.
 
 ## What would settle whether this matters
 
