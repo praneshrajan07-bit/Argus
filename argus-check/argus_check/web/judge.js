@@ -722,7 +722,7 @@ class World {
     }
     this.trace.sets.push([s.word, s.verb ?? "", more.length > 0 || this.frame !== null || s.shape.includes("time"), new Set([...s.word.about, ...s.about]), found.map((r) => r.number)]);
     if (s.then) this.trace.called.add(s.then.name);
-    for (const { picked, none } of s.tests) { if (picked !== undefined) this.trace.picked.add(picked); if (none !== undefined) this.trace.none.add(none); }
+    for (const { picked, none, ranked } of s.tests) { if (picked !== undefined) this.trace.picked.add(picked); if (none !== undefined) this.trace.none.add(none); if (ranked !== undefined) this.trace.ranked.add(ranked); }
     return found;
   }
   inTime([first, last], column = null) {
@@ -1074,7 +1074,7 @@ class Slots {
     for (const [said, end] of found) {
       const problem = unclear[column] || this.w.unitProblem(said, column) || (byName && said.op !== "=" ? this.w.twoWays(column) : "");
       if (problem) this.reached(end, problem);
-      else yield [(r) => (r.values[column] === null || (currencies.length > 1 && (CODES[money.get(r.number).toLowerCase()] ?? money.get(r.number)) !== said.num.unit) ? null : fits(said, sign < 0 ? ZERO.minus(r.values[column].value) : r.values[column].value)), end];
+      else yield [Object.assign((r) => (r.values[column] === null || (currencies.length > 1 && (CODES[money.get(r.number).toLowerCase()] ?? money.get(r.number)) !== said.num.unit) ? null : fits(said, sign < 0 ? ZERO.minus(r.values[column].value) : r.values[column].value)), byName && said.op !== "=" ? { ranked: column } : {}), end]; // a larger number is taken for more
     }
   }
 

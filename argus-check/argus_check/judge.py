@@ -804,6 +804,17 @@ def _several(column: str, example: str) -> str:
     return f'Some cells of {column} hold several answers at once, such as "{example}". Define a word with: {column} contains "...".'
 
 
+@dataclass(frozen=True)
+class _Than:
+    """`a Priority of at least 2`: a larger number is taken for more."""
+
+    column: int
+    test: Test
+
+    def __call__(self, row: Row) -> bool | None:
+        return self.test(row)
+
+
 def _text_test(index: int, how: str, runs: Sequence[tuple[str, ...]], yes: bool = True) -> Test:
     """Whole words, in capitals or not: "CASH" is not in "CASHIERS CHECK"."""
     known: dict[str, bool] = {}
@@ -1107,6 +1118,7 @@ class World:
         self.trace.called |= {s.then.name} if s.then is not None else set()
         self.trace.picked |= {x.column for x in s.tests if isinstance(x, _Known)}
         self.trace.none |= {x.column for x in s.tests if isinstance(x, _Empty)}
+        self.trace.ranked |= {x.column for x in s.tests if isinstance(x, _Than)}
         return found
 
     def in_time(self, period: Period, column: int | None = None) -> Test:
@@ -1616,12 +1628,10 @@ class Slots:
             return lambda r: None if r.values[column] is None or (mixed and _CODES.get(codes[r.number].lower(), codes[r.number]) != said.num.unit) else said.fits(sign * r.values[column].value)
 
         for said, end in found:
-            if by_name and said.op != "=":
-                self.w.trace.ranked.add(column)
             if problem := self.w.table.unclear[column] or self.w.unit_problem(said, column) or (self.w.two_ways(column) if by_name and said.op != "=" else ""):
                 self.reached(end, problem)
             else:
-                yield test(said), end
+                yield _Than(column, test(said)) if by_name and said.op != "=" else test(said), end
 
     def there(self, i: int, env: Any) -> Found:
         """Conditions on the rows that hold a highest or lowest number: `on March 9, 2026`."""
@@ -2278,10 +2288,10 @@ def _(w: World, c: int, x: Said, d: date) -> Reading:
 @form("the {c:numcol} was never {x:cmp}", "The Balance was never over $100,000.",
       "No row says so.")
 def _(w: World, c: int, x: Said) -> Reading:
-    rows = [r for r in w.rows(Set(w.words.every, "")) if r.values[c] is not None]
+    rows = [r for r in w.rows(Set(w.words.every, "all rows")) if r.values[c] is not None]
     if problem := w.unit_problem(x, c) or w.two_ways(c):
         raise CannotShow(problem)
-    _no_gaps(w, c, w.rows(Set(w.words.every, "")))
+    _no_gaps(w, c, w.rows(Set(w.words.every, "all rows")))
     w.numbers(c, rows)
     if not rows and w.frame is not None:
         raise CannotShow("No row is from that time.")
@@ -2322,7 +2332,7 @@ def _(w: World, n: Said, t: tuple[Word, int], s: Set | None = None) -> Reading:
 def _different(w: World, n: Said, c: int, s: Set | None, what: str) -> Reading:
     if w.table.lists[c]:
         raise CannotShow(_several(w.table.columns[c], w.table.lists[c]))
-    rows = [r for r in w.rows(s or Set(w.words.every, "")) if r.cells[c]]
+    rows = [r for r in w.rows(s or Set(w.words.every, "all rows")) if r.cells[c]]
     w.trace.texts.add(c)
     different = {words_of(r.cells[c]) if w.table.kinds[c] == "text" else r.values[c].value if w.table.kinds[c] == "number" else r.values[c] for r in rows}  # 5 and 5.00 are one
     return replace(_reading(rows, Check(f"different {what}", str(n), str(len(different)), n.fits(Fraction(len(different))))), rows=())
