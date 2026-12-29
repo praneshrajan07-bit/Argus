@@ -26,12 +26,13 @@ A report that cannot be checked looks as odd as books that do not balance.
 - The better the writer, the more it matters that the judge is small, plain, and nobody's AI.
 - Being accurate and being checkable are different things. A reader can only see the second.
 - What a report leaves out matters as much as what it gets wrong.
+- A proof that hides what it takes for granted is worth less than a guess that says so.
 
 ## How we choose when two good things conflict
 
 1. A false sentence marked as proven is worse than any number of true ones left to a person.
 2. Smaller before more complete: whoever relies on the judge must be able to read all of it.
-3. The meaning of a word is shown, never assumed.
+3. The meaning of a word is shown, never assumed. What a row, a day or an amount stands for is asked, never guessed.
 4. A limit we tell comes before a limit they find.
 
 ## What we will not trade away
@@ -40,14 +41,17 @@ A report that cannot be checked looks as odd as books that do not balance.
 - Nothing you check leaves your computer.
 - Failures are published where the successes are.
 
-## The leaps, and what would show that each has failed
+## The leaps, what would show that each has failed, and what became of it
 
-| Leap | It has failed if |
-|---|---|
-| A judge in one small file, for any table | one false sentence is ever marked proven: in a million random tries, or by somebody who tries to |
-| Both directions: it shows what a report leaves out | a group of records is taken out of a report and nobody is told |
-| A proof page: one file that anybody can open and check again, without a network | a newcomer cannot find a planted lie in it |
-| AI writers write to it | fresh AIs cannot get 90% of their factual sentences proven, or the result does not read like a report |
+| Leap | It has failed if | So far |
+|---|---|---|
+| A judge in one file, for any table | one false sentence is ever marked proven: in a million random tries, or by somebody who tries to | **Failed three times** by this measure, each time to an attacker, never to random tries. The third time the claim itself was wrong: no program can know what a row stands for. Now a mark names what it rests on, and that list is what has to hold |
+| Both directions: it shows what a report leaves out | a group of records is taken out of a report and nobody is told | Failed once, repaired. 114 gaps in eight reports all show, and every column that is never mentioned is named |
+| A proof page: one file that anybody can open and check again, without a network | a newcomer cannot find a planted lie in it | A fresh small AI found all three planted lies in four screenshots. No person has tried |
+| AI writers write to it | fresh AIs cannot get 90% of their factual sentences proven, or the result does not read like a report | Six of six did, with about 96%. Two others worked out the proven sentences: none is false, two have an unfair name |
+
+And one thing that the leaps did not ask: a strong AI that may write code finds the same mistakes, and more. This is not the best
+way to find an error. It is a way to see that there is none, without having to believe anybody.
 
 ## What would end it
 

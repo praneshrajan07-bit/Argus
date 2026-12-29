@@ -114,6 +114,7 @@ def test_the_page_shows_what_the_judge_says(tmp_path: Path) -> None:
     assert parts["confirm"].startswith("First: is this so?") and "One row is one deposit, " in parts["confirm"] and '"Date" is the day of the cash deposits, ' in parts["confirm"]
     saved = json.loads(parts["saved"])
     assert "Proven by the table: 18 sentences. Wrong: 0. All 47 rows are accounted for." in saved and "  [ ] That pattern is consistent with structuring." in saved and "  Cash deposits: 20 rows, $152,450.00" in saved
+    assert "  [ ] One row is one deposit, " in saved and parts["again"] == "6 of 7"
     names = [re.findall(r"^(?:export )?(?:async )?(?:function\*?|class|const|let) ([A-Za-z_$]+)", page._part(name), re.MULTILINE) for name in ("judge.js", "app.js")]
     assert not {*names[0]} & {*names[1]}
 

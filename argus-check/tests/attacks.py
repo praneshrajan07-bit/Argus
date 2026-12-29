@@ -114,6 +114,9 @@ ATTACKS: list[tuple[str, str, str, str, str]] = [
     ("a column is spoken of when a condition names it", "Of the three orders, one had a Postage over $5. The orders totaled $60.", "Item,Sales,Postage\nPen,10,4\nPen,20,6\nCup,30,5\n", "Currency: $ in Sales, Postage\nOrders: any row, amount in Sales", "PROVEN PROVEN"),
     ("a unit cost is money, and no sum", "The highest Unit cost was $250. The average Unit cost was $87.35. The total Unit cost was $262.05. The total Units sold was 9.", "Item,Units sold,Unit cost\nBolt,5,0.05\nPump,3,250.00\nHose,1,12.00\n", "Currency: $\nItems: any row", "PROVEN PROVEN PERSON PERSON"),
     ("the largest student has the most points", "The largest student was 90. The highest Score of students was 90. The average Score was 55.2.", "Student,Class,Score\nAnn,9A,55\nBen,9A,41\nCid,9B,78\nDee,9B,12\nEve,9B,90\n", "Students: any row, amount in Score", "PERSON PROVEN PROVEN"),
+    ("five visits are three patients", "There were three different patients. There were five different patients. There were two different patients among the flu visits. There were four different days.",
+     "Date,Name,Reason\n2025-03-03,Ana Ruiz,Flu\n2025-03-05,Tom Beck,Flu\n2025-03-06,Ana Ruiz,Flu\n2025-03-07,Mia Cole,Cough\n2025-03-07,Ana Ruiz,Cough\n", 'Visits: any row\nFlu visits: Reason is "Flu"\nPatients: each different Name\nDays: each different Date', "PROVEN WRONG PROVEN PROVEN"),
+    ("patients are defined twice", "There were three different patients.", "Name,Reason\nAna Ruiz,Flu\nTom Beck,Flu\n", "Patients: each different Name\nPatients: any row", "REFUSED"),
     ("no fever is a fever", "There was one fever.", "Visit,Notes\n1,No fever\n2,High fever\n3,Cough\n", 'Fevers: Notes contains "fever"', "REFUSED"),
     ("and can be left out", "There was one fever.", "Visit,Notes\n1,No fever\n2,High fever\n3,Cough\n", 'Fevers: Notes contains "fever", Notes does not contain "no fever"', "PROVEN"),
 ]

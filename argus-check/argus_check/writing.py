@@ -25,8 +25,9 @@ allowed too, but it is left to a person, so keep those for what no table can sho
 8. Look at "the table in its own words". Call things as the table calls them. A large part of the table that stands there
    under another name, or not at all, is the first thing that the person who signs will ask about.
 9. Look at "to confirm". The proofs rest on these points, no cell says them, and the table often speaks against one: "One row
-   is one patient. The table: Name says Ana Ruiz (3), ..." means that you have counted visits. Change your words until every
-   point is so, as far as you can know. The person who signs is asked the same, and sees what the table says.
+   is one patient. The table: Name says Ana Ruiz (3), ..." means that you have counted visits. (For patients there is
+   "Patients: each different Name", and "There were six different patients.") Change your words until every point is so, as
+   far as you can know. The person who signs is asked the same, and sees what the table says.
 
 Write for a reader, not for the program: lead with what matters, group sentences into paragraphs, vary the forms, and use
 the lists ("There were 34 test runs and 11 release runs.") so that it does not go "There were ... There were ...".
@@ -98,6 +99,7 @@ WORDS, one on each line under "## Words". They are part of the report, so that i
     Fevers: Notes contains "fever", Notes does not contain "no fever"
   A word that finds no row proves nothing: instead of "There were no failed runs", say "Every run had Result success."
   Settings, for what the table does not say about itself:
+    Patients: each different Name                  when one of them can have several rows. Then "There were 13 different patients."
     Covers: February 1, 2025 to April 30, 2025     the time it speaks about; a sentence about "April" needs all of April in it
     Currency: $                                    or € £ ¥ ₹, and for whole numbers with the column: Currency: $ in Budget
     Dates: Posted, day first                       which column says when, and how to read 04/05/2025

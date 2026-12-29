@@ -219,7 +219,15 @@ function drawConfirm() {
   const points = state.result?.premises ?? [];
   $("confirm").replaceChildren(...(points.length ? [make("h3", { id: "confirm-title" }, "First: is this so?"), make("p", { class: "quiet" }, "The ✓ rest on these points. No cell of the table says them, and no program can know them. Tick what you know to be so."),
     make("ul", {}, points.map((p, i) => make("li", {}, make("input", { type: "checkbox", id: `so${i}`, checked: state.agreed.has(p.says), onchange: (e) => { if (e.target.checked) state.agreed.add(p.says); else state.agreed.delete(p.says); drawVerdict(); } }),
-      make("span", {}, make("label", { for: `so${i}` }, p.says), p.shown ? make("span", { class: "person" }, ` In the table: ${p.shown}`) : null))))] : []));
+      make("span", {}, make("label", { for: `so${i}` }, p.says), p.shown ? make("span", { class: "person" }, ` In the table: ${p.shown}`) : null)))),
+    make("p", { class: "quiet" }, "A report like last month's? ", make("label", { class: "link", for: "earlier" }, "Open the record you saved then"), ": what you confirmed and has not changed is ticked, and only the rest is new.",
+      make("input", { id: "earlier", type: "file", accept: ".txt,text/plain", class: "unseen", onchange: async (e) => { const file = e.target.files?.[0]; if (file) { confirmFrom(await file.text()); drawConfirm(); drawVerdict(); } } }))] : []));
+}
+/** Ticks the points that an earlier record confirms word for word, with the same answer of the table. A point that names a time is new every time. */
+function confirmFrom(text) {
+  const lines = clean(text).split("\n").map((x) => x.trimEnd()), before = new Map();
+  lines.forEach((x, i) => { if (x.startsWith("  [x] ")) before.set(x.slice(6), /^ {6}In the table: /.test(lines[i + 1] ?? "") ? lines[i + 1].slice(20) : ""); });
+  for (const p of state.result.premises) if (before.get(p.says) === p.shown) state.agreed.add(p.says);
 }
 
 /** What the table holds, in its own words, and what the report calls it. No writer can change this list. */

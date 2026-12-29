@@ -4,19 +4,22 @@
 
 An AI writes a report about your data in a minute. Whoever signs it still has to know that it is true. `argus-check` is a
 small program without any AI. It holds every sentence of a report against the rows of a table, and every row of the table
-against the sentences:
+against the sentences. And it says what no program can know, so that you can:
 
 ```
-There were 20 cash deposits totaling $152,450.                     ✓  the table shows it
-The largest cash deposit was $9,850 on March 7, 2025.              ✗  it was on March 5
-That pattern is consistent with structuring.                       ?  no row can show this: it is yours to judge
+There were 20 cash deposits totaling $152,450.             ✓  the rows show it
+The largest cash deposit was $9,850 on March 7, 2025.      ✗  it was on March 5
+That pattern is consistent with structuring.               ?  no row can show this: it is yours to judge
 
-Left out:  CHECK, 3 rows
-In the table's own words:  CASH DEPOSIT (20 rows, 87% of Deposits) is called "customer receipts" here
+First: is this so?      One row is one patient.            In the table: Name says Ana Ruiz (3), Joe Park (2) ...
+                        "Date" is the day of the returns.  In the table: There is also Refund date.
+
+Left out                CHECK, 3 rows
+In the table's words    CASH DEPOSIT, 87% of Deposits, is called "customer receipts" here
 ```
 
 The trick is not to understand whatever somebody wrote. It is to have the writer, which is a machine now, say facts in
-sentences that have exactly one meaning. There are 39 forms of them, and they read like English.
+sentences that have exactly one meaning. There are 40 forms of them, and they read like English.
 
 ## Try it in two minutes
 
@@ -49,15 +52,20 @@ Python 3.11 or newer, and nothing else. Your files never leave your computer.
 
 ## What a ✓ means, and what it does not
 
-It means: the sentence is true of the table, in every fair way to read it, given what the report says its words mean.
-"Every cash deposit was under $10,000" gets one. "The cash deposits were under $10,000" does not, because it could mean
-each of them or all together.
+It means: the rows of the table show this sentence, in every fair way to read it, **if the few points at the top are so** and
+the words mean what the report says they mean.
 
-It does not mean that the table is right, that the names are fair, or that the report says what matters. An AI that was told
+"Every cash deposit was under $10,000" gets a ✓. "The cash deposits were under $10,000" does not, because it could mean each
+of them or all together. And "There were 12 patients" gets one together with a question: *One row is one patient?* No table says
+what its rows, its days and its amounts stand for, so no program can know it. What this one can do is to name every such
+point, a handful in a report, with what the table itself says against it. Proof assistants in mathematics do the same when
+they print the axioms of a proof.
+
+A ✓ does not mean that the table is right, that the names are fair, or that the report says what matters. An AI that was told
 to deceive wrote reports in which every sentence was proven and every row accounted for, and which still hid the one thing
-the reader needed to know. So the program also lists the large parts of the table in the table's own words, with the name
-the report gives them. No writer can change that list. It catches hidden things. It cannot tell you that an honest report
-has missed the point: that stays with you.
+the reader needed to know. So the program also lists what the table holds in the table's own words, with the name the report
+gives it. No writer can change that list. It catches hidden things. It cannot tell you that an honest report has missed the
+point: that stays with you.
 
 ## How it was tested
 

@@ -491,6 +491,7 @@ class Words:
     covers: tuple[date, date] | None = None
     currency: str = ""
     money: frozenset[int] = frozenset()  # the columns it holds for
+    things: tuple[tuple[Word, int], ...] = ()  # "Patients: each different Name", where one patient can have several rows
 
 
 _CLAUSE = re.compile(r'(?:[^",;]|"[^"]*"|(?<=[0-9]),(?=[0-9]{3}))+')
@@ -561,6 +562,7 @@ def _settings(lines: Sequence[str]) -> Settings:
 def read_words(lines: Sequence[str], table: Table) -> Words:
     """The definitions, one on each line. Whatever is not understood stops the check: a report rests on its words."""
     made: list[Word] = []
+    things: list[tuple[Word, int]] = []
     dates = [i for i, k in enumerate(table.kinds) if k == "date"]
     when = dates[0] if len(dates) == 1 else None
     covers: tuple[date, date] | None = None
@@ -598,11 +600,18 @@ def read_words(lines: Sequence[str], table: Table) -> Words:
                     raise CannotRead(f'I cannot read "{line.strip()}". Write: Numbers: decimal comma')
             elif _plain(name) not in ("empty", "rows", "not rows"):
                 word = _named(_plain(name), line.strip())
-                for clause in clauses:
+                each = re.fullmatch(r"each different (.+)", clauses[0], re.IGNORECASE) if len(clauses) == 1 else None
+                for clause in clauses if each is None else ():
                     word = _with_clause(word, clause, table)
-                if any({w.name, w.one} & {word.name, word.one} for w in made):
+                if any({w.name, w.one} & {word.name, word.one} for w in (*made, *(x for x, _ in things))):
                     raise CannotRead(f'"{word.name}" is defined twice.')
-                made.append(word)
+                if each is not None:
+                    index, left = _column_at_start(each[1], table)
+                    if left or table.lists[index]:
+                        raise CannotRead(_several(table.columns[index], table.lists[index]) if not left else f'I cannot read "{line.strip()}". Write for example: Patients: each different Name')
+                    things.append((word, index))
+                else:
+                    made.append(word)
         except CannotRead as fault:
             faults.append(str(fault))
     for k, word in enumerate(made):
@@ -620,7 +629,7 @@ def read_words(lines: Sequence[str], table: Table) -> Words:
         outside = next((r for r in table.rows if isinstance(r.values[when], date) and not covers[0] <= r.values[when] <= covers[1]), None)
         if outside is not None:
             raise CannotRead(f"The table is said to cover {say_day(covers[0])} to {say_day(covers[1])}, but row {outside.number} is from {say_day(outside.values[when])}.")
-    return Words(every, (*made, every), when, covers, currency, frozenset(money))
+    return Words(every, (*made, every), when, covers, currency, frozenset(money), tuple(things))
 
 
 def _named(name: str, line: str) -> Word:
@@ -907,6 +916,7 @@ class Trace:
     means: set[int] = field(default_factory=set)  # those of which it took an average
     lows: set[int] = field(default_factory=set)  # those of which a 0 would have changed the answer
     texts: set[int] = field(default_factory=set)  # those whose texts it held to be different things
+    named: dict[int, Word] = field(default_factory=dict)  # and what the words call these things
     between: set[int] = field(default_factory=set)  # those of which it says something for the time between two rows
 
 
@@ -1388,6 +1398,10 @@ class Slots:
     def col(self, i: int, env: Any = None) -> Found:
         for index, names in enumerate(self.w.table.called):
             yield from ((index, j) for j in (self.run_at(i, name) for name in names) if j is not None)
+
+    def thing(self, i: int, env: Any = None) -> Found:
+        """`patients`, where the words say which column tells them apart."""
+        yield from ((x, j) for x in self.w.words.things for j in (self.is_at(i, x[0].name, x[0].one),) if j is not None)
 
     def numcol(self, i: int, env: Any = None) -> Found:
         for index, j in self.col(i):
@@ -2243,12 +2257,23 @@ def _still_so(w: World, c: int, breaks: Callable[[Fraction], bool]) -> None:
 @form("there were {n:count} different {c:col} values [among {s:set}]", "There were 3 different Region values.",
       "The number of different values is exact.")
 def _(w: World, n: Said, c: int, s: Set | None = None) -> Reading:
+    return _different(w, n, c, s, f"{w.table.columns[c]} values")
+
+
+@form("there were {n:count} different {t:thing} [among {s:set}] [among the {s:set}]", "There were 12 different customers.",
+      'The same for what the words tell apart by a column, as in "Customers: each different Name".')
+def _(w: World, n: Said, t: tuple[Word, int], s: Set | None = None) -> Reading:
+    w.trace.named[t[1]] = t[0]
+    return _different(w, n, t[1], s, t[0].name)
+
+
+def _different(w: World, n: Said, c: int, s: Set | None, what: str) -> Reading:
     if w.table.lists[c]:
         raise CannotShow(_several(w.table.columns[c], w.table.lists[c]))
     rows = [r for r in w.rows(s or Set(w.words.every, "")) if r.cells[c]]
     w.trace.texts.add(c)
     different = {words_of(r.cells[c]) if w.table.kinds[c] == "text" else r.values[c].value if w.table.kinds[c] == "number" else r.values[c] for r in rows}  # 5 and 5.00 are one
-    return replace(_reading(rows, Check(f"different {w.table.columns[c]} values", str(n), str(len(different)), n.fits(Fraction(len(different))))), rows=())
+    return replace(_reading(rows, Check(f"different {what}", str(n), str(len(different)), n.fits(Fraction(len(different))))), rows=())
 
 
 # A name may hold none of the words the language itself uses, or a definition could change what a sentence says.
@@ -2486,7 +2511,7 @@ def check(report: str, table: str, words: str = "") -> Result:
     traces = [t for s in sentences if s.status == "PROVEN" for t in s.traces]
     by, left, kinds, silent = _the_other_way(world, told, {i for t in traces for i in t.spoke}, [(about, rows) for t in traces for *_, about, rows in t.sets])
     return Result(tuple(sentences), tuple(_defined(world, x) for x in world.words.names if x.line), by, left, kinds, silent, len(read.rows), (*read.notes, *_doubles(world.table), *_about_time(world)), _premises(world, [s for s in sentences if s.status != "HEADING"]),
-                  hashlib.sha256(report.encode()).hexdigest(), hashlib.sha256(table.encode()).hexdigest(), tuple(x.strip() for x in lines if _plain(x.translate(_SAME).partition(":")[0]) in _SETTINGS))
+                  hashlib.sha256(report.encode()).hexdigest(), hashlib.sha256(table.encode()).hexdigest(), tuple(x.strip() for x in lines if _plain(x.translate(_SAME).partition(":")[0]) in _SETTINGS or re.search(r":\s*each different ", x, re.IGNORECASE)))
 
 
 def _defined(w: World, word: Word) -> Defined:
@@ -2564,7 +2589,7 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
                     rests(n, "sum", i)
             for kind, columns in (("zero", trace.lows & zeros), ("mean", {i for i in trace.means if t.nouns[i] & _RATES or w.unit(i) == "%"}), ("apart", trace.texts), ("between", trace.between)):
                 for i in sorted(columns):
-                    rests(n, kind, i)
+                    rests(n, kind, i, *([trace.named[i]] if kind == "apart" and i in trace.named else []))
     spoken = {i for s in sentences for x in s.traces for i in x.spoke | x.texts} | {i for s in sentences for x in s.traces for *_, about, _ in x.sets for i in about}
     free = [i for i in range(len(t.columns)) if i not in spoken and i != when]
     said = list[Premise]()
@@ -2624,7 +2649,8 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
             add(kind, key, f"Every row counts the same in the average of {column}.", _reach(t, wide) if wide is not None else "")
         elif kind == "apart":
             texts = sorted(t.texts[key]) if t.kinds[key] == "text" else []
-            add(kind, key, f"Different names in {column} are different things.", f"They are {_and(texts)}." if 1 < len(texts) <= 8 else "")
+            called = _and(names(kind, key))
+            add(kind, key, f"Different names in {column} are different {called or 'things'}{', and the same name is always the same one' if called else ''}.", f"They are {_and(texts)}." if 1 < len(texts) <= 8 else "")
         elif kind == "between":
             add(kind, key, f"Between two rows, {column} was not higher or lower than they say, and it is always the {column} of the same thing.", _differ(t, free))
     for (unit, sums), same in alike.items():

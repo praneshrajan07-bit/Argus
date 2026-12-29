@@ -386,7 +386,7 @@ function settings(lines) {
 }
 
 export function readWords(lines, table) {
-  const made = [], dates = table.kinds.flatMap((k, i) => (k === "date" ? [i] : []));
+  const made = [], things = [], dates = table.kinds.flatMap((k, i) => (k === "date" ? [i] : []));
   let when = dates.length === 1 ? dates[0] : null, covers = null, currency = "";
   let money = new Set(table.kinds.flatMap((k, i) => (k === "number" && !measured(table.nouns[i]) && (table.looks[i].places === 2 || some(table.nouns[i], MONEY)) ? [i] : [])));
   const faults = [];
@@ -416,9 +416,15 @@ export function readWords(lines, table) {
       if (clauses.length !== 1 || !["decimal comma", "decimal point"].includes(plain(clauses[0]))) throw new CannotRead(`I cannot read "${raw.trim()}". Write: Numbers: decimal comma`);
     } else if (!["empty", "rows", "not rows"].includes(name)) {
       let word = named(name, raw.trim());
-      for (const clause of clauses) word = withClause(word, clause, table);
-      if (made.some((w) => [w.name, w.one].some((n) => n === word.name || n === word.one))) throw new CannotRead(`"${word.name}" is defined twice.`);
-      made.push(word);
+      const each = clauses.length === 1 ? /^each different (.+)$/i.exec(clauses[0]) : null;
+      if (!each) for (const clause of clauses) word = withClause(word, clause, table);
+      if ([...made, ...things.map(([x]) => x)].some((w) => [w.name, w.one].some((n) => n === word.name || n === word.one))) throw new CannotRead(`"${word.name}" is defined twice.`);
+      if (each) {
+        const [index, left] = columnAtStart(each[1], table);
+        if (left) throw new CannotRead(`I cannot read "${raw.trim()}". Write for example: Patients: each different Name`);
+        if (table.lists[index]) throw new CannotRead(several(table.columns[index], table.lists[index]));
+        things.push([word, index]); // where one patient can have several rows
+      } else made.push(word);
     }
   } catch (fault) { if (!(fault instanceof CannotRead)) throw fault; faults.push(fault.message); }
   for (const word of made) try { word.states = fitsTheTable(word, table, when, money); } catch (fault) { if (!(fault instanceof CannotRead)) throw fault; faults.push(fault.message); }
@@ -430,7 +436,7 @@ export function readWords(lines, table) {
     const outside = table.rows.find((r) => r.values[when] !== null && (r.values[when] < covers[0] || r.values[when] > covers[1]));
     if (outside) throw new CannotRead(`The table is said to cover ${sayDay(covers[0])} to ${sayDay(covers[1])}, but row ${outside.number} is from ${sayDay(outside.values[when])}.`);
   }
-  return { every, names: [...made, every], when, covers, currency, money };
+  return { every, names: [...made, every], when, covers, currency, money, things };
 }
 
 /** A name and a verb may not say something else than the table does. Gives the verbs that only a status says. */
@@ -584,7 +590,7 @@ const check = (what, said, found, ok) => ({ what, said, found, ok });
 const comma = (n) => n.toLocaleString("en-US");
 
 /** What a proof made use of. From this follows everything that it takes for granted: see `premises`. sets: a word, its verb, whether a time chose its rows, the columns that did, and the rows. */
-const newTrace = () => ({ sets: [], called: new Set(), amounts: new Set(), spoke: new Set(), summed: new Set(), means: new Set(), lows: new Set(), texts: new Set(), between: new Set() });
+const newTrace = () => ({ sets: [], called: new Set(), amounts: new Set(), spoke: new Set(), summed: new Set(), means: new Set(), lows: new Set(), texts: new Set(), named: new Map(), between: new Set() });
 
 class World {
   constructor(table, words) {
@@ -938,6 +944,8 @@ class Slots {
   *col(i) {
     for (const [index, names] of this.w.table.called.entries()) for (const name of names) { const j = this.runAt(i, name); if (j !== null) yield [index, j]; }
   }
+  /** `patients`, where the words say which column tells them apart. */
+  *thing(i) { for (const x of this.w.words.things) { const j = this.isAt(i, x[0].name, x[0].one); if (j !== null) yield [x, j]; } }
   *numcol(i) {
     for (const [index, j] of this.col(i)) {
       if (this.w.table.kinds[index] === "number" && !this.w.table.unclear[index]) yield [index, j];
@@ -1166,6 +1174,7 @@ const EXAMPLES = [
   "The Balance was $79,089.76 at the end of April 14, 2025.",
   "The Balance was never over $100,000.",
   "There were 3 different Region values.",
+  "There were 12 different customers.",
 ];
 const FORMS = [];
 const form = (pattern, meaning) => FORMS.push({ example: EXAMPLES[FORMS.length], parts: (pattern.match(/\[[^\]]*\]|\S+/g)).map((p) => (p.startsWith("[") ? p.slice(1, -1).split(/\s+/) : p)), meaning });
@@ -1426,12 +1435,14 @@ form("the {c:numcol} was never {x:cmp}", (w, { c, x }) => {
   const hit = rows.find((r) => fits(x, r.values[c].value));
   return reading(rows, [check(`${w.table.columns[c]} ${told(x)}`, "never", hit ? `${w.show(hit.values[c].value, c)} in row ${hit.number}` : "never", !hit)]);
 });
-form("there were {n:count} different {c:col} values [among {s:set}]", (w, { n, c, s }) => {
+form("there were {n:count} different {c:col} values [among {s:set}]", (w, { n, c, s }) => different(w, n, c, s, `${w.table.columns[c]} values`));
+form("there were {n:count} different {t:thing} [among {s:set}] [among the {s:set}]", (w, { n, t, s }) => { w.trace.named.set(t[1], t[0]); return different(w, n, t[1], s, t[0].name); });
+function different(w, n, c, s, what) {
   if (w.table.lists[c]) throw new CannotShow(several(w.table.columns[c], w.table.lists[c]));
   const rows = w.rows(s ?? everyRow(w)).filter((r) => r.cells[c]), kind = w.table.kinds[c], values = new Set(rows.map((r) => (kind === "text" ? key(wordsOf(r.cells[c])) : kind === "number" ? `${r.values[c].value.n}/${r.values[c].value.d}` : r.values[c]))).size; // 5 and 5.00 are one
   w.trace.texts.add(c);
-  return { ...reading(rows, [check(`different ${w.table.columns[c]} values`, told(n), String(values), fits(n, q(values)))]), rows: [] };
-});
+  return { ...reading(rows, [check(`different ${what}`, told(n), String(values), fits(n, q(values)))]), rows: [] };
+}
 
 const RESERVED = new Set([
   ...FORMS.flatMap((f) => f.parts.flat()).filter((p) => !p.startsWith("{")).flatMap((p) => p.match(/[a-z]+/g) ?? []), ...Object.values(CHOICES).flatMap((c) => c.split(" ")), ...OPS.flatMap(([p]) => p.split(" ")),
@@ -1530,7 +1541,7 @@ function* sentencesIn(text, start, end) {
 }
 
 /** What the words say about the table itself, as they say it. */
-export const settingsIn = (lines) => lines.filter((x) => ["covers", "currency", "dates", "numbers", "empty", "rows", "not rows"].includes(plain(same(x).split(":")[0]))).map((x) => x.trim());
+export const settingsIn = (lines) => lines.filter((x) => ["covers", "currency", "dates", "numbers", "empty", "rows", "not rows"].includes(plain(same(x).split(":")[0])) || /:\s*each different /i.test(x)).map((x) => x.trim());
 
 export function makeWorld(table, lines) {
   const read = readTable(table, settings(lines));
@@ -1629,7 +1640,7 @@ export function premises(w, sentences) {
         rests(n, words.length ? "much" : "column", i, ...words);
         if (trace.summed.has(i)) rests(n, "sum", i);
       }
-      for (const [kind, set] of [["zero", [...trace.lows].filter((i) => zeros.has(i))], ["mean", [...trace.means].filter((i) => some(t.nouns[i], RATES) || w.unit(i) === "%")], ["apart", [...trace.texts]], ["between", [...trace.between]]]) for (const i of set.sort((a, b) => a - b)) rests(n, kind, i);
+      for (const [kind, set] of [["zero", [...trace.lows].filter((i) => zeros.has(i))], ["mean", [...trace.means].filter((i) => some(t.nouns[i], RATES) || w.unit(i) === "%")], ["apart", [...trace.texts]], ["between", [...trace.between]]]) for (const i of set.sort((a, b) => a - b)) rests(n, kind, i, ...(kind === "apart" && trace.named.has(i) ? [trace.named.get(i)] : []));
     }
   });
   const spoken = new Set(body.flatMap((s) => s.traces.flatMap((x) => [...x.spoke, ...x.texts, ...x.sets.flatMap(([, , , about]) => [...about])]))), free = columns.filter((i) => !spoken.has(i) && i !== when);
@@ -1662,7 +1673,7 @@ export function premises(w, sentences) {
         add(numbers, `${column} is what each ${and(what, "or")} comes to${unit && !given ? `, in ${unit}` : one ? ", in one unit" : ""}${sums ? ", and can be added up" : ""}.`, others.length ? `There is also ${and(others)}.` : "", severalIn(w, free, amountsToo), inUnit ? inUnits(t, free) : "", inUnit ? above : "");
       } else if ((inUnit || sums) && !has("much", id)) { const k = inUnit + JOIN + sums; if (!alike.has(k)) alike.set(k, { inUnit, sums, same: [] }); alike.get(k).same.push(id); }
     } else if (kind === "mean") { const wide = free.find((i) => t.kinds[i] === "number" && !marks(t, i)); add(numbers, `Every row counts the same in the average of ${column}.`, wide === undefined ? "" : reach(t, wide)); }
-    else if (kind === "apart") { const texts = t.kinds[id] === "text" ? [...t.texts[id].keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)) : []; add(numbers, `Different names in ${column} are different things.`, texts.length > 1 && texts.length <= 8 ? `They are ${and(texts)}.` : ""); }
+    else if (kind === "apart") { const texts = t.kinds[id] === "text" ? [...t.texts[id].keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)) : []; add(numbers, `Different names in ${column} are different ${words.size ? `${and([...words.keys()])}, and the same name is always the same one` : "things"}.`, texts.length > 1 && texts.length <= 8 ? `They are ${and(texts)}.` : ""); }
     else if (kind === "between") add(numbers, `Between two rows, ${column} was not higher or lower than they say, and it is always the ${column} of the same thing.`, differ(t, free));
   }
   for (const { inUnit, sums, same } of alike.values()) {

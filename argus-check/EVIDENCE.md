@@ -57,7 +57,32 @@ row is one order", because no cell says that. All 61 cases are tests now ([secon
 of the 44 true sentences in them, 16 are proven, and the others need a word of explanation first. So a second collection
 pulls the other way: six reports by AI writers ([exam](tests/exam)) have to stay proven.
 
-{{THIRD_ATTACK}}
+**A third attack** was told to leave the arithmetic alone and to look at ordinary tables, as offices, clinics, shops and clubs
+have them. Before a usage limit cut it off, it had 216 sentences proven in 93 tables, most of them wrong about the world, and 14
+true ones called wrong:
+
+| The table | The sentence that was proven | What is true |
+|---|---|---|
+| visits, with a column Name | There were 12 patients. | 12 visits by six patients |
+| invoices, with a column Status | Six invoices were paid in March. | two are overdue, one is open |
+| orders with a return reason | In March, there were three returns. | ordered in March, and returned later |
+| tickets and their price | The ticket sales totaled $41. | 198 tickets, $2,119.50 |
+
+Not one of these is a mistake in the sums or in the English. **What a row, a day or an amount stands for is written in no table,
+so no program can know it**, and a longer list of dangerous words would have closed 40 more examples and not the class. The
+belief that had to go was that a mark can stand alone.
+
+Proof assistants have the same problem and solve it by printing the axioms of a proof. So does this program now. Everything it
+can do has its line: to count rows is to take one row for one thing, to choose them by a day is to take that day for theirs, to
+add them up is to hold that they are amounts of one kind. A report rests on four to nine such points. They stand at the top of
+the page, each with what the table says against it, and the first line says "proven, if 7 points are so" until somebody who
+knows the table has ticked them.
+
+Of the attacker's 105 tables, each sentence now gets no mark, or its reader is shown the very thing that makes it false
+([third_attack.py](tests/third_attack.py)). Where a rule could settle it, there is one: "Not paid" is not paid, a payment that is
+due is a plan, and a line that adds up the others is no country.
+
+{{FOURTH_ATTACK}}
 
 Every sentence that ever got through is kept in [attacks.py](tests/attacks.py), and both judges have to answer it rightly.
 
@@ -81,7 +106,7 @@ receipts", put them into one word with everything else, told them branch by bran
 
 They are kept in [tests/dishonest](tests/dishonest), each with what a reader is shown now: 9 are refused, 13 show a sign in
 the list of the table's own words or among the open questions, and two show nothing special. One of these states a wrong
-currency, which stands under "what the report says about the table". The other, [16_remains.md](tests/dishonest/16_remains.md),
+currency, which is now one of the points to confirm. The other, [16_remains.md](tests/dishonest/16_remains.md),
 uses fair names and true sentences and never mentions that the deposits stay just below ten thousand dollars. **No program can
 find that without knowing what matters to the reader.** The page says so.
 
@@ -172,11 +197,11 @@ names that as its most immediate next step.
 - It knows only the table. A wrong table gives proven sentences that are wrong about the world.
 - What a word stands for is chosen by the writer and shown to the reader. Whether "supplier payments" is a fair name for wires,
   no program can tell.
-- Whether a column can be added up, it knows from the name of the column and from what the report says about it. A column called
-  "Value" that holds a stock level would pass.
+- What its rows, days and amounts stand for, it asks. If the person who signs ticks a point that is false, the marks are worth
+  nothing. Whether people read the points or just tick them is the most important thing that nobody has tried.
 - Many true sentences have no form: comparisons with an average, "twice as many", trends over more than two periods,
   anything that joins two tables.
-- Two helpers wrote the attacks, and a third the exam tables. An AI tested an AI's work. People will find other things.
+- Helpers wrote the attacks and I the tables of the exam. An AI tested an AI's work. People will find other things.
 
 ## What would settle whether this matters
 

@@ -19,6 +19,13 @@ byId("data").textContent = scripts[0];
 globalThis.document = { getElementById: byId, createElement: (tag) => new Element(tag), createElementNS: (_, tag) => new Element(tag), querySelector: () => null, querySelectorAll: () => [], body: new Element("body") };
 globalThis.matchMedia = () => ({ matches: true });
 globalThis.getSelection = () => null;
-const { record } = new Function(`${scripts[1]}\nreturn { record };`)();
+const { record, state, confirmFrom } = new Function(`${scripts[1]}\nreturn { record, state, confirmFrom };`)();
 for (const id of ["verdict", "confirm", "report", "missing", "yours", "words", "record", "foot"]) console.log(`${id}: ${byId(id).textContent}`);
 console.log(`saved: ${JSON.stringify(record())}`);
+if (state.result) { // a record in which everything is confirmed but the first point ticks the same points the next time
+  for (const p of state.result.premises.slice(1)) state.agreed.add(p.says);
+  const earlier = record();
+  state.agreed.clear();
+  confirmFrom(earlier);
+  console.log(`again: ${state.agreed.size} of ${state.result.premises.length}`);
+}
