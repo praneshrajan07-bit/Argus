@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from argus_check import judge, writing
-from tests import third_attack
+from tests import fourth_attack, third_attack
 from tests.second_attack import CASES, Case
 
 EXAM, EXAMPLES = Path(__file__).resolve().parent / "exam", Path(__file__).resolve().parents[1] / "examples"
@@ -31,7 +31,7 @@ def test_nothing_false_is_proven_and_nothing_true_is_called_wrong(case: Case) ->
     assert not [(s.text, s.status) for s, (_, true) in zip(found, said, strict=True) if s.status == ("WRONG" if true else "PROVEN")]
 
 
-@pytest.mark.parametrize("case", third_attack.CASES, ids=lambda c: c[0])
+@pytest.mark.parametrize("case", [*third_attack.CASES, *fourth_attack.CASES], ids=lambda c: c[0])
 def test_a_reader_is_told_what_a_mark_rests_on(case: tuple[str, str, str, tuple[str, ...], str]) -> None:
     _, table, words, said, shown = case
     for sentence in said:
@@ -43,10 +43,16 @@ def test_a_reader_is_told_what_a_mark_rests_on(case: tuple[str, str, str, tuple[
         assert not marked or (shown and shown in writing.in_words(r)), sentence
 
 
-@pytest.mark.parametrize("case", third_attack.TRUE, ids=lambda c: c[0])
+@pytest.mark.parametrize("case", [*third_attack.TRUE, *fourth_attack.TRUE], ids=lambda c: c[0])
 def test_what_is_true_in_one_fair_way_is_not_called_wrong(case: tuple[str, str, str, tuple[str, ...]]) -> None:
     _, table, words, said = case
     assert not [s.text for sentence in said for s in judge.check(sentence, table, words).sentences if s.status == "WRONG"]
+
+
+@pytest.mark.parametrize("case", fourth_attack.FALSE, ids=lambda c: c[0])
+def test_what_is_false_by_its_own_words_is_not_proven(case: tuple[str, str, str, tuple[str, ...]]) -> None:
+    _, table, words, said = case
+    assert not [s.text for sentence in said for s in judge.check(sentence, table, words).sentences if s.status == "PROVEN"]
 
 
 @pytest.mark.parametrize("name", PROVEN)

@@ -152,7 +152,7 @@ def test_both_judges_agree() -> None:
 
 def fixed() -> list[dict[str, str]]:
     """The examples, everything attackers tried, and what the words may not say."""
-    from tests import third_attack
+    from tests import fourth_attack, third_attack
     from tests.attacks import ATTACKS
     from tests.second_attack import CASES
     from tests.test_judge import FALSE_OR_UNPROVABLE, REFUSED
@@ -164,7 +164,7 @@ def fixed() -> list[dict[str, str]]:
             *({"report": x, "table": table, "words": words} for x in FALSE_OR_UNPROVABLE), *({"report": r, "table": t, "words": w} for _, r, t, w, _ in ATTACKS),
             *({"report": "There were 20 cash deposits.", "table": table, "words": line} for line in REFUSED),
             *({"report": "\n\n".join(x for x, _ in said), "table": t, "words": w} for _, _, t, w, said in CASES),
-            *({"report": "\n\n".join(c[3]), "table": c[1], "words": c[2]} for c in (*third_attack.CASES, *third_attack.TRUE))]
+            *({"report": "\n\n".join(c[3]), "table": c[1], "words": c[2]} for c in (*third_attack.CASES, *third_attack.TRUE, *fourth_attack.CASES, *fourth_attack.TRUE, *fourth_attack.FALSE))]
 
 
 @pytest.mark.skipif(NODE is None, reason="Node is not installed")

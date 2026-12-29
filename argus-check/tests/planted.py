@@ -156,7 +156,7 @@ IN_JAVASCRIPT = [
 def notice_in_python(fault: tuple[str, str, str]) -> tuple[str, str]:
     """What noticed the fault, or nothing."""
     from argus_check import writing
-    from tests import oracle, test_corpora, test_dishonest, test_judge, third_attack
+    from tests import fourth_attack, oracle, test_corpora, test_dishonest, test_judge, third_attack
     from tests.attacks import ATTACKS
     from tests.second_attack import CASES
     name, right, wrong = fault
@@ -184,7 +184,7 @@ def notice_in_python(fault: tuple[str, str, str]) -> tuple[str, str]:
         found = says("\n\n".join(x for x, _ in said), table, words).split()
         if any(status == ("WRONG" if true else "PROVEN") for status, (_, true) in zip(found, said)):  # noqa: B905
             return name, f"the second attack: {number} {title}"
-    for title, table, words, said, wanted in [*third_attack.CASES, *((a, b, c, d, None) for a, b, c, d in third_attack.TRUE)]:
+    for title, table, words, said, wanted in [*third_attack.CASES, *fourth_attack.CASES, *((a, b, c, d, None) for a, b, c, d in (*third_attack.TRUE, *fourth_attack.TRUE))]:
         for sentence in said:
             try:
                 r = broken.check(sentence, table, words)
@@ -192,7 +192,7 @@ def notice_in_python(fault: tuple[str, str, str]) -> tuple[str, str]:
                 continue
             marks = {s.status for s in r.sentences}
             if "WRONG" in marks if wanted is None else marks & {"PROVEN", "WRONG"} and not (wanted and wanted in writing.in_words(r)):
-                return name, f"the third attack: {title}"
+                return name, f"the third or fourth attack: {title}"
     for line in test_judge.REFUSED:
         try:
             broken.check("There were 20 cash deposits.", test_judge.TABLE, line)
