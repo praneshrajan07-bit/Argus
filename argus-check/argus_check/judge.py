@@ -2708,7 +2708,7 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
     for kind, key in sorted(found, key=lambda k: (order.index(k[0]), k[1] if isinstance(k[1], int) else 0, str(k[1]))):
         column, day = f'"{t.columns[key]}"' if isinstance(key, int) else "", f'"{t.columns[when]}"' if when is not None else ""
         if kind == "all":
-            add(kind, key, "What the table says is right and up to date, and nothing is missing from it" + (f", from {say_day(w.covers[0])} to {say_day(w.covers[1])}. What was before or after, it does not say." if w.covers is not None else "."), above, _numbers_missing(t), _jumps(w), _hole(w))
+            add(kind, key, "What the table says is right and up to date. Nothing stands in it twice or by mistake, and nothing is missing" + (f", from {say_day(w.covers[0])} to {say_day(w.covers[1])}. What was before or after, it does not say." if w.covers is not None else "."), above, _numbers_missing(t), _nearly_twice(t), _jumps(w), _hole(w))
         elif kind == "each":
             wide = next((i for i in range(len(t.columns)) if t.kinds[i] == "number" and i not in each and not _marks(t, i)), None)
             add(kind, key, f"Every row counts once and for the same in {_and([f'{chr(34)}{t.columns[i]}{chr(34)}' for i in sorted(each)])}.", _reach(t, wide) if wide is not None else "", _again(t, [i for i in range(len(t.columns)) if i != when and i not in each]), _differ(t, [i for i in free if i not in each]))
@@ -2726,11 +2726,12 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
         elif kind == "rank":
             add(kind, key, f"A larger number in {column} means more, or higher.", _reach(t, key))
         elif kind == "one":
-            fate, unsure = fates(kind, only=True), [x for x in found[kind, key][0].values() if not own_name[x.name]]
+            part = _in_part(t, beside(kind))
+            fate, unsure = " ".join(x for x in (fates(kind, only=True), part) if x), [x for x in found[kind, key][0].values() if not own_name[x.name]]
             things = list(dict.fromkeys(noun(x) for x in (found[kind, key][0].values() if fate else unsure)))
             counts = f"One row is one {_and(things, 'or')}" + (", and each of them counts, whatever became of it." if fate else ".")
             if things:  # that one row is one order the table shows itself when no Order ID comes twice, but not that a failed payment is one
-                add(kind, key, counts, *((_again(t, beside(kind)), _several_in(w, free)) if unsure else ()), fates(kind) if unsure else fate, _in_part(t, beside(kind)))
+                add(kind, key, counts, *((_again(t, beside(kind)), _several_in(w, free)) if unsure else ()), *((fates(kind), part) if unsure else (fate,)))
         elif kind == "none":
             add(kind, key, f"An empty {column} means that there is none.", f"It is empty in {sum(not r.cells[key] for r in t.rows):,} of {len(t.rows):,} rows.")
         elif kind == "blank":
@@ -2823,6 +2824,17 @@ def _numbers_missing(t: Table) -> str:
             gone = [n for n in range(min(numbers), max(numbers) + 1) if n not in numbers] if max(numbers) - min(numbers) < 2 * len(numbers) else []
             if gone and 3 * len(gone) <= len(numbers):
                 return f"{column} goes from {min(numbers)} to {max(numbers)}, without {_and([*map(str, gone[:4]), *([f'{len(gone) - 4} more'] if len(gone) > 4 else [])])}."
+    return ""
+
+
+def _nearly_twice(t: Table) -> str:
+    """The same bill under two numbers: rows that differ in nothing but what tells every row apart."""
+    apart = [i for i, k in enumerate(t.kinds) if k != "date" and len({r.cells[i] for r in t.rows}) == len(t.rows) and (_marks(t, i) or t.nouns[i] & _IDS or all(re.search(r"[0-9]", r.cells[i]) for r in t.rows) and k == "text")]
+    first = dict[tuple[str, ...], int]()
+    for r in t.rows if apart and len(t.columns) - len(apart) > 2 else ():
+        rest = tuple(c for i, c in enumerate(r.cells) if i not in apart)
+        if first.setdefault(rest, r.number) != r.number:
+            return f"Rows {first[rest]} and {r.number} differ in nothing but {_and([t.columns[i] for i in apart])}."
     return ""
 
 

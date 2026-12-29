@@ -1690,7 +1690,7 @@ export function premises(w, sentences) {
   const amountsToo = new Set([...RATES, ...STATES]), done = [...found.values()].some((f) => (f.kind === "did" || f.kind === "day") && f.id);
   for (const { kind, id, words, numbers } of [...found.values()].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || number(a.id) - number(b.id) || (String(a.id) < String(b.id) ? -1 : 1))) {
     const column = typeof id === "number" ? `"${t.columns[id]}"` : "", day = when === null ? "" : `"${t.columns[when]}"`;
-    if (kind === "all") add(numbers, `What the table says is right and up to date, and nothing is missing from it${w.covers ? `, from ${sayDay(w.covers[0])} to ${sayDay(w.covers[1])}. What was before or after, it does not say` : ""}.`, above, numbersMissing(t), jumps(w), hole(w));
+    if (kind === "all") add(numbers, `What the table says is right and up to date. Nothing stands in it twice or by mistake, and nothing is missing${w.covers ? `, from ${sayDay(w.covers[0])} to ${sayDay(w.covers[1])}. What was before or after, it does not say` : ""}.`, above, numbersMissing(t), nearlyTwice(t), jumps(w), hole(w));
     else if (kind === "each") { const wide = columns.find((i) => t.kinds[i] === "number" && !each.has(i) && !marks(t, i)); add(numbers, `Every row counts once and for the same in ${and([...each].sort((a, b) => a - b).map((i) => `"${t.columns[i]}"`))}.`, wide === undefined ? "" : reach(t, wide), again(t, columns.filter((i) => i !== when && !each.has(i))), differ(t, free.filter((i) => !each.has(i)))); }
     else if (kind === "rest") {
       const held = new Set([...words.keys()].flatMap((x) => [...w.held.get(x)])), rest = unique(t.rows.filter((r) => !held.has(r.number)).map((r) => few[id].get(r.number))).filter((x) => x !== "(empty)").sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -1700,9 +1700,9 @@ export function premises(w, sentences) {
     else if (kind === "after") add(numbers, `It is meant so that ${id}. Its own one does not count for more.`, differ(t, free));
     else if (kind === "rank") add(numbers, `A larger number in ${column} means more, or higher.`, reach(t, id));
     else if (kind === "one") {
-      const fate = fates(words, true), unsure = [...words.values()].filter((x) => !ownName.has(x.name)), things = unique((fate ? [...words.values()] : unsure).map(noun)), rest = beside(words);
+      const part = inPart(t, beside(words)), fate = [fates(words, true), part].filter(Boolean).join(" "), unsure = [...words.values()].filter((x) => !ownName.has(x.name)), things = unique((fate ? [...words.values()] : unsure).map(noun)), rest = beside(words);
       // that one row is one order the table shows itself when no Order ID comes twice, but not that a failed payment is one
-      if (things.length) add(numbers, `One row is one ${and(things, "or")}${fate ? ", and each of them counts, whatever became of it" : ""}.`, ...(unsure.length ? [again(t, rest), severalIn(w, free), fates(words)] : [fate]), inPart(t, rest));
+      if (things.length) add(numbers, `One row is one ${and(things, "or")}${fate ? ", and each of them counts, whatever became of it" : ""}.`, ...(unsure.length ? [again(t, rest), severalIn(w, free), fates(words), part] : [fate]));
     } else if (kind === "none") add(numbers, `An empty ${column} means that there is none.`, `It is empty in ${comma(t.rows.filter((r) => !r.cells[id]).length)} of ${comma(t.rows.length)} rows.`);
     else if (kind === "blank") add(numbers, `An empty ${column} means that a row is not one of the ${and(names(kind, id), "or")}.`, `It is empty in ${comma(t.rows.filter((r) => !r.cells[id]).length)} of ${comma(t.rows.length)} rows.`);
     else if (kind === "real") { const low = t.rows.filter((r) => r.values[id] && r.values[id].value.n === 0n); add(numbers, `Every number in ${column} is a real one, and none stands for a missing answer.`, reach(t, id), !low.length ? "" : `It is 0 in row ${low[0].number}${low.length > 1 ? ` and ${comma(low.length - 1)} more` : ""}.`); }
@@ -1761,6 +1761,13 @@ function numbersMissing(t) {
     if (high - low < 2 * numbers.size) for (let n = low; n <= high; n++) if (!numbers.has(n)) gone.push(n);
     if (gone.length && 3 * gone.length <= numbers.size) return `${column} goes from ${low} to ${high}, without ${and([...gone.slice(0, 4).map(String), ...(gone.length > 4 ? [`${gone.length - 4} more`] : [])])}.`;
   }
+  return "";
+}
+/** The same bill under two numbers: rows that differ in nothing but what tells every row apart. */
+function nearlyTwice(t) {
+  const apart = t.kinds.flatMap((k, i) => (k !== "date" && new Set(t.rows.map((r) => r.cells[i])).size === t.rows.length && (marks(t, i) || some(t.nouns[i], IDS) || (k === "text" && t.rows.every((r) => digit(r.cells[i])))) ? [i] : [])), first = new Map();
+  if (!apart.length || t.columns.length - apart.length < 3) return "";
+  for (const r of t.rows) { const rest = r.cells.filter((_, i) => !apart.includes(i)).join(JOIN); if (first.has(rest)) return `Rows ${first.get(rest)} and ${r.number} differ in nothing but ${and(apart.map((i) => t.columns[i]))}.`; first.set(rest, r.number); }
   return "";
 }
 /** A balance that changes by more than its rows say: something in between is not in the file. */
