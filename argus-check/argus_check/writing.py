@@ -271,6 +271,8 @@ def _own_words(r: Result) -> list[str]:
         fine = [size[k.label] for k in kinds if k.label not in odd and k.sentence]
         lines += [f"  {column}: told by its own name: {_and(fine)}"] if fine and column == r.by else []
         untold = [f"{k.label} ({_rows(k.rows)})" for k in kinds if not k.sentence and k.label != "(empty)"]
-        lines += [f"  {column}: not told: {_and([*untold[:8], *([f'{len(untold) - 8} more'] if len(untold) > 8 else [])])}"] if untold else []
-    lines += [f"  {column}: the report never speaks of it. It holds {holds}" for column, holds in silent.items() if column not in {k.column for k in r.kinds}]
+        lines += [f"  {column}: not told: {_and(untold)}"] if untold else []
+    for s in r.silent:
+        if s.column not in {k.column for k in r.kinds}:
+            lines.append(f"  {s.column}: not told: {s.holds}" if s.part else f"  {s.column}: the report never speaks of it. It holds {s.holds}")
     return ["", "THE TABLE IN ITS OWN WORDS: what it holds, and what the report calls it", *lines] if lines else []

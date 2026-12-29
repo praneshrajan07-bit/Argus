@@ -243,7 +243,7 @@ function tableItself() {
     for (const k of mine) if (k.sentence && k.large && (told.has(k) || column === by)) lines.push(make("tr", {}, make("td", {}, head(column), named(k)), make("td", {}, size(k)), make("td", { class: told.has(k) ? "person" : "quiet" }, told.get(k) || "told by its own name")));
     if (untold.length) row(column, list(untold), "not told", "wrong");
   }
-  for (const x of silent) if (!columns.includes(x.column)) row(x.column, x.holds, "never spoken of", "wrong");
+  for (const x of silent) if (!columns.includes(x.column)) row(x.column, x.holds, x.part ? "not told" : "never spoken of", "wrong");
   return lines.length ? [make("div", {}, make("h3", {}, "What the table holds, in its own words"), make("table", { class: "kinds" }, make("tbody", {}, lines)), make("p", { class: "quiet" }, "And what the report calls it. No writer can change this list."))] : [];
 }
 

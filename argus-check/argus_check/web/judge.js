@@ -120,7 +120,7 @@ export function tokensOf(text) {
 // A sign that belongs to a word stays with it: A+ and C# are not A and C, 30+ is not 30, and 5% and $5 are not 5. A sign
 // between words only parts them, as in WIRE-OUT, REF#99 or WIRE/4471.
 const WORD = /(?<![\p{L}\p{N}])[\p{L}\p{Nl}\p{No}]+(?:\+{1,2}(?![\p{L}\p{N}])|#(?!\s?[0-9])(?![\p{L}\p{N}])|-(?=$|[,;)\]/]))|[\p{L}\p{Nl}\p{No}]+(?:\?(?=$|[\s,;)\]]))?|(?:(?<![\p{L}\p{N}])(?:[-+]|[<>≤≥$€£¥₹]\s?))?[0-9]+(?:[+%](?![\p{L}\p{N}]))?/gu;
-const wordsOf = (text) => (same(text).normalize("NFKC").toLowerCase().match(WORD) ?? []).map((w) => w.replace(/\s/g, ""));
+const wordsOf = (text) => (same(text).replace(/[\u2013\u2212]/g, "-").normalize("NFKC").toLowerCase().match(WORD) ?? []).map((w) => w.replace(/\s/g, ""));
 const digit = (text) => /[0-9]/.test(text ?? "");
 /** The words in the name of a column, also in OrderID and shipDate. */
 const nameWords = (column) => wordsOf(column.replace(/(?<=[a-z]{2})(?=[A-Z])/g, " ")); // but kWh is one word
@@ -219,6 +219,11 @@ function sumsIn(lines) {
     if (proven || !many) found.set(n, proven && since.length > 1);
   }
   if (lines.length > 3) for (const [n, line] of [lines[0], lines.at(-1)]) if (!found.has(n) && !line.some(isDate) && adds(line, lines.filter(([k]) => k !== n && !found.has(k)).map(([, l]) => l))) found.set(n, false);
+  const read = lines.slice(0, 2_000).map(([, line]) => line.map((c) => readNumber(c))), counted = (read[0] ?? []).some((_, i) => { const own = read.map((l) => l[i]).filter(Boolean).map((x) => x.value); return own.length > 3 && own[0].cmp(own.at(-1)) < 0 && own.every((v, k) => !k || own[k - 1].cmp(v) <= 0); }); // a table that numbers its rows
+  if (!counted) lines.slice(0, 2_000).forEach(([n, line], at) => { // "Europe" below its countries, in two columns at least
+    if (found.has(n) || read[at].filter(Boolean).length < 2 || line.some(isDate)) return;
+    for (let first = at - 2; first > Math.max(-1, at - 13); first--) if (lines.slice(first, at).every(([k]) => !found.has(k)) && adds(line, lines.slice(first, at).map(([, l]) => l))) { found.set(n, false); return; }
+  });
   return found;
 }
 /** Lines such as "Printed by the finance team": one cell is filled, where others have several, and it is no date and no number. */
@@ -299,7 +304,7 @@ function readColumn(cells, dayFirst, decimalComma, semicolons) {
   const good = ways.map((numbers) => cells.every((c, i) => !c || numbers[i]) && unique(numbers.filter((n) => n?.unit).map((n) => n.unit)).length <= 1);
   if (good[0] || good[1]) {
     const differ = (a, b) => (a === null) !== (b === null) || (a !== null && (a.value.cmp(b.value) !== 0 || a.places !== b.places || a.unit !== b.unit));
-    const points = given.filter((c) => c.includes(".")), odd = semicolons || (points.length > 0 && points.every((c) => /^[^0-9]*[0-9]{1,3}(?:\.[0-9]{3})+[^0-9]*$/.test(c))); // 1.500 is one and a half, or fifteen hundred
+    const points = given.filter((c) => c.includes(".")), odd = semicolons || given.some((c) => /^[^0-9]*0,[0-9]/.test(c)) || (points.length > 0 && points.every((c) => /^[^0-9]*[0-9]{1,3}(?:\.[0-9]{3})+[^0-9]*$/.test(c))); // 1.500 is one and a half, or fifteen hundred
     const two = decimalComma === null && odd && good[0] && good[1] ? cells.find((_, i) => differ(ways[0][i], ways[1][i])) ?? "" : "";
     return { kind: "number", question: two ? `Is the comma or the point in "${two}" the decimal one? Say it in the words: "Numbers: decimal comma" or "Numbers: decimal point".` : "", values: good[1] && (decimalComma || !good[0]) ? ways[1] : ways[0] };
   }
@@ -314,7 +319,7 @@ const ALWAYS = ["made", "recorded", "listed"];
 const ACTS = setOf("issued started ended finished opened closed created written shipped delivered"); // these say more than that there is a row
 const STEMS = { sent: "send", paid: "pay", sold: "sale", bought: "purchas", drawn: "draw", withdrawn: "withdraw", shipped: "ship", transferred: "transfer", logged: "log", written: "writ", taken: "take", received: "recei" };
 /** The answers in a cell that holds several at once, such as "Java; SQL". */
-const answers = (text) => (/[;|,]/.test(text) ? text.split(/[;|]/.test(text) ? /[;|]/ : ",").map((p) => key(wordsOf(p))) : []);
+const answers = (text) => { const sign = [/[;|]/, /,/, /\s*[&+/]\s*|\s+and\s+/].find((s) => s.test(text)); return sign ? text.split(sign).map((p) => key(wordsOf(p))) : []; };
 const several = (column, example) => `Some cells of ${column} hold several answers at once, such as "${example}". Define a word with: ${column} contains "...".`;
 const DENIALS = setOf("no not non without never denies denied");
 const REFS = setOf("ref inv invoice no nr num id po tx txn trn trace acct account auth conf seq key card chk order"); // before a number they end a name
@@ -1421,7 +1426,7 @@ form("every|each {s:one} was [{v:verb}] within {k:count} day|days after a|an {t:
     const kept = own.every((r) => others.some((x) => r.cells[i] === x.cells[i] && w.dayOf(r) - w.dayOf(x) >= 1 && w.dayOf(r) - w.dayOf(x) <= Number(k.num.value.n)));
     if (w.table.kinds[i] !== "date" && w.table.looks[i].places === 0 && kept !== !late) throw new CannotShow(`After any ${t.word.one}, or after the one with the same ${column}? The two do not say the same.`);
   });
-  w.trace.after = `every ${s.word.one} is held against any ${t.word.one}`;
+  w.trace.after = `every ${s.word.one} is held against any ${t.word.one}, by the calendar and not by the clock`;
   return reading(rows, [check(`${t.label} 1 to ${told(k)} days before each ${s.label}`, "always", late ? `not for row ${late.number}` : "always", !late)]);
 });
 form("the [{n:count}] {s:set} was|were [{v:verb}] on {k:count} different days", (w, { n, s, k, v }) => {
@@ -1675,7 +1680,7 @@ export function premises(w, sentences) {
   if (fuller) { for (const n of plainDay.numbers) fuller.numbers.add(n); found.delete(`day${JOIN}`); } // "the day of the visits" is said by "the day when the visits were held"
   const spoken = new Set(body.flatMap((s) => s.traces.flatMap((x) => [...x.spoke, ...x.texts, ...x.sets.flatMap(([, , , about]) => [...about])]))), free = columns.filter((i) => !spoken.has(i) && i !== when);
   // the columns that these words are not made of, also when the report speaks of them elsewhere
-  const beside = (words) => { const each = [...words.values()], madeOf = new Set((each[0]?.about ?? []).filter((i) => each.every((x) => x.about.includes(i)))); return columns.filter((i) => i !== when && !madeOf.has(i)); };
+  const beside = (words) => { const sought = [...words.values()].map((x) => new Set(x.seeks.map(([i]) => i))), madeOf = new Set([...(sought[0] ?? [])].filter((i) => sought.every((s) => s.has(i)))); return columns.filter((i) => i !== when && !madeOf.has(i)); };
   const fates = (words, only = false) => differ(t, beside(words).filter((i) => some(t.nouns[i], FATES) || (free.includes(i) && !only))); // what became of the rows, and what the report passes over
   const names = (kind, id = "", without = []) => [...(has(kind, id)?.words.keys() ?? [])].filter((x) => !without.includes(x)), wordOf = (name) => w.words.names.find((x) => x.name === name);
   const noun = (x) => (x.one === x.name || ["in", "out"].includes(x.one.split(" ").at(-1)) ? x.one : x.one.split(" ").at(-1)); // "deposit" for a cash deposit, but "money in" as it is
@@ -1685,14 +1690,14 @@ export function premises(w, sentences) {
   const amountsToo = new Set([...RATES, ...STATES]), done = [...found.values()].some((f) => (f.kind === "did" || f.kind === "day") && f.id);
   for (const { kind, id, words, numbers } of [...found.values()].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || number(a.id) - number(b.id) || (String(a.id) < String(b.id) ? -1 : 1))) {
     const column = typeof id === "number" ? `"${t.columns[id]}"` : "", day = when === null ? "" : `"${t.columns[when]}"`;
-    if (kind === "all") add(numbers, `What the table says is right and up to date, and nothing is missing from it${w.covers ? `, from ${sayDay(w.covers[0])} to ${sayDay(w.covers[1])}. What was before or after, it does not say` : ""}.`, above);
-    else if (kind === "each") { const wide = free.find((i) => t.kinds[i] === "number" && !marks(t, i)); add(numbers, `Every row counts once and for the same in ${and([...each].sort((a, b) => a - b).map((i) => `"${t.columns[i]}"`))}.`, wide === undefined ? "" : reach(t, wide), again(t, columns.filter((i) => i !== when && !each.has(i))), differ(t, free.filter((i) => !each.has(i)))); }
+    if (kind === "all") add(numbers, `What the table says is right and up to date, and nothing is missing from it${w.covers ? `, from ${sayDay(w.covers[0])} to ${sayDay(w.covers[1])}. What was before or after, it does not say` : ""}.`, above, numbersMissing(t), jumps(w), hole(w));
+    else if (kind === "each") { const wide = columns.find((i) => t.kinds[i] === "number" && !each.has(i) && !marks(t, i)); add(numbers, `Every row counts once and for the same in ${and([...each].sort((a, b) => a - b).map((i) => `"${t.columns[i]}"`))}.`, wide === undefined ? "" : reach(t, wide), again(t, columns.filter((i) => i !== when && !each.has(i))), differ(t, free.filter((i) => !each.has(i)))); }
     else if (kind === "rest") {
       const held = new Set([...words.keys()].flatMap((x) => [...w.held.get(x)])), rest = unique(t.rows.filter((r) => !held.has(r.number)).map((r) => few[id].get(r.number))).filter((x) => x !== "(empty)").sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
       if (rest.length) add(numbers, `What says ${and(rest.map((x) => `"${x}"`), "or")} in ${column} is not one of the ${and(names(kind, id), "or")}.`);
     } else if (kind === "quarter") add(numbers, "Quarters are those of the calendar: Q1 is January to March.");
     else if (kind === "ends") add(numbers, "The rows of one day stand in the order in which things happened.");
-    else if (kind === "after") add(numbers, `It is meant so that ${id}, and not against its own.`, differ(t, free));
+    else if (kind === "after") add(numbers, `It is meant so that ${id}. Its own one does not count for more.`, differ(t, free));
     else if (kind === "rank") add(numbers, `A larger number in ${column} means more, or higher.`, reach(t, id));
     else if (kind === "one") {
       const fate = fates(words, true), unsure = [...words.values()].filter((x) => !ownName.has(x.name)), things = unique((fate ? [...words.values()] : unsure).map(noun)), rest = beside(words);
@@ -1743,8 +1748,36 @@ const namesIt = (t, i, word) => t.nouns[i].has(singular(word.one.split(" ").at(-
 /** Whether the numbers of a column only tell things apart, as 44120 does for a patient, or 1, 2, 3 for the orders. */
 function marks(t, i) {
   if (t.kinds[i] !== "number" || t.looks[i].places) return false;
-  const cells = unique(t.rows.map((r) => r.cells[i]).filter(Boolean)), values = t.rows.filter((r) => r.values[i]).map((r) => r.values[i].value);
-  return some(t.nouns[i], IDS) || (new Set(cells.map((c) => [...c].length)).size === 1 && [...cells[0]].length > 3 && cells.every((c) => /^[0-9]+$/.test(c))) || (values.length > 3 && values.every((v, k) => !k || values[k - 1].cmp(v) < 0));
+  const cells = t.rows.map((r) => r.cells[i]).filter(Boolean), values = t.rows.filter((r) => r.values[i]).map((r) => r.values[i].value);
+  const code = new Set(cells.map((c) => [...c].length)).size === 1 && [...cells[0]].length > 3 && cells.every((c) => /^[0-9]+$/.test(c)) && new Set(cells).size < cells.length && values.some((v) => v.n % 10n !== 0n || v.d !== 1n);
+  return some(t.nouns[i], IDS) || code || (values.length > 3 && values.every((v, k) => !k || values[k - 1].cmp(v) < 0) && values.at(-1).minus(values[0]).cmp(q(2 * values.length)) <= 0);
+}
+/** Invoices 1041 to 1050 without 1044: the plainest sign that a row is missing. */
+function numbersMissing(t) {
+  for (const [i, column] of t.columns.entries()) {
+    const cells = t.rows.map((r) => /^(.*?)([0-9]{1,15})$/.exec(r.cells[i])).filter(Boolean), numbers = new Set(cells.map((m) => +m[2]));
+    if (t.kinds[i] === "date" || t.looks[i].places || cells.length !== t.rows.length || numbers.size !== cells.length || numbers.size < 5 || new Set(cells.map((m) => m[1])).size !== 1) continue;
+    const low = [...numbers].reduce((a, b) => Math.min(a, b)), high = [...numbers].reduce((a, b) => Math.max(a, b)), gone = [];
+    if (high - low < 2 * numbers.size) for (let n = low; n <= high; n++) if (!numbers.has(n)) gone.push(n);
+    if (gone.length && 3 * gone.length <= numbers.size) return `${column} goes from ${low} to ${high}, without ${and([...gone.slice(0, 4).map(String), ...(gone.length > 4 ? [`${gone.length - 4} more`] : [])])}.`;
+  }
+  return "";
+}
+/** A balance that changes by more than its rows say: something in between is not in the file. */
+function jumps(w) {
+  const t = w.table;
+  if (w.words.when === null || t.unclear[w.words.when] || t.rows.length > 20_000) return "";
+  for (const [i, column] of t.columns.entries()) if (t.kinds[i] === "number" && some(t.nouns[i], STATES) && w.runsOn(i)) {
+    const odd = t.rows.find((r) => r.values[i] !== null && !w.runsOn(i, [r]));
+    if (odd) return `In row ${odd.number}, ${column} changes by more or less than the row says.`;
+  }
+  return "";
+}
+/** Days in the middle of a daily log for which there is no row. */
+function hole(w) {
+  const { when } = w.words, days = when === null || w.table.unclear[when] ? [] : unique(w.table.rows.map((r) => r.values[when]).filter((d) => d !== null)).sort((a, b) => a - b), gaps = days.slice(1).map((d, k) => [d - days[k], days[k]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (gaps.length < 7 || gaps.at(-1)[0] < 4 || gaps.at(-1)[0] < 2 * gaps.at(-2)[0]) return "";
+  return `There is no row between ${sayDay(gaps.at(-1)[1])} and ${sayDay(gaps.at(-1)[1] + gaps.at(-1)[0])}, and nowhere else are there more than ${gaps.at(-2)[0]} days between two.`;
 }
 const countEach = (list) => { const n = new Map(); for (const x of list) n.set(x, (n.get(x) ?? 0) + 1); return n; };
 const bySize = (n) => [...n].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
@@ -1840,7 +1873,7 @@ function nearMisses(w, word) {
 
 /** Every row against the sentences: which rows no sentence tells, and what the large parts of the table are called in its own words and in the report. */
 export function theOtherWay(w, sentences) {
-  const { table } = w, told = sentences.filter((s) => s.status !== "HEADING").flatMap((s, n) => s.told.map((t) => [n + 1, t])), traces = sentences.filter((s) => s.status === "PROVEN").flatMap((s) => s.traces);
+  const { table } = w, told = sentences.filter((s) => s.status !== "HEADING").flatMap((s, n) => s.told.map((t) => [n + 1, t])), traces = sentences.filter((s) => s.status === "PROVEN").flatMap((s) => s.traces), timed = traces.some((x) => x.sets.some(([, , chosen]) => chosen));
   const kinds = table.columns.map((_, i) => kindsOf(table, i)), many = kinds.map((k) => new Set(k.values()).size);
   const covered = new Set(), spoken = many.map(() => 0), mentioned = new Set([...told.flatMap(([, t]) => [...t.by]), ...traces.flatMap((x) => [...x.spoke, ...x.sets.flatMap(([, , , about]) => [...about])])]), clear = many.map(() => []);
   for (const [n, t] of told) {
@@ -1856,7 +1889,10 @@ export function theOtherWay(w, sentences) {
   for (const r of table.rows) if (!covered.has(r.number)) { const kind = by === null ? "rows" : kinds[by].get(r.number); if (!groups.has(kind)) groups.set(kind, []); groups.get(kind).push(r.number); }
   const left = [...groups].map(([label, rows]) => ({ label, rows })).sort((a, b) => b.rows.length - a.rows.length || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
   const order = many.flatMap((n, i) => (n > 1 ? [i] : [])).sort((a, b) => (a !== by) - (b !== by) || a - b);
-  return { by: by === null ? "" : table.columns[by], left, kinds: order.flatMap((i) => largeKinds(w, i, kinds[i], clear[i], traces.flatMap((x) => x.sets).filter(([, , , about]) => about.has(i)).map(([, , , , rows]) => rows))), silent: table.columns.flatMap((column, i) => { const holds_ = mentioned.has(i) || i === w.words.when ? "" : holdsOf(w, i); return holds_ ? [{ column, holds: holds_ }] : []; }) };
+  return { by: by === null ? "" : table.columns[by], left, kinds: order.flatMap((i) => largeKinds(w, i, kinds[i], clear[i], traces.flatMap((x) => x.sets).filter(([, , , about]) => about.has(i)).map(([, , , , rows]) => rows))), silent: table.columns.flatMap((column, i) => {
+    const part = mentioned.has(i), holds_ = i === w.words.when && timed ? "" : !part ? holdsOf(w, i) : kinds[i].size ? "" : untoldIn(w, i, [...told.map(([, x]) => [x.by, x.rows.map((r) => r.number)]), ...traces.flatMap((x) => x.sets).map(([, , , about, rows]) => [about, rows])]);
+    return holds_ ? [{ column, holds: holds_, part }] : [];
+  }) };
 }
 
 /** The kinds that hold a quarter of the rows, or a tenth of a column of amounts. */
@@ -1884,14 +1920,23 @@ function largeKinds(w, column, kindOf, told, met) {
   return found;
 }
 
+/** What the report passes over in a column that it speaks of, where there are too many kinds for groups, or where they are numbers: Severity 5. */
+function untoldIn(w, i, sets) {
+  const t = w.table, cells = new Set(t.rows.map((r) => r.cells[i]).filter(Boolean)), own = sets.filter(([by, rows]) => by.has(i) && rows.length < t.rows.length).map(([, rows]) => rows);
+  if (!own.length || cells.size < 2 || cells.size > 20 || t.kinds[i] === "date" || (t.kinds[i] === "number" && (cells.size > 10 || t.looks[i].places))) return "";
+  const spoken = new Set(own.flat());
+  return and(bySize(countEach(t.rows.filter((r) => r.cells[i] && !spoken.has(r.number)).map((r) => r.cells[i]))).map(([k, n]) => `${k} (${comma(n)})`));
+}
 /** What stands in a column of which the report never speaks. Nothing, when it only gives every row a name of its own. */
 function holdsOf(w, i) {
   const t = w.table, filled = t.rows.filter((r) => r.cells[i]);
-  if (!filled.length || marks(t, i) || (t.kinds[i] === "text" && new Set(filled.map((r) => r.cells[i])).size === t.rows.length)) return "";
+  if (!filled.length) return "nothing";
+  const each = t.kinds[i] === "text" && new Set(filled.map((r) => r.cells[i])).size === t.rows.length; // an Order ID, or notes, which can hold anything
+  if (marks(t, i) || (each && filled.reduce((n, r) => n + t.texts[i].get(r.cells[i]).length, 0) < 3 * filled.length)) return "";
   const inSome = filled.length < t.rows.length ? `, in ${comma(filled.length)} of ${comma(t.rows.length)} rows` : "";
   if (t.kinds[i] !== "text") return reach(t, i).split(" goes from ")[1].replace(/\.+$/, "") + inSome;
   const kinds = countEach(kindsOf(t, i).values()), shown = bySize(kinds.size ? kinds : countEach(filled.map((r) => r.cells[i])));
-  if (shown.length <= 8) return and(shown.map(([k, n]) => `${k} (${comma(n)})`));
+  if (shown.length <= 20 && !each) return and(shown.map(([k, n]) => `${k} (${comma(n)})`));
   const paid = [...w.words.money].sort((a, b) => a - b).find((c) => w.words.names.some((x) => x.amount === c));
   let much = "";
   if (paid !== undefined) {
