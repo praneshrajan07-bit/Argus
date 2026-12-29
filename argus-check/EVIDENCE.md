@@ -29,7 +29,7 @@ what can be checked.
 |---|---|---|
 | No false sentence is proven | Random tables and sentences whose truth is worked out separately ([oracle.py](tests/oracle.py)) | 403,045 sentences, no mistake |
 | The same answer everywhere | Two judges, written in Python and in JavaScript, on the same sentences, half of them bent out of shape and many tables damaged ([test_twins.py](tests/test_twins.py)) | 199,000 sentences, no difference |
-| The tests can fail | One fault at a time was built into the judges on purpose ([planted.py](tests/planted.py)) | 128 of 128 were noticed |
+| The tests can fail | One fault at a time was built into the judges on purpose ([planted.py](tests/planted.py)) | 142 of 142 were noticed |
 | It is fast enough | One report on 47 rows; four sentences on 200,000 rows | 30 milliseconds; 12 seconds in Python, 4 in JavaScript |
 
 ### How the claim was broken, and what that taught
@@ -74,13 +74,24 @@ belief that had to go was that a mark can stand alone.
 
 Proof assistants have the same problem and solve it by printing the axioms of a proof. So does this program now. Everything it
 can do has its line: to count rows is to take one row for one thing, to choose them by a day is to take that day for theirs, to
-add them up is to hold that they are amounts of one kind. A report rests on four to nine such points. They stand at the top of
-the page, each with what the table says against it, and the first line says "proven, if 7 points are so" until somebody who
+add them up is to hold that they are amounts of one kind. A report rests on five to eleven such points. They stand at the top of
+the page, each with what the table says against it, and the first line says "proven, if 9 points are so" until somebody who
 knows the table has ticked them.
 
 Of the attacker's 105 tables, each sentence now gets no mark, or its reader is shown the very thing that makes it false
 ([third_attack.py](tests/third_attack.py)). Where a rule could settle it, there is one: "Not paid" is not paid, a payment that is
 due is a plan, and a line that adds up the others is no country.
+
+**A fourth attack** went for the list itself: it looked for sentences that are proven and false although somebody who knows the
+table would confirm every point. It found 49 cases, and nearly each was a gap of its own kind. "Six patients had no allergies"
+took an empty cell for none. "Unknown" counted as no. A delivery date was only the agreed one. "A. Ruiz" and "Ana Ruiz" are one
+teacher, and there are two Springfields. A fridge was too warm between two readings. 99 stood for "no answer". The gap between
+invoice 1043 and 1045 was named nowhere, and a death stood in a column that got no line because each of its texts was different.
+
+Each has its line now, or its sentence gets no mark ([fourth_attack.py](tests/fourth_attack.py)). The list has grown from 9 kinds of
+points to 20, one for each thing that the judge can do. **Is it complete now? The fourth attack says that nobody should promise
+it.** What can be said is that a gap in the list is a fault that can be found, named and closed once for all tables, and that a
+wrong guess about a table never was.
 
 Every sentence that ever got through is kept in [attacks.py](tests/attacks.py), and both judges have to answer it rightly.
 
@@ -202,7 +213,7 @@ names that as its most immediate next step.
   no program can tell.
 - What its rows, days and amounts stand for, it asks. If the person who signs ticks a point that is false, the marks are worth
   nothing. Whether people read the points or just tick them is the most important thing that nobody has tried.
-- The judge has 2,900 lines, twice as many as on its first day. It can still be read from top to bottom, but not over a coffee.
+- The judge has 3,100 lines, twice as many as on its first day. It can still be read from top to bottom, but not over a coffee.
 - Many true sentences have no form: comparisons with an average, "twice as many", trends over more than two periods,
   anything that joins two tables.
 - Helpers wrote the attacks and I the tables of the exam. An AI tested an AI's work. People will find other things.
