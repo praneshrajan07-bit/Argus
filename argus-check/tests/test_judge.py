@@ -284,7 +284,7 @@ def test_what_a_mark_rests_on_is_said() -> None:
     words = 'Currency: $\nMeetings: any row, amount in Cost, verb "held", "in" is Committee'
     found = {p.says: p.shown for p in judge.check("Two meetings were held in Parks. The meetings totaled $101. The first meeting was on February 3, 2025.", table, words).premises}
     assert found['The meetings were held, all 4 of them.'] == "Status says Took place (3) and Cancelled (1)."
-    assert {'One row is one meeting.', '"Date" is the day of the meetings.', '"Cost" is what each meeting comes to, in $, and can be added up.', "Nothing is missing from the table, from February 3, 2025 to February 12, 2025."} <= found.keys()
+    assert {'One row is one meeting, and each of them counts, whatever became of it.', '"Date" is the day of the meetings.', '"Cost" is what each meeting comes to, in $, and can be added up.', "Nothing is missing from the table, from February 3, 2025 to February 12, 2025."} <= found.keys()
     own = judge.check("There were 4 orders.", "Order ID,Item\n1,Pen\n2,Cup\n3,Pen\n4,Pen\n", "Orders: any row").premises
     assert [p.says for p in own] == ["Nothing is missing from the table."]  # the table shows itself that one row is one order
 
@@ -295,7 +295,7 @@ def test_patients_are_counted_by_their_names() -> None:
     assert status("There were three different patients.", table, words) == status("There were two different patients among the flu visits.", table, words) == "PROVEN"
     assert status("There were five different patients.", table, words) == "WRONG" and status("There were three patients.", table, words) == "PERSON"
     r = judge.check("There were three different patients.", table, words)
-    assert r.premises[1].says == 'Different names in "Name" are different patients, and the same name is always the same one.' and "Patients: each different Name" in r.settings
+    assert r.premises[1].says == 'Names in "Name" are always written the same way, and one name is one patient.' and "Patients: each different Name" in r.settings
     with pytest.raises(judge.CannotRead, match="defined twice"):
         judge.check("x", table, words + "\nPatients: any row")
 
