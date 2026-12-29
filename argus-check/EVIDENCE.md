@@ -74,8 +74,8 @@ belief that had to go was that a mark can stand alone.
 
 Proof assistants have the same problem and solve it by printing the axioms of a proof. So does this program now. Everything it
 can do has its line: to count rows is to take one row for one thing, to choose them by a day is to take that day for theirs, to
-add them up is to hold that they are amounts of one kind. A report rests on five to eleven such points. They stand at the top of
-the page, each with what the table says against it, and the first line says "proven, if 12 points are so" until somebody who
+add them up is to hold that they are amounts of one kind. A report rests on six to twelve such points. They stand at the top of
+the page, each with what the table says against it, and the first line says "proven, if 10 points are so" until somebody who
 knows the table has ticked them.
 
 Of the attacker's 105 tables, each sentence now gets no mark, or its reader is shown the very thing that makes it false

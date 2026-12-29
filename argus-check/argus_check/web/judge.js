@@ -1647,7 +1647,7 @@ export function premises(w, sentences) {
     found.get(k).numbers.add(n);
   };
   const has = (kind, id = "") => found.get(`${kind}${JOIN}${id}`);
-  const ownName = new Set(w.words.names.filter((x) => isItsOwn(t, x)).map((x) => x.name)), blank = new Set(columns.filter((i) => t.rows.some((r) => !r.cells[i]))), few = columns.map((i) => kindsOf(t, i)), each = new Set();
+  const ownName = new Set(w.words.names.filter((x) => isItsOwn(t, x)).map((x) => x.name)), blank = new Set(columns.filter((i) => t.rows.some((r) => !r.cells[i]))), few = columns.map((i) => kindsOf(t, i)), each = new Set(), zeros = new Set(columns.filter((i) => t.kinds[i] === "number" && t.rows.some((r) => r.values[i] && r.values[i].value.n === 0n)));
   const spokenSo = new Set(w.words.names.flatMap((x) => [...x.verbs].filter((v) => !ALWAYS.includes(v) && saysSo(t, w.held.get(x.name), v)).map((v) => x.name + JOIN + v))), body = sentences.filter((s) => s.status !== "HEADING");
   body.forEach((s, at) => {
     for (const trace of s.traces) {
@@ -1675,7 +1675,8 @@ export function premises(w, sentences) {
         if (trace.summed.has(i)) rests(n, "sum", i);
       }
       const rank = [...trace.ranked].filter((i) => !t.looks[i].places && !w.words.money.has(i) && new Set(t.rows.map((r) => r.cells[i])).size <= 10 && !some(t.nouns[i], LENGTHS) && !some(t.nouns[i], QUANTITY));
-      for (const [kind, set] of [["real", [...trace.lows]], ["rank", rank], ["mean", [...trace.means].filter((i) => !trace.each.has(i)).filter((i) => some(t.nouns[i], RATES) || w.unit(i) === "%")], ["none", [...trace.none]], ["apart", [...trace.texts]], ["picked", [...trace.picked].filter((i) => !trace.texts.has(i))], ["between", [...trace.between]]]) for (const i of set.sort((a, b) => a - b)) rests(n, kind, i, ...(kind === "apart" && trace.named.has(i) ? [trace.named.get(i)] : []));
+      const real = [...trace.lows].filter((i) => !w.words.money.has(i) || trace.each.has(i) || zeros.has(i)); // amounts of money are seldom 99 for "no answer", but often 0
+      for (const [kind, set] of [["real", real], ["rank", rank], ["mean", [...trace.means].filter((i) => !trace.each.has(i)).filter((i) => some(t.nouns[i], RATES) || w.unit(i) === "%")], ["none", [...trace.none]], ["apart", [...trace.texts]], ["picked", [...trace.picked].filter((i) => !trace.texts.has(i))], ["between", [...trace.between]]]) for (const i of set.sort((a, b) => a - b)) rests(n, kind, i, ...(kind === "apart" && trace.named.has(i) ? [trace.named.get(i)] : []));
     }
   });
   const plainDay = has("day"), fuller = plainDay?.words.size ? [...found.values()].filter((f) => f.kind === "day" && f.id && [...plainDay.words.keys()].every((x) => f.words.has(x))).sort((a, b) => (a.id < b.id ? -1 : 1))[0] : null;

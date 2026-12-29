@@ -2639,6 +2639,7 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
         names.update({x.name: x for x in words})
         numbers.add(n)
 
+    zeros = {i for i, k in enumerate(t.kinds) if k == "number" and any(r.values[i] is not None and not r.values[i].value for r in t.rows)}
     few, each = [_kinds_of(t, i) for i in range(len(t.columns))], set[int]()
     own_name, blank = {x.name: _is_its_own(t, x) for x in w.words.names}, {i for i in range(len(t.columns)) if any(not r.cells[i] for r in t.rows)}
 
@@ -2675,7 +2676,8 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
                 if i in trace.summed:
                     rests(n, "sum", i)
             rank = {i for i in trace.ranked if t.looks[i][0] == 0 and i not in w.words.money and len({r.cells[i] for r in t.rows}) <= 10 and not t.nouns[i] & (_LENGTHS | _QUANTITY)}
-            for kind, columns in (("real", trace.lows), ("rank", rank), ("mean", {i for i in trace.means - trace.each if t.nouns[i] & _RATES or w.unit(i) == "%"}), ("none", trace.none), ("apart", trace.texts), ("picked", trace.picked - trace.texts), ("between", trace.between)):
+            real = {i for i in trace.lows if i not in w.words.money or i in trace.each or i in zeros}  # amounts of money are seldom 99 for "no answer", but often 0
+            for kind, columns in (("real", real), ("rank", rank), ("mean", {i for i in trace.means - trace.each if t.nouns[i] & _RATES or w.unit(i) == "%"}), ("none", trace.none), ("apart", trace.texts), ("picked", trace.picked - trace.texts), ("between", trace.between)):
                 for i in sorted(columns):
                     rests(n, kind, i, *([trace.named[i]] if kind == "apart" and i in trace.named else []))
     plain_day = found.get(("day", ""))

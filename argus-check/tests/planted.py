@@ -106,7 +106,7 @@ IN_PYTHON = [
     ("the table's own answer is not shown", "        if 1 < len(kinds) <= 6 and len(kinds) < len(t.rows):", "        if False:"),
     ("a party of four is one guest", '                return f"{t.columns[i]} says {r.cells[i]} in row {r.number}."', '                return ""'),
     ("a loan ends on the day it began", '[f"There is also {_and(others)}."] if others else []), *([', "[]) , *(["),
-    ("0 kg is a weight", '(("real", trace.lows), ("rank", rank),', '(("rank", rank),'),
+    ("0 kg is a weight", '(("real", real), ("rank", rank),', '(("rank", rank),'),
     ("the United Kingdom is one of its countries", "            found[n] = False\n    return found", "            pass\n    return found"),
     ("an expected delivery was delivered", 'or w == "actual" or singular(w) in own for w in names)', "or True for w in names)"),
     ("not paid is paid", "all(t.texts[i].get(r.cells[i], ())[:1] == (verb,) for r in t.rows if r.number in rows)", "all(verb in t.texts[i].get(r.cells[i], ()) for r in t.rows if r.number in rows)"),
