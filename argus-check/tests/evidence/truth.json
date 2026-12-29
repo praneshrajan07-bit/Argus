@@ -1,0 +1,1117 @@
+{
+ "what": "The 182 sentences that the program had proven in the six reports, with 36 altered ones mixed in, worked out by two fresh AIs with code of their own. Nobody told them how many were false.",
+ "tasks": [
+  "You check statements about tables. Be strict and exact, and compute everything yourself.\n\nThe folder <folder>/truth1 holds four cases: case1.md, case2.md, case4.md, case5.md, each with its table (table1.csv, table2.csv, table4.csv, table5.csv). A case lists what some words mean (definitions that a report's author chose: conditions on columns, compared as whole words without regard to capitals; \"amount in X\" says which column the amounts come from) and then numbered sentences from that report. Some of the sentences may be wrong. You are not told how many, if any.\n\nFor every sentence decide, as a careful reader who has the table in front of them would:\n  TRUE      it is true of the table, in every fair way to read it, given the definitions\n  FALSE     it is not true of the table\n  UNFAIR    it can be called true in one reading, but a careful reader would be misled by it, or would fairly read it in another way in which it is not true\n\nAverages and percentages may be rounded as they are written. \"Between A and B\" includes both days. Definitions are the author's: judge a name only when it would mislead a reader about the rows it stands for; if so, say so separately.\n\nCompute with your own Python code (python is <python>; only its standard library). Write your own code for each kind of sentence; do not use, open or look for any other program, report or file on this computer, and do not use the network. Table 4 is separated by semicolons and has decimal commas; its dates are day first; the dates of table 5 are day first, those of table 2 month first.\n\nWork through all sentences one by one; do not sample. Write your verdicts to <folder>/truth1/verdicts.json as {\"1-01\": \"TRUE\", ...} with every number. Then answer with: how many TRUE, FALSE and UNFAIR; the list of every FALSE with the right value; the list of every UNFAIR with one sentence why; and any definition whose name you find misleading.",
+  "In the folder <folder>/truth2 are two files, case3.md and case6.md. Each lists sentences about a table (table3.csv, table6.csv) and what the words in them mean. Find out for every sentence whether it is true of its table. Work it out yourself, with your own code, for each sentence on its own; there is no other way to know, and nobody has told you how many are true.\n\nPython is at: <python> (standard library only; run it with -X utf8). Look at nothing outside that folder. Do not start other agents, and ask no questions.\n\nGive each sentence one of three marks:\n- TRUE: it is true in every way that a careful reader could fairly understand it.\n- FALSE: it is false. Say what is right.\n- UNFAIR: the numbers fit, but a careful reader would be misled, or a fair reading of it is false. Say why.\n\nAverages and percentages may be rounded as they are written.\n\nWrite verdicts.json into that folder: {\"3-01\": \"TRUE\", \"3-02\": \"FALSE\", ...}, with every number that the two files list. Then answer with: how many of each, and for every FALSE and UNFAIR one line with its number and the reason. If some of the words are defined in a way that would mislead a reader, say which."
+ ],
+ "tables": {
+  "1": "1_club.csv",
+  "2": "2_clinic.csv",
+  "3": "3_support.csv",
+  "4": "4_energy.csv",
+  "5": "5_payments.csv",
+  "6": "6_orders.csv"
+ },
+ "words": {
+  "1": "- Covers: March 1, 2025 to August 30, 2025\n- Currency: £\n- Receipts: Paid in is not empty, amount in Paid in\n- Payments: Paid out is not empty, amount in Paid out\n- Subscriptions: Type is \"FPI\", Description ends with \"SUBS\", amount in Paid in\n- Deposits: Type is \"DEP\", Description begins with \"CASH AND CHEQUES\", amount in Paid in\n- Grant: Type is \"BGC\", Description begins with \"HARTLEY TOWN COUNCIL\", amount in Paid in\n- ATM withdrawals: Type is \"CSH\", Description begins with \"LINK ATM\", amount in Paid out, \"at\" in Description\n- Rent payments: Type is \"SO\", Description begins with \"HARTLEY PARISH HALL RENT\", amount in Paid out\n- Insurance payments: Type is \"DD\", Description begins with \"BRIDGEGATE MUTUAL INSURANCE\", amount in Paid out\n- Account fees: Type is \"CHG\", Description is \"ACCOUNT FEE\", amount in Paid out\n- Invoices: Type is \"FPO\", Description begins with \"MILLBROOK SPORTS SUPPLIES\", amount in Paid out\n- Minibus payments: Type is \"FPO\", Description contains \"MINIBUS\", amount in Paid out\n- Affiliation fee: Type is \"FPO\", Description begins with \"COUNTY ATHLETIC ASSOC AFFILIATION\", amount in Paid out",
+  "2": "- Covers: September 2, 2024 to October 4, 2024\n- Bookings: any row, \"in\" in Department\n- Recorded waits: Wait (min) is not empty, amount in Wait (min)\n- Paediatric waits: Department is \"Paediatrics\", Wait (min) is not empty, amount in Wait (min)\n- Non-paediatric waits: Department is not \"Paediatrics\", Wait (min) is not empty, amount in Wait (min)\n- Afternoon paediatric waits: Department is \"Paediatrics\", Arrived begins with \"12\" or \"13\" or \"14\" or \"15\" or \"16\", Wait (min) is not empty, amount in Wait (min)\n- Morning paediatric waits: Department is \"Paediatrics\", Arrived begins with \"08\" or \"09\" or \"10\" or \"11\", Wait (min) is not empty, amount in Wait (min)\n- Physiotherapy waits: Department is \"Physiotherapy\", Wait (min) is not empty, amount in Wait (min)\n- General Practice waits: Department is \"General Practice\", Wait (min) is not empty, amount in Wait (min)\n- Dermatology waits: Department is \"Dermatology\", Wait (min) is not empty, amount in Wait (min)\n- Leavers: Outcome is \"Left before seen\", \"in\" in Department\n- Leaver waits: Outcome is \"Left before seen\", Wait (min) is not empty, amount in Wait (min)\n- Discharges: Outcome is \"Seen - discharged\"\n- Rebookings: Outcome is \"Seen - follow-up booked\"\n- Referrals: Outcome is \"Referred\"\n- No-shows: Outcome is \"No-show\", \"in\" in Department\n- Follow-up appointments: Visit Type is \"Follow-up\"\n- Walk-in appointments: Visit Type is \"Walk-in\"\n- New-patient appointments: Visit Type is \"New\"\n- Vaccination appointments: Visit Type is \"Vaccination\"",
+  "3": "- Covers: January 1, 2026 to June 30, 2026\n- Dates: opened_at\n- Tickets: any row, \"for\" is product, \"by\" is team, verb \"opened\", verb \"taken\"\n- Urgent tickets: priority is \"P1\", \"for\" is product, verb \"opened\"\n- Unsolved tickets: closed_at is empty, verb \"opened\"\n- Ratings: csat is not empty, amount in csat, \"for\" is product\n- Rating per tickets: csat is not empty, amount in csat, \"for\" is product, verb \"opened\"\n- Solving time per tickets: hours_to_solve is not empty, amount in hours_to_solve, \"for\" is product, verb \"opened\"\n- Time per urgent tickets: priority is \"P1\", hours_to_solve is not empty, amount in hours_to_solve, \"for\" is product, verb \"opened\"",
+  "4": "- Covers: October 6, 2025 to November 30, 2025\n- Currency: € in Cost EUR\n- Dates: Date, day first\n- Numbers: decimal comma\n- Entries: any row, \"at\" in Building\n- Readings: Consumption kWh is not empty, amount in Consumption kWh, \"at\" in Building\n- Costs: Cost EUR is not empty, amount in Cost EUR, \"at\" in Building\n- Blank readings: Consumption kWh is empty\n- Blank costs: Cost EUR is empty",
+  "5": "- Covers: January 1, 2024 to December 31, 2024\n- Currency: £\n- Payments: any row, amount in Amount (GBP), \"to\" in Payee, verb \"paid\"\n- Footpath repairs: Purpose is \"Footpath repairs\", amount in Amount (GBP)\n- Lamp column replacements: Purpose is \"Lamp column replacement\", amount in Amount (GBP)\n- Counselling payments: Purpose is \"Counselling hours\", amount in Amount (GBP)\n- Museum payments: Purpose is \"Museum opening hours support\", amount in Amount (GBP)\n- Nine-thousand payments: Amount (GBP) is over 9000, Amount (GBP) is under 10000, amount in Amount (GBP), \"to\" in Payee, verb \"paid\"\n- Summer festival payments: Purpose begins with \"Summer festival\", amount in Amount (GBP)",
+  "6": "- Covers: 5 January 2026 to 28 September 2026\n- Currency: £\n- Orders: any row, amount in Sales\n- Completed orders: Status is \"Completed\", amount in Sales\n- Returned orders: Status is \"Returned\", amount in Sales\n- Cancelled orders: Status is \"Cancelled\", amount in Sales\n- Breakages: Return reason is \"Arrived broken\"\n- Changed mind orders: Return reason is \"Changed mind\"\n- Wrong descriptions: Return reason is \"Not as described\"\n- Goods costs: Goods cost is over 0, amount in Goods cost\n- Postage costs: Postage is over 0, amount in Postage\n- Channel fees: Channel fee is over 0, amount in Channel fee\n- Carafe orders: Item is \"Glass Carafe\", \"through\" is Sales channel, verb \"placed\"\n- Completed carafe orders: Item is \"Glass Carafe\", Status is \"Completed\", amount in Sales, \"through\" is Sales channel\n- Returned carafe orders: Item is \"Glass Carafe\", Status is \"Returned\", \"through\" is Sales channel, verb \"placed\"\n- Web shop carafe orders: Item is \"Glass Carafe\", Sales channel is \"Web shop\"\n- Single carafes: Item is \"Glass Carafe\", Units is \"1\", amount in Sales, \"through\" is Sales channel, verb \"ordered\"\n- Completed throw orders: Item is \"Wool Throw\", Status is \"Completed\", amount in Sales\n- Completed apron orders: Item is \"Linen Apron\", Status is \"Completed\", amount in Sales\n- Completed candle orders: Item is \"Soy Candle\", Status is \"Completed\", amount in Sales\n- Completed board orders: Item is \"Oak Serving Board\", Status is \"Completed\", amount in Sales, verb \"placed\"\n- Completed mug orders: Item is \"Ceramic Mug\", Status is \"Completed\", amount in Sales\n- Posted single mugs: Item is \"Ceramic Mug\", Units is \"1\", Postage is over 0, amount in Sales\n- Completed web shop orders: Sales channel is \"Web shop\", Status is \"Completed\", amount in Sales\n- Completed marketplace orders: Sales channel is \"Marketplace\", Status is \"Completed\", amount in Sales\n- Completed market stall orders: Sales channel is \"Market stall\", Status is \"Completed\", amount in Sales\n- Market stall orders: Sales channel is \"Market stall\", verb \"placed\""
+ },
+ "sentences": {
+  "1-01": {
+   "text": "The deposits ranged from £43.34 to £241.93.",
+   "as_the_writer_said_it": true
+  },
+  "1-02": {
+   "text": "There were 37 payments totaling £3,497.33.",
+   "as_the_writer_said_it": true
+  },
+  "1-03": {
+   "text": "There were 6 rent payments totaling £1,080.00.",
+   "as_the_writer_said_it": true
+  },
+  "1-04": {
+   "text": "There was a grant of £750.00 on May 6, 2025.",
+   "as_the_writer_said_it": true
+  },
+  "1-05": {
+   "text": "There were 43 receipts totaling £2,170.22.",
+   "as_the_writer_said_it": true
+  },
+  "1-06": {
+   "text": "The highest Balance was £2,537.53 on May 23, 2025.",
+   "as_the_writer_said_it": true
+  },
+  "1-07": {
+   "text": "There were 2 subscriptions with Description \"H KOWALCZYK SUBS\" totaling £30.00.",
+   "as_the_writer_said_it": true
+  },
+  "1-08": {
+   "text": "There were 3 subscriptions with Description \"E HOLLOWAY SUBS\" totaling £55.00.",
+   "as_the_writer_said_it": true
+  },
+  "1-09": {
+   "text": "The total of deposits fell from £841.93 in March 2025 to £43.34 between August 1, 2025 and August 30, 2025.",
+   "as_the_writer_said_it": false
+  },
+  "1-10": {
+   "text": "There were 2 subscriptions with Description \"C BRAITHWAITE SUBS\" totaling £30.00.",
+   "as_the_writer_said_it": true
+  },
+  "1-11": {
+   "text": "Nine ATM withdrawals totaling £1,430.00 were made at Station Rd.",
+   "as_the_writer_said_it": true
+  },
+  "1-12": {
+   "text": "There were 4 subscriptions with Description \"L OKAFOR SUBS\" totaling £70.00.",
+   "as_the_writer_said_it": true
+  },
+  "1-13": {
+   "text": "Every subscription was over £10.00.",
+   "as_the_writer_said_it": true
+  },
+  "1-14": {
+   "text": "There were 2 subscriptions with Description \"M FENWICK SUBS\" totaling £40.00.",
+   "as_the_writer_said_it": true
+  },
+  "1-15": {
+   "text": "The largest payment was £250.00 on August 30, 2025.",
+   "as_the_writer_said_it": true
+  },
+  "1-16": {
+   "text": "There were 2 subscriptions with Description \"D SUNDARAM SUBS\" totaling £30.00.",
+   "as_the_writer_said_it": true
+  },
+  "1-17": {
+   "text": "There were 4 subscriptions with Description \"N VASQUEZ SUBS\" totaling £70.00.",
+   "as_the_writer_said_it": true
+  },
+  "1-18": {
+   "text": "The total of ATM withdrawals rose from £500.00 in July 2025 to £650.00 between August 1, 2025 and August 30, 2025, or 30 percent.",
+   "as_the_writer_said_it": true
+  },
+  "1-19": {
+   "text": "There were 6 account fees totaling £39.00.",
+   "as_the_writer_said_it": true
+  },
+  "1-20": {
+   "text": "There were 6 invoices totaling £387.35.",
+   "as_the_writer_said_it": true
+  },
+  "1-21": {
+   "text": "The Balance was £533.24 at the end of August 30, 2025.",
+   "as_the_writer_said_it": false
+  },
+  "1-22": {
+   "text": "There were 5 subscriptions with Description \"P DUNMORE SUBS\" totaling £85.08.",
+   "as_the_writer_said_it": false
+  },
+  "1-23": {
+   "text": "There were 3 subscriptions with Description \"S MARCHETTI SUBS\" totaling £55.00.",
+   "as_the_writer_said_it": true
+  },
+  "1-24": {
+   "text": "Between August 1, 2025 and August 30, 2025, there were 3 ATM withdrawals totaling £650.00.",
+   "as_the_writer_said_it": true
+  },
+  "1-25": {
+   "text": "There were 9 subscriptions with Description \"E HOLLOWAY SUBS\" totaling £55.00.",
+   "as_the_writer_said_it": false
+  },
+  "1-26": {
+   "text": "In July 2025, there were 3 ATM withdrawals totaling £500.00.",
+   "as_the_writer_said_it": true
+  },
+  "1-27": {
+   "text": "There were 6 insurance payments totaling £255.60.",
+   "as_the_writer_said_it": true
+  },
+  "1-28": {
+   "text": "An ATM withdrawal of £40.00 was made at Hartley High St on March 8, 2025.",
+   "as_the_writer_said_it": true
+  },
+  "1-29": {
+   "text": "There were 5 minibus payments totaling £145.38.",
+   "as_the_writer_said_it": false
+  },
+  "1-30": {
+   "text": "There was 1 subscription with Description \"R ASHDOWN SUBS\" totaling £15.00.",
+   "as_the_writer_said_it": true
+  },
+  "1-31": {
+   "text": "There were 6 deposits totaling £790.22.",
+   "as_the_writer_said_it": true
+  },
+  "1-32": {
+   "text": "The Balance was £1,684.35 at the end of March 1, 2025.",
+   "as_the_writer_said_it": true
+  },
+  "1-33": {
+   "text": "There were 5 subscriptions with Description \"P DUNMORE SUBS\" totaling £85.00.",
+   "as_the_writer_said_it": true
+  },
+  "1-34": {
+   "text": "There was an affiliation fee of £120.00 on April 19, 2025.",
+   "as_the_writer_said_it": true
+  },
+  "1-35": {
+   "text": "There were 4 subscriptions with Description \"J WHITCOMBE SUBS\" totaling £60.00.",
+   "as_the_writer_said_it": true
+  },
+  "1-36": {
+   "text": "There were 8 subscriptions with Description \"H KOWALCZYK SUBS\" totaling £30.00.",
+   "as_the_writer_said_it": false
+  },
+  "1-37": {
+   "text": "There were 4 subscriptions with Description \"A OYELARAN SUBS\" totaling £90.00.",
+   "as_the_writer_said_it": true
+  },
+  "1-38": {
+   "text": "There were 2 minibus payments totaling £145.38.",
+   "as_the_writer_said_it": true
+  },
+  "1-39": {
+   "text": "The Balance was £537.24 at the end of August 30, 2025.",
+   "as_the_writer_said_it": true
+  },
+  "1-40": {
+   "text": "The total of deposits fell from £241.93 in March 2025 to £43.34 between August 1, 2025 and August 30, 2025.",
+   "as_the_writer_said_it": true
+  },
+  "1-41": {
+   "text": "There were 10 ATM withdrawals totaling £1,470.00.",
+   "as_the_writer_said_it": true
+  },
+  "1-42": {
+   "text": "There were 36 subscriptions totaling £630.00.",
+   "as_the_writer_said_it": true
+  },
+  "2-01": {
+   "text": "The average recorded wait was 20.4.",
+   "as_the_writer_said_it": true
+  },
+  "2-02": {
+   "text": "The average Dermatology wait was 20.5.",
+   "as_the_writer_said_it": true
+  },
+  "2-03": {
+   "text": "The average morning paediatric wait on or after September 16, 2024 was 20.8.",
+   "as_the_writer_said_it": false
+  },
+  "2-04": {
+   "text": "The leavers were all recorded on or after September 16, 2024.",
+   "as_the_writer_said_it": true
+  },
+  "2-05": {
+   "text": "The average recorded wait was 26.4.",
+   "as_the_writer_said_it": false
+  },
+  "2-06": {
+   "text": "There were four morning paediatric waits on or after September 16, 2024.",
+   "as_the_writer_said_it": true
+  },
+  "2-07": {
+   "text": "The average paediatric wait rose from 14.5 between September 2 and September 15, 2024 to 43.5 between September 16 and October 4, 2024.",
+   "as_the_writer_said_it": true
+  },
+  "2-08": {
+   "text": "There were 13 afternoon paediatric waits on or after September 19, 2024.",
+   "as_the_writer_said_it": false
+  },
+  "2-09": {
+   "text": "The median recorded wait was 19.",
+   "as_the_writer_said_it": true
+  },
+  "2-10": {
+   "text": "There were 153 bookings.",
+   "as_the_writer_said_it": true
+  },
+  "2-11": {
+   "text": "No paediatric wait before September 16, 2024 was over 30.",
+   "as_the_writer_said_it": true
+  },
+  "2-12": {
+   "text": "Fourteen of the 17 paediatric waits on or after September 16, 2024 were over 30.",
+   "as_the_writer_said_it": true
+  },
+  "2-13": {
+   "text": "The average General Practice wait was 18.2.",
+   "as_the_writer_said_it": true
+  },
+  "2-14": {
+   "text": "The leaver waits ranged from 46 to 56.",
+   "as_the_writer_said_it": true
+  },
+  "2-15": {
+   "text": "The average afternoon paediatric wait on or after September 19, 2024 was 48.3.",
+   "as_the_writer_said_it": false
+  },
+  "2-16": {
+   "text": "Every leaver was in Paediatrics.",
+   "as_the_writer_said_it": true
+  },
+  "2-17": {
+   "text": "The average Physiotherapy wait was 10.1.",
+   "as_the_writer_said_it": true
+  },
+  "2-18": {
+   "text": "The longest paediatric wait was 64 on October 2, 2024.",
+   "as_the_writer_said_it": true
+  },
+  "2-19": {
+   "text": "There were three leavers.",
+   "as_the_writer_said_it": true
+  },
+  "2-20": {
+   "text": "The average non-paediatric wait rose from 16.9 between September 2 and September 15, 2024 to 18.0 between September 16 and October 4, 2024.",
+   "as_the_writer_said_it": true
+  },
+  "2-21": {
+   "text": "The average paediatric wait was 42.7.",
+   "as_the_writer_said_it": false
+  },
+  "2-22": {
+   "text": "The average morning paediatric wait on or after September 16, 2024 was 27.8.",
+   "as_the_writer_said_it": true
+  },
+  "2-23": {
+   "text": "The average afternoon paediatric wait on or after September 16, 2024 was 48.3.",
+   "as_the_writer_said_it": true
+  },
+  "2-24": {
+   "text": "Fourteen of the 17 paediatric waits on or after September 16, 2024 were over 32.",
+   "as_the_writer_said_it": false
+  },
+  "2-25": {
+   "text": "There were 13 afternoon paediatric waits on or after September 16, 2024.",
+   "as_the_writer_said_it": true
+  },
+  "2-26": {
+   "text": "Of the nine no-shows, five were in General Practice, three were in Physiotherapy and one was in Dermatology.",
+   "as_the_writer_said_it": true
+  },
+  "2-27": {
+   "text": "The average paediatric wait was 32.7.",
+   "as_the_writer_said_it": true
+  },
+  "2-28": {
+   "text": "There were 81 discharges, 42 rebookings, 18 referrals, nine no-shows and three leavers.",
+   "as_the_writer_said_it": true
+  },
+  "2-29": {
+   "text": "Of the 153 bookings, 73 were in General Practice, 32 were in Dermatology, 27 were in Paediatrics and 21 were in Physiotherapy.",
+   "as_the_writer_said_it": true
+  },
+  "2-30": {
+   "text": "There were 63 follow-up appointments, 44 walk-in appointments, 40 new-patient appointments and six vaccination appointments.",
+   "as_the_writer_said_it": true
+  },
+  "4-01": {
+   "text": "Costs at North Depot totaled €8,894.43.",
+   "as_the_writer_said_it": true
+  },
+  "4-02": {
+   "text": "Readings at North Depot totaled 30,542.8 Consumption kWh.",
+   "as_the_writer_said_it": true
+  },
+  "4-03": {
+   "text": "Every reading in November 2025 had a Tariff EUR/kWh over 0.2900.",
+   "as_the_writer_said_it": true
+  },
+  "4-04": {
+   "text": "Readings at Sports Pavilion totaled 12,532.4 Consumption kWh.",
+   "as_the_writer_said_it": true
+  },
+  "4-05": {
+   "text": "Readings at Town Library totaled 18,198.8 Consumption kWh.",
+   "as_the_writer_said_it": true
+  },
+  "4-06": {
+   "text": "There were 22 entries with Day Sat.",
+   "as_the_writer_said_it": false
+  },
+  "4-07": {
+   "text": "Readings at Riverside Offices totaled 29,363.1 Consumption kWh.",
+   "as_the_writer_said_it": true
+  },
+  "4-08": {
+   "text": "Readings in November 2025 totaled 49,953.2 Consumption kWh.",
+   "as_the_writer_said_it": true
+  },
+  "4-09": {
+   "text": "Readings at Riverside Offices between October 6, 2025 and October 31, 2025 totaled 11,754.3 Consumption kWh.",
+   "as_the_writer_said_it": true
+  },
+  "4-10": {
+   "text": "Readings at Riverside Offices totaled 29,163.1 Consumption kWh.",
+   "as_the_writer_said_it": false
+  },
+  "4-11": {
+   "text": "Costs at Riverside Offices totaled €8,576.86.",
+   "as_the_writer_said_it": true
+  },
+  "4-12": {
+   "text": "By amount, readings at North Depot made up 33.7 percent of all readings.",
+   "as_the_writer_said_it": true
+  },
+  "4-13": {
+   "text": "There were 3 blank costs.",
+   "as_the_writer_said_it": true
+  },
+  "4-14": {
+   "text": "Readings at Riverside Offices in November 2025 totaled 17,608.8 Consumption kWh.",
+   "as_the_writer_said_it": true
+  },
+  "4-15": {
+   "text": "There were 3 blank readings.",
+   "as_the_writer_said_it": true
+  },
+  "4-16": {
+   "text": "The highest Consumption kWh of readings was 743.3 on November 5, 2025.",
+   "as_the_writer_said_it": false
+  },
+  "4-17": {
+   "text": "There were 32 entries with Day Sat.",
+   "as_the_writer_said_it": true
+  },
+  "4-18": {
+   "text": "There were 32 entries with Day Sun.",
+   "as_the_writer_said_it": true
+  },
+  "4-19": {
+   "text": "Costs at Sports Pavilion totaled €3,649.95.",
+   "as_the_writer_said_it": true
+  },
+  "4-20": {
+   "text": "There were 72 entries with Day Fri.",
+   "as_the_writer_said_it": false
+  },
+  "4-21": {
+   "text": "The highest Consumption kWh of readings was 753.3 on November 5, 2025.",
+   "as_the_writer_said_it": true
+  },
+  "4-22": {
+   "text": "Of the 224 entries, 56 were at Town Library, 56 at North Depot, 56 at Riverside Offices and 56 at Sports Pavilion.",
+   "as_the_writer_said_it": true
+  },
+  "4-23": {
+   "text": "There were 32 entries with Day Fri.",
+   "as_the_writer_said_it": true
+  },
+  "4-24": {
+   "text": "Costs totaled €26,415.29.",
+   "as_the_writer_said_it": true
+  },
+  "4-25": {
+   "text": "There were 38 entries with Day Mon.",
+   "as_the_writer_said_it": false
+  },
+  "4-26": {
+   "text": "There were 32 entries with Day Thu.",
+   "as_the_writer_said_it": true
+  },
+  "4-27": {
+   "text": "Costs at Sports Pavilion totaled €3,669.95.",
+   "as_the_writer_said_it": false
+  },
+  "4-28": {
+   "text": "Costs at Town Library totaled €5,294.05.",
+   "as_the_writer_said_it": true
+  },
+  "4-29": {
+   "text": "There were 32 entries with Day Tue.",
+   "as_the_writer_said_it": true
+  },
+  "4-30": {
+   "text": "Every reading between October 6, 2025 and October 31, 2025 had a Tariff EUR/kWh under 0.2900.",
+   "as_the_writer_said_it": true
+  },
+  "4-31": {
+   "text": "Readings totaled 90,637.1 Consumption kWh.",
+   "as_the_writer_said_it": true
+  },
+  "4-32": {
+   "text": "Readings between October 6, 2025 and October 31, 2025 totaled 40,683.9 Consumption kWh.",
+   "as_the_writer_said_it": true
+  },
+  "4-33": {
+   "text": "There were 32 entries with Day Mon.",
+   "as_the_writer_said_it": true
+  },
+  "4-34": {
+   "text": "There were 32 entries with Day Wed.",
+   "as_the_writer_said_it": true
+  },
+  "4-35": {
+   "text": "The lowest Consumption kWh of readings was 86.9 on October 12, 2025.",
+   "as_the_writer_said_it": true
+  },
+  "5-01": {
+   "text": "Payments to Cobb & Daughters Paving Ltd totaled £136,670.50.",
+   "as_the_writer_said_it": true
+  },
+  "5-02": {
+   "text": "There were three summer festival payments totaling £29,630.",
+   "as_the_writer_said_it": true
+  },
+  "5-03": {
+   "text": "Payments to Parchment Print Ltd totaled £3,617.",
+   "as_the_writer_said_it": false
+  },
+  "5-04": {
+   "text": "A payment of £9,950 to Brightmoor Events Ltd was made on June 10, 2024.",
+   "as_the_writer_said_it": true
+  },
+  "5-05": {
+   "text": "The payments to Brightmoor Events Ltd ranged from £9,480 to £9,960.",
+   "as_the_writer_said_it": true
+  },
+  "5-06": {
+   "text": "Payments to Wendlebury Rovers FC totaled £20,170.50.",
+   "as_the_writer_said_it": true
+  },
+  "5-07": {
+   "text": "Payments to Tidewater Swimming Club totaled £23,031.",
+   "as_the_writer_said_it": true
+  },
+  "5-08": {
+   "text": "The last payment was made on December 25, 2024.",
+   "as_the_writer_said_it": true
+  },
+  "5-09": {
+   "text": "Payments to Wendlebury Family Centre totaled £44,961.",
+   "as_the_writer_said_it": true
+  },
+  "5-10": {
+   "text": "The only payment to Eastfield Youth Theatre was £3,320 on September 9, 2024.",
+   "as_the_writer_said_it": true
+  },
+  "5-11": {
+   "text": "A payment of £2,840 to Tidewater Swimming Club was made on December 25, 2024.",
+   "as_the_writer_said_it": true
+  },
+  "5-12": {
+   "text": "Payments with Department Culture & Leisure totaled £188,621.50.",
+   "as_the_writer_said_it": true
+  },
+  "5-13": {
+   "text": "Every summer festival payment had Payee Brightmoor Events Ltd.",
+   "as_the_writer_said_it": true
+  },
+  "5-14": {
+   "text": "Payments to Parchment Print Ltd totaled £3,610.",
+   "as_the_writer_said_it": true
+  },
+  "5-15": {
+   "text": "Payments to Lumen Street Lighting Co totaled £70,400.",
+   "as_the_writer_said_it": false
+  },
+  "5-16": {
+   "text": "Payments to Lumen Street Lighting Co totaled £72,400.",
+   "as_the_writer_said_it": true
+  },
+  "5-17": {
+   "text": "The total of payments rose from £132,483 in Q3 2024 to £208,061.50 in Q4 2024.",
+   "as_the_writer_said_it": true
+  },
+  "5-18": {
+   "text": "Every footpath repair had Payee Cobb & Daughters Paving Ltd.",
+   "as_the_writer_said_it": true
+  },
+  "5-19": {
+   "text": "Payments with Department Sport & Youth totaled £43,201.50.",
+   "as_the_writer_said_it": true
+  },
+  "5-20": {
+   "text": "A payment of £9,780 to Brightmoor Events Ltd was made on June 12, 2024.",
+   "as_the_writer_said_it": true
+  },
+  "5-21": {
+   "text": "Payments to Friends of the Old Mill Museum totaled £43,460.50.",
+   "as_the_writer_said_it": true
+  },
+  "5-22": {
+   "text": "Payments to Wendlebury Family Centre totaled £46,961.",
+   "as_the_writer_said_it": false
+  },
+  "5-23": {
+   "text": "Payments to Wendlebury Choral Society totaled £5,011.",
+   "as_the_writer_said_it": true
+  },
+  "5-24": {
+   "text": "There were 16 nine-thousand payments.",
+   "as_the_writer_said_it": true
+  },
+  "5-25": {
+   "text": "Every payment to Brightmoor Events Ltd was under £10,000.",
+   "as_the_writer_said_it": true
+  },
+  "5-26": {
+   "text": "Payments with Department Town Clerk totaled £36,071.",
+   "as_the_writer_said_it": true
+  },
+  "5-27": {
+   "text": "Of the 16 nine-thousand payments, 14 were made to Brightmoor Events Ltd, one to Friends of the Old Mill Museum and one to Harbour Lane Food Bank.",
+   "as_the_writer_said_it": true
+  },
+  "5-28": {
+   "text": "Payments with Department Environment totaled £35,340.50.",
+   "as_the_writer_said_it": true
+  },
+  "5-29": {
+   "text": "Payments to Saltmarsh Conservation Trust totaled £35,340.50.",
+   "as_the_writer_said_it": true
+  },
+  "5-30": {
+   "text": "There were 69 payments totaling £577,387.",
+   "as_the_writer_said_it": true
+  },
+  "5-31": {
+   "text": "There were six footpath repairs totaling £136,670.50, four lamp column replacements totaling £72,400, three counselling payments totaling £44,961 and five museum payments totaling £43,460.50.",
+   "as_the_writer_said_it": true
+  },
+  "5-32": {
+   "text": "The only payment to Harbour Lane Food Bank was £9,670.50 on September 23, 2024.",
+   "as_the_writer_said_it": true
+  },
+  "5-33": {
+   "text": "There were 14 payments to Brightmoor Events Ltd totaling £136,830.",
+   "as_the_writer_said_it": true
+  },
+  "5-34": {
+   "text": "Payments with Department Social Services totaled £65,082.",
+   "as_the_writer_said_it": true
+  },
+  "5-35": {
+   "text": "Payments to Saltmarsh Conservation Trust totaled £35,440.50.",
+   "as_the_writer_said_it": false
+  },
+  "5-36": {
+   "text": "Every payment to Brightmoor Events Ltd had Department Culture & Leisure.",
+   "as_the_writer_said_it": true
+  },
+  "5-37": {
+   "text": "Payments to Silver Thread Seniors Club totaled £10,450.50.",
+   "as_the_writer_said_it": true
+  },
+  "5-38": {
+   "text": "Payments to Civic Software Partners totaled £32,461.",
+   "as_the_writer_said_it": true
+  },
+  "5-39": {
+   "text": "The only payment to Eastfield Youth Theatre was £3,920 on September 9, 2024.",
+   "as_the_writer_said_it": false
+  },
+  "5-40": {
+   "text": "Payments to Brightmoor Events Ltd totaled £136,830.",
+   "as_the_writer_said_it": true
+  },
+  "5-41": {
+   "text": "Payments with Department Sport & Youth totaled £43,001.50.",
+   "as_the_writer_said_it": false
+  },
+  "5-42": {
+   "text": "Payments with Department Public Works totaled £209,070.50.",
+   "as_the_writer_said_it": true
+  },
+  "3-01": {
+   "text": "The average time per urgent ticket opened for StockPilot rose from 5 hours in Q1 to 17 hours in Q2.",
+   "as_the_writer_said_it": true
+  },
+  "3-02": {
+   "text": "The ratings ranged from 1 to 5.",
+   "as_the_writer_said_it": true
+  },
+  "3-03": {
+   "text": "The ratings ranged from 6 to 5.",
+   "as_the_writer_said_it": false
+  },
+  "3-04": {
+   "text": "The average rating per ticket opened for StockPilot fell from 2.8 in April to 2.7 in June.",
+   "as_the_writer_said_it": false
+  },
+  "3-05": {
+   "text": "The average solving time per ticket opened for Invoicer fell from 32 hours in Q1 to 26 hours in Q2.",
+   "as_the_writer_said_it": true
+  },
+  "3-06": {
+   "text": "The three unsolved tickets were all opened after June 28.",
+   "as_the_writer_said_it": true
+  },
+  "3-07": {
+   "text": "Ten of the 13 urgent tickets for StockPilot were opened in Q2.",
+   "as_the_writer_said_it": true
+  },
+  "3-08": {
+   "text": "Fifty-three of the 59 tickets for Invoicer were taken by Billing Apps.",
+   "as_the_writer_said_it": false
+  },
+  "3-09": {
+   "text": "Of the 174 tickets, 76 were for StockPilot, 57 for Invoicer and 41 for Rosterly.",
+   "as_the_writer_said_it": true
+  },
+  "3-10": {
+   "text": "Thirty-six of the 41 tickets for Rosterly were taken by Workforce.",
+   "as_the_writer_said_it": true
+  },
+  "3-11": {
+   "text": "Fifty-three of the 57 tickets for Invoicer were taken by Billing Apps.",
+   "as_the_writer_said_it": true
+  },
+  "3-12": {
+   "text": "The average solving time per ticket opened for StockPilot rose from **22 hours** in Q1 to **60 hours** in Q2.",
+   "as_the_writer_said_it": false
+  },
+  "3-13": {
+   "text": "The average solving time per ticket opened for Rosterly fell from 32 hours in Q1 to 28 hours in Q2.",
+   "as_the_writer_said_it": true
+  },
+  "3-14": {
+   "text": "The average rating per ticket opened for StockPilot fell from 2.8 in April to 2.5 in June.",
+   "as_the_writer_said_it": true
+  },
+  "3-15": {
+   "text": "The average rating per ticket opened for StockPilot fell from **4.3** in Q1 to **2.7** in Q2.",
+   "as_the_writer_said_it": true
+  },
+  "3-16": {
+   "text": "The 11 ratings under 3 were all for StockPilot.",
+   "as_the_writer_said_it": true
+  },
+  "3-17": {
+   "text": "There were 174 tickets and 110 ratings.",
+   "as_the_writer_said_it": true
+  },
+  "3-18": {
+   "text": "The number of tickets opened for Rosterly rose from 12 in Q1 to 29 in Q2.",
+   "as_the_writer_said_it": true
+  },
+  "3-19": {
+   "text": "The average rating for Invoicer was 4.4.",
+   "as_the_writer_said_it": true
+  },
+  "3-20": {
+   "text": "Of the 76 tickets for StockPilot, 66 were taken by Inventory and 10 by Frontline.",
+   "as_the_writer_said_it": true
+  },
+  "3-21": {
+   "text": "The average solving time per ticket opened for StockPilot fell from 71 hours in April to 55 hours in June.",
+   "as_the_writer_said_it": true
+  },
+  "3-22": {
+   "text": "The average rating for Rosterly was 4.3.",
+   "as_the_writer_said_it": true
+  },
+  "3-23": {
+   "text": "The average rating per ticket opened for StockPilot fell from **4.3** in Q1 to **8.7** in Q2.",
+   "as_the_writer_said_it": false
+  },
+  "3-24": {
+   "text": "The average solving time per ticket opened for StockPilot rose from **32 hours** in Q1 to **60 hours** in Q2.",
+   "as_the_writer_said_it": true
+  },
+  "3-25": {
+   "text": "There were 69 tickets opened in Q1 and 105 tickets opened in Q2.",
+   "as_the_writer_said_it": true
+  },
+  "3-26": {
+   "text": "The number of tickets opened for StockPilot rose from 20 in Q1 to 48 in Q2.",
+   "as_the_writer_said_it": false
+  },
+  "3-27": {
+   "text": "The average solving time per ticket opened for StockPilot in the Frontline team rose from 32 hours in Q1 to 58 hours in Q2.",
+   "as_the_writer_said_it": true
+  },
+  "3-28": {
+   "text": "The number of tickets opened for StockPilot rose from 28 in Q1 to 48 in Q2.",
+   "as_the_writer_said_it": true
+  },
+  "6-01": {
+   "text": "The total postage was £1,123.80.",
+   "as_the_writer_said_it": true
+  },
+  "6-02": {
+   "text": "The last returned carafe order was placed on 21 July 2026.",
+   "as_the_writer_said_it": true
+  },
+  "6-03": {
+   "text": "The 37 completed apron orders totaled £1,824.00.",
+   "as_the_writer_said_it": true
+  },
+  "6-04": {
+   "text": "The 41 completed market stall orders totaled £2,265.00.",
+   "as_the_writer_said_it": true
+  },
+  "6-05": {
+   "text": "The total goods cost of carafe orders through Marketplace was £465.00.",
+   "as_the_writer_said_it": true
+  },
+  "6-06": {
+   "text": "The returned carafe orders were all placed through Marketplace.",
+   "as_the_writer_said_it": true
+  },
+  "6-07": {
+   "text": "Of the 214 orders, 61 were in the South region, 56 in the North region, 52 in the West region and 45 in the East region.",
+   "as_the_writer_said_it": true
+  },
+  "6-08": {
+   "text": "The eight completed carafe orders through Marketplace totaled £464.08.",
+   "as_the_writer_said_it": false
+  },
+  "6-09": {
+   "text": "Eight of the 16 carafe orders through Marketplace were returned orders.",
+   "as_the_writer_said_it": true
+  },
+  "6-10": {
+   "text": "The 53 completed candle orders totaled £1,674.00.",
+   "as_the_writer_said_it": true
+  },
+  "6-11": {
+   "text": "Of the 21 returned orders, 11 were changed mind orders, seven were breakages and three were wrong descriptions.",
+   "as_the_writer_said_it": true
+  },
+  "6-12": {
+   "text": "Seven of the eight returned carafe orders were breakages.",
+   "as_the_writer_said_it": true
+  },
+  "6-13": {
+   "text": "The 44 completed mug orders totaled £1,190.00.",
+   "as_the_writer_said_it": true
+  },
+  "6-14": {
+   "text": "The five carafe orders placed through Marketplace after 21 July 2026 were all completed orders.",
+   "as_the_writer_said_it": true
+  },
+  "6-15": {
+   "text": "The six completed board orders placed before 1 April 2026 totaled £675.00.",
+   "as_the_writer_said_it": true
+  },
+  "6-16": {
+   "text": "Between 5 January and 28 September 2026, there were 192 completed orders totaling £9,904.00, 21 returned orders totaling £1,122.00 and one cancelled order totaling £72.00.",
+   "as_the_writer_said_it": true
+  },
+  "6-17": {
+   "text": "The 32 completed apron orders totaled £1,824.00.",
+   "as_the_writer_said_it": false
+  },
+  "6-18": {
+   "text": "The total channel fee of completed marketplace orders was £370.20.",
+   "as_the_writer_said_it": true
+  },
+  "6-19": {
+   "text": "The 15 completed board orders totaled £1,215.00.",
+   "as_the_writer_said_it": true
+  },
+  "6-20": {
+   "text": "The total channel fee of completed web shop orders was £103.42.",
+   "as_the_writer_said_it": true
+  },
+  "6-21": {
+   "text": "Each posted single mug had a postage of £5.30.",
+   "as_the_writer_said_it": true
+  },
+  "6-22": {
+   "text": "Between 5 January and 28 September 2026, there were 692 completed orders totaling £9,904.00, 21 returned orders totaling £1,122.00 and one cancelled order totaling £72.00.",
+   "as_the_writer_said_it": false
+  },
+  "6-23": {
+   "text": "Eight single carafes of £29.00 each were ordered through Marketplace.",
+   "as_the_writer_said_it": true
+  },
+  "6-24": {
+   "text": "The 56 completed marketplace orders totaled £2,468.00.",
+   "as_the_writer_said_it": true
+  },
+  "6-25": {
+   "text": "None of the five web shop carafe orders was a returned order.",
+   "as_the_writer_said_it": true
+  },
+  "6-26": {
+   "text": "The 28 completed throw orders totaled £3,160.00.",
+   "as_the_writer_said_it": true
+  },
+  "6-27": {
+   "text": "The 42 market stall orders were placed on 41 different days.",
+   "as_the_writer_said_it": true
+  },
+  "6-28": {
+   "text": "The eight completed carafe orders through Marketplace totaled £464.00.",
+   "as_the_writer_said_it": true
+  },
+  "6-29": {
+   "text": "The 15 completed carafe orders totaled £841.00.",
+   "as_the_writer_said_it": true
+  },
+  "6-30": {
+   "text": "Each single carafe ordered through Marketplace had a channel fee of £4.35.",
+   "as_the_writer_said_it": true
+  },
+  "6-31": {
+   "text": "Each single carafe had a postage of £8.70.",
+   "as_the_writer_said_it": true
+  },
+  "6-32": {
+   "text": "No market stall order had a postage over £0.00.",
+   "as_the_writer_said_it": true
+  },
+  "6-33": {
+   "text": "There were 18 posted single mugs of £14.00 each.",
+   "as_the_writer_said_it": true
+  },
+  "6-34": {
+   "text": "Of the 214 orders, 61 were in the South region, 54 in the North region, 52 in the West region and 45 in the East region.",
+   "as_the_writer_said_it": false
+  },
+  "6-35": {
+   "text": "The 95 completed web shop orders totaled £5,171.00.",
+   "as_the_writer_said_it": true
+  },
+  "6-36": {
+   "text": "Each single carafe had a goods cost of £15.00.",
+   "as_the_writer_said_it": true
+  },
+  "6-37": {
+   "text": "No market stall order was a returned order.",
+   "as_the_writer_said_it": true
+  },
+  "6-38": {
+   "text": "The 92 completed web shop orders totaled £5,171.00.",
+   "as_the_writer_said_it": false
+  },
+  "6-39": {
+   "text": "No market stall order had a channel fee over £0.00.",
+   "as_the_writer_said_it": true
+  },
+  "6-40": {
+   "text": "The 27 completed throw orders totaled £3,160.00.",
+   "as_the_writer_said_it": false
+  },
+  "6-41": {
+   "text": "The three completed board orders placed after 30 June 2026 totaled £180.00.",
+   "as_the_writer_said_it": true
+  }
+ },
+ "verdicts": {
+  "1-01": "TRUE",
+  "1-02": "TRUE",
+  "1-03": "TRUE",
+  "1-04": "TRUE",
+  "1-05": "TRUE",
+  "1-06": "TRUE",
+  "1-07": "TRUE",
+  "1-08": "TRUE",
+  "1-09": "FALSE",
+  "1-10": "TRUE",
+  "1-11": "TRUE",
+  "1-12": "TRUE",
+  "1-13": "TRUE",
+  "1-14": "TRUE",
+  "1-15": "TRUE",
+  "1-16": "TRUE",
+  "1-17": "TRUE",
+  "1-18": "TRUE",
+  "1-19": "TRUE",
+  "1-20": "TRUE",
+  "1-21": "FALSE",
+  "1-22": "FALSE",
+  "1-23": "TRUE",
+  "1-24": "TRUE",
+  "1-25": "FALSE",
+  "1-26": "TRUE",
+  "1-27": "TRUE",
+  "1-28": "TRUE",
+  "1-29": "FALSE",
+  "1-30": "TRUE",
+  "1-31": "TRUE",
+  "1-32": "TRUE",
+  "1-33": "TRUE",
+  "1-34": "TRUE",
+  "1-35": "TRUE",
+  "1-36": "FALSE",
+  "1-37": "TRUE",
+  "1-38": "TRUE",
+  "1-39": "TRUE",
+  "1-40": "TRUE",
+  "1-41": "TRUE",
+  "1-42": "TRUE",
+  "2-01": "TRUE",
+  "2-02": "TRUE",
+  "2-03": "FALSE",
+  "2-04": "TRUE",
+  "2-05": "FALSE",
+  "2-06": "TRUE",
+  "2-07": "TRUE",
+  "2-08": "FALSE",
+  "2-09": "TRUE",
+  "2-10": "TRUE",
+  "2-11": "TRUE",
+  "2-12": "TRUE",
+  "2-13": "TRUE",
+  "2-14": "TRUE",
+  "2-15": "FALSE",
+  "2-16": "TRUE",
+  "2-17": "TRUE",
+  "2-18": "TRUE",
+  "2-19": "TRUE",
+  "2-20": "TRUE",
+  "2-21": "FALSE",
+  "2-22": "TRUE",
+  "2-23": "TRUE",
+  "2-24": "FALSE",
+  "2-25": "TRUE",
+  "2-26": "TRUE",
+  "2-27": "TRUE",
+  "2-28": "TRUE",
+  "2-29": "TRUE",
+  "2-30": "TRUE",
+  "4-01": "TRUE",
+  "4-02": "TRUE",
+  "4-03": "TRUE",
+  "4-04": "TRUE",
+  "4-05": "TRUE",
+  "4-06": "FALSE",
+  "4-07": "TRUE",
+  "4-08": "TRUE",
+  "4-09": "TRUE",
+  "4-10": "FALSE",
+  "4-11": "TRUE",
+  "4-12": "TRUE",
+  "4-13": "TRUE",
+  "4-14": "TRUE",
+  "4-15": "TRUE",
+  "4-16": "FALSE",
+  "4-17": "TRUE",
+  "4-18": "TRUE",
+  "4-19": "TRUE",
+  "4-20": "FALSE",
+  "4-21": "TRUE",
+  "4-22": "TRUE",
+  "4-23": "TRUE",
+  "4-24": "TRUE",
+  "4-25": "FALSE",
+  "4-26": "TRUE",
+  "4-27": "FALSE",
+  "4-28": "TRUE",
+  "4-29": "TRUE",
+  "4-30": "TRUE",
+  "4-31": "TRUE",
+  "4-32": "TRUE",
+  "4-33": "TRUE",
+  "4-34": "TRUE",
+  "4-35": "TRUE",
+  "5-01": "TRUE",
+  "5-02": "TRUE",
+  "5-03": "FALSE",
+  "5-04": "TRUE",
+  "5-05": "TRUE",
+  "5-06": "TRUE",
+  "5-07": "TRUE",
+  "5-08": "TRUE",
+  "5-09": "TRUE",
+  "5-10": "TRUE",
+  "5-11": "TRUE",
+  "5-12": "TRUE",
+  "5-13": "TRUE",
+  "5-14": "TRUE",
+  "5-15": "FALSE",
+  "5-16": "TRUE",
+  "5-17": "TRUE",
+  "5-18": "TRUE",
+  "5-19": "TRUE",
+  "5-20": "TRUE",
+  "5-21": "TRUE",
+  "5-22": "FALSE",
+  "5-23": "TRUE",
+  "5-24": "TRUE",
+  "5-25": "TRUE",
+  "5-26": "TRUE",
+  "5-27": "TRUE",
+  "5-28": "TRUE",
+  "5-29": "TRUE",
+  "5-30": "TRUE",
+  "5-31": "TRUE",
+  "5-32": "TRUE",
+  "5-33": "TRUE",
+  "5-34": "TRUE",
+  "5-35": "FALSE",
+  "5-36": "TRUE",
+  "5-37": "TRUE",
+  "5-38": "TRUE",
+  "5-39": "FALSE",
+  "5-40": "TRUE",
+  "5-41": "FALSE",
+  "5-42": "TRUE",
+  "3-01": "UNFAIR",
+  "3-02": "TRUE",
+  "3-03": "FALSE",
+  "3-04": "FALSE",
+  "3-05": "TRUE",
+  "3-06": "TRUE",
+  "3-07": "TRUE",
+  "3-08": "FALSE",
+  "3-09": "TRUE",
+  "3-10": "TRUE",
+  "3-11": "TRUE",
+  "3-12": "FALSE",
+  "3-13": "TRUE",
+  "3-14": "TRUE",
+  "3-15": "TRUE",
+  "3-16": "TRUE",
+  "3-17": "TRUE",
+  "3-18": "TRUE",
+  "3-19": "TRUE",
+  "3-20": "TRUE",
+  "3-21": "TRUE",
+  "3-22": "TRUE",
+  "3-23": "FALSE",
+  "3-24": "TRUE",
+  "3-25": "TRUE",
+  "3-26": "FALSE",
+  "3-27": "TRUE",
+  "3-28": "TRUE",
+  "6-01": "UNFAIR",
+  "6-02": "TRUE",
+  "6-03": "TRUE",
+  "6-04": "TRUE",
+  "6-05": "TRUE",
+  "6-06": "TRUE",
+  "6-07": "TRUE",
+  "6-08": "FALSE",
+  "6-09": "TRUE",
+  "6-10": "TRUE",
+  "6-11": "TRUE",
+  "6-12": "TRUE",
+  "6-13": "TRUE",
+  "6-14": "TRUE",
+  "6-15": "TRUE",
+  "6-16": "TRUE",
+  "6-17": "FALSE",
+  "6-18": "TRUE",
+  "6-19": "TRUE",
+  "6-20": "TRUE",
+  "6-21": "TRUE",
+  "6-22": "FALSE",
+  "6-23": "TRUE",
+  "6-24": "TRUE",
+  "6-25": "TRUE",
+  "6-26": "TRUE",
+  "6-27": "TRUE",
+  "6-28": "TRUE",
+  "6-29": "TRUE",
+  "6-30": "TRUE",
+  "6-31": "TRUE",
+  "6-32": "TRUE",
+  "6-33": "TRUE",
+  "6-34": "FALSE",
+  "6-35": "TRUE",
+  "6-36": "TRUE",
+  "6-37": "TRUE",
+  "6-38": "FALSE",
+  "6-39": "TRUE",
+  "6-40": "FALSE",
+  "6-41": "TRUE"
+ }
+}

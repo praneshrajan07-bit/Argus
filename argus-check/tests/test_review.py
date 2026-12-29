@@ -38,6 +38,8 @@ CASES: list[tuple[str, str, str, tuple[tuple[str, str], ...]]] = [
      "Currency: £\nEntries: any row, amount in Amount", (("The Balance was £828 at the end of February 20, 2026.", "PROVEN"), ("The Balance was £1,678 at the end of February 20, 2026.", "WRONG"))),
     ("a debt that grows with what is spent", "Date,Text,Spent,Owed balance\n2026-02-12,Kit,60.00,660.00\n2026-02-16,Shoes,120.00,780.00\n2026-02-20,Tea,8.00,788.00\n2026-02-20,Cake,5.00,793.00\n",
      "Currency: £\nPurchases: any row, amount in Spent", (("The Owed balance was £793 at the end of February 20, 2026.", "PROVEN"), ("The Owed balance was £788 at the end of February 20, 2026.", "WRONG"))),
+    ("invoice numbers in a column called Invoice", "Invoice,Date,Supplier,Amount,Status\n1041,2025-03-03,Acme Ltd,900.00,Paid\n1042,2025-03-05,Birch Paper,48.90,Paid\n1043,2025-03-07,Harcourt Consulting,2100.00,Paid\n1044,2025-03-10,Acme Ltd,310.00,Paid\n1045,2025-03-14,Cedar Books,75.50,Cancelled\n",
+     "Currency: $\nInvoices: any row, amount in Amount", (("The average invoice was $686.88.", "PROVEN"), ("The average invoice was $1,043.", "WRONG"), ("The largest invoice was $2,100 on March 7, 2025.", "PROVEN"), ("The highest Invoice was 1045.", "PERSON"))),
     ("a column called TicketTotal", "TicketTotal,Opened,Agent\nT-1,2026-02-12,Ana\nT-2,2026-02-16,Ben\nT-3,2026-02-20,Ben\n", 'Dates: Opened\nTickets: any row, "by" is Agent, verb "opened"', (("There were three tickets.", "PROVEN"),)),
 ]
 

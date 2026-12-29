@@ -1,0 +1,9 @@
+Invoice,Date,Supplier,Amount,Status
+1041,2025-03-03,Acme Ltd,900.00,Paid
+1042,2025-03-05,Birch Paper,48.90,Paid
+1043,2025-03-07,Harcourt Consulting,2100.00,Paid
+1044,2025-03-10,Acme Ltd,310.00,Paid
+1045,2025-03-14,Cedar Books,75.50,Cancelled
+1046,2025-03-17,Harcourt Consulting,2100.00,Paid
+1047,2025-03-21,Dale Roofing,640.00,Overdue
+1048,2025-03-28,Harcourt Consulting,2100.00,Paid

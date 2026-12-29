@@ -1165,7 +1165,10 @@ class Slots {
   /** `patients`, where the words say which column tells them apart. */
   *thing(i) { for (const x of this.w.words.things) { const j = this.isAt(i, x[0].name, x[0].one); if (j !== null) yield [x, j]; } }
   *numcol(i) {
+    const { table, words } = this.w;
+    table.tellsApart ??= new Set(table.columns.flatMap((_, k) => (marks(table, k) ? [k] : [])));
     for (const [index, j] of this.col(i)) {
+      if (table.tellsApart.has(index) && words.names.some((x) => x.amount !== index && this.isAt(i, x.name, x.one) === j)) continue; // "the average invoice" is not the average of the numbers in a column called Invoice
       if (this.w.table.kinds[index] === "number" && !this.w.table.unclear[index]) yield [index, j];
       else if (this.w.table.unclear[index]) this.reached(j, this.w.table.unclear[index]);
       else this.reached(j, `${this.w.table.columns[index]} is not a column of numbers.${whyNoNumbers(this.w.table, index)}`);
@@ -2208,15 +2211,16 @@ function holdsOf(w, i) {
   const inSome = filled.length < t.rows.length ? `, in ${comma(filled.length)} of ${comma(t.rows.length)} rows` : "";
   if (t.kinds[i] !== "text") return reach(t, i).split(" goes from ")[1].replace(/\.+$/, "") + inSome;
   const kinds = countEach(kindsOf(t, i).values()), shown = bySize(kinds.size ? kinds : countEach(filled.map((r) => r.cells[i])));
-  if (shown.length <= 20 && !each) return and(shown.map(([k, n]) => `${k} (${comma(n)})`));
   const paid = [...w.words.money].sort((a, b) => a - b).find((c) => w.words.names.some((x) => x.amount === c));
-  let much = "";
+  let much = "", most = false;
   if (paid !== undefined) {
     const money = new Map();
     for (const r of filled) money.set(r.cells[i], (money.get(r.cells[i]) ?? ZERO).plus(r.values[paid]?.value.abs() ?? ZERO));
     const [most_, part] = [...money].sort((a, b) => (a[0] < b[0] ? -1 : 1)).reduce((a, b) => (b[1].cmp(a[1]) > 0 ? b : a)), all = sum([...money.values()]);
+    most = part.times(q(4)).cmp(all) >= 0;
     if (all.n > 0n && part.times(q(10)).cmp(all) >= 0) much = `, and "${most_}" has ${say(rounded(part.times(HUNDRED).over(all), 0))}% of the money`;
   }
+  if (shown.length <= 20 && !each) return and(shown.map(([k, n]) => `${k} (${comma(n)})`)) + (shown.length > 2 && most ? much : "");
   return `${comma(shown.length)} different ones, such as ${and(shown.slice(0, 3).map(([k, n]) => `${k} (${comma(n)})`))}${much}${inSome}`;
 }
 

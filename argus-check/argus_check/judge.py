@@ -270,6 +270,11 @@ class Table:
         return tuple({text: words_of(text) for text in dict.fromkeys(r.cells[i] for r in self.rows if r.cells[i])} for i in range(len(self.columns)))
 
     @cached_property
+    def tells_apart(self) -> frozenset[int]:
+        """The columns whose numbers only tell the rows apart, such as the number of an invoice."""
+        return frozenset(i for i in range(len(self.columns)) if _marks(self, i))
+
+    @cached_property
     def looks(self) -> tuple[tuple[int, str], ...]:
         """Per column, how its numbers are written: decimals and sign."""
         numbers = [[r.values[i] for r in self.rows if r.values[i] is not None] if k == "number" else [] for i, k in enumerate(self.kinds)]
@@ -1477,6 +1482,8 @@ class Slots:
 
     def numcol(self, i: int, env: Any = None) -> Found:
         for index, j in self.col(i):
+            if index in self.w.table.tells_apart and any(self.is_at(i, x.name, x.one) == j and x.amount != index for x in self.w.words.names):
+                continue  # "the average invoice" is not the average of the numbers in a column called Invoice
             if self.w.table.kinds[index] == "number" and not self.w.table.unclear[index]:
                 yield index, j
             elif self.w.table.unclear[index]:
@@ -3167,11 +3174,11 @@ def _holds(w: World, i: int) -> str:
         return _reach(t, i).split(" goes from ")[1].rstrip(".") + some_
     cells = Counter(_kinds_of(t, i).values()) or Counter(r.cells[i] for r in filled)
     shown = sorted(cells.items(), key=lambda x: (-x[1], x[0]))
-    if len(shown) <= 20 and not each:
-        return _and([f"{k} ({n:,})" for k, n in shown])
     money = max(({r.cells[i]: sum(abs(x.values[c].value) for x in filled if x.cells[i] == r.cells[i] and x.values[c] is not None) for r in filled} for c in sorted(w.words.money) if any(x.amount == c for x in w.words.names)), key=len, default={})
     most = max(sorted(money), key=lambda k: money[k], default="")
     much = f', and "{most}" has {say(rounded(Fraction(100 * money[most]) / sum(money.values(), Fraction(0)), 0))}% of the money' if most and 10 * money[most] >= sum(money.values()) > 0 else ""
+    if len(shown) <= 20 and not each:
+        return _and([f"{k} ({n:,})" for k, n in shown]) + (much if len(shown) > 2 and 4 * money.get(most, 0) >= sum(money.values()) else "")
     return f"{len(shown):,} different ones, such as {_and([f'{k} ({n:,})' for k, n in shown[:3]])}{much}{some_}"
 
 
