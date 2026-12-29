@@ -1,9 +1,10 @@
 """Breaks the judges on purpose, one fault at a time. The tests have to notice every one: a check that cannot fail proves nothing.
 
-    python tests/planted.py
+    python tests/planted.py [part of the name of a fault]
 """
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 import tempfile
@@ -52,7 +53,7 @@ IN_PYTHON = [
     ("a definition that finds nothing proves that there is nothing", 'return "" if self.held[word.name] else f\'No row is a', 'return "" if True else f\'No row is a'),
     ("two names for the same rows are a fact", "by_name = self.held[a.name] <= self.held[b.name] and", "by_name = False and"),
     ("a name of the table may mean fewer rows", "        if cell is not None:\n            raise CannotRead(", "        if False:\n            raise CannotRead("),
-    ("visits are customers", "        if i not in money and len(set(cells)) < len(cells):", "        if False:"),
+    ("what happened to a ticket is a ticket", "        if i not in money and twice is not None:", "        if False:"),
     ("votes are precincts", '        if table.kinds[i] == "number" and i not in money and (thing[-1] != noun', "        if False and (thing[-1] != noun"),
     ("closed, by the day on which it was opened", "        if speak or state or verb in _ACTS:", "        if False:"),
     ("the report may print ticks", "    if mark := _ANSWERS.search(report):", "    if mark := None:"),
@@ -61,7 +62,7 @@ IN_PYTHON = [
     ("zero of them may come to $500", "    if n.op == \"=\" and not n.num.value and x is None:\n        return _none(w, rows, s, n)", "    if n.op == \"=\" and not n.num.value:\n        return _none(w, rows, s, n)"),
     ("sentences about nothing are proven", 'some = () if rows else (Check("rows it speaks of", "some", "none", False),)', "some: tuple[Check, ...] = ()"),
     ("time behind every is read either way", 'if wanted and len(m.shape) - len(s.shape) > 1', "if False and len(m.shape) - len(s.shape) > 1"),
-    ("the largest has a place although two are alike", "or (m is not None and len(chosen) > 1)", ""),
+    ("the largest has a place although two are alike", "or (m is not None and inside and len(chosen) > 1)", ""),
     ("a list may leave rows out", "False) if missing is not None else None", "False) if False else None"),
     ("parts need not hold everything", "sorted(inside) == [r.number for r in rows])", "True)"),
     ("rose and fell are the same", 'second > first if pick == "rose" else second < first)', "True)"),
@@ -78,12 +79,12 @@ IN_PYTHON = [
     ("A+ and A are one grade", 'return tuple("".join(w.split()) for w in _WORD.findall(', 'return tuple("".join(c for c in w if c.isalnum()) for w in _WORD.findall('),
     ("dollars and yen are added", "        if len(units) > 1:", "        if False:"),
     ("a total is a record, whatever its numbers say", "        elif sums.get(n):", "        elif False:"),
-    ("Total Wine is a sum in a table of shops", "    named = [(n, line) for n, line in lines if any(", "    named = [(n, line) for n, line in lines if False and any("),
+    ("Total Wine is a sum in a table of shops", "if proven or not many else {}", "if True else {}"),
     ("a remark under the table is a record", "n in sums or n in notes_below", "n in sums"),
     ("two lines of laptops are two laptops", "        if any(q in (words_of(word.name), words_of(word.one)) for _, q in word.seeks):", "        if False:"),
-    ("a price is what the row comes to", 'if word.amount is not None and table.nouns[word.amount] & {"price", "rate"}:', "if False:"),
+    ("a price is what the row comes to", 'if word.amount is not None and (table.nouns[word.amount] & {"price", "rate"} or _apiece(table.nouns[word.amount])):', "if False:"),
     ("check deposits are cash deposits", "    if mixed is not None and any(", "    if False and any("),
-    ("no fever is a fever", "            if denied is not None and not any(", "            if False and not any("),
+    ("no cough or fever is a fever", "            if begin is not None:", "            if False:"),
     ("from means to", "        if any((_plain(m[1]),) == words_of(c) for k, c in enumerate(table.columns) if k != index):", "        if False:"),
     ("a store without a region is not in the North", "    return lambda row: test(row) if row.cells[index] else None", "    return test"),
     ("several answers in one cell are one answer", "                        if example := self.w.table.lists[index]:", '                        if example := "":'),
@@ -98,6 +99,26 @@ IN_PYTHON = [
     ("not shipped is shipped", "(lambda r: None if r.values[when or 0] is None else True),)", "(lambda r: True),)"),
     ("Kansas City 64101 is Kansas", "and rest[0] in _REFS)", "and len(rest[0]) <= 4)"),
     ("what is closed today was closed in March", "        if now is not None and not s.verb and not order", "        if False and not s.verb and not order"),
+    ("twelve rows are twelve patients, and nobody is asked", "                if own and not own_name[word.name]:", "                if False:"),
+    ("returns have the day of the order, and nobody is asked", '                    rests(n, "day", told, *([word] if own else []))', "                    pass"),
+    ("overdue invoices were paid, and nobody is asked", '                    rests(n, "did", verb, word)', "                    pass"),
+    ("an empty result was negative, and nobody is asked", '                    rests(n, "blank", i, word)', "                    pass"),
+    ("the table's own answer is not shown", "        if 1 < len(kinds) <= 6 and len(kinds) < len(t.rows):", "        if False:"),
+    ("a party of four is one guest", '                return f"{t.columns[i]} says {r.cells[i]} in row {r.number}."', '                return ""'),
+    ("a loan ends on the day it began", '[f"There is also {_and(others)}."] if others else []), *([', "[]) , *(["),
+    ("0 kg is a weight", 'for kind, columns in (("zero", trace.lows & zeros),', 'for kind, columns in (("zero", set[int]()),'),
+    ("the United Kingdom is one of its countries", "            found[n] = False\n    return found", "            pass\n    return found"),
+    ("an expected delivery was delivered", 'or w == "actual" or singular(w) in own for w in names)', "or True for w in names)"),
+    ("not paid is paid", "all(t.texts[i].get(r.cells[i], ())[:1] == (verb,) for r in t.rows if r.number in rows)", "all(verb in t.texts[i].get(r.cells[i], ()) for r in t.rows if r.number in rows)"),
+    ("a test without a result was not positive", "return known[cell] == yes if cell or yes else None", "return known[cell] == yes"),
+    ("a fiscal quarter is one of the calendar", "                if own and own != inside:", "                if False:"),
+    ("two firms with one name are one", "                if len(firms) > 1:", "                if False:"),
+    ("refunds are sales", "{i: called for i, called in single.items() if called}", "dict[int, set[str]]()"),
+    ("a column that is never spoken of goes unnamed", "if i not in mentioned and i != w.words.when and (holds := _holds(w, i))", "if i < 0 and (holds := _holds(w, i))"),
+    ("the largest order of March is called wrong", "(among := _picked(w, m, pick)) and x.fits(w.amounts(m, among)[0]):", "(among := _picked(w, m, pick)) and False:"),
+    ("one of three calls on the first day was not the first", "    if 0 < inside < len(chosen):", "    if False:"),
+    ("thousands of dollars are dollars", 'any(n[:3] in _CODES and n[3:] in ("k", "m", "mn", "mio", "bn", "tn") for n in nouns)', "False"),
+    ("two deaths among 44 are not worth a word", "    held = [kinds for kinds in held if len(kinds) < len(groups)]", "    held = [kinds for kinds in held if kinds]"),
     ("12.500 is always twelve and a half", 'if comma is None and odd else ""', 'if False else ""'),
     ("a sheet without names loses its first record", "    if record is not None:", "    if False:"),
     ("any currency will do", "if not sign or sign == unit or (", "if True or ("),
@@ -107,7 +128,7 @@ IN_PYTHON = [
     ("a month that is covered in part has the most", 'unsure = [a for a in others if not whole[a]] if pick == "most"', 'unsure = [] if pick == "most"'),
     ("CASH is found in CASHIERS", "return [i for i in range(len(words) - len(run) + 1) if words[i : i + len(run)] == run]",
      "return [i for i in range(len(words) - len(run) + 1) if all(w.startswith(r) for w, r in zip(words[i:], run))]"),
-    ("the table's own words follow the report", "        if 4 * len(rows) < len(table.rows) and not any(", "        if True or not any("),
+    ("the table's own words follow the report", '        if not large and label in spoken | {"(empty)"}:', "        if not large or label in spoken:"),
     ("customer receipts are cash deposits", 'best[1].name if best else "", best is not None and stems <=', 'best[1].name if best else "", best is not None or stems <='),
 ]
 IN_JAVASCRIPT = [
@@ -126,12 +147,16 @@ IN_JAVASCRIPT = [
     ("the largest house is the dearest", "if (!chosen.some((r) => r.values[i].value.cmp(edge) === 0)) throw", "if (false) throw"),
     ("dollars and yen are added", "    if (units.length > 1) throw", "    if (false) throw"),
     ("what is closed today was closed in March", "    if (now !== undefined && !s.verb && !order", "    if (false && !s.verb && !order"),
+    ("twelve rows are twelve patients, and nobody is asked", "        if (own && !ownName.has(word.name)) rests(", "        if (false) rests("),
+    ("the table's own answer is not shown", "    if (kinds.size > 1 && kinds.size <= 6 && kinds.size < t.rows.length) said.push(", "    if (false) said.push("),
+    ("a test without a result was not positive", "return cell || yes ? known.get(cell) === yes : null;", "return known.get(cell) === yes;"),
 ]
 
 
 def notice_in_python(fault: tuple[str, str, str]) -> tuple[str, str]:
     """What noticed the fault, or nothing."""
-    from tests import oracle, test_dishonest, test_judge
+    from argus_check import writing
+    from tests import oracle, test_corpora, test_dishonest, test_judge, third_attack
     from tests.attacks import ATTACKS
     from tests.second_attack import CASES
     name, right, wrong = fault
@@ -159,16 +184,26 @@ def notice_in_python(fault: tuple[str, str, str]) -> tuple[str, str]:
         found = says("\n\n".join(x for x, _ in said), table, words).split()
         if any(status == ("WRONG" if true else "PROVEN") for status, (_, true) in zip(found, said)):  # noqa: B905
             return name, f"the second attack: {number} {title}"
+    for title, table, words, said, wanted in [*third_attack.CASES, *((a, b, c, d, None) for a, b, c, d in third_attack.TRUE)]:
+        for sentence in said:
+            try:
+                r = broken.check(sentence, table, words)
+            except broken.CannotRead:
+                continue
+            marks = {s.status for s in r.sentences}
+            if "WRONG" in marks if wanted is None else marks & {"PROVEN", "WRONG"} and not (wanted and wanted in writing.in_words(r)):
+                return name, f"the third attack: {title}"
     for line in test_judge.REFUSED:
         try:
             broken.check("There were 20 cash deposits.", test_judge.TABLE, line)
             return name, "definitions written to deceive"
         except broken.CannotRead:
             pass
-    for test in (test_judge.test_two_readings_that_disagree_go_to_a_person, test_judge.test_time_behind_every_can_mean_two_things, test_judge.test_a_name_with_two_owners_is_not_read, test_judge.test_one_sentence_about_everything_accounts_for_nothing, test_judge.test_whole_words, test_judge.test_negative_numbers_are_turned_around):
+    for test in (test_judge.test_two_readings_that_disagree_go_to_a_person, test_judge.test_time_behind_every_can_mean_two_things, test_judge.test_a_name_with_two_owners_is_not_read, test_judge.test_one_sentence_about_everything_accounts_for_nothing, test_judge.test_whole_words, test_judge.test_negative_numbers_are_turned_around,
+                 test_judge.test_what_a_mark_rests_on_is_said, test_judge.test_two_deaths_among_many_are_named, test_judge.test_a_shop_may_be_called_total, test_judge.test_a_group_that_hides_in_a_wider_one_is_named):
         try:
             test()
-        except AssertionError:
+        except Exception:
             return name, test.__name__
     test_dishonest.judge = broken  # type: ignore[attr-defined]
     for report, wanted in test_dishonest.SHOWN.items():
@@ -177,6 +212,12 @@ def notice_in_python(fault: tuple[str, str, str]) -> tuple[str, str]:
                 return name, f"a dishonest report: {report}"
         except Exception as problem:
             return name, f"a dishonest report: {report} ({type(problem).__name__})"
+    test_corpora.judge = broken  # type: ignore[attr-defined]
+    for report in ("2_clinic", "5_payments", "runs"):
+        try:
+            test_corpora.test_no_group_can_be_taken_out_unnoticed(report)
+        except Exception:
+            return name, f"a group taken out of {report}"
     for seed in range(3):
         try:
             if oracle.run(seed, 4_000)[1]:
@@ -205,8 +246,9 @@ def notice_in_javascript(fault: tuple[str, str, str]) -> tuple[str, str]:
 
 
 def main() -> int:
-    with ProcessPoolExecutor(max_workers=6, max_tasks_per_child=1) as pool:
-        found = [("Python", *x) for x in pool.map(notice_in_python, IN_PYTHON)] + [("JavaScript", *x) for x in pool.map(notice_in_javascript, IN_JAVASCRIPT)]
+    only = " ".join(sys.argv[1:])
+    with ProcessPoolExecutor(max_workers=min(10, max(2, (os.cpu_count() or 4) - 2)), max_tasks_per_child=1) as pool:
+        found = [("Python", *x) for x in pool.map(notice_in_python, [f for f in IN_PYTHON if only in f[0]])] + [("JavaScript", *x) for x in pool.map(notice_in_javascript, [f for f in IN_JAVASCRIPT if only in f[0]])]
     for where, name, by in found:
         print(f"{'noticed' if by and by != 'NOT FOUND' else 'MISSED ':8} {where:11} {name}{f'  <- {by}' if by else ''}")
     missed = [f for f in found if not f[2] or f[2] == "NOT FOUND"]

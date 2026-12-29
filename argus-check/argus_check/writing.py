@@ -24,12 +24,15 @@ allowed too, but it is left to a person, so keep those for what no table can sho
 7. Look at "left out". Give every kind of row its sentence, the dull ones too: that is what makes a report complete.
 8. Look at "the table in its own words". Call things as the table calls them. A large part of the table that stands there
    under another name, or not at all, is the first thing that the person who signs will ask about.
+9. Look at "to confirm". The proofs rest on these points, no cell says them, and the table often speaks against one: "One row
+   is one patient. The table: Name says Ana Ruiz (3), ..." means that you have counted visits. Change your words until every
+   point is so, as far as you can know. The person who signs is asked the same, and sees what the table says.
 
 Write for a reader, not for the program: lead with what matters, group sentences into paragraphs, vary the forms, and use
 the lists ("There were 34 test runs and 11 release runs.") so that it does not go "There were ... There were ...".
 
-You are finished when nothing is wrong, nothing important is left out, and every sentence left to a person is a judgement,
-a question or advice, and not a fact.
+You are finished when nothing is wrong, nothing important is left out, every point to confirm is so as far as you know, and
+every sentence left to a person is a judgement, a question or advice, and not a fact.
 
 A sentence is proven only when every fair way to read it is true, and when it is plain what the table means. So say which
 one you mean: "were all under $10,000" for each, "totaled" for together; a time in front ("In February 2025, there were

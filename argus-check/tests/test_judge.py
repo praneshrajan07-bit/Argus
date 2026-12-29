@@ -276,6 +276,29 @@ def test_the_few_filled_cells_of_a_column_are_shown() -> None:
     assert "Fraud" in {s.column for s in found.silent} and ("Fraud", "yes", 2) in {(k.column, k.label, k.rows) for k in found.kinds}
 
 
+def test_what_a_mark_rests_on_is_said() -> None:
+    """Counting, choosing by a day, a verb and adding up take one thing for granted each. The table's own answer stands beside it."""
+    table = "Date,Committee,Status,Cost\n2025-02-03,Finance,Took place,10\n2025-02-05,Parks,Cancelled,20\n2025-02-10,Finance,Took place,30\n2025-02-12,Parks,Took place,41\n"
+    words = 'Currency: $\nMeetings: any row, amount in Cost, verb "held", "in" is Committee'
+    found = {p.says: p.shown for p in judge.check("Two meetings were held in Parks. The meetings totaled $101. The first meeting was on February 3, 2025.", table, words).premises}
+    assert found['The meetings were held, all 4 of them.'] == "Status says Took place (3) and Cancelled (1)."
+    assert {'One row is one meeting.', '"Date" is the day of the meetings.', '"Cost" is what each meeting comes to, in $, and can be added up.', "Nothing is missing from the table, from February 3, 2025 to February 12, 2025."} <= found.keys()
+    own = judge.check("There were 4 orders.", "Order ID,Item\n1,Pen\n2,Cup\n3,Pen\n4,Pen\n", "Orders: any row").premises
+    assert [p.says for p in own] == ["Nothing is missing from the table."]  # the table shows itself that one row is one order
+
+
+def test_two_deaths_among_many_are_named() -> None:
+    table = "Site,Outcome\n" + "".join(f"{'North' if n < 24 else 'South'},{'Death' if n > 41 else 'Minor injury' if n in (1, 2, 30, 31, 32) else 'No harm'}\n" for n in range(44))
+    for words, more in (("Incidents: any row", ""), ("Incidents: Outcome is not empty", ""), ('Incidents: any row\nInjuries: Outcome is "Minor injury"', " There were five injuries.")):
+        r = judge.check("Of the 44 incidents, 24 were in the North site and 20 were in the South site." + more, table, words)
+        assert any("Death" in s.holds for s in r.silent) or any(k.label == "Death" and not k.sentence for k in r.kinds), words
+
+
+def test_a_shop_may_be_called_total() -> None:
+    table = "Shop,Sales\nTotal Wine,10\nTotal Foods,25\nTotal Wine and More,31\nCorner,12\nTotal Bikes,40\n"
+    assert status("There were five shops totaling $118.", table, "Currency: $ in Sales\nShops: any row, amount in Sales") == "PROVEN"
+
+
 def test_a_group_that_hides_in_a_wider_one_is_named() -> None:
     """The report tells of heart and skin, and of the feet only as "adult visits". But two kinds of fees may share a word."""
     table = "Department,Wait\n" + "".join(f"{d},{n}\n" for d, n in [("Heart", 10), ("Heart", 20), ("Heart", 30), ("Skin", 5), ("Skin", 15), ("Children", 40), ("Children", 50), ("Feet", 25)])
