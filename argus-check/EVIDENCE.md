@@ -168,7 +168,7 @@ and for every sentence that says more than the program shows. Besides the missin
 
 | Found | What became of it |
 |---|---|
-| A statement that lists the newest day first, but each day from its beginning, got a wrong closing balance proven and the right one called wrong | The program asks. Every step of the balance has to fit in size and direction. The random tests never turned the rows of a day round; they do now, and find the fault in the old version |
+| A statement that lists the newest day first, but each day from its beginning, got a wrong closing balance proven and the right one called wrong | The program asks. Every step of the balance has to fit in size and direction. The random tests never turned the rows of a day round. They do now. They find the fault in the old version, and they found another in the repaired one: in a million sentences two true balances were called wrong, on a day with a wire and a check of one size |
 | "There is nothing left to repair" stood under 11 of the 24 deceptive reports, although this file said that such a sentence had been given up | It says: "That does not make the report complete." |
 | A figure that the program could not read stood under "No row shows these. Tick what you stand by." | It is marked as checked by nobody, on the first line too, and cannot be ticked |
 | "Your files never leave your computer", which is not so when an AI writes the report | The front page says who sees the table |
