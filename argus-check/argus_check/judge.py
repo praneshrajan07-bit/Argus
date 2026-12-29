@@ -667,7 +667,7 @@ def _fits_the_table(word: Word, table: Table, when: int | None, money: Collectio
             continue
         if table.kinds[i] == "number" and word.name == word.one:
             raise CannotRead(f'"{word.name}" is an amount, and nothing that can be counted. Call the rows what they are, such as "sales" or "runs".')
-        if table.kinds[i] == "number" and i not in money and (thing[-1] != noun or len(name) > len(thing)) and not set(name) & _IDS - _HOW_MANY:
+        if table.kinds[i] == "number" and i not in money and (thing[-1] != noun or len(name) > len(thing)) and not set(name) & _IDS - _HOW_MANY and name[-1] not in _IDS:
             raise CannotRead(f'"{word.name}": {column} says how many there were, so one row is not one of them. Call the rows what they are, such as "days" or "runs", and put this name behind the number: "The runs totaled 512 {_plain(column)}." If it is money, say so in the words: "Currency: $ in {column}".')
         cells, seen = [_plain(r.cells[i]) for r in rows if r.cells[i]], dict[str, int]()
         twice = next((r for r in table.rows if r.cells[i] and seen.setdefault(_plain(r.cells[i]), r.number) != r.number), None)
@@ -817,6 +817,7 @@ class _Than:
 
     column: int
     test: Test
+    more: bool = True  # or just this number: "Version 1.1"
 
     def __call__(self, row: Row) -> bool | None:
         return self.test(row)
@@ -960,6 +961,8 @@ class Trace:
     picked: set[int] = field(default_factory=set)  # those of which it took one name: "by Ana Ruiz"
     texts: set[int] = field(default_factory=set)  # those whose texts it held to be different things
     named: dict[int, Word] = field(default_factory=dict)  # and what the words call these things
+    exact: set[int] = field(default_factory=set)  # those in which it looked for one number: "Version 1.1"
+    least: set[int] = field(default_factory=set)  # those of whose names it looked for the one with the fewest
     between: set[int] = field(default_factory=set)  # those of which it says something for the time between two rows
 
 
@@ -1125,8 +1128,9 @@ class World:
         self.trace.called |= {s.then.name} if s.then is not None else set()
         self.trace.picked |= {x.column for x in s.tests if isinstance(x, _Known)}
         self.trace.none |= {x.column for x in s.tests if isinstance(x, _Empty)}
-        self.trace.ranked |= {x.column for x in s.tests if isinstance(x, _Than)}
-        used = {x.column for x in s.tests if isinstance(x, _Than)} | ({s.word.amount} if "amount" in s.shape and s.word.amount is not None else set())
+        self.trace.ranked |= {x.column for x in s.tests if isinstance(x, _Than) and x.more}
+        self.trace.exact |= {x.column for x in s.tests if isinstance(x, _Than) and not x.more}
+        used = {x.column for x in s.tests if isinstance(x, _Than) and x.more} | ({s.word.amount} if "amount" in s.shape and s.word.amount is not None else set())
         self.trace.spoke |= used  # "over $1,000" takes the amount for what the invoice comes to, as "totaled" does
         self.trace.lows |= used
         self.trace.amounts |= {s.word.name} if s.word.amount in used else set()
@@ -1642,7 +1646,7 @@ class Slots:
             if problem := self.w.table.unclear[column] or self.w.unit_problem(said, column) or (self.w.two_ways(column) if by_name and said.op != "=" else ""):
                 self.reached(end, problem)
             else:
-                yield _Than(column, test(said)) if by_name and said.op != "=" else test(said), end
+                yield _Than(column, test(said), said.op != "=") if by_name else test(said), end
 
     def there(self, i: int, env: Any) -> Found:
         """Conditions on the rows that hold a highest or lowest number: `on March 9, 2026`."""
@@ -2216,6 +2220,7 @@ def _leader(w: World, g: tuple[int, tuple[str, ...]], top: bool, s: Set, n: Said
     if c is not None and w.table.nouns[c] & _STATES:
         raise CannotShow(f"The {how} of {w.table.columns[c]} means nothing.")
     w.trace.texts.add(g[0])
+    w.trace.least |= {g[0]} if not top else set()
     w.trace.means |= {c or 0} if how == "average" else set()
     w.trace.each |= {c if c is not None else g[0]} if how == "average" or s.word is w.words.every else set()
     by: dict[tuple[str, ...], list[Row]] = {cell: [] for cell in w.table.texts[g[0]].values()}
@@ -2677,7 +2682,9 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
                     rests(n, "sum", i)
             rank = {i for i in trace.ranked if t.looks[i][0] == 0 and i not in w.words.money and len({r.cells[i] for r in t.rows}) <= 10 and not t.nouns[i] & (_LENGTHS | _QUANTITY)}
             real = {i for i in trace.lows if i not in w.words.money or i in trace.each or i in zeros}  # amounts of money are seldom 99 for "no answer", but often 0
-            for kind, columns in (("real", real), ("rank", rank), ("mean", {i for i in trace.means - trace.each if t.nouns[i] & _RATES or w.unit(i) == "%"}), ("none", trace.none), ("apart", trace.texts), ("picked", trace.picked - trace.texts), ("between", trace.between)):
+            twins = {i for i in trace.exact | trace.spoke if not (t.nouns[i] & _MONEY or w.unit(i)) and _one_number(t, i)}
+            clock = {i for i in trace.spoke | trace.exact if t.nouns[i] & _LENGTHS and t.looks[i][0] == 2 and all(v.value % 1 < Fraction(6, 10) for r in t.rows if (v := r.values[i]) is not None)}
+            for kind, columns in (("least", trace.least), ("same", twins), ("clock", clock), ("real", real), ("rank", rank), ("mean", {i for i in trace.means - trace.each if t.nouns[i] & _RATES or w.unit(i) == "%"}), ("none", trace.none), ("apart", trace.texts), ("picked", trace.picked - trace.texts), ("between", trace.between)):
                 for i in sorted(columns):
                     rests(n, kind, i, *([trace.named[i]] if kind == "apart" and i in trace.named else []))
     plain_day = found.get(("day", ""))
@@ -2710,19 +2717,26 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
     above = " ".join(n for n in t.notes if " stands above the table: " in n or " is said to be no record: " in n)
     alike: dict[tuple[str, str], list[int]] = {}  # columns that only have to be in dollars, or can be added up, share a line
     alone: list[int] = []  # columns of names, which share one line too
-    order = ("all", "one", "each", "blank", "none", "rest", "day", "quarter", "did", "after", "much", "column", "real", "mean", "rank", "apart", "picked", "between", "ends", "sum")
+    order = ("all", "one", "each", "blank", "none", "rest", "day", "quarter", "did", "after", "much", "column", "same", "clock", "real", "mean", "rank", "apart", "picked", "least", "between", "ends", "sum")
     for kind, key in sorted(found, key=lambda k: (order.index(k[0]), k[1] if isinstance(k[1], int) else 0, str(k[1]))):
         column, day = f'"{t.columns[key]}"' if isinstance(key, int) else "", f'"{t.columns[when]}"' if when is not None else ""
         if kind == "all":
             add(kind, key, "What the table says is right and up to date. Nothing stands in it twice or by mistake, and nothing is missing" + (f", from {say_day(w.covers[0])} to {say_day(w.covers[1])}. What was before or after, it does not say." if w.covers is not None else "."), above, _numbers_missing(t), _nearly_twice(t), _jumps(w), _hole(w))
         elif kind == "each":
             wide = next((i for i in range(len(t.columns)) if t.kinds[i] == "number" and i not in each and not _marks(t, i)), None)
-            add(kind, key, f"Every row counts once and for the same in {_and([f'{chr(34)}{t.columns[i]}{chr(34)}' for i in sorted(each)])}.", _reach(t, wide) if wide is not None else "", _again(t, [i for i in range(len(t.columns)) if i != when and i not in each]), _differ(t, [i for i in free if i not in each]))
+            averaged = [i for i in sorted(each) if t.kinds[i] == "number"]  # the average of 350 and 10 degrees is no south wind
+            add(kind, key, f"Every row counts once and for the same in {_and([f'{chr(34)}{t.columns[i]}{chr(34)}' for i in sorted(each)])}{', and a plain average of it means something' if averaged else ''}.", _reach(t, wide) if wide is not None else "", _again(t, [i for i in range(len(t.columns)) if i != when and i not in each]), _differ(t, [i for i in free if i not in each]))
         elif kind == "rest":
             held = {r for x in found[kind, key][0].values() for r in w.held[x.name]}
             rest = [k for k in dict.fromkeys(few[key][r.number] for r in t.rows if r.number not in held) if k != "(empty)"]
             if rest:
                 add(kind, key, f"What says {_and([f'{chr(34)}{k}{chr(34)}' for k in sorted(rest)], 'or')} in {column} is not one of the {_and(names(kind, key), 'or')}.")
+        elif kind == "least":
+            add(kind, key, f"Every one that there is stands in {column}, also one that had none.")
+        elif kind == "same":
+            add(kind, key, f"{' and '.join(_one_number(t, key))} are the same number in {column}, and not two names.")
+        elif kind == "clock":
+            add(kind, key, f"In {column}, 1.30 is one and three tenths, and not 1 hour and 30 minutes.")
         elif kind == "quarter":
             add(kind, key, "Quarters are those of the calendar: Q1 is January to March.")
         elif kind == "ends":
@@ -2737,7 +2751,8 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
             things = list(dict.fromkeys(noun(x) for x in (found[kind, key][0].values() if fate else unsure)))
             counts = f"One row is one {_and(things, 'or')}" + (", and each of them counts, whatever became of it." if fate else ".")
             if things:  # that one row is one order the table shows itself when no Order ID comes twice, but not that a failed payment is one
-                add(kind, key, counts, *((_again(t, beside(kind)), _several_in(w, free)) if unsure else ()), *((fates(kind), part) if unsure else (fate,)))
+                spelled = " ".join(_names_in(t, i, every=False) for i, c in enumerate(t.columns) if any(singular(y) == x.one.split()[-1] for x in unsure for y in _name_words(c)))
+                add(kind, key, counts, *((spelled, _again(t, beside(kind)), _several_in(w, free)) if unsure else ()), *((fates(kind), part) if unsure else (fate,)))
         elif kind == "none":
             add(kind, key, f"An empty {column} means that there is none.", f"It is empty in {sum(not r.cells[key] for r in t.rows):,} of {len(t.rows):,} rows.")
         elif kind == "blank":
@@ -2795,7 +2810,8 @@ def _is_its_own(t: Table, word: Word) -> bool:
     """Whether the table itself shows that one row is one of them: by a column that is named for them and never says the same twice."""
     for i, column in enumerate(t.columns):
         thing = [x for x in _name_words(column) if x not in _IDS]
-        if thing and t.kinds[i] != "date" and singular(thing[-1]) == word.one.split()[-1]:
+        numbered = _marks(t, i) or any(x in _IDS for x in _name_words(column)) or all(re.search(r"[0-9]", r.cells[i]) for r in t.rows)  # a name can be written two ways
+        if thing and numbered and t.kinds[i] != "date" and singular(thing[-1]) == word.one.split()[-1]:
             cells = [r.cells[i] for r in t.rows]
             if all(cells) and len(set(cells)) == len(cells):
                 return True
@@ -2914,6 +2930,15 @@ def _in_part(t: Table, free: Collection[int]) -> str:
 def _in_units(t: Table, free: Collection[int]) -> str:
     """A column that says in what the numbers are: "Units says mmol/L (3) and mg/dL (2)"."""
     return _differ(t, [i for i in free if t.nouns[i] & {"unit", "per", "currency", "ccy", "uom", "measure"}])
+
+
+def _one_number(t: Table, i: int) -> tuple[str, ...]:
+    """Two texts of a column that are one number: 1.1 and 1.10, or 44 and 0044."""
+    first = dict[Fraction, str]()
+    for r in t.rows if t.kinds[i] == "number" else ():
+        if r.values[i] is not None and first.setdefault(r.values[i].value, r.cells[i]) != r.cells[i]:
+            return first[r.values[i].value], r.cells[i]
+    return ()
 
 
 def _names_in(t: Table, i: int, every: bool = True) -> str:

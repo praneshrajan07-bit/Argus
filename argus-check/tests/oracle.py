@@ -474,7 +474,7 @@ def orders(dice: random.Random, lines: list[Order]) -> Iterator[tuple[str, bool 
     shipped = [x for x in lines if (x.ship.year, x.ship.month) == (month.year, month.month)]
     placed = [x for x in lines if (x.day.year, x.day.month) == (month.year, month.month)]
     w = off(len(placed), len(shipped))
-    yield f"{many(w, dice).capitalize()} orders were placed in {MONTH[month.month - 1]} {month.year}.", w == len(placed) if placed else None
+    yield f"{many(w, dice).capitalize()} orders were placed in {MONTH[month.month - 1]} {month.year}.", w == len(placed)
     yield f"{many(w, dice).capitalize()} orders were shipped in {MONTH[month.month - 1]} {month.year}.", w == len(shipped)
     yield f"There were {many(w, dice)} orders with Ship Date in {MONTH[month.month - 1]} {month.year}.", w == len(shipped)
     best = max(lines, key=lambda x: x.cents)
