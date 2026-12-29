@@ -291,6 +291,7 @@ _QUANTITY = frozenset("quantity qty unit piece pcs count".split())
 _RANKS = frozenset("place rank ranking position".split())
 _SCALES = frozenset("cent pence penny thousand k 000 million mio mn billion bn lakh crore hundred".split())  # Budget ($000)
 _STATUS = frozenset("status stage phase".split())  # how things are now, not how they were on the day of the row
+_FATES = _STATUS | frozenset("state outcome result attendance decision payment paid".split())  # what became of a row
 _NOTHING = frozenset({"", "-", "--", "—", "–", ".", "?", "n/a", "na", "n.a.", "#n/a", "none", "null", "nil", "nan", "unknown", "missing", "blank", "(blank)", "empty", "not available", "not applicable", "tbd", "tbc"})
 _OFF_BY = frozenset("late early overdue delayed lost left remaining over under behind ahead".split())  # 95 minutes late are no 95 minutes
 _UNITS = frozenset("minute min hour hr h second sec s day week month km m cm mm mile kg g mg ton t l ml kwh mwh wh kw piece pcs unit".split())
@@ -2590,9 +2591,21 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
             for kind, columns in (("zero", trace.lows & zeros), ("mean", {i for i in trace.means if t.nouns[i] & _RATES or w.unit(i) == "%"}), ("apart", trace.texts), ("between", trace.between)):
                 for i in sorted(columns):
                     rests(n, kind, i, *([trace.named[i]] if kind == "apart" and i in trace.named else []))
+    plain_day = found.get(("day", ""))
+    for kind, verb in sorted(k for k in found if k[0] == "day" and k[1]):  # "the day of the visits" is said by "the day when the visits were held"
+        if plain_day is not None and plain_day[0] and plain_day[0].keys() <= found[kind, verb][0].keys():
+            found[kind, verb][1].update(found.pop(("day", ""))[1])
+            break
     spoken = {i for s in sentences for x in s.traces for i in x.spoke | x.texts} | {i for s in sentences for x in s.traces for *_, about, _ in x.sets for i in about}
     free = [i for i in range(len(t.columns)) if i not in spoken and i != when]
     said = list[Premise]()
+
+    def beside(kind: str, key: Any = "") -> list[int]:  # the columns that these words are not made of, also when the report speaks of them elsewhere
+        made_of = {i for x in found[kind, key][0].values() for i in x.about}
+        return [i for i in range(len(t.columns)) if i != when and i not in made_of]
+
+    def fates(kind: str, key: Any = "") -> str:  # what the report passes over, and what became of the rows
+        return _differ(t, [i for i in beside(kind, key) if i in free or t.nouns[i] & _FATES])
 
     def names(kind: str, key: Any = "", without: Collection[str] = ()) -> list[str]:
         return [x for x in found[kind, key][0] if x not in without]
@@ -2612,7 +2625,7 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
             add(kind, key, "Nothing is missing from the table" + (f", from {say_day(w.covers[0])} to {say_day(w.covers[1])}." if w.covers is not None else "."), above)
         elif kind == "one":
             things = list(dict.fromkeys(noun(x) for x in found[kind, key][0].values()))
-            add(kind, key, f"One row is one {_and(things, 'or')}.", _again(t, free), _several_in(w, free), "" if any(k in ("did", "day") and v for k, v in found) else _differ(t, free), _in_part(t, free))
+            add(kind, key, f"One row is one {_and(things, 'or')}.", _again(t, beside(kind)), _several_in(w, free), "" if any(k in ("did", "day") and v for k, v in found) else fates(kind), _in_part(t, beside(kind)))
         elif kind == "blank":
             empty = [r.number for r in t.rows if not r.cells[key]]
             add(kind, key, f"An empty {column} means that a row is not one of the {_and(names(kind, key), 'or')}.", f"It is empty in {len(empty):,} of {len(t.rows):,} rows.")
@@ -2620,18 +2633,19 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
             low = [r.number for r in t.rows if r.values[key] is not None and not r.values[key].value]
             add(kind, key, f"A 0 in {column} is a real 0, and not a missing number.", f"It is 0 in row {low[0]}{f' and {len(low) - 1:,} more' if len(low) > 1 else ''}.")
         elif kind == "day" and when is not None:
-            other = _other_days(t, when, free)
+            other = _other_days(t, when, beside(kind, key))
             # that an Order Date is the day of the orders needs no word, unless there is also a Ship Date. That it is the day of the returned orders does
             sure = [x.name for x in found[kind, key][0].values() if not key and not other and not x.tests and t.nouns[when] & {singular(x.one.split()[-1])}]
             of = _and(names(kind, key, sure)) or ("every row" if not sure else "")
             if of:
-                add(kind, key, f"{day} is the day when the {of} were {key}." if key else f"{day} is the day of {'the ' if of != 'every row' else ''}{of}.", other, _differ(t, free) if key else "")
+                add(kind, key, f"{day} is the day when the {of} were {key}." if key else f"{day} is the day of {'the ' if of != 'every row' else ''}{of}.", other, fates(kind, key) if key else "")
         elif kind == "did":
             said_so = [x for x in names(kind, key) if ("day", key) in found and x in found["day", key][0]]  # "is the day when they were sent" says that they were
             left = names(kind, key, said_so)
             rows = {r for x in left for r in w.held[x]}
-            if left and (_differ(t, free) or not all(w.shows(x, key) for x in found[kind, key][0].values())):
-                add(kind, key, f"The {_and(left)} were {key}, all {len(rows):,} of them.", _differ(t, free))
+            differ = fates(kind, key)
+            if left and (differ or not all(w.shows(x, key) for x in found[kind, key][0].values())):
+                add(kind, key, f"The {_and(left)} were {key}, all {len(rows):,} of them.", differ)
         elif kind in ("much", "column"):
             words, unit = list(found[kind, key][0].values()), w.unit(key)
             given = t.looks[key][1] or any(x in _CODES for x in words_of(column)) or any(x in t.columns[key] for x in "$€£¥₹")
@@ -2652,7 +2666,7 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
             called = _and(names(kind, key))
             add(kind, key, f"Different names in {column} are different {called or 'things'}{', and the same name is always the same one' if called else ''}.", f"They are {_and(texts)}." if 1 < len(texts) <= 8 else "")
         elif kind == "between":
-            add(kind, key, f"Between two rows, {column} was not higher or lower than they say, and it is always the {column} of the same thing.", _differ(t, free))
+            add(kind, key, f"Between two rows, {column} was not higher or lower than they say, and it is always the {column} of the same thing.", _differ(t, beside(kind, key)))
     for (unit, sums), same in alike.items():
         of = _and([f'"{t.columns[i]}"' for i in same])
         said.append(Premise(f"{of} {_and([x for x in (unit.replace('is in', 'are in').replace('has', 'have') if len(same) > 1 else unit, sums) if x])}.", " ".join(x for x in (_several_in(w, free, _RATES | _STATES) if sums else "", _in_units(t, free) if unit else "", above if unit else "") if x),
@@ -2717,7 +2731,7 @@ def _differ(t: Table, free: Collection[int]) -> str:
         cells = Counter(r.cells[i] or "(empty)" for r in t.rows) if t.kinds[i] == "text" or _marks(t, i) else Counter[str]()
         kinds = cells if len(cells) <= 6 else Counter(_kinds_of(t, i).values())
         if 1 < len(kinds) <= 6 and len(kinds) < len(t.rows):
-            said.append((not t.nouns[i] & _STATUS, -len(kinds), i, f"{t.columns[i]} says {_and([f'{k} ({n:,})' for k, n in sorted(kinds.items(), key=lambda x: (-x[1], x[0]))])}."))
+            said.append((not t.nouns[i] & _FATES, -len(kinds), i, f"{t.columns[i]} says {_and([f'{k} ({n:,})' for k, n in sorted(kinds.items(), key=lambda x: (-x[1], x[0]))])}."))
     return " ".join(line for *_, line in sorted(said)[:4])
 
 

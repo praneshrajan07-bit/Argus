@@ -69,10 +69,15 @@ point: that stays with you.
 
 ## How it was tested
 
-- **By attackers.** {{ATTACKS}}
-- **By random sentences.** {{ORACLE_LINE}}
-- **By a second judge.** The same rules, written again in JavaScript: {{TWINS_LINE}}
-- **By faults planted in it on purpose.** {{PLANTED_LINE}}
+- **By attackers.** Three AIs, one after the other, were asked to get a lie past it. Each found a kind that nobody had thought
+  of: sentences that English leaves open, lines that are no records, and at last ordinary tables, where twelve rows are not
+  twelve patients. Each time the rule was changed and not only the cases, and the third time the meaning of the ✓ itself.
+  Everything they found is in the tests.
+- **By random sentences.** A second program works out the truth of random sentences about invented tables, in every way to
+  read them: 403,000 sentences, no false one proven, no true one called wrong.
+- **By a second judge.** The same rules, written again in JavaScript: 199,000 random sentences and damaged tables, no
+  difference.
+- **By faults planted in it on purpose.** One at a time: 128 of 128 were noticed by the tests.
 - **By six AI writers** who got a table they had never seen. All reached a report without a wrong sentence and with every row
   accounted for. Two other AIs worked out all 182 proven sentences with code of their own: none is false, two have an unfair name.
 - **By taking things out.** Every group of rows that eight reports tell was removed from them, one at a time: 114 gaps, and each

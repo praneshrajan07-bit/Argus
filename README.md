@@ -8,6 +8,10 @@ ARGUS reads the report and the account's transactions, and compares them stateme
 - **Agrees:** the records show exactly this.
 - **Needs a person:** the records cannot show it. That includes every sentence ARGUS does not fully understand. It never guesses.
 
+> **Is the report written by an AI, or about another table than a bank account?** Then look at [argus-check](argus-check): a second,
+> smaller program without dependencies. The AI writes in sentences that have one meaning, each is proven against the table, and
+> the page says what no program can know, for you to confirm.
+
 ## Try it
 
 You need Python 3.11 or newer.

@@ -27,10 +27,10 @@ what can be checked.
 
 | What was claimed | How it was tried | Result |
 |---|---|---|
-| No false sentence is proven | Random tables and sentences whose truth is worked out separately ([oracle.py](tests/oracle.py)) | {{ORACLE}} |
-| The same answer everywhere | Two judges, written in Python and in JavaScript, on the same sentences, half of them bent out of shape and many tables damaged ([test_twins.py](tests/test_twins.py)) | {{TWINS}} |
-| The tests can fail | One fault at a time was built into the judges on purpose ([planted.py](tests/planted.py)) | {{PLANTED}} |
-| It is fast enough | One report on 47 rows; four sentences on 200,000 rows | 20 milliseconds; 9 seconds in Python, 3 in JavaScript |
+| No false sentence is proven | Random tables and sentences whose truth is worked out separately ([oracle.py](tests/oracle.py)) | 403,045 sentences, no mistake |
+| The same answer everywhere | Two judges, written in Python and in JavaScript, on the same sentences, half of them bent out of shape and many tables damaged ([test_twins.py](tests/test_twins.py)) | 199,000 sentences, no difference |
+| The tests can fail | One fault at a time was built into the judges on purpose ([planted.py](tests/planted.py)) | 128 of 128 were noticed |
+| It is fast enough | One report on 47 rows; four sentences on 200,000 rows | 30 milliseconds; 12 seconds in Python, 4 in JavaScript |
 
 ### How the claim was broken, and what that taught
 
@@ -82,8 +82,6 @@ Of the attacker's 105 tables, each sentence now gets no mark, or its reader is s
 ([third_attack.py](tests/third_attack.py)). Where a rule could settle it, there is one: "Not paid" is not paid, a payment that is
 due is a plan, and a line that adds up the others is no country.
 
-{{FOURTH_ATTACK}}
-
 Every sentence that ever got through is kept in [attacks.py](tests/attacks.py), and both judges have to answer it rightly.
 
 ### What a report leaves out
@@ -134,6 +132,11 @@ one the word "placed".
 of their own. They did not know that 36 altered sentences had been mixed in. They found all 36, called none of the 182 false,
 and two of them unfair by their names: "time per urgent ticket" was the time to solve it, and "total postage" left out the
 postage of returns, which has a column of its own.
+
+**And with the points to confirm?** Two more small AIs got tables with traps in them: visits by a few people who come again, and
+invoices of which some are cancelled or overdue. Both reports ended without a wrong sentence, after 8 and 9 checks. Neither
+called visits patients or open invoices paid, and one asked its reader whether "settled" means paid. One reads like a list:
+"16 visits had Reason Flu. 8 visits had Reason Blood pressure." The program can prove a report. It cannot make it a good one.
 
 **Is there a story in them?** Each table held something that a reader should know, and the writers were not told so. All
 six reports lead to it: cash taken out in a club, long waits in one department, one product whose support collapsed, one
@@ -199,6 +202,7 @@ names that as its most immediate next step.
   no program can tell.
 - What its rows, days and amounts stand for, it asks. If the person who signs ticks a point that is false, the marks are worth
   nothing. Whether people read the points or just tick them is the most important thing that nobody has tried.
+- The judge has 2,900 lines, twice as many as on its first day. It can still be read from top to bottom, but not over a coffee.
 - Many true sentences have no form: comparisons with an average, "twice as many", trends over more than two periods,
   anything that joins two tables.
 - Helpers wrote the attacks and I the tables of the exam. An AI tested an AI's work. People will find other things.

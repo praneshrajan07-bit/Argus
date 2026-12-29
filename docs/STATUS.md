@@ -55,3 +55,13 @@ The most dangerous user is a satisfied one: after ten correct green marks, nobod
 - An exported page is one file, without an `assets` folder, and turns red when it was edited.
 
 Sealed files keep their format, so old ones still open.
+
+## A second program: argus-check
+
+Since 26 December 2026 there is [argus-check](../argus-check), on the branch `argus-check`. It turns the task round: it does not try to
+understand whatever somebody wrote, but has the writer, an AI by now, say facts in 40 forms of sentences that have one meaning
+each. It works for any table, has no dependencies, and shares no code with ARGUS 3.0, which is unchanged beside it.
+
+Read [NORTH_STAR.md](../argus-check/NORTH_STAR.md) first (why, and what became of each leap), then
+[EVIDENCE.md](../argus-check/EVIDENCE.md) (what was measured, what attackers found, what failed). What comes next is not code: it is
+[five conversations with people who sign reports](../argus-check/TRY_WITH_PEOPLE.md).
