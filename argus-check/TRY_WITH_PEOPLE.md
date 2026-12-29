@@ -30,12 +30,13 @@ Stop here if they check nothing and have never been bitten. That is an answer to
 ## 2. Two reports (10 minutes)
 
 Give them two short reports about the same table, one as plain text beside the spreadsheet, one as a proof page
-(`argus-check page`). Hide the same four things in each: a wrong figure, a kind of row that is never mentioned, a large part
-of the table under a harmless name, and a count that is not what it says, such as visits called patients. On the proof page
-the last one is a point to confirm, with the names that come twice beside it. Half of the people get the proof page first. Ask only: *Would you sign this? What
-would you want changed?* Say nothing while they work.
+(`argus-check page`). Hide the same four things in each: a wrong figure, somebody who got a large part of the money and is not
+named, a large part of the table under a harmless name, and a count that is not what it says, such as visits called patients.
+On the proof page the last one is a point to confirm, with the names that come twice beside it. Half of the people get the proof
+page first. Ask only: *Would you sign this? What would you want changed?* Say nothing while they work.
 
-Note for each: which of the four they found, whether they read the points or only ticked them, after how many minutes, and what they said when something was green.
+Note for each: which of the four they found, whether they read the points (some stand before the report, most after it) or only
+ticked them, after how many minutes, and what they said when something was green.
 
 ## 3. Afterwards (5 minutes)
 

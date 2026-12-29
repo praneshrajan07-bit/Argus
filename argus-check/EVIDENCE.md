@@ -23,6 +23,21 @@ now, which is the harder problem: a reader who has to sign cannot see which repo
 finding errors to **showing that there are none**, and from a checker that understands every writer to a writer that says
 what can be checked.
 
+## Who has the problem
+
+Read at the source on 26 December 2026. None of these people has seen this program.
+
+| Source | What it shows | How far it carries |
+|---|---|---|
+| [Databox](https://databox.com/research-reports/using-ai-you-dont-trust), June 2026, a little over 100 business users | 74% have sent out a report or a decision with a number from an AI that turned out wrong. 23% had worked a number out again from its source in the last 30 days. Of three planted mistakes, 5% found all and 25% none | A survey by a company that sells analytics. How people were found is not said |
+| [ProAML Training](https://learn.proamltraining.com/insights/post/how-to-write-sar-or-str-narrative-that-passes-qa-review), October 2026 | What makes a reviewer send back a report on suspicious activity: among other things, that the money cannot be followed from the words alone, and that people who paid in are not named | One trainer's experience, without figures |
+| [Botminds](https://www.botminds.ai/solutions/sar-narrative-and-filing/ffiec-sar-quality-guidance), October 2026 | Amounts and dates that do not agree with the records fail such a report. Two versions of one deposit in two extracts are its example | A company that sells a checker of its own. It gives no rate |
+| [Hummingbird](https://www.hummingbird.co/resources/our-explorations-with-ai-narrative-generation), undated | Its technical head on reports written by an AI: even when nearly all is right, "that 1% of doubt will force investigators to check every detail" | One sentence by somebody who sells to these investigators |
+| [FIS with Anthropic](https://www.pymnts.com/artificial-intelligence-2/2026/fis-and-anthropic-collaborate-to-enable-agent-first-banks/), May 2026 | An AI that gathers the evidence for such cases is being built with two banks. The writer will be a machine, and the platform will bring its own check | An announcement |
+
+What none of them says is how long a person spends on this before signing, and whether they would look at a proof. That is what the
+[five conversations](TRY_WITH_PEOPLE.md) are for.
+
 ## The judge
 
 | What was claimed | How it was tried | Result |
