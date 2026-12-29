@@ -5,10 +5,16 @@ from __future__ import annotations
 import csv
 import io
 import re
+import sys
 import time
+from collections.abc import Iterator
+from itertools import accumulate, pairwise, permutations, product
 from pathlib import Path
 
 import pytest
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from argus_check import judge, page, writing
 from argus_check.__main__ import CANNOT, OK, PERSON, main
@@ -37,6 +43,8 @@ CASES: list[tuple[str, str, str, tuple[tuple[str, str], ...]]] = [
     ("the right sizes and the wrong signs", file(*EARLY, *SAME[::-1]), IN_OUT, (("The Balance was £678 at the end of February 20, 2026.", "PERSON"), ("The Balance was £878 at the end of February 20, 2026.", "PERSON"))),
     ("a wire and a check of one size, turned round", file(*EARLY, "2026-02-20,Wire,120.00,,778.00", "2026-02-20,Check,,120.00,658.00"), IN_OUT,  # "it moves by what is paid out" fits both rows, and not the statement
      (("The Balance was £778 at the end of February 20, 2026.", "PERSON"), ("The Balance was £658 at the end of February 20, 2026.", "PERSON"))),
+    ("nearly all withdrawals, newest day first", "Date,Text,Withdrawals,Deposits,Balance\n2025-07-09,Card,95.00,,-147.00\n2025-07-09,Cash,,95.00,-52.00\n2025-07-08,Card,47.00,,-52.00\n2025-07-07,Fee,3.00,,-5.00\n2025-07-05,Check,2.00,,-2.00\n2025-07-02,Fee,1.00,,0.00\n2025-07-01,Fee,1.00,,1.00\n",
+     "Currency: $", (("The Balance was -$52 at the end of July 9, 2025.", "PERSON"), ("The Balance was -$147 at the end of July 9, 2025.", "PERSON"))),
     ("one column with signs, newest first", "Date,Text,Amount,Balance\n2026-02-20,Kit order,-850.00,828.00\n2026-02-20,Grant,900.00,1678.00\n2026-02-16,Fees,120.00,778.00\n2026-02-12,Kit,-60.00,658.00\n",
      "Currency: £\nEntries: any row, amount in Amount", (("The Balance was £828 at the end of February 20, 2026.", "PROVEN"), ("The Balance was £1,678 at the end of February 20, 2026.", "WRONG"))),
     ("a debt that grows with what is spent", "Date,Text,Spent,Owed balance\n2026-02-12,Kit,60.00,660.00\n2026-02-16,Shoes,120.00,780.00\n2026-02-20,Tea,8.00,788.00\n2026-02-20,Cake,5.00,793.00\n",
@@ -52,6 +60,63 @@ def test_the_order_of_the_rows_is_known_or_asked(case: tuple[str, str, str, tupl
     _, table, words, said = case
     for sentence, status in said:
         assert [s.status for s in judge.check(sentence, table, words).sentences] == [status], sentence
+
+
+def statements(size: int, amounts: tuple[int, ...]) -> Iterator[tuple[list[tuple[int, int, int]], list[tuple[int, int, int]]]]:
+    """Every statement of so many rows with these amounts: every way to spread them over days, and every order in which a file can
+    list the rows of a day, oldest or newest day first. As (day, amount, balance), in the order in which it happened and as listed."""
+    for moves in product(amounts, repeat=size):
+        for new_day in product((0, 1), repeat=size - 1):
+            days = list(accumulate((1, *new_day)))
+            true = list(zip(days, moves, accumulate(moves, initial=1_000), strict=False))
+            true = [(day, x, before + x) for day, x, before in true]
+            if days[-1] == 1:  # one day alone has no order at all
+                continue
+            for parts in product(*(permutations([r for r in true if r[0] == day]) for day in range(1, days[-1] + 1))):
+                yield true, [r for part in parts for r in part]
+                yield true, [r for part in parts[::-1] for r in part]
+
+
+def judged(listed: list[tuple[int, int, int]], signs: bool, day: int, balance: int) -> str:
+    head = "Date,Text,Amount,Balance" if signs else "Date,Text,Paid in,Paid out,Balance"
+    rows = [f"2025-03-{d:02d},x,{x if signs else f'{x},' if x > 0 else f',{-x}'}.00,{b}.00".replace(",.00", ",") if signs or x < 0 else f"2025-03-{d:02d},x,{x}.00,,{b}.00" for d, x, b in listed]
+    table = judge.read_table(head + "\n" + "\n".join(rows) + "\n")
+    return judge.judge_sentence(judge.World(table, judge.read_words(["Currency: $"], table)), f"The Balance was ${balance:,} at the end of March {day}, 2025.").status
+
+
+def mistakes(size: int, amounts: tuple[int, ...], signs: bool) -> tuple[int, int, list[str]]:
+    """How many closing balances were judged, how many of them asked about, and every one that was judged wrongly. A file whose
+    balances follow from row to row in the order in which it stands is a statement of its own, also when it was turned round to
+    get there. Nobody can see that, and the reader is asked whether the rows stand in the order in which things happened."""
+    seen = asked = 0
+    wrong = []
+    for true, listed in statements(size, amounts):
+        in_file = listed if listed[0][0] <= listed[-1][0] else listed[::-1]
+        last = true[-1][0]
+        follows = all(b[2] - a[2] == b[1] for a, b in pairwise(in_file))
+        for claim in {true[-1][2], in_file[-1][2]}:
+            status, seen = judged(listed, signs, last, claim), seen + 1
+            asked += status == "PERSON"
+            alone = sum(d == last for d, _, _ in true) == 1
+            right = "PROVEN" if claim == (in_file if follows else true)[-1][2] else "WRONG"
+            if status != ("PERSON" if not follows and not alone else right) and not (alone and status == "PERSON"):
+                wrong.append(f"{status}: {claim} on day {last} of {listed}")
+    return seen, asked, wrong
+
+
+@pytest.mark.parametrize("signs", [False, True], ids=["paid in and paid out", "one column with signs"])
+def test_every_small_statement_in_every_order(signs: bool) -> None:
+    """Twice a repair of this seemed enough, and random statements found another case. So here is every small one. With five rows
+    and three amounts there are 144,504 to judge: python tests/test_review.py"""
+    for size, amounts in ((4, (100, -100)), (3, (100, -100, 50))):
+        seen, asked, wrong = mistakes(size, amounts, signs)
+        assert seen > 300 and 0 < asked < seen and not wrong, wrong[:5]
+
+
+def test_a_balance_that_goes_the_wrong_way_is_pointed_at() -> None:
+    wrong_way = file(*EARLY[:3], "2026-02-12,Kit,,60.00,778.00", "2026-02-16,Fees,120.00,,898.00", "2026-02-18,Fees,10.00,,908.00", "2026-02-19,Tea,,8.00,900.00")
+    r = judge.check("There were three payments totaling £288.", wrong_way, IN_OUT)
+    assert r.counts["PROVEN"] == 1 and "In row 5, Balance does not change as the row says." in r.premises[0].shown
 
 
 CLUB = """Date,Payee,Category,Amount,Approved by
@@ -236,3 +301,9 @@ def test_a_figure_that_nobody_checked_is_not_there_to_be_ticked(tmp_path: Path) 
     assert "These look like facts, and nobody has checked them:" in prose["saved"]
     good = shown(page.make_page(REPORT, TABLE), tmp_path)
     assert not good["unread"] and "was not written for this check" not in good["confirm"] and "nobody has checked" not in good["verdict"]
+
+
+if __name__ == "__main__":
+    for signs_ in (False, True):
+        seen_, asked_, wrong_ = mistakes(5, (100, -100, 50), signs_)
+        print(f"{'one column with signs' if signs_ else 'paid in and paid out'}: {seen_:,} closing balances, {asked_:,} asked about, {len(wrong_)} judged wrongly", *wrong_[:5], sep="\n  ")

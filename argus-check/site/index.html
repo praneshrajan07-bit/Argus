@@ -894,8 +894,17 @@ class World {
     this.moves.set(column, { steps, ways: ways.filter(explains) });
     return this.moves.get(column);
   }
+  /** Whether one thing explains every step of a balance, and in its direction. Then a day ends with what it began with and all that
+   *  moved in it, in whatever order its rows stand. If not, a day may be turned round, and nobody can say how it ended. A row that
+   *  holds an amount is not explained by a balance that stood still. */
+  follows(column) {
+    const { steps } = this.movesOf(column), rows = this.inOrder(column).map(([, r]) => r).slice(1), flows = this.table.kinds.flatMap((k, i) => (k === "number" && i !== column ? [i] : []));
+    const moved = (r, i) => r.values[i]?.value ?? ZERO, signed = (v, by) => (by > 0 ? v : ZERO.minus(v)), any = (r, some) => some.some((i) => moved(r, i).n !== 0n);
+    const sums = [...flows.flatMap((i) => [[[i, 1]], [[i, -1]]]), ...flows.flatMap((i, at) => flows.slice(at + 1).flatMap((k) => [1, -1].flatMap((a) => [1, -1].map((b) => [[i, a], [k, b]]))))];
+    return sums.some((parts) => rows.every((r) => steps.get(r.number).cmp(sum(parts.map(([i, by]) => signed(moved(r, i), by)))) === 0 && (any(r, parts.map(([i]) => i)) || !any(r, flows))));
+  }
   /** Whether something explains how a column moves, as in a running balance. `only`: whether the same thing explains every step into
-   *  these rows. On a day turned round, "it moves by the withdrawals" can fit a wire and a check. */
+   *  these rows. */
   runsOn(column, only = []) {
     const { steps, ways } = this.movesOf(column);
     return ways.some((fits) => only.every((r) => !steps.has(r.number) || fits(r, steps.get(r.number))));
@@ -1670,7 +1679,7 @@ form("the {c:numcol} was {x:num} at the end of {d:when}", (w, { c, x, d }) => {
   if (!upto.length || d > w.covers[1]) throw new CannotShow(`The table does not reach ${sayDay(d)}.`);
   const last = w.dayOf(upto.at(-1)), ofDay = ordered.filter(([day]) => day === last).map(([, r]) => r);
   w.trace.ends = ofDay.length > 1;
-  if (ofDay.length > 1 && w.runsOn(c) && !w.runsOn(c, ofDay)) throw new CannotShow(`The rows of ${sayDay(last)} do not follow one another, so nobody can say which of them was the last.`);
+  if (ofDay.length > 1 && !w.follows(c)) throw new CannotShow(`${w.table.columns[c]} does not follow from row to row in this table, so nobody can say which row of ${sayDay(last)} was the last.`);
   w.trace.spoke.add(c);
   w.trace.between.add(c);
   return reading(upto.slice(-1), [w.compare(`${w.table.columns[c]} at the end of ${sayDay(d)}`, x, upto.at(-1).values[c].value, c)]);
@@ -2020,7 +2029,7 @@ function jumps(w) {
   if (w.words.when === null || t.unclear[w.words.when] || t.rows.length > 20_000) return "";
   for (const [i, column] of t.columns.entries()) if (t.kinds[i] === "number" && some(t.nouns[i], STATES) && w.runsOn(i)) {
     const odd = t.rows.find((r) => r.values[i] !== null && !w.runsOn(i, [r]));
-    if (odd) return `In row ${odd.number}, ${column} changes by more or less than the row says.`;
+    if (odd) return `In row ${odd.number}, ${column} does not change as the row says.`;
   }
   return "";
 }

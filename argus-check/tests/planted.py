@@ -156,7 +156,9 @@ IN_PYTHON = [
     ("a parcel that went back was delivered, and nobody is asked", "            if things:\n                spelled", "            if unsure:\n                spelled"),
     ("patients who came back are new", "or added.get(x.name) else x.one.split()[-1]", "else x.one.split()[-1]"),
     ("what somebody wrote by hand about a row is not shown", ", _remarks(t, free))", ")"),
-    ("one day of a statement may move by a rule of its own", "        self._moves[column] = steps, [fits for fits in ways if explains(fits)]", "        self._moves[column] = steps, ways if any(explains(fits) for fits in ways) else []"),
+    ("a day turned round is not asked about", "    if len(of_day) > 1 and not w.follows(c):", "    if False:"),
+    ("a deposit is explained by a balance that stood still", "and (any(moved(r, i) for i in parts) or not any(moved(r, i) for i in flows)) for r in rows)", "for r in rows)"),
+    ("a balance follows when most of its steps do", "        return any(all(steps[r.number] == sum(", "        return self.runs_on(column) or any(all(steps[r.number] == sum("),
     ("a balance may go the wrong way by the right size", "lambda r, step, i, k: step == moved(r, i) - moved(r, k)", "lambda r, step, i, k: abs(step) == abs(moved(r, i) - moved(r, k))"),
     ("the average invoice is the average of the invoice numbers", "if index in self.w.table.tells_apart and any(", "if False and any("),
     ("what was told under another name is not told", "        for i in (i for i, n_ in enumerate(many) if n_ > 1 and", "        for i in (i for i, n_ in enumerate(many) if False and"),
@@ -257,7 +259,7 @@ def notice_in_python(fault: tuple[str, str, str]) -> tuple[str, str]:
             test_review.test_the_order_of_the_rows_is_known_or_asked(each)
         except Exception:
             return name, f"the review: {each[0]}"
-    for test in (test_review.test_rows_are_told_by_whatever_name_the_report_has_for_them, test_review.test_what_somebody_wrote_by_hand_stands_beside_the_count, test_review.test_who_got_most_of_the_money_is_named_or_missed, test_review.test_that_wires_went_out_does_not_say_to_whom,
+    for test in (test_review.test_a_balance_that_goes_the_wrong_way_is_pointed_at, test_review.test_rows_are_told_by_whatever_name_the_report_has_for_them, test_review.test_what_somebody_wrote_by_hand_stands_beside_the_count, test_review.test_who_got_most_of_the_money_is_named_or_missed, test_review.test_that_wires_went_out_does_not_say_to_whom,
                  test_review.test_faults_that_a_reviewer_planted_and_no_test_noticed, test_review.test_four_more_faults_at_random_places):
         try:
             test()

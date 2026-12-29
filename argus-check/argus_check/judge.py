@@ -33,7 +33,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from fractions import Fraction
 from functools import cached_property, partial
-from itertools import pairwise
+from itertools import combinations, pairwise
 from typing import Any
 
 VERSION = "0.1.0"
@@ -1112,9 +1112,23 @@ class World:
 
     def runs_on(self, column: int, only: Sequence[Row] = ()) -> bool:
         """Whether a column is a running balance: something explains how it moves from row to row. `only`: whether the same thing
-        explains every step into these rows. On a day turned round, "it moves by the withdrawals" can fit a wire and a check."""
+        explains every step into these rows."""
         steps, ways = self.moves(column)
         return any(all(r.number not in steps or fits(r, steps[r.number]) for r in only) for fits in ways)
+
+    def follows(self, column: int) -> bool:
+        """Whether one thing explains every step of a balance, and in its direction. Then a day ends with what it began with and all
+        that moved in it, in whatever order its rows stand. If not, a day may be turned round, and nobody can say how it ended.
+        A row that holds an amount is not explained by a balance that stood still."""
+        steps, rows = self.moves(column)[0], [r for _, r in self.in_order(column)][1:]
+        flows = [i for i, k in enumerate(self.table.kinds) if k == "number" and i != column]
+
+        def moved(r: Row, i: int) -> Fraction:
+            return r.values[i].value if r.values[i] is not None else Fraction(0)
+
+        sums = [*({i: by} for i in flows for by in (1, -1)), *({i: a, k: b} for i, k in combinations(flows, 2) for a in (1, -1) for b in (1, -1))]
+        return any(all(steps[r.number] == sum((by * moved(r, i) for i, by in parts.items()), Fraction(0))
+                       and (any(moved(r, i) for i in parts) or not any(moved(r, i) for i in flows)) for r in rows) for parts in sums)
 
     def two_ways(self, column: int) -> str:
         """In a column of money that also holds minus signs, "over $10,000" and "highest" can mean the number or its size."""
@@ -2330,8 +2344,8 @@ def _(w: World, c: int, x: Said, d: date) -> Reading:
         raise CannotShow(f"The table does not reach {say_day(d)}.")
     of_day = [r for (day, _), r in ordered if day == w.day_of(upto[-1])]
     w.trace.ends = len(of_day) > 1
-    if len(of_day) > 1 and w.runs_on(c) and not w.runs_on(c, of_day):
-        raise CannotShow(f"The rows of {say_day(w.day_of(upto[-1]))} do not follow one another, so nobody can say which of them was the last.")
+    if len(of_day) > 1 and not w.follows(c):
+        raise CannotShow(f"{w.table.columns[c]} does not follow from row to row in this table, so nobody can say which row of {say_day(w.day_of(upto[-1]))} was the last.")
     w.trace.spoke.add(c)
     w.trace.between.add(c)
     return _reading(upto[-1:], w.compare(f"{w.table.columns[c]} at the end of {say_day(d)}", x, upto[-1].values[c].value, c))
@@ -2920,7 +2934,7 @@ def _jumps(w: World) -> str:
         if w.table.kinds[i] == "number" and w.table.nouns[i] & _STATES and w.runs_on(i):
             odd = next((r for r in w.table.rows if r.values[i] is not None and not w.runs_on(i, [r])), None)
             if odd is not None:
-                return f"In row {odd.number}, {column} changes by more or less than the row says."
+                return f"In row {odd.number}, {column} does not change as the row says."
     return ""
 
 
