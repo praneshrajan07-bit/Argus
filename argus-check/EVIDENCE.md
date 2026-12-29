@@ -75,7 +75,7 @@ belief that had to go was that a mark can stand alone.
 Proof assistants have the same problem and solve it by printing the axioms of a proof. So does this program now. Everything it
 can do has its line: to count rows is to take one row for one thing, to choose them by a day is to take that day for theirs, to
 add them up is to hold that they are amounts of one kind. A report rests on five to eleven such points. They stand at the top of
-the page, each with what the table says against it, and the first line says "proven, if 9 points are so" until somebody who
+the page, each with what the table says against it, and the first line says "proven, if 12 points are so" until somebody who
 knows the table has ticked them.
 
 Of the attacker's 105 tables, each sentence now gets no mark, or its reader is shown the very thing that makes it false
@@ -83,7 +83,7 @@ Of the attacker's 105 tables, each sentence now gets no mark, or its reader is s
 due is a plan, and a line that adds up the others is no country.
 
 **A fourth attack** went for the list itself: it looked for sentences that are proven and false although somebody who knows the
-table would confirm every point. It found 49 cases, and nearly each was a gap of its own kind. "Six patients had no allergies"
+table would confirm every point. It found 56 cases, and nearly each was a gap of its own kind. "Six patients had no allergies"
 took an empty cell for none. "Unknown" counted as no. A delivery date was only the agreed one. "A. Ruiz" and "Ana Ruiz" are one
 teacher, and there are two Springfields. A fridge was too warm between two readings. 99 stood for "no answer". The gap between
 invoice 1043 and 1045 was named nowhere, and a death stood in a column that got no line because each of its texts was different.

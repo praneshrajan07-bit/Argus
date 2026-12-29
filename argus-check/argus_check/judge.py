@@ -1126,6 +1126,10 @@ class World:
         self.trace.picked |= {x.column for x in s.tests if isinstance(x, _Known)}
         self.trace.none |= {x.column for x in s.tests if isinstance(x, _Empty)}
         self.trace.ranked |= {x.column for x in s.tests if isinstance(x, _Than)}
+        used = {x.column for x in s.tests if isinstance(x, _Than)} | ({s.word.amount} if "amount" in s.shape and s.word.amount is not None else set())
+        self.trace.spoke |= used  # "over $1,000" takes the amount for what the invoice comes to, as "totaled" does
+        self.trace.lows |= used
+        self.trace.amounts |= {s.word.name} if s.word.amount in used else set()
         return found
 
     def in_time(self, period: Period, column: int | None = None) -> Test:
@@ -2643,12 +2647,12 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
         for trace in s.traces:
             rests(n, "all")
             for word, verb, timed, *_ in trace.sets:
-                own, told = word is not w.words.every, "" if verb in _ALWAYS else verb
+                own, told = word is not w.words.every, "" if verb == "made" else verb
                 if own:
                     rests(n, "one", "", word)
-                if timed and when is not None and verb not in ("recorded", "listed"):
+                if timed and when is not None:
                     rests(n, "day", told, *([word] if own else []))
-                if own and told and not spoken_so.get((word.name, verb), False):
+                if own and told not in ("", "recorded", "listed") and not spoken_so.get((word.name, verb), False):
                     rests(n, "did", verb, word)
             for word in (x for x in w.words.names if x.name in trace.called | {y.name for y, *_ in trace.sets}):
                 for i in sorted({i for i, _ in word.seeks}):
@@ -2658,7 +2662,7 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
                         rests(n, "rest", i, word)
             if re.search(r"\bQ[1-4]\b", s.text, re.IGNORECASE) and any(timed for _, _, timed, *_ in trace.sets):
                 rests(n, "quarter")
-            if trace.ends:
+            if trace.ends or "at the end of" in s.text:
                 rests(n, "ends")
             if trace.after:
                 rests(n, "after", trace.after)
@@ -2701,7 +2705,7 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
     def add(kind: str, key: Any, says: str, *shown: str) -> None:
         said.append(Premise(says, " ".join(x for x in shown if x), tuple(sorted(found[kind, key][1]))))
 
-    above = " ".join(n for n in t.notes if " stands above the table: " in n)
+    above = " ".join(n for n in t.notes if " stands above the table: " in n or " is said to be no record: " in n)
     alike: dict[tuple[str, str], list[int]] = {}  # columns that only have to be in dollars, or can be added up, share a line
     alone: list[int] = []  # columns of names, which share one line too
     order = ("all", "one", "each", "blank", "none", "rest", "day", "quarter", "did", "after", "much", "column", "real", "mean", "rank", "apart", "picked", "between", "ends", "sum")
@@ -2720,7 +2724,7 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
         elif kind == "quarter":
             add(kind, key, "Quarters are those of the calendar: Q1 is January to March.")
         elif kind == "ends":
-            add(kind, key, "The rows of one day stand in the order in which things happened.")
+            add(kind, key, "The rows of one day stand in the order in which things happened, and the last one says how the day ended.")
         elif kind == "after":
             add(kind, key, f"It is meant so that {key}. Its own one does not count for more.", _differ(t, free))
         elif kind == "rank":
@@ -2776,7 +2780,7 @@ def _premises(w: World, sentences: Sequence[Sentence]) -> tuple[Premise, ...]:
         elif kind == "between":
             add(kind, key, f"Between two rows, {column} was not higher or lower than they say, and it is always the {column} of the same thing.", _differ(t, beside(kind, key)))
     if alone:
-        said.append(Premise(f"Names in {_and([f'{chr(34)}{t.columns[i]}{chr(34)}' for i in sorted(alone)])} are always written the same way, and one name is one thing.",
+        said.append(Premise(f"Names in {_and([f'{chr(34)}{t.columns[i]}{chr(34)}' for i in sorted(alone)])} are always written the same way, one name is one thing, and it belongs to its row in the way the report says.",
                             " ".join(line for i in sorted(alone) if (line := _names_in(t, i, every=("apart", i) in found))), tuple(sorted({n for i in alone for k in ("apart", "picked") if (k, i) in found for n in found[k, i][1]}))))
     for (unit, sums), same in alike.items():
         of = _and([f'"{t.columns[i]}"' for i in same])

@@ -71,7 +71,7 @@ point: that stays with you.
 
 - **By attackers.** Four AIs, one after the other, were asked to get a lie past it, and each found a kind that nobody had
   thought of: sentences that English leaves open, lines that are no records, ordinary tables where twelve rows are not twelve
-  patients, and at last 49 gaps in the list of points itself. Each time the rule was changed and not only the cases.
+  patients, and at last 56 gaps in the list of points itself. Each time the rule was changed and not only the cases.
   Everything they found is in the tests. A fifth would find something too.
 - **By random sentences.** A second program works out the truth of random sentences about invented tables, in every way to
   read them: 403,000 sentences, no false one proven, no true one called wrong.

@@ -727,7 +727,9 @@ class World {
     }
     this.trace.sets.push([s.word, s.verb ?? "", more.length > 0 || this.frame !== null || s.shape.includes("time"), new Set([...s.word.about, ...s.about]), found.map((r) => r.number)]);
     if (s.then) this.trace.called.add(s.then.name);
-    for (const { picked, none, ranked } of s.tests) { if (picked !== undefined) this.trace.picked.add(picked); if (none !== undefined) this.trace.none.add(none); if (ranked !== undefined) this.trace.ranked.add(ranked); }
+    const used = new Set(s.shape.includes("amount") && s.word.amount !== null ? [s.word.amount] : []); // "over $1,000" takes the amount for what the invoice comes to, as "totaled" does
+    for (const { picked, none, ranked } of s.tests) { if (picked !== undefined) this.trace.picked.add(picked); if (none !== undefined) this.trace.none.add(none); if (ranked !== undefined) { this.trace.ranked.add(ranked); used.add(ranked); } }
+    for (const i of used) { this.trace.spoke.add(i); this.trace.lows.add(i); if (s.word.amount === i) this.trace.amounts.add(s.word.name); }
     return found;
   }
   inTime([first, last], column = null) {
@@ -1652,10 +1654,10 @@ export function premises(w, sentences) {
       const n = at + 1;
       rests(n, "all");
       for (const [word, verb, timed] of trace.sets) {
-        const own = word !== w.words.every, done = ALWAYS.includes(verb) ? "" : verb;
+        const own = word !== w.words.every, done = verb === "made" ? "" : verb;
         if (own) rests(n, "one", "", word);
-        if (timed && when !== null && verb !== "recorded" && verb !== "listed") rests(n, "day", done, ...(own ? [word] : []));
-        if (own && done && !spokenSo.has(word.name + JOIN + verb)) rests(n, "did", verb, word);
+        if (timed && when !== null) rests(n, "day", done, ...(own ? [word] : []));
+        if (own && !["", "recorded", "listed"].includes(done) && !spokenSo.has(word.name + JOIN + verb)) rests(n, "did", verb, word);
       }
       const used = new Set([...trace.called, ...trace.sets.map(([x]) => x.name)]);
       for (const word of w.words.names) if (used.has(word.name)) for (const i of unique(word.seeks.map(([i]) => i)).sort((a, b) => a - b)) {
@@ -1664,7 +1666,7 @@ export function premises(w, sentences) {
         if (kinds > 1 && kinds <= 6) rests(n, "rest", i, word);
       }
       if (/(?<![\p{L}\p{N}_])Q[1-4](?![\p{L}\p{N}_])/iu.test(s.text) && trace.sets.some(([, , timed]) => timed)) rests(n, "quarter");
-      if (trace.ends) rests(n, "ends");
+      if (trace.ends || s.text.includes("at the end of")) rests(n, "ends");
       if (trace.after) rests(n, "after", trace.after);
       if (trace.each.size) { rests(n, "each"); for (const i of trace.each) each.add(i); }
       for (const i of [...trace.spoke].sort((a, b) => a - b)) {
@@ -1685,7 +1687,7 @@ export function premises(w, sentences) {
   const names = (kind, id = "", without = []) => [...(has(kind, id)?.words.keys() ?? [])].filter((x) => !without.includes(x)), wordOf = (name) => w.words.names.find((x) => x.name === name);
   const noun = (x) => (x.one === x.name || ["in", "out"].includes(x.one.split(" ").at(-1)) ? x.one : x.one.split(" ").at(-1)); // "deposit" for a cash deposit, but "money in" as it is
   const add = (numbers, says, ...shown) => said.push({ says, shown: shown.filter(Boolean).join(" "), sentences: [...numbers].sort((a, b) => a - b) });
-  const above = t.notes.filter((n) => n.includes(" stands above the table: ")).join(" "), alike = new Map(); // columns that only have to be in dollars, or can be added up, share a line
+  const above = t.notes.filter((n) => n.includes(" stands above the table: ") || n.includes(" is said to be no record: ")).join(" "), alike = new Map(); // columns that only have to be in dollars, or can be added up, share a line
   const alone = [], order = ["all", "one", "each", "blank", "none", "rest", "day", "quarter", "did", "after", "much", "column", "real", "mean", "rank", "apart", "picked", "between", "ends", "sum"], number = (id) => (typeof id === "number" ? id : 0);
   const amountsToo = new Set([...RATES, ...STATES]), done = [...found.values()].some((f) => (f.kind === "did" || f.kind === "day") && f.id);
   for (const { kind, id, words, numbers } of [...found.values()].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || number(a.id) - number(b.id) || (String(a.id) < String(b.id) ? -1 : 1))) {
@@ -1696,7 +1698,7 @@ export function premises(w, sentences) {
       const held = new Set([...words.keys()].flatMap((x) => [...w.held.get(x)])), rest = unique(t.rows.filter((r) => !held.has(r.number)).map((r) => few[id].get(r.number))).filter((x) => x !== "(empty)").sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
       if (rest.length) add(numbers, `What says ${and(rest.map((x) => `"${x}"`), "or")} in ${column} is not one of the ${and(names(kind, id), "or")}.`);
     } else if (kind === "quarter") add(numbers, "Quarters are those of the calendar: Q1 is January to March.");
-    else if (kind === "ends") add(numbers, "The rows of one day stand in the order in which things happened.");
+    else if (kind === "ends") add(numbers, "The rows of one day stand in the order in which things happened, and the last one says how the day ended.");
     else if (kind === "after") add(numbers, `It is meant so that ${id}. Its own one does not count for more.`, differ(t, free));
     else if (kind === "rank") add(numbers, `A larger number in ${column} means more, or higher.`, reach(t, id));
     else if (kind === "one") {
@@ -1729,7 +1731,7 @@ export function premises(w, sentences) {
   }
   if (alone.length) {
     const ids = alone.sort((a, b) => a - b);
-    add(new Set(ids.flatMap((i) => ["apart", "picked"].flatMap((k) => [...(has(k, i)?.numbers ?? [])]))), `Names in ${and(ids.map((i) => `"${t.columns[i]}"`))} are always written the same way, and one name is one thing.`, ...ids.map((i) => namesIn(t, i, has("apart", i) !== undefined)));
+    add(new Set(ids.flatMap((i) => ["apart", "picked"].flatMap((k) => [...(has(k, i)?.numbers ?? [])]))), `Names in ${and(ids.map((i) => `"${t.columns[i]}"`))} are always written the same way, one name is one thing, and it belongs to its row in the way the report says.`, ...ids.map((i) => namesIn(t, i, has("apart", i) !== undefined)));
   }
   for (const { inUnit, sums, same } of alike.values()) {
     const unit = same.length > 1 ? inUnit.replace("is in", "are in").replace("has", "have") : inUnit;
