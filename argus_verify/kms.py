@@ -843,6 +843,7 @@ def fetch_gcp_metadata_token(
     *,
     metadata_endpoint: str | None = None,
     timeout_s: float = DEFAULT_KMS_TIMEOUT_S,
+    use_cache: bool | None = None,
 ) -> str:
     """Fetch a short-lived OAuth2 bearer token from Google Cloud Run / GCE Metadata Server.
 
@@ -868,9 +869,9 @@ def fetch_gcp_metadata_token(
             f"Refusing untrusted GCP metadata endpoint {raw_ep!r} "
             "(only metadata.google.internal or loopback test endpoint permitted)"
         )
-    use_cache = host == "metadata.google.internal"
+    cache_enabled = (host == "metadata.google.internal") if use_cache is None else bool(use_cache)
     cache_key = (raw_ep, clean_scopes)
-    if use_cache:
+    if cache_enabled:
         with _GCP_METADATA_TOKEN_CACHE_LOCK:
             cached = _GCP_METADATA_TOKEN_CACHE.get(cache_key)
             if cached is not None and cached[1] > time.monotonic():
@@ -906,7 +907,7 @@ def fetch_gcp_metadata_token(
     if not isinstance(tok, str) or not tok.strip():
         raise KMSError("GCP Metadata Server response missing 'access_token'")
     clean_tok = tok.strip()
-    if use_cache:
+    if cache_enabled:
         raw_exp = data.get("expires_in", 300) if isinstance(data, dict) else 300
         try:
             ttl_s = max(15.0, min(3300.0, float(raw_exp) - 60.0))

@@ -210,6 +210,10 @@ def test_gcp_metadata_token_enforces_flavor_host_scope_and_no_redirects() -> Non
                 body = b"not-json"
             elif beh == "missing_tok":
                 body = b'{"token_type":"Bearer"}'
+            elif beh == "oversized":
+                body = b"x" * (600 * 1024)
+            elif beh == "bad_exp":
+                body = b'{"access_token":"gcp-meta-tok-badexp","expires_in":"invalid","token_type":"Bearer"}'
             else:
                 body = b'{"access_token":"gcp-meta-tok-987654","expires_in":3599,"token_type":"Bearer"}'
             self.send_response(200)
@@ -246,6 +250,31 @@ def test_gcp_metadata_token_enforces_flavor_host_scope_and_no_redirects() -> Non
         with pytest.raises(KMSError, match="access_token"):
             fetch_gcp_metadata_token(metadata_endpoint=url)
 
+        mode["behavior"] = "oversized"
+        with pytest.raises(KMSError, match="MAX_KMS_RESPONSE_BYTES"):
+            fetch_gcp_metadata_token(metadata_endpoint=url)
+
+        # Caching path (both valid numeric expires_in and malformed expires_in fallback)
+        mode["behavior"] = "ok"
+        hits_before = len(seen_headers)
+        assert fetch_gcp_metadata_token(metadata_endpoint=url, use_cache=True) == "gcp-meta-tok-987654"
+        assert fetch_gcp_metadata_token(metadata_endpoint=url, use_cache=True) == "gcp-meta-tok-987654"
+        assert len(seen_headers) == hits_before + 1
+
+        mode["behavior"] = "bad_exp"
+        assert (
+            fetch_gcp_metadata_token(
+                "https://www.googleapis.com/auth/devstorage.read_write",
+                metadata_endpoint=url,
+                use_cache=True,
+            )
+            == "gcp-meta-tok-badexp"
+        )
+
+    # Unreachable closed loopback port raises KMSError transport error
+    with pytest.raises(KMSError, match="transport error"):
+        fetch_gcp_metadata_token(metadata_endpoint=url, timeout_s=0.5)
+
     # Host & scope fail-closed guards
     with pytest.raises(KMSError, match="untrusted GCP metadata endpoint"):
         fetch_gcp_metadata_token(metadata_endpoint="http://evil.example.com")
@@ -257,6 +286,7 @@ def test_gcp_metadata_token_enforces_flavor_host_scope_and_no_redirects() -> Non
 
 def test_google_cloud_kms_ed25519_and_fips204_mldsa65_split_custody_loopback(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     """Prove GoogleCloudKMSSigner supports EC_SIGN_ED25519, PQ_SIGN_ML_DSA_65_EXTERNAL_MU, split:// URI & self-verification (kills M502)."""
     assert argus_verify.GoogleCloudKMSSigner is GoogleCloudKMSSigner
@@ -287,7 +317,7 @@ def test_google_cloud_kms_ed25519_and_fips204_mldsa65_split_custody_loopback(
 
     ed_res = "projects/argus-test/locations/us-central1/keyRings/ring1/cryptoKeys/ed-key/cryptoKeyVersions/1"
     pq_res = "projects/argus-test/locations/us-central1/keyRings/ring1/cryptoKeys/pq-key/cryptoKeyVersions/1"
-    tamper_sig = {"ed": False, "pq": False}
+    tamper_sig = {"ed": False, "pq": False, "pub_mode": "pem", "missing_sig": False}
     seen_mu_payloads: list[dict[str, Any]] = []
     # Track expected (transcript, context) for externalMu verification on the loopback emulator
     pending_sign_inputs: dict[bytes, tuple[bytes, bytes]] = {}
@@ -299,7 +329,19 @@ def test_google_cloud_kms_ed25519_and_fips204_mldsa65_split_custody_loopback(
                 self.end_headers()
                 return
             if self.path == f"/v1/{ed_res}/publicKey":
-                body = json.dumps({"pem": ed_pub_pem.decode("ascii"), "algorithm": "EC_SIGN_ED25519"}).encode("utf-8")
+                pm = tamper_sig["pub_mode"]
+                if pm == "data_pem":
+                    body = json.dumps({"publicKey": {"data": base64.b64encode(ed_pub_pem).decode("ascii")}}).encode("utf-8")
+                elif pm == "data_der":
+                    ed_der_b = serialization.load_pem_public_key(ed_pub_pem).public_bytes(
+                        encoding=serialization.Encoding.DER,
+                        format=serialization.PublicFormat.SubjectPublicKeyInfo,
+                    )
+                    body = json.dumps({"publicKey": {"data": base64.b64encode(ed_der_b).decode("ascii")}}).encode("utf-8")
+                elif pm == "missing":
+                    body = b"{}"
+                else:
+                    body = json.dumps({"pem": ed_pub_pem.decode("ascii"), "algorithm": "EC_SIGN_ED25519"}).encode("utf-8")
             elif self.path == f"/v1/{pq_res}/publicKey?publicKeyFormat=NIST_PQC" and pq_raw_pub is not None:
                 body = json.dumps({
                     "publicKey": {"data": base64.b64encode(pq_raw_pub).decode("ascii")},
@@ -323,11 +365,14 @@ def test_google_cloud_kms_ed25519_and_fips204_mldsa65_split_custody_loopback(
             cl = int(self.headers.get("Content-Length", "0"))
             req = json.loads(self.rfile.read(cl).decode("utf-8"))
             if self.path == f"/v1/{ed_res}:asymmetricSign":
-                msg = base64.b64decode(req["data"])
-                sig = bytearray(ed_local.sign_bytes(msg))
-                if tamper_sig["ed"]:
-                    sig[0] ^= 0xFF
-                out = json.dumps({"signature": base64.b64encode(bytes(sig)).decode("ascii")}).encode("utf-8")
+                if tamper_sig["missing_sig"]:
+                    out = b"{}"
+                else:
+                    msg = base64.b64decode(req["data"])
+                    sig = bytearray(ed_local.sign_bytes(msg))
+                    if tamper_sig["ed"]:
+                        sig[0] ^= 0xFF
+                    out = json.dumps({"signature": base64.b64encode(bytes(sig)).decode("ascii")}).encode("utf-8")
             elif self.path == f"/v1/{pq_res}:asymmetricSign" and pq_priv is not None:
                 seen_mu_payloads.append(req)
                 if "digest" in req and "externalMu" in req["digest"]:
@@ -381,6 +426,68 @@ def test_google_cloud_kms_ed25519_and_fips204_mldsa65_split_custody_loopback(
         # Wrong method for key spec fails closed
         with pytest.raises(KMSError, match="ML_DSA_65"):
             gcp_ed.sign_mldsa65_bytes(b"hello")
+
+        # Exercise /publicKey fallback formats (publicKey.data PEM/DER/missing) & missing signature & empty token
+        tamper_sig["pub_mode"] = "data_pem"
+        assert GoogleCloudKMSSigner(
+            key_version_name=ed_res,
+            bearer_token="gcp-kms-live-tok",
+            endpoint_url=base_url,
+            allow_insecure_loopback_http=True,
+        ).public_key_pem() == ed_pub_pem
+        tamper_sig["pub_mode"] = "data_der"
+        assert GoogleCloudKMSSigner(
+            key_version_name=ed_res,
+            bearer_token="gcp-kms-live-tok",
+            endpoint_url=base_url,
+            allow_insecure_loopback_http=True,
+        ).key_id == gcp_ed.key_id
+        tamper_sig["pub_mode"] = "missing"
+        with pytest.raises(KMSError, match="missing usable"):
+            GoogleCloudKMSSigner(
+                key_version_name=ed_res,
+                bearer_token="gcp-kms-live-tok",
+                endpoint_url=base_url,
+                allow_insecure_loopback_http=True,
+            )
+        tamper_sig["pub_mode"] = "pem"
+        tamper_sig["missing_sig"] = True
+        with pytest.raises(KMSError, match="missing 'signature'"):
+            gcp_ed.sign_bytes(b"missing-sig")
+        tamper_sig["missing_sig"] = False
+        with pytest.raises(KMSError, match="empty bearer token"):
+            GoogleCloudKMSSigner(
+                key_version_name=ed_res,
+                token_provider=lambda: "   ",
+                endpoint_url=base_url,
+                public_key_pem=ed_pub_pem,
+                allow_insecure_loopback_http=True,
+            ).sign_bytes(b"empty-tok")
+
+        # gcpkms:// URI with ?pub= file AND keyless metadata server token fallback
+        pub_file = tmp_path / "ed_pub.pem"
+        pub_file.write_bytes(ed_pub_pem)
+        monkeypatch.delenv("ARGUS_GCP_KMS_TOKEN", raising=False)
+        monkeypatch.delenv("GCP_ACCESS_TOKEN", raising=False)
+
+        class _KmsMetaHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                b = b'{"access_token":"gcp-kms-live-tok","expires_in":3600}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+
+            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+                return
+
+        with _loopback_http_server(_KmsMetaHandler) as meta_url:
+            monkeypatch.setenv("ARGUS_GCP_METADATA_ENDPOINT", meta_url)
+            uri_meta = f"gcpkms://{ed_res}?key_spec=ED25519&endpoint={quote(base_url, safe='')}&pub={quote(str(pub_file), safe='')}"
+            meta_signer = resolve_signer_from_uri(uri_meta, allow_insecure_loopback_http=True)
+            assert isinstance(meta_signer, GoogleCloudKMSSigner)
+            assert len(meta_signer.sign_bytes(b"keyless-meta-sign")) == 64
 
         if has_pq and pq_pub_pem is not None:
             # 2. Native FIPS 204 ML-DSA-65 External-Mu + SplitCustodyHybridSigner + split:// URI resolution
@@ -450,6 +557,16 @@ def test_google_cloud_kms_ed25519_and_fips204_mldsa65_split_custody_loopback(
     # Validation & SSRF guards
     with pytest.raises(KMSError, match="full resource name"):
         GoogleCloudKMSSigner(key_version_name="projects/p/bad", bearer_token="t")
+    with pytest.raises(KMSError, match="Malformed GCP KMS key version name"):
+        GoogleCloudKMSSigner(
+            key_version_name="projects/p/locations/l/wrongSeg/r/cryptoKeys/k/cryptoKeyVersions/1",
+            bearer_token="t",
+        )
+    with pytest.raises(KMSError, match="Forbidden control or query character"):
+        GoogleCloudKMSSigner(
+            key_version_name="projects/p/locations/l/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1?x=1",
+            bearer_token="t",
+        )
     with pytest.raises(KMSError, match="bearer_token or token_provider"):
         GoogleCloudKMSSigner(key_version_name=ed_res)
     with pytest.raises(KMSError, match="1952"):
@@ -472,15 +589,22 @@ def test_vertex_ai_gemini_adapter_and_sidecar_workbench_cloud_run_integration(
     led = _structuring_ledger()
     content_json = _valid_claim_ir_json("CASE-VAI-01")
     seen_reqs: list[dict[str, Any]] = []
-    malformed = {"on": False}
+    malformed = {"mode": "ok"}
 
     class _VertexHandler(http.server.BaseHTTPRequestHandler):
         def do_POST(self) -> None:  # noqa: N802
             cl = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(cl).decode("utf-8"))
             seen_reqs.append({"path": self.path, "auth": self.headers.get("Authorization"), "body": body})
-            if malformed["on"]:
+            mm = malformed["mode"]
+            if mm == "empty_cands":
                 resp_obj: dict[str, Any] = {"candidates": []}
+            elif mm == "empty_parts":
+                resp_obj = {"candidates": [{"content": {"role": "model", "parts": []}}]}
+            elif mm == "thought_only":
+                resp_obj = {"candidates": [{"content": {"role": "model", "parts": [{"text": content_json, "thought": True}]}}]}
+            elif mm == "no_text":
+                resp_obj = {"candidates": [{"content": {"role": "model", "parts": [{"inlineData": {}}]}}]}
             else:
                 resp_obj = {
                     "candidates": [
@@ -581,11 +705,30 @@ def test_vertex_ai_gemini_adapter_and_sidecar_workbench_cloud_run_integration(
                 thinking_level="EXTREME",
             )
 
-        # Malformed response fails closed
-        malformed["on"] = True
-        with pytest.raises(LLMAdapterValidationError, match="Malformed Vertex AI Gemini"):
-            adapter.propose_claim_ir(case_id="CASE-VAI-01", subject_id="ENT-SUBJ", ledger=led)
-        malformed["on"] = False
+        # Malformed responses, thought-only fallback, _invoke_raw & empty token_provider
+        malformed["mode"] = "thought_only"
+        assert adapter._invoke_raw("raw-prompt", attempt=1, feedback=None) == content_json
+        for bad_mode in ("empty_cands", "empty_parts", "no_text"):
+            malformed["mode"] = bad_mode
+            with pytest.raises(LLMAdapterValidationError, match="Malformed Vertex AI Gemini"):
+                adapter.propose_claim_ir(case_id="CASE-VAI-01", subject_id="ENT-SUBJ", ledger=led)
+        malformed["mode"] = "ok"
+
+        with pytest.raises(LLMAdapterConfigError, match="empty bearer token"):
+            VertexAIGeminiAdapter(
+                project_id="argus-verify-prod",
+                location="us-central1",
+                model="gemini-2.5-flash",
+                token_provider=lambda: "   ",
+            )._resolve_auth_headers()
+
+        monkeypatch.setenv("VERTEX_AI_ACCESS_TOKEN", "env-tok-123")
+        env_hdrs, _ = VertexAIGeminiAdapter(
+            project_id="argus-verify-prod",
+            location="us-central1",
+            model="gemini-2.5-flash",
+        )._resolve_auth_headers()
+        assert env_hdrs["Authorization"] == "Bearer env-tok-123"
 
         # Sidecar Cloud Run K_REVISION, GCP overview capabilities, and live vertex_gemini workbench investigation
         monkeypatch.setenv("K_SERVICE", "argus-verify-api")
@@ -653,6 +796,76 @@ def test_vertex_ai_gemini_adapter_and_sidecar_workbench_cloud_run_integration(
         inv = inv_resp.json()
         assert inv["verified"] is True
         assert inv["proposer_mode"] == "vertex_gemini"
+
+        # Sidecar vertex_gemini keyless metadata server fallback (no VERTEX_AI_ACCESS_TOKEN)
+        class _SidecarMetaHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                b = b'{"access_token":"meta-vertex-tok-1","expires_in":3600}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+
+            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+                return
+
+        monkeypatch.delenv("VERTEX_AI_ACCESS_TOKEN", raising=False)
+        with _loopback_http_server(_SidecarMetaHandler) as sm_url:
+            monkeypatch.setenv("ARGUS_GCP_METADATA_ENDPOINT", sm_url)
+            inv_meta = client.post(
+                "/v1/workbench/investigate",
+                headers=hdrs,
+                json={
+                    "case_id": "CASE-VAI-01",
+                    "subject_id": "ENT-SUBJ",
+                    "ledger": led.to_dict(),
+                    "proposer_mode": "vertex_gemini",
+                    "disposition": "SAR_ESCALATION_DRAFT",
+                },
+            )
+            assert inv_meta.status_code == 200 and inv_meta.json()["verified"] is True
+
+        # Sidecar vertex_gemini fails 503 when base URL violates SSRF or project is missing
+        monkeypatch.setenv("ARGUS_VERTEX_BASE_URL", "http://169.254.169.254")
+        bad_url_resp = client.post(
+            "/v1/workbench/investigate",
+            headers=hdrs,
+            json={
+                "case_id": "CASE-VAI-01",
+                "subject_id": "ENT-SUBJ",
+                "ledger": led.to_dict(),
+                "proposer_mode": "vertex_gemini",
+                "disposition": "SAR_ESCALATION_DRAFT",
+            },
+        )
+        assert bad_url_resp.status_code == 503
+        monkeypatch.delenv("ARGUS_VERTEX_BASE_URL", raising=False)
+        monkeypatch.delenv("ARGUS_VERTEX_PROJECT_ID", raising=False)
+        monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)
+        no_proj_resp = client.post(
+            "/v1/workbench/investigate",
+            headers=hdrs,
+            json={
+                "case_id": "CASE-VAI-01",
+                "subject_id": "ENT-SUBJ",
+                "ledger": led.to_dict(),
+                "proposer_mode": "vertex_gemini",
+                "disposition": "SAR_ESCALATION_DRAFT",
+            },
+        )
+        assert no_proj_resp.status_code == 503
+
+        # Overview cloud_provider reports 'azure' and 'local' cleanly when GCP signals are absent
+        monkeypatch.delenv("K_SERVICE", raising=False)
+        monkeypatch.setenv("ARGUS_DEPLOYMENT_PROFILE", "frontier-100usd")
+        monkeypatch.setenv("CONTAINER_APP_NAME", "argus-az-test")
+        assert client.get("/v1/workbench/overview", headers=hdrs).json()["cloud_capabilities"]["cloud_provider"] == "azure"
+        monkeypatch.delenv("CONTAINER_APP_NAME", raising=False)
+        monkeypatch.delenv("ARGUS_AZURE_KEYVAULT_URL", raising=False)
+        monkeypatch.delenv("ARGUS_AZURE_OPENAI_ENDPOINT", raising=False)
+        monkeypatch.delenv("AZURE_OPENAI_ENDPOINT", raising=False)
+        assert client.get("/v1/workbench/overview", headers=hdrs).json()["cloud_capabilities"]["cloud_provider"] == "local"
 
     # Config fail-closed guards
     with pytest.raises(LLMAdapterConfigError):
