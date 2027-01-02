@@ -32,7 +32,7 @@
 | Surface | Live Resource / URL | Source of Truth |
 | :--- | :--- | :--- |
 | **Primary Cloud Project & Region** | Google Cloud `argus-verify-prod` (`895019285103`, `us-central1`) — `$300` GCP Frontier (`<= $275` budget guard) | `infra/gcp/main.tf` (`ADR-029`, `gcp-frontier-300usd`) |
-| **Production Sidecar + Same-Origin Workbench** | Cloud Run v2 `argus-verify-api` (`https://argus-verify-api-895019285103.us-central1.run.app`, `/health`, `/workbench`, `/inspector`, `/v1/telemetry/safeguards`) | `Dockerfile`, `infra/gcp/main.tf`, `.github/workflows/release-and-deploy.yml` |
+| **Production Sidecar + Same-Origin Workbench** | Cloud Run v2 `argus-verify-api`: `https://argus-verify-api-wlzsfttmrq-uc.a.run.app` (alias `https://argus-verify-api-895019285103.us-central1.run.app`; `/health`, `/workbench`, `/inspector`, `/v1/telemetry/safeguards`) | `Dockerfile`, `infra/gcp/main.tf`, `.github/workflows/release-and-deploy.yml` |
 | **Container Registry (Single-Build `@sha256`)** | `us-central1-docker.pkg.dev/argus-verify-prod/argus-verify-oci` (`0.5 GB` free + 5-digest cleanup policy) | `.github/workflows/release-and-deploy.yml` |
 | **Compiler Signing Identity (Post-Quantum Hybrid)** | Google Cloud KMS `argus-verify-sovereign-ring` (`EC_SIGN_ED25519` + NIST FIPS 204 `PQ_SIGN_ML_DSA_65_EXTERNAL_MU` -> `hybrid-ed25519-mldsa65:698a7b07d887c4fb`) | `argus_verify/kms.py`, `infra/gcp/main.tf` (zero private keys in RAM) |
 | **Durable WORM & Secret Escrow** | 5-Year BSA WORM GCS `gs://argus-verify-worm-bundles-e5d503` (1825d retention, `ifGenerationMatch=0`), C2SP tiles `gs://argus-verify-c2sp-tiles-e5d503`, Firestore Native `(default)`, Secret Manager `argus-vault-kek-hex` | `argus_verify/server.py`, `argus_verify/backup.py`, `infra/gcp/main.tf` |
@@ -96,13 +96,13 @@ Stopping is always fast and frictionless; resuming requires exact `halt_id` read
 ```bash
 # Trip system-wide halt (freezes mutating/signing routes with 503; keeps /health & /v1/verify alive).
 # Universal Blame-Free Mayday (ADR-028): ANY authenticated role (PROPOSER, EXAMINER, MLRO, VAULT_ADMIN) may trip halt!
-curl -X POST https://argus-verify-api-895019285103.us-central1.run.app/v1/admin/emergency-halt \
+curl -X POST https://argus-verify-api-wlzsfttmrq-uc.a.run.app/v1/admin/emergency-halt \
   -H "Authorization: Bearer ${ARGUS_ANY_ROLE_TOKEN}" \
   -H "Content-Type: application/json" \
   -d '{"operator_id":"oncall-responder","reason":"Investigating anomalous 5xx burst or suspected harm"}'
 
 # Resume ONLY after root cause is resolved — MLRO or VAULT_ADMIN only (copy exact halt_id from /health):
-curl -X POST https://argus-verify-api-895019285103.us-central1.run.app/v1/admin/emergency-resume \
+curl -X POST https://argus-verify-api-wlzsfttmrq-uc.a.run.app/v1/admin/emergency-resume \
   -H "Authorization: Bearer ${ARGUS_MLRO_TOKEN}" \
   -H "Content-Type: application/json" \
   -d '{"operator_id":"mlro-oncall","confirm_halt_id":"halt-...","reason":"Rolled back to verified LKG revision and confirmed safeguards 9/9 green"}'

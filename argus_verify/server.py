@@ -42,7 +42,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
@@ -747,8 +747,6 @@ def _discover_platform_allowed_hosts(environ: Mapping[str, str] | None = None) -
         _add(gcp_host)
     gcp_url = env.get("ARGUS_CLOUD_RUN_SERVICE_URL", "").strip()
     if gcp_url:
-        from urllib.parse import urlparse
-
         parsed_gcp = urlparse(gcp_url)
         if parsed_gcp.hostname:
             _add(parsed_gcp.hostname)
@@ -7595,7 +7593,8 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
         nebius_configured, docker_sbx_configured = rt.get_optional_cloud_secret_flags()
         deployment_profile = os.environ.get("ARGUS_DEPLOYMENT_PROFILE", "gcp-frontier-300usd")
         kms_uri = os.environ.get("ARGUS_SIGNING_KMS_URI", "").strip()
-        gcp_kms_configured = "gcpkms://" in kms_uri or bool(os.environ.get("ARGUS_GCP_KMS_KEY_RING"))
+        kms_uri_decoded = unquote(kms_uri)
+        gcp_kms_configured = "gcpkms://" in kms_uri_decoded or bool(os.environ.get("ARGUS_GCP_KMS_KEY_RING"))
         vertex_project = (
             os.environ.get("ARGUS_VERTEX_PROJECT_ID") or os.environ.get("GOOGLE_CLOUD_PROJECT") or ""
         ).strip()
@@ -7604,7 +7603,7 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
         vertex_model = os.environ.get("ARGUS_VERTEX_MODEL", "gemini-3-flash-preview").strip() or "gemini-3-flash-preview"
         gcs_worm_configured = bool(os.environ.get("ARGUS_GCS_WORM_BUCKET", "").strip())
         azure_kv_configured = bool(
-            os.environ.get("ARGUS_AZURE_KEYVAULT_URL") or ("azkv://" in kms_uri)
+            os.environ.get("ARGUS_AZURE_KEYVAULT_URL") or ("azkv://" in kms_uri_decoded)
         )
         azure_aoai_configured = bool(
             os.environ.get("ARGUS_AZURE_OPENAI_ENDPOINT") or os.environ.get("AZURE_OPENAI_ENDPOINT")
@@ -7622,9 +7621,7 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             "vertex_gemini_configured": vertex_configured,
             "vertex_gemini_model": vertex_model,
             "gcp_worm_bucket_configured": gcs_worm_configured,
-            "azure_key_vault_configured": bool(
-                os.environ.get("ARGUS_AZURE_KEYVAULT_URL") or os.environ.get("ARGUS_SIGNING_KMS_URI")
-            ),
+            "azure_key_vault_configured": azure_kv_configured,
             "azure_openai_configured": azure_aoai_configured,
             "azure_openai_deployment": os.environ.get("ARGUS_AZURE_OPENAI_DEPLOYMENT", "gpt-4.1-mini"),
             "nebius_glm54_configured": nebius_configured,

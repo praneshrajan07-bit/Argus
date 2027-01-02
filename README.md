@@ -28,7 +28,7 @@ It names the other two just as plainly: a deposit of $9,300 that was $9,800, and
 
 The report can be text or Word. The records can be a bank statement or a table, as CSV or Excel, as the bank exports it. When a file can be read in two ways, ARGUS asks one plain question.
 
-**In the browser:** the page opens on FinCEN's own sample report, already marked. Change a number and it turns red as you type. Then open your own files, settle what is open, and sign. The check runs inside the tab. Each release puts the page online: [open it](https://happy-bush-0a59ea60f.5.azurestaticapps.net). To run it on your computer you also need Node 24:
+**In the browser:** the page opens on FinCEN's own sample report, already marked. Change a number and it turns red as you type. Then open your own files, settle what is open, and sign. The check runs inside the tab. Each release puts the page online on Google Cloud Run: [open it](https://argus-verify-api-wlzsfttmrq-uc.a.run.app/workbench). To run it on your computer you also need Node 24:
 
 ```bash
 python scripts/build_browser_engine.py
