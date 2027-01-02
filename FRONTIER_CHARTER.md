@@ -1,12 +1,12 @@
-# `FRONTIER_CHARTER.md` — ARGUS Permanent Frontier Engineering Principles & $100 Azure Budget Constitution
+# `FRONTIER_CHARTER.md` — ARGUS Permanent Frontier Engineering Principles & $300 Google Cloud Budget Constitution
 
-> **Status:** Permanent Governing Charter (`ADR-021`, `ADR-022`, `ADR-023`) · **Applies To:** Entire repository (`argus_verify/`, `web/`, `infra/azure/`, `scripts/`, `tests/`, `benchmarks/`, `.github/workflows/`, and all agent rules)
+> **Status:** Permanent Governing Charter (`ADR-021`, `ADR-022`, `ADR-023`, `ADR-029`) · **Applies To:** Entire repository (`argus_verify/`, `web/`, `infra/gcp/`, `infra/azure/`, `scripts/`, `tests/`, `benchmarks/`, `.github/workflows/`, and all agent rules)
 
 ---
 
 ## 1. Zero Artificial Lines-of-Code (LOC) or Feature-Richness Ceilings
 
-ARGUS (`argus-verify` + Enterprise Web Workbench + Azure Cloud Stack) is engineered to reach the **highest real-world frontier in autonomous AML graph forensics and proof-carrying financial compliance**. Artificial code-size austerity is permanently abolished:
+ARGUS (`argus-verify` + Enterprise Web Workbench + Google Cloud Frontier Stack) is engineered to reach the **highest real-world frontier in autonomous AML graph forensics and proof-carrying financial compliance**. Artificial code-size austerity is permanently abolished:
 
 1. **No Repository, File, Function, or Documentation LOC Caps:**
    - There is **no limit** to total project lines of code, module count, frontend component depth, or documentation completeness.
@@ -20,31 +20,27 @@ ARGUS (`argus-verify` + Enterprise Web Workbench + Azure Cloud Stack) is enginee
 
 ---
 
-## 2. The $100 Azure Free Trial Frontier FinOps Envelope
+## 2. The $300 Google Cloud Free Trial Frontier-to-Transcendence Envelope (`ADR-029`)
 
-Within a **$100.00 Azure Free Trial / Azure Credit** account, ARGUS deploys **every real-world enterprise frontier service that fits safely under $95.00** (leaving a mandatory `$5.00` safety buffer below `$100.00`). Artificial `$0.00/mo` ("Zero-Burn") austerity that disables observability, persistence, hardware/vault key custody, or live AI investigation is replaced by a **two-profile Bicep architecture** (`frontier-100usd` default, `always-free` fallback, `ADR-022`):
+Following retirement of the expired `$100` Azure Free Trial (`ADR-022`, whose Bicep IaC and multi-cloud adapters remain tested for portability), ARGUS runs primarily on a **$300.00 Google Cloud Free Trial** (`infra/gcp/main.tf`, `gcp-frontier-300usd` default with `gcp-always-free` fallback), hard-guarded beneath **`$275.00 USD`** (INR-equivalent billing guard leaving a mandatory `$25.00` safety buffer):
 
-| Azure Resource | `frontier-100usd` Configuration | Monthly Cost Estimate | Hard FinOps Safety Guardrail |
+| Google Cloud Resource | `gcp-frontier-300usd` Configuration | Monthly Cost Estimate | Hard FinOps Safety Guardrail |
 | :--- | :--- | :---: | :--- |
-| **Azure Static Web Apps** | Hosts compiled `web/` React 19 + TS Interactive Graph Forensics Workbench + archival `/inspector/*` & `/llms.txt` (`Free` SKU, 100 GB bandwidth, global TLS) | `$0.00` | Upgradeable to `Standard` (`$9/mo`) only via explicit parameter |
-| **Azure Cosmos DB** | `enableFreeTier: true` (`1,000 RU/s`, `25 GB` SSD) for persistent Alert Queues, Graph Snapshots & Case Lineage | `$0.00` | Hard-capped `totalThroughputLimit: 1000` (zero autoscale surprises) |
-| **Azure Monitor Log Analytics + Application Insights** | Full container telemetry, latency histograms & error diagnostics (BSA `31 U.S.C. § 5318(g)(2)` zero-PII redacted) | `$0.00` | Hard-capped `dailyQuotaGb: 0.15` (`4.5 GB/mo <= 5 GB/mo` free grant) |
-| **Azure Container Apps (Consumption)** | `1.0 vCPU / 2.0 GiB RAM`, `activeRevisionsMode: 'Multiple'` (blue/green traffic splitting), `maxReplicas: 5`, persistent `/var/lib/argus` Azure Files mount | `$0.00 – $10.00` | First `180k vCPU-s` + `360k GiB-s` + `2M` requests free every month; `minReplicas` configurable (`0` or `1`) |
-| **Azure Storage (`Standard_LRS`)** | Blob WORM Immutability Vault (`argus-worm-bundles`, `argus-c2sp-tiles`) + Azure Files (`argus-state`) for crash-consistent WAL & bundles | `~$0.50 – $1.50` | `Standard_LRS` only; `allowBlobPublicAccess: false`, `TLS1_2` minimum |
-| **Azure Key Vault (`Standard`, RBAC)** | User-Assigned Managed Identity cryptographic signing (`azkv://`) & secret custody (zero raw private key PEMs in env vars) | `~$0.10 – $1.00` | Pay-per-operation (`$0.03 / 10k` ops); **Managed HSM (`$3.20/hr`) forbidden** |
-| **Azure AI Foundry / Azure OpenAI** | `GlobalStandard` serverless pay-per-token `gpt-4.1-mini` (`$0.40/1M` in, `$1.60/1M` out) / `gpt-4.1` powering live Untrusted Proposer -> Z3 Verification loop | `~$5.00 – $25.00` *(usage-driven)* | Pay-per-token `GlobalStandard` only; **Provisioned Throughput (PTUs) & idle fine-tune hosting forbidden** |
-| **Azure Cost Management Budget** | `Microsoft.Consumption/budgets` hard ceiling | **`<= $95.00` cap** | Alerts at `50%`, `80%`, `90%` (forecasted), and `100%` of `budgetAmountUsd <= 100` |
+| **Firebase Hosting** | Hosts offline Pyodide Browser Report Checker (`P6`) + Glass Proof Inspector & `/llms.txt` (single-source `firebase.json` CSP3 + SHA-384 SRI) | `$0.00` | `10 GB` storage + `10 GB/mo` transfer FREE tier |
+| **Cloud Run v2** (`us-central1`) | `1.0 vCPU / 2.0 GiB`, `min_instance_count = 0` (`1` opt-in), `max_instance_count = 5`, `cpu_idle = true`, progressive `0%` Dark Shadow -> `10%` Canary -> `100%` + `< 2s` warm rollback | `$0.00 – $12.00` | First `2M` req + `180k vCPU-s` + `360k GiB-s` FREE/mo; `max_instance_count <= 5` |
+| **Artifact Registry** (`us-central1`) | Regional Docker mirror of exact loopback-verified GHCR `@sha256` digests | `$0.00 – $0.10` | `0.5 GB` Always Free + mandatory `5`-digest `cleanup_policies` |
+| **Google Cloud KMS (`SOFTWARE`)** | Native Split-Custody Post-Quantum Hybrid **`EC_SIGN_ED25519` + NIST FIPS 204 `PQ_SIGN_ML_DSA_65_EXTERNAL_MU`** (`gcpkms://`, zero private keys in RAM) | `~$0.15 – $0.50` | `$0.06/key/mo` + `$0.03/10k` ops; **Cloud HSM (`protection_level = "HSM"`) forbidden** |
+| **Google Secret Manager** | Out-of-band escrowed 256-bit `ARGUS_VAULT_KEK_HEX` (`EXTERNAL_ENV_KEK_ZERO_DISK_KEY`) + optional role tokens | `$0.00 – $0.12` | First `6` active secret versions FREE/mo |
+| **Cloud Storage (`STANDARD`, Regional)** | Private 5-Year BSA WORM Vault (`argus-worm-bundles`, `1825`-day retention, atomic `ifGenerationMatch=0`) + C2SP `tlog-tiles` | `~$0.05 – $0.50` | `uniform_bucket_level_access = true`, `public_access_prevention = "enforced"` |
+| **Firestore Native Mode** (`us-central1`) | Durable Alert Queues & Case Lineage (zero fragile GCS FUSE POSIX locks) | `$0.00` | `1 GiB` + `50k` reads/day + `20k` writes/day Always Free |
+| **Vertex AI Gemini** | Keyless Service Account serverless pay-per-token `gemini-2.5-flash` (`$0.30/1M` in, `$2.50/1M` out) / `gemini-2.5-pro` inside `SurgicalOrchestrator` CaMeL | `~$2.00 – $25.00` *(usage-driven)* | Pay-per-token + `ARGUS_MAX_DAILY_LLM_SPEND_USD=5.00` (`SG-07`); **GPUs / Dedicated Endpoints forbidden** |
+| **Cloud Logging, Monitoring & Billing Budget** | Zero-PII 30-day logs (`50 GiB/mo` free), `3` symptom alerts (`5xx`, P95 latency, scaling saturation), `google_billing_budget` guard | **`<= $275.00` cap** | Thresholds at `25%`, `50%`, `75%`, `90%` (forecasted), `100%` (`<= $300` hard cap) |
 
-### Permanently Forbidden Runaway Hourly Services (Never Allowed Under $100 Budget)
-Machine-enforced by `scripts/verify_deployment.py --audit-iac`:
-- Azure Kubernetes Service (`Microsoft.ContainerService/managedClusters`)
-- Azure NAT Gateway (`Microsoft.Network/natGateways`)
-- Azure Cache for Redis (`Microsoft.Cache/redis`)
-- Azure SQL Server provisioned tiers (`Microsoft.Sql/servers`)
-- Azure Container Registry (`Microsoft.ContainerRegistry/registries` — use free `ghcr.io` with SLSA v1.0 attestations)
-- Azure Managed HSM (`Microsoft.KeyVault/managedHSMs` — ~$3.20/hr)
-- Azure OpenAI Provisioned Throughput Units (`ProvisionedThroughput` / `GlobalProvisionedManaged`)
-- Uncapped Log Analytics Workspaces lacking `dailyQuotaGb` (`<= 0.16`)
+### Permanently Forbidden Runaway Hourly GCP & Azure Services (`--audit-iac` + `M145` + `M500`)
+- **GCP:** GKE (`google_container_cluster`), Cloud Filestore (`google_filestore_instance`), Cloud SQL/Spanner/AlloyDB, Memorystore Redis/Memcached, Cloud NAT, VPC Access Connectors, Cloud KMS Hardware HSM (`HSM`/`EXTERNAL`), and Vertex AI Dedicated GPU Endpoints.
+- **Azure (Legacy Multi-Cloud Archive `ADR-022`):** AKS, NAT Gateway, Redis, Azure SQL, ACR, Managed HSM, AI PTUs, and uncapped Log Analytics.
+
+*(Historical `$100` Azure Free Trial `infra/azure/main.bicep` FinOps specification preserved in `ADR-022`.)*
 
 ---
 

@@ -291,6 +291,132 @@ def audit_bicep_finops_and_sovereignty_policy(bicep_text: str) -> list[str]:
 # Backward-compatible alias retained for existing CLI, E2E journey, and external callers
 audit_bicep_zero_burn_policy = audit_bicep_finops_and_sovereignty_policy
 
+_HCL_LINE_COMMENT_RE = re.compile(r"(?m)(?:#|//).*$")
+_HCL_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
+
+_FORBIDDEN_PAID_GCP_RESOURCES: tuple[str, ...] = (
+    "google_container_cluster",
+    "google_container_node_pool",
+    "google_filestore_instance",
+    "google_sql_database_instance",
+    "google_spanner_instance",
+    "google_alloydb_cluster",
+    "google_redis_instance",
+    "google_memcache_instance",
+    "google_compute_router_nat",
+    "google_vpc_access_connector",
+    "google_vertex_ai_endpoint",
+)
+
+
+def _strip_hcl_comments(text: str) -> str:
+    without_block = _HCL_BLOCK_COMMENT_RE.sub("", text)
+    return _HCL_LINE_COMMENT_RE.sub("", without_block)
+
+
+def audit_gcp_terraform_finops_and_sovereignty_policy(tf_text: str) -> list[str]:
+    """Audit `infra/gcp/*.tf` for `$300` Google Cloud Trial (`<= $275` / `<= $300`) & sovereignty invariants (`ADR-029`)."""
+    errors: list[str] = []
+    code = _strip_hcl_comments(tf_text)
+
+    for paid_res in _FORBIDDEN_PAID_GCP_RESOURCES:
+        if re.search(rf'\bresource\s+"{re.escape(paid_res)}"', code):
+            errors.append(
+                f"GCP_TF_FORBIDDEN_PAID_SERVICE: {paid_res} violates $300 Google Cloud Free Trial FinOps envelope"
+            )
+
+    if re.search(r'protection_level\s*=\s*"(?:HSM|EXTERNAL|EXTERNAL_VPC)"', code):
+        errors.append(
+            "GCP_TF_FORBIDDEN_HSM: Cloud KMS hardware HSM/EKM protection levels violate $300 FinOps envelope (use SOFTWARE)"
+        )
+
+    if re.search(r"\baccelerator_type\s*=", code):
+        errors.append("GCP_TF_FORBIDDEN_GPU: dedicated GPU accelerators violate $300 FinOps envelope")
+
+    if 'resource "google_cloud_run_v2_service"' not in code:
+        errors.append("GCP_TF_CLOUD_RUN_MISSING: google_cloud_run_v2_service resource required")
+
+    min_bad = bool(re.search(r"min_instance_count\s*=\s*[2-9]\d*\b", code))
+    max_bad = bool(re.search(r"max_instance_count\s*=\s*(?:[6-9]|[1-9]\d+)\b", code))
+    if min_bad or max_bad or "min_instance_count" not in code or "max_instance_count" not in code:
+        errors.append(
+            "GCP_TF_COMPUTE_BURN_RISK: Cloud Run scaling must stay bounded (min_instance_count <= 1, max_instance_count <= 5)"
+        )
+
+    if "cpu_idle" not in code:
+        errors.append("GCP_TF_CPU_IDLE_MISSING: Cloud Run must explicitly configure cpu_idle to prevent idle CPU burn")
+
+    if 'resource "google_artifact_registry_repository"' in code and "cleanup_policies" not in code:
+        errors.append(
+            "GCP_TF_AR_UNCAPPED: Artifact Registry repository must define cleanup_policies to stay within 0.5 GB Always Free"
+        )
+
+    if 'resource "google_storage_bucket"' in code:
+        if not re.search(r"uniform_bucket_level_access\s*=\s*true\b", code):
+            errors.append("GCP_TF_GCS_UNIFORM_ACCESS_REQUIRED: Cloud Storage buckets must enforce uniform_bucket_level_access = true")
+        if not re.search(r'public_access_prevention\s*=\s*"enforced"', code):
+            errors.append('GCP_TF_GCS_PUBLIC_PREVENTION_REQUIRED: Cloud Storage buckets must enforce public_access_prevention = "enforced"')
+        if "retention_policy" not in code or "157680000" not in code:
+            errors.append("GCP_TF_GCS_WORM_POLICY_REQUIRED: WORM bundle bucket must declare a 5-year (157680000s) BSA retention_policy")
+
+    if 'resource "google_iam_workload_identity_pool_provider"' not in code:
+        errors.append("GCP_TF_WIF_MISSING: keyless GitHub Actions Workload Identity Federation provider required")
+    elif (
+        "attribute_condition" not in code
+        or "assertion.repository" not in code
+        or "assertion.environment" not in code
+        or "job_workflow_ref" not in code
+    ):
+        errors.append(
+            "GCP_TF_WIF_WEAK_CONDITION: WIF provider attribute_condition must pin repository, environment, and job_workflow_ref"
+        )
+
+    if 'resource "google_billing_budget"' not in code:
+        errors.append("GCP_TF_BUDGET_MISSING: google_billing_budget resource required for $300 trial protection")
+
+    budget_def = re.search(
+        r'variable\s+"budget_amount_usd"\s*\{[\s\S]*?default\s*=\s*(\d+)',
+        code,
+    )
+    if budget_def is not None and int(budget_def.group(1)) > 300:
+        errors.append(
+            f"GCP_TF_BUDGET_OVER_300USD: budget_amount_usd default={budget_def.group(1)} exceeds $300 Google Cloud Free Trial"
+        )
+
+    if 'resource "google_monitoring_alert_policy"' not in code:
+        errors.append("GCP_TF_SYMPTOM_ALERTS_MISSING: Cloud Monitoring symptom alert policies required")
+
+    for req_env in (
+        "ARGUS_PUBLIC_READONLY_SHOWCASE",
+        "ARGUS_ALLOW_SIMULATED_CLOCK",
+        "ARGUS_ALLOW_PRIVATE_LLM_NETWORK",
+        "ARGUS_ALLOW_RAW_PRIVATE_KEY_OVER_HTTP",
+        "ARGUS_MAX_DAILY_LLM_SPEND_USD",
+        "ARGUS_LOAD_DOTENV",
+    ):
+        if req_env not in code:
+            errors.append(f"GCP_TF_MISSING_SECURITY_ENV: {req_env} must be explicitly pinned in infra/gcp/main.tf")
+
+    return errors
+
+
+def audit_gcp_release_workflow_policy(workflow_text: str) -> list[str]:
+    """Audit `.github/workflows/release-and-deploy.yml` for keyless GCP WIF OIDC, progressive canary & <2s warm rollback."""
+    errors: list[str] = []
+    if not re.search(r"(?m)^\s*deploy-gcp-cloud-run:\s*$(?:[\s\S]*?)^\s+environment:\s*production\b", workflow_text):
+        errors.append(
+            "GCP_RELEASE_WORKFLOW_MISSING_PROD_ENV: deploy-gcp-cloud-run must target `environment: production`"
+        )
+    if "google-github-actions/auth@" not in workflow_text:
+        errors.append("GCP_RELEASE_WORKFLOW_MISSING_WIF_AUTH: deploy-gcp-cloud-run must use SHA-pinned google-github-actions/auth")
+    if "--no-traffic" not in workflow_text or "update-traffic" not in workflow_text:
+        errors.append(
+            "GCP_RELEASE_WORKFLOW_MISSING_CANARY_TRAFFIC: deploy-gcp-cloud-run must deploy --no-traffic dark shadow and promote via update-traffic"
+        )
+    if "deploy-firebase-hosting:" not in workflow_text:
+        errors.append("GCP_RELEASE_WORKFLOW_MISSING_FIREBASE_JOB: deploy-firebase-hosting job required for global static edge")
+    return errors
+
 
 def audit_dockerfile_hardening_policy(
     dockerfile_text: str,
@@ -1425,9 +1551,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--mode",
-        choices=("sidecar", "swa"),
+        choices=("sidecar", "swa", "firebase"),
         default="sidecar",
-        help="Target verification profile: 'sidecar' (Container App / FastAPI) or 'swa' (Azure Static Web App).",
+        help="Target verification profile: 'sidecar' (Cloud Run / ACA / FastAPI) or 'swa'/'firebase' (static edge).",
     )
     parser.add_argument(
         "--api-token-env",
@@ -1494,7 +1620,18 @@ def main(argv: list[str] | None = None) -> int:
                 )
             )
         if workflow_path.is_file():
-            iac_errors.extend(audit_release_workflow_policy(workflow_path.read_text(encoding="utf-8")))
+            wf_text = workflow_path.read_text(encoding="utf-8")
+            iac_errors.extend(audit_release_workflow_policy(wf_text))
+            gcp_dir = REPO_ROOT / "infra" / "gcp"
+            if gcp_dir.is_dir():
+                iac_errors.extend(audit_gcp_release_workflow_policy(wf_text))
+        gcp_tf_dir = REPO_ROOT / "infra" / "gcp"
+        if gcp_tf_dir.is_dir():
+            tf_parts = [p.read_text(encoding="utf-8") for p in sorted(gcp_tf_dir.glob("*.tf"))]
+            if not tf_parts:
+                iac_errors.append(f"Missing Terraform .tf files in {gcp_tf_dir}")
+            else:
+                iac_errors.extend(audit_gcp_terraform_finops_and_sovereignty_policy("\n".join(tf_parts)))
         iac_errors.extend(audit_github_workflows_pinning(REPO_ROOT / ".github" / "workflows"))
         if iac_errors:
             print(json.dumps({"iac_audit": "FAILED", "errors": iac_errors}, indent=2), file=sys.stderr)
@@ -1505,6 +1642,7 @@ def main(argv: list[str] | None = None) -> int:
                     {
                         "iac_audit": "PASSED",
                         "bicep": str(bicep_path.name),
+                        "gcp_terraform": "infra/gcp/main.tf" if gcp_tf_dir.is_dir() else None,
                         "dockerfile": "Dockerfile",
                         "release_workflow": "release-and-deploy.yml",
                     }
@@ -1513,9 +1651,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.url:
         api_token = os.environ.get(args.api_token_env, "").strip() or None if args.api_token_env else None
+        eff_mode: Literal["sidecar", "swa"] = "swa" if args.mode == "firebase" else args.mode
         report = verify_live_or_local_target(
             args.url,
-            mode=args.mode,
+            mode=eff_mode,
             api_token=api_token,
             timeout_s=float(args.timeout),
             cold_start_wait_s=float(args.cold_start_wait_seconds),

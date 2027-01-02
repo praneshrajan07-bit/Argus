@@ -171,6 +171,9 @@ TEXT_SUFFIXES: frozenset[str] = frozenset({
     ".bicepparam",
     ".ps1",
     ".example",
+    ".tf",
+    ".tfvars",
+    ".hcl",
 })
 
 FORBIDDEN_FILENAMES: frozenset[str] = frozenset({"salts.json"})
@@ -185,6 +188,7 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("AWS_ACCESS_KEY_ID", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("AZURE_STORAGE_KEY", re.compile(r"AccountKey=[A-Za-z0-9+/=]{60,}")),
     ("AZURE_SAS_TOKEN", re.compile(r"SharedAccessSignature\s+sr=")),
+    ("GCP_SERVICE_ACCOUNT_KEY", re.compile(r'"type"\s*:\s*"service_account"[\s\S]{0,600}"private_key"\s*:')),
 )
 
 _UNITTEST_MOCK_RE = re.compile(r"(?m)^\s*(?:from\s+unittest(?:\.mock)?\s+import|import\s+unittest\.mock)\b")

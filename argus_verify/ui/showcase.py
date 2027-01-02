@@ -187,6 +187,51 @@ def public_site_config() -> dict[str, Any]:
     }
 
 
+def build_firebase_hosting_config(public_dir: str = ".") -> dict[str, Any]:
+    """Derive a Firebase Hosting `firebase.json` directly from single-source `public_site_config()`."""
+    cfg = public_site_config()
+    global_headers = [
+        {"key": str(k), "value": str(v)} for k, v in cfg["globalHeaders"].items()
+    ]
+    header_blocks: list[dict[str, Any]] = [
+        {"source": "**", "headers": global_headers},
+    ]
+    rewrites: list[dict[str, str]] = []
+    for rt in cfg.get("routes", ()):
+        route_path = str(rt["route"])
+        fb_glob = route_path.replace("/*", "/**") if route_path.endswith("/*") else route_path
+        rt_headers = rt.get("headers")
+        if isinstance(rt_headers, dict) and rt_headers:
+            header_blocks.append({
+                "source": fb_glob,
+                "headers": [{"key": str(k), "value": str(v)} for k, v in rt_headers.items()],
+            })
+        if "rewrite" in rt:
+            rewrites.append({
+                "source": fb_glob,
+                "destination": str(rt["rewrite"]),
+            })
+    rewrites.extend([
+        {"source": "/workbench", "destination": "/index.html"},
+        {"source": "/workbench/**", "destination": "/index.html"},
+    ])
+    return {
+        "hosting": {
+            "public": public_dir,
+            "cleanUrls": False,
+            "trailingSlash": False,
+            "ignore": [
+                "firebase.json",
+                "staticwebapp.config.json",
+                "manifest.json",
+                "**/.*",
+            ],
+            "headers": header_blocks,
+            "rewrites": rewrites,
+        }
+    }
+
+
 def export_static_inspector_bundle(out_dir: Path) -> dict[str, Any]:
     """Export a zero-build, air-gapped static Glass Proof Inspector directory ready for Azure Static Web Apps."""
     out_root = Path(out_dir)
@@ -295,11 +340,16 @@ def export_static_inspector_bundle(out_dir: Path) -> dict[str, Any]:
     _write_lf_text(out_root / "llms.txt", render_llms_txt())
     files_written.extend(["index.html", "inspector/index.html", "llms.txt"])
 
-    # Azure Static Web Apps Free Tier configuration (globalHeaders + MIME + RFC 3986 /assets/* & /md rewrites)
+    # Azure Static Web Apps & Firebase Hosting edge configurations (derived from single-source public_site_config)
     swa_config = public_site_config()
     swa_json = json.dumps(swa_config, indent=2, sort_keys=True) + "\n"
     _write_lf_text(out_root / "staticwebapp.config.json", swa_json)
     files_written.append("staticwebapp.config.json")
+
+    fb_config = build_firebase_hosting_config(public_dir=".")
+    fb_json = json.dumps(fb_config, indent=2, sort_keys=True) + "\n"
+    _write_lf_text(out_root / "firebase.json", fb_json)
+    files_written.append("firebase.json")
 
     file_hashes = {
         rel: sha256_hex((out_root / rel).read_bytes()) for rel in sorted(files_written)

@@ -330,18 +330,54 @@ export function ObservatoryWorkspace({
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Key Custody <KeyRound size={14} /></div>
-          <div className="kpi-value mono" style={{ fontSize: 18 }}>{cc.azure_key_vault_configured ? "Azure Key Vault" : "Local Signer"}</div>
-          <div className="kpi-sub">{cc.azure_key_vault_configured ? "The signing key stays in the vault" : "The signing key is on this server"}</div>
+          <div className="kpi-value mono" style={{ fontSize: 18 }}>
+            {cc.gcp_kms_configured
+              ? (cc.gcp_pqc_hybrid_active ? "GCP KMS PQC Hybrid" : "Google Cloud KMS")
+              : cc.azure_key_vault_configured
+                ? "Azure Key Vault"
+                : "Local Signer"}
+          </div>
+          <div className="kpi-sub">
+            {cc.gcp_kms_configured
+              ? (cc.gcp_pqc_hybrid_active
+                ? "Ed25519 + FIPS 204 ML-DSA-65 stay inside Cloud KMS"
+                : "The signing key stays inside Google Cloud KMS")
+              : cc.azure_key_vault_configured
+                ? "The signing key stays in the vault"
+                : "The signing key is on this server"}
+          </div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Durable Persistence <Database size={14} /></div>
-          <div className="kpi-value mono" style={{ fontSize: 18 }}>{cc.persistent_storage_active ? "On disk" : "In memory"}</div>
-          <div className="kpi-sub">{cc.persistent_storage_active ? "Cases survive a restart" : "Cases are gone when the server stops"}</div>
+          <div className="kpi-value mono" style={{ fontSize: 18 }}>
+            {cc.gcp_worm_bucket_configured
+              ? "GCS 5-Yr WORM"
+              : cc.persistent_storage_active
+                ? "On disk"
+                : "In memory"}
+          </div>
+          <div className="kpi-sub">
+            {cc.gcp_worm_bucket_configured
+              ? "Sealed bundles mirror write-once to Cloud Storage WORM"
+              : cc.persistent_storage_active
+                ? "Cases survive a restart"
+                : "Cases are gone when the server stops"}
+          </div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Untrusted Proposer <Sparkles size={14} /></div>
-          <div className="kpi-value mono" style={{ fontSize: 18 }}>{cc.azure_openai_configured ? cc.azure_openai_deployment : "None"}</div>
-          <div className="kpi-sub">{cc.azure_openai_configured ? "Writes drafts; ARGUS checks them" : "Drafts are built from the records alone"}</div>
+          <div className="kpi-value mono" style={{ fontSize: 18 }}>
+            {cc.vertex_gemini_configured
+              ? (cc.vertex_gemini_model ?? "gemini-3-flash-preview")
+              : cc.azure_openai_configured
+                ? cc.azure_openai_deployment
+                : "None"}
+          </div>
+          <div className="kpi-sub">
+            {cc.vertex_gemini_configured || cc.azure_openai_configured
+              ? "Writes drafts; ARGUS checks them"
+              : "Drafts are built from the records alone"}
+          </div>
         </div>
       </div>
     </div>

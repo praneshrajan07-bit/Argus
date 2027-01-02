@@ -95,7 +95,7 @@ export function CommandPalette({
       {
         id: "ws-studio",
         title: "Live Autonomous AI -> Z3 Investigation Studio",
-        subtitle: "Run Azure AI Foundry (gpt-4.1-mini) or Deterministic ClaimIR against Z3 QF_LIA",
+        subtitle: "Run Google Cloud Vertex AI (Gemini 2.5 Flash) or Deterministic ClaimIR against Z3 QF_LIA",
         group: "Workspaces",
         action: () => onNavigate("studio"),
       },
@@ -108,8 +108,8 @@ export function CommandPalette({
       },
       {
         id: "ws-obs",
-        title: "Incident Command, Canary Precision & $100 Azure FinOps Observatory",
-        subtitle: "Active incidents, PAR quarantine, Cold-Ember gates, 80-case Canary & <=$95 FinOps",
+        title: "Incident Command, Canary Precision & $300 Google Cloud FinOps Observatory",
+        subtitle: "Active incidents, PAR quarantine, Cold-Ember gates, 80-case Canary & <=$275 GCP FinOps",
         group: "Workspaces",
         action: () => onNavigate("observatory"),
       },

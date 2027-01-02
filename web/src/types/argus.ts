@@ -46,6 +46,12 @@ export interface OverviewCaseEntry {
 export interface WorkbenchOverviewResponse {
   deployment_profile: string;
   cloud_capabilities: {
+    cloud_provider?: "gcp" | "azure" | "local";
+    gcp_kms_configured?: boolean;
+    gcp_pqc_hybrid_active?: boolean;
+    vertex_gemini_configured?: boolean;
+    vertex_gemini_model?: string;
+    gcp_worm_bucket_configured?: boolean;
     azure_key_vault_configured: boolean;
     azure_openai_configured: boolean;
     azure_openai_deployment: string;

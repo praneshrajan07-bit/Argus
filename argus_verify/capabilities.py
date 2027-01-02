@@ -53,7 +53,14 @@ class RuntimeConfigError(ValueError):
 
 
 _VALID_BOOL_ENV_TOKENS: frozenset[str] = frozenset({"0", "1", "true", "false", "yes", "no"})
-_VALID_DEPLOYMENT_PROFILES: frozenset[str] = frozenset({"frontier-100usd", "always-free", "local-dev", "airgapped"})
+_VALID_DEPLOYMENT_PROFILES: frozenset[str] = frozenset({
+    "frontier-100usd",
+    "always-free",
+    "gcp-frontier-300usd",
+    "gcp-always-free",
+    "local-dev",
+    "airgapped",
+})
 _LOOPBACK_BIND_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "localhost", "::1", "testserver", ""})
 
 
@@ -81,9 +88,15 @@ def is_non_loopback_runtime(environ: Mapping[str, str] | None = None) -> bool:
     if env.get("ARGUS_UNSAFE_ALLOW_UNAUTH_NONLOOPBACK", "").strip().lower() in ("1", "true", "yes"):
         return False
     profile = env.get("ARGUS_DEPLOYMENT_PROFILE", "").strip().lower()
-    if profile in ("frontier-100usd", "always-free"):
+    if profile in ("frontier-100usd", "always-free", "gcp-frontier-300usd", "gcp-always-free"):
         return True
-    if env.get("KUBERNETES_SERVICE_HOST", "").strip() or env.get("WEBSITE_SITE_NAME", "").strip():
+    if (
+        env.get("KUBERNETES_SERVICE_HOST", "").strip()
+        or env.get("WEBSITE_SITE_NAME", "").strip()
+        or env.get("K_SERVICE", "").strip()
+        or env.get("K_REVISION", "").strip()
+        or env.get("CLOUD_RUN_JOB", "").strip()
+    ):
         return True
     bind_host = env.get("ARGUS_BIND_HOST", "").strip()
     if bind_host and not is_loopback_host(bind_host):
@@ -443,8 +456,9 @@ def assess_vault_kek_portability(
         "kek_custody_mode": mode,
         "remediation_hint": (
             "Vault KEK is auto-generated inside the mounted state volume (excluded from DR backups). "
-            "Set a 64-hex ARGUS_VAULT_KEK_HEX secret out-of-band (e.g. GitHub Environment 'production' "
-            "or Azure Key Vault) so clean-machine DR restores can decrypt ChaCha20-Poly1305 salts."
+            "Set a 64-hex ARGUS_VAULT_KEK_HEX secret out-of-band (e.g. Google Secret Manager, "
+            "GitHub Environment 'production', or Azure Key Vault) so clean-machine DR restores can "
+            "decrypt ChaCha20-Poly1305 salts."
         ),
     }
 

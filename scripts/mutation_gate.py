@@ -4744,6 +4744,39 @@ MUTANTS: tuple[ComplianceMutant, ...] = (
         replacement='            pass',
         fast_tests=("tests/test_report_check.py::test_the_records_decide_how_many_there_were",),
     ),
+    # ── ADR-029: $300 Google Cloud Frontier-to-Transcendence Stack ──────────
+    ComplianceMutant(
+        mutant_id="M500",
+        module="scripts.verify_deployment",
+        description="ADR-029 GCP FinOps bypass: ignore forbidden runaway GCP services (GKE, Filestore, Cloud SQL, Redis, NAT, Vertex GPU)",
+        target='    for paid_res in _FORBIDDEN_PAID_GCP_RESOURCES:\n        if re.search(rf\'\\bresource\\s+"{re.escape(paid_res)}"\', code):',
+        replacement='    for paid_res in _FORBIDDEN_PAID_GCP_RESOURCES:\n        if False:',
+        fast_tests=("tests/test_gcp_frontier_cloud_stack.py::test_gcp_terraform_finops_policy_workflow_and_ops_control_audits",),
+    ),
+    ComplianceMutant(
+        mutant_id="M501",
+        module="argus_verify.kms",
+        description="ADR-029 GCP Metadata SSRF bypass: accept untrusted non-metadata hosts in fetch_gcp_metadata_token",
+        target='    if parsed.scheme.lower() != "http" or host not in ("metadata.google.internal", "127.0.0.1", "localhost", "::1"):',
+        replacement='    if False:',
+        fast_tests=("tests/test_gcp_frontier_cloud_stack.py::test_gcp_metadata_token_enforces_flavor_host_scope_and_no_redirects",),
+    ),
+    ComplianceMutant(
+        mutant_id="M502",
+        module="argus_verify.kms",
+        description="ADR-029 GCP Cloud KMS FIPS 204 self-verification bypass: emit unverified ML-DSA-65 signature bytes",
+        target='        sig_bytes = self._asymmetric_sign(req_body)\n        _verify_mldsa65_component_bytes(self._public_pem, sig_bytes, transcript, context=context)\n        return sig_bytes',
+        replacement='        sig_bytes = self._asymmetric_sign(req_body)\n        return sig_bytes',
+        fast_tests=("tests/test_gcp_frontier_cloud_stack.py::test_google_cloud_kms_ed25519_and_fips204_mldsa65_split_custody_loopback",),
+    ),
+    ComplianceMutant(
+        mutant_id="M503",
+        module="argus_verify.capabilities",
+        description="ADR-029 Cloud Run non-loopback fail-closed bypass: ignore K_SERVICE/K_REVISION/CLOUD_RUN_JOB cloud runtime signals",
+        target='        or env.get("K_SERVICE", "").strip()\n        or env.get("K_REVISION", "").strip()\n        or env.get("CLOUD_RUN_JOB", "").strip()',
+        replacement='        or False',
+        fast_tests=("tests/test_gcp_frontier_cloud_stack.py::test_gcp_capabilities_firebase_config_and_precommit_tf_guard",),
+    ),
 )
 
 _WORKER_SCRIPT = r"""

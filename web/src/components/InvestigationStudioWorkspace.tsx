@@ -138,7 +138,7 @@ export function InvestigationStudioWorkspace({
 }: InvestigationStudioProps) {
   const [presetKey, setPresetKey] = useState<keyof typeof PRESETS>("structuring");
   const [proposerMode, setProposerMode] = useState<
-    "deterministic_claim_ir" | "azure_openai" | "nebius_glm54_surgical"
+    "deterministic_claim_ir" | "vertex_gemini" | "azure_openai" | "nebius_glm54_surgical"
   >("deterministic_claim_ir");
   const [caseId, setCaseId] = useState(PRESETS.structuring.case_id);
   const [subjectId, setSubjectId] = useState(PRESETS.structuring.subject_id);
@@ -163,7 +163,9 @@ export function InvestigationStudioWorkspace({
     setLedgerJson(JSON.stringify(p.ledger, null, 2));
     setDocsJson(JSON.stringify(p.evidence_documents, null, 2));
     if (key === "caml_injection_trap") {
-      setProposerMode("nebius_glm54_surgical");
+      setProposerMode(
+        overview.cloud_capabilities.vertex_gemini_configured ? "vertex_gemini" : "nebius_glm54_surgical",
+      );
     }
     setLiveStages([]);
     setResult(null);
@@ -241,6 +243,9 @@ export function InvestigationStudioWorkspace({
           </h2>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <span className="badge-neutral">
+              Vertex AI Gemini: {overview.cloud_capabilities.vertex_gemini_configured ? (overview.cloud_capabilities.vertex_gemini_model ?? "gemini-3-flash-preview") : "not set up"}
+            </span>
+            <span className="badge-neutral">
               Nebius GLM-5.4: {overview.cloud_capabilities.nebius_glm54_configured ? "set up" : "not set up"}
             </span>
             <span className="badge-neutral">
@@ -289,11 +294,12 @@ export function InvestigationStudioWorkspace({
                 value={proposerMode}
                 onChange={(e) =>
                   setProposerMode(
-                    e.target.value as "deterministic_claim_ir" | "azure_openai" | "nebius_glm54_surgical",
+                    e.target.value as "deterministic_claim_ir" | "vertex_gemini" | "azure_openai" | "nebius_glm54_surgical",
                   )
                 }
               >
                 <option value="deterministic_claim_ir">Deterministic ClaimIR Kernel (Zero-Token)</option>
+                <option value="vertex_gemini">Google Cloud Vertex AI ({overview.cloud_capabilities.vertex_gemini_model ?? "gemini-3-flash-preview"} · Surgical Dual-Plane CaMeL)</option>
                 <option value="nebius_glm54_surgical">Nebius GLM-5.4 Surgical Dual-Plane CaMeL</option>
                 <option value="azure_openai">Azure AI Foundry ({overview.cloud_capabilities.azure_openai_deployment} · Surgical Dual-Plane CaMeL)</option>
               </select>
@@ -326,7 +332,7 @@ export function InvestigationStudioWorkspace({
             />
           </label>
 
-          {(proposerMode === "nebius_glm54_surgical" || proposerMode === "azure_openai") && (
+          {(proposerMode === "vertex_gemini" || proposerMode === "nebius_glm54_surgical" || proposerMode === "azure_openai") && (
             <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 10 }}>
               <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <span className="kpi-label">Hard Per-Run Budget Cap (USD · Also Enforced by Daily Fuse)</span>

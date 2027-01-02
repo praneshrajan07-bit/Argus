@@ -150,7 +150,7 @@ export interface LiveInvestigationPayload {
   case_id: string;
   subject_id: string;
   ledger: Record<string, unknown>;
-  proposer_mode: "deterministic_claim_ir" | "azure_openai" | "nebius_glm54_surgical";
+  proposer_mode: "deterministic_claim_ir" | "vertex_gemini" | "azure_openai" | "nebius_glm54_surgical";
   orchestration_mode?:
     | "adaptive_dual_plane_caml"
     | "single_agent_upgraded"

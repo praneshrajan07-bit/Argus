@@ -1188,6 +1188,9 @@ if TYPE_CHECKING:
         CustodyMode as CustodyMode,
     )
     from .kms import (
+        GoogleCloudKMSSigner as GoogleCloudKMSSigner,
+    )
+    from .kms import (
         HttpEnclaveSigner as HttpEnclaveSigner,
     )
     from .kms import (
@@ -1203,7 +1206,13 @@ if TYPE_CHECKING:
         compute_aws_sigv4_headers as compute_aws_sigv4_headers,
     )
     from .kms import (
+        compute_mldsa65_external_mu as compute_mldsa65_external_mu,
+    )
+    from .kms import (
         fetch_azure_managed_identity_token as fetch_azure_managed_identity_token,
+    )
+    from .kms import (
+        fetch_gcp_metadata_token as fetch_gcp_metadata_token,
     )
     from .kms import (
         resolve_signer_from_uri as resolve_signer_from_uri,
@@ -1306,6 +1315,9 @@ if TYPE_CHECKING:
     )
     from .llm_adapter import (
         ProposerAdapter as ProposerAdapter,
+    )
+    from .llm_adapter import (
+        VertexAIGeminiAdapter as VertexAIGeminiAdapter,
     )
     from .llm_adapter import (
         build_claim_ir_prompt as build_claim_ir_prompt,
@@ -2322,6 +2334,9 @@ if TYPE_CHECKING:
         WebCryptoEnvelopeVM as WebCryptoEnvelopeVM,
     )
     from .ui import (
+        build_firebase_hosting_config as build_firebase_hosting_config,
+    )
+    from .ui import (
         build_inspector_view_model as build_inspector_view_model,
     )
     from .ui import (
@@ -2967,7 +2982,10 @@ _LAZY_MODULE_EXPORTS: dict[str, tuple[str, ...]] = {
     ".kms": (
         "AWSKMSSigner",
         "AzureKeyVaultSigner",
+        "GoogleCloudKMSSigner",
         "fetch_azure_managed_identity_token",
+        "fetch_gcp_metadata_token",
+        "compute_mldsa65_external_mu",
         "CustodyMode",
         "HttpEnclaveSigner",
         "KMSError",
@@ -3001,6 +3019,7 @@ _LAZY_MODULE_EXPORTS: dict[str, tuple[str, ...]] = {
         "AnthropicAdapter",
         "CallableProposerAdapter",
         "GeminiAdapter",
+        "VertexAIGeminiAdapter",
         "LLMAdapterBudgetError",
         "LLMAdapterConfigError",
         "LLMAdapterError",
@@ -3377,6 +3396,7 @@ _LAZY_MODULE_EXPORTS: dict[str, tuple[str, ...]] = {
         "MorphismStepVM",
         "SealedInspectorArtifact",
         "WebCryptoEnvelopeVM",
+        "build_firebase_hosting_config",
         "build_inspector_view_model",
         "build_inspector_view_model_from_zip",
         "compute_sri_sha384",

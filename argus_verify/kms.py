@@ -10,14 +10,17 @@ Supported Sovereign Custody Topologies:
      Level 3 `ML_DSA_65` (`ML_DSA_SHAKE_256`, NIST FIPS 204) and `ED25519` key stores.
   2. `AzureKeyVaultSigner`: Pure-stdlib Azure Key Vault / Managed HSM REST v7.4 (`/sign`) client
      for `EdDSA` / `Ed25519` keys with bearer token callback / Managed Identity support.
-  3. `HttpEnclaveSigner`: Generic socket-pinned HTTP/HTTPS signer for HashiCorp Vault Transit,
+  3. `GoogleCloudKMSSigner`: Pure-stdlib Google Cloud KMS REST v1 (`:asymmetricSign` & `/publicKey`)
+     client natively supporting BOTH `EC_SIGN_ED25519` AND NIST FIPS 204 `PQ_SIGN_ML_DSA_65` /
+     `PQ_SIGN_ML_DSA_65_EXTERNAL_MU` with keyless Cloud Run Metadata Server OAuth2 (`fetch_gcp_metadata_token`).
+  4. `HttpEnclaveSigner`: Generic socket-pinned HTTP/HTTPS signer for HashiCorp Vault Transit,
      AWS Nitro Enclaves, or internal bank HSM gateways (`ED25519` or `ML_DSA_65`).
-  4. `SplitCustodyHybridSigner`: Pairs ANY independent classical `Ed25519` signer (e.g., Azure
-     Key Vault or local enclave) with ANY independent post-quantum `ML-DSA-65` signer (e.g.,
-     AWS KMS `ML_DSA_65` HSM) over the Strongly Non-Separable `argus.hybrid.ed25519_mldsa65.v1`
-     transcript — guaranteeing that neither classical host compromise nor cloud KMS compromise
-     alone can forge a valid `HybridSignatureEnvelope` (100% wire-compatible with offline audit
-     & W3C SubtleCrypto browser verification).
+  5. `SplitCustodyHybridSigner`: Pairs ANY independent classical `Ed25519` signer (e.g., Google
+     Cloud KMS `EC_SIGN_ED25519`, Azure Key Vault, or local enclave) with ANY independent
+     post-quantum `ML-DSA-65` signer (e.g., Google Cloud KMS `PQ_SIGN_ML_DSA_65_EXTERNAL_MU`,
+     AWS KMS `ML_DSA_65` HSM, or Enclave) over the Strongly Non-Separable
+     `argus.hybrid.ed25519_mldsa65.v1` transcript — guaranteeing that neither classical host
+     compromise nor single-key compromise alone can forge a valid `HybridSignatureEnvelope`.
 """
 from __future__ import annotations
 
@@ -30,6 +33,7 @@ import json
 import os
 import socket
 import ssl
+import threading
 import time
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
@@ -193,9 +197,10 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
             raise
 
 
-def _kms_post_json(
+def _kms_request_json(
+    method: Literal["GET", "POST"],
     url: str,
-    body_bytes: bytes,
+    body_bytes: bytes | None,
     headers: Mapping[str, str],
     *,
     timeout_s: float = DEFAULT_KMS_TIMEOUT_S,
@@ -203,7 +208,7 @@ def _kms_post_json(
     allow_insecure_loopback_http: bool = False,
     ssl_context: ssl.SSLContext | None = None,
 ) -> dict[str, Any]:
-    """Execute a zero-redirect, socket-pinned, bounded-size JSON POST to a KMS/HSM endpoint."""
+    """Execute a zero-redirect, socket-pinned, bounded-size JSON HTTP request to a KMS/HSM endpoint."""
     parsed = urlparse(url)
     scheme = parsed.scheme.lower()
     if scheme not in ("https", "http"):
@@ -230,7 +235,8 @@ def _kms_post_json(
         default_port = 443 if scheme == "https" else 80
         host_hdr_name = f"[{hostname}]" if ":" in hostname and not hostname.startswith("[") else hostname
         clean_headers["Host"] = host_hdr_name if port == default_port else f"{host_hdr_name}:{port}"
-    clean_headers["Content-Length"] = str(len(body_bytes))
+    if body_bytes is not None:
+        clean_headers["Content-Length"] = str(len(body_bytes))
 
     deadline = time.monotonic() + max(0.5, float(timeout_s))
     conn: http.client.HTTPConnection
@@ -242,7 +248,7 @@ def _kms_post_json(
         conn = http.client.HTTPConnection(pinned_ip, port=port, timeout=remaining_pre)
 
     try:
-        conn.request("POST", path_and_query, body=body_bytes, headers=clean_headers)
+        conn.request(method, path_and_query, body=body_bytes, headers=clean_headers)
         if time.monotonic() > deadline:
             raise KMSError(f"KMS request exceeded wall-clock deadline ({timeout_s}s)")
         if conn.sock is not None:
@@ -283,6 +289,114 @@ def _kms_post_json(
     if not isinstance(parsed_json, dict):
         raise KMSError("KMS response JSON root must be an object")
     return parsed_json
+
+
+def _kms_post_json(
+    url: str,
+    body_bytes: bytes,
+    headers: Mapping[str, str],
+    *,
+    timeout_s: float = DEFAULT_KMS_TIMEOUT_S,
+    allow_private_network: bool = False,
+    allow_insecure_loopback_http: bool = False,
+    ssl_context: ssl.SSLContext | None = None,
+) -> dict[str, Any]:
+    """Execute a zero-redirect, socket-pinned, bounded-size JSON POST to a KMS/HSM endpoint."""
+    return _kms_request_json(
+        "POST",
+        url,
+        body_bytes,
+        headers,
+        timeout_s=timeout_s,
+        allow_private_network=allow_private_network,
+        allow_insecure_loopback_http=allow_insecure_loopback_http,
+        ssl_context=ssl_context,
+    )
+
+
+def _kms_get_json(
+    url: str,
+    headers: Mapping[str, str],
+    *,
+    timeout_s: float = DEFAULT_KMS_TIMEOUT_S,
+    allow_private_network: bool = False,
+    allow_insecure_loopback_http: bool = False,
+    ssl_context: ssl.SSLContext | None = None,
+) -> dict[str, Any]:
+    """Execute a zero-redirect, socket-pinned, bounded-size JSON GET to a KMS/HSM endpoint."""
+    return _kms_request_json(
+        "GET",
+        url,
+        None,
+        headers,
+        timeout_s=timeout_s,
+        allow_private_network=allow_private_network,
+        allow_insecure_loopback_http=allow_insecure_loopback_http,
+        ssl_context=ssl_context,
+    )
+
+
+# RFC 9881 / NIST FIPS 204 ML-DSA-65 (OID 2.16.840.1.101.3.4.3.18) SubjectPublicKeyInfo ASN.1 DER prefix
+_MLDSA65_SPKI_DER_PREFIX: bytes = bytes.fromhex("308207b2300b0609608648016503040312038207a100")
+_MLDSA65_RAW_PUBLIC_KEY_BYTES: int = 1952
+
+
+def _mldsa65_raw_public_to_pem(raw_pub: bytes) -> bytes:
+    """Wrap raw 1,952-byte FIPS 204 ML-DSA-65 public key bytes into standard SubjectPublicKeyInfo PEM."""
+    if len(raw_pub) != _MLDSA65_RAW_PUBLIC_KEY_BYTES:
+        raise KMSError(
+            f"Invalid raw ML-DSA-65 public key length ({len(raw_pub)} bytes, expected {_MLDSA65_RAW_PUBLIC_KEY_BYTES})"
+        )
+    return _der_to_public_pem(_MLDSA65_SPKI_DER_PREFIX + raw_pub)
+
+
+def compute_mldsa65_external_mu(
+    mldsa65_public_key_pem: bytes,
+    message: bytes,
+    *,
+    context: bytes = b"",
+) -> bytes:
+    """Compute NIST FIPS 204 Algorithm 2/7 External-Mu (64-byte SHAKE-256 representative) for ML-DSA-65.
+
+    Computes:
+      tr = SHAKE256(pk_raw, 64)
+      M' = 0x00 || len(ctx) || ctx || M
+      mu = SHAKE256(tr || M', 64)
+    so Cloud KMS `PQ_SIGN_ML_DSA_65_EXTERNAL_MU` produces signatures 100% bit-identical to
+    pure FIPS 204 ML-DSA-65 with arbitrary domain-separation context (`len(ctx) <= 255`).
+    """
+    if len(context) > 255:
+        raise KMSError(f"FIPS 204 ML-DSA-65 context exceeds 255 bytes ({len(context)})")
+    raw_pub: bytes
+    if is_mldsa65_available():
+        ml_pub, spki_der = _mldsa65_pub_and_spki_der(mldsa65_public_key_pem)
+        try:
+            raw_pub = bytes(
+                ml_pub.public_bytes(
+                    encoding=serialization.Encoding.Raw,
+                    format=serialization.PublicFormat.Raw,
+                )
+            )
+        except Exception:
+            if not spki_der.startswith(_MLDSA65_SPKI_DER_PREFIX):
+                raise KMSError("Unexpected ML-DSA-65 SPKI DER header") from None
+            raw_pub = spki_der[len(_MLDSA65_SPKI_DER_PREFIX) :]
+    else:
+        # Pure-stdlib DER extraction fallback when OpenSSL lacks ML-DSA-65 runtime verification
+        lines = [
+            ln.strip()
+            for ln in mldsa65_public_key_pem.decode("ascii").splitlines()
+            if ln.strip() and not ln.strip().startswith("-----")
+        ]
+        spki_der = base64.b64decode("".join(lines))
+        if not spki_der.startswith(_MLDSA65_SPKI_DER_PREFIX):
+            raise KMSError("Expected standard RFC 9881 ML-DSA-65 SubjectPublicKeyInfo PEM")
+        raw_pub = spki_der[len(_MLDSA65_SPKI_DER_PREFIX) :]
+    if len(raw_pub) != _MLDSA65_RAW_PUBLIC_KEY_BYTES:
+        raise KMSError(f"Unexpected ML-DSA-65 raw public key length ({len(raw_pub)})")
+    tr = hashlib.shake_256(raw_pub).digest(64)
+    m_prime = b"\x00" + bytes([len(context)]) + context + message
+    return hashlib.shake_256(tr + m_prime).digest(64)
 
 
 def _der_to_public_pem(spki_der: bytes) -> bytes:
@@ -705,6 +819,285 @@ class AzureKeyVaultSigner:
         return base64.urlsafe_b64encode(sig).decode("ascii")
 
 
+_ALLOWED_GCP_METADATA_SCOPES: frozenset[str] = frozenset({
+    "https://www.googleapis.com/auth/cloud-platform",
+    "https://www.googleapis.com/auth/cloudkms",
+    "https://www.googleapis.com/auth/devstorage.read_write",
+})
+_GCP_METADATA_TOKEN_PATH: str = "/computeMetadata/v1/instance/service-accounts/default/token"
+_GCP_KMS_KEY_VERSION_SEGMENTS: tuple[str, ...] = (
+    "projects",
+    "locations",
+    "keyRings",
+    "cryptoKeys",
+    "cryptoKeyVersions",
+)
+
+
+_GCP_METADATA_TOKEN_CACHE_LOCK = threading.Lock()
+_GCP_METADATA_TOKEN_CACHE: dict[tuple[str, str], tuple[str, float]] = {}
+
+
+def fetch_gcp_metadata_token(
+    scopes: str = "https://www.googleapis.com/auth/cloud-platform",
+    *,
+    metadata_endpoint: str | None = None,
+    timeout_s: float = DEFAULT_KMS_TIMEOUT_S,
+) -> str:
+    """Fetch a short-lived OAuth2 bearer token from Google Cloud Run / GCE Metadata Server.
+
+    Restricts strictly to `metadata.google.internal` (or explicit loopback `127.0.0.1`/`localhost`
+    for zero-mock testing), sends mandatory `Metadata-Flavor: Google`, refuses redirects, enforces
+    allowlisted Google OAuth2 scopes, and bounds payload size without opening general IMDS SSRF.
+    """
+    clean_scopes = scopes.strip()
+    if clean_scopes not in _ALLOWED_GCP_METADATA_SCOPES:
+        raise KMSError(
+            f"Unsupported GCP metadata OAuth2 scope {clean_scopes!r} "
+            f"(allowed: {sorted(_ALLOWED_GCP_METADATA_SCOPES)})"
+        )
+    raw_ep = (
+        metadata_endpoint
+        if metadata_endpoint is not None
+        else os.environ.get("ARGUS_GCP_METADATA_ENDPOINT", "http://metadata.google.internal")
+    ).strip()
+    parsed = urlparse(raw_ep)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme.lower() != "http" or host not in ("metadata.google.internal", "127.0.0.1", "localhost", "::1"):
+        raise KMSError(
+            f"Refusing untrusted GCP metadata endpoint {raw_ep!r} "
+            "(only metadata.google.internal or loopback test endpoint permitted)"
+        )
+    use_cache = host == "metadata.google.internal"
+    cache_key = (raw_ep, clean_scopes)
+    if use_cache:
+        with _GCP_METADATA_TOKEN_CACHE_LOCK:
+            cached = _GCP_METADATA_TOKEN_CACHE.get(cache_key)
+            if cached is not None and cached[1] > time.monotonic():
+                return cached[0]
+    port = parsed.port or 80
+    path_and_query = f"{_GCP_METADATA_TOKEN_PATH}?scopes={quote(clean_scopes, safe='')}"
+    conn = http.client.HTTPConnection(host, port=port, timeout=max(0.5, float(timeout_s)))
+    try:
+        conn.request(
+            "GET",
+            path_and_query,
+            headers={"Metadata-Flavor": "Google", "Accept": "application/json"},
+        )
+        resp = conn.getresponse()
+        if 300 <= resp.status < 400:
+            raise KMSError(f"GCP Metadata Server attempted HTTP redirect ({resp.status}); redirects are forbidden")
+        raw = resp.read(MAX_KMS_RESPONSE_BYTES + 1)
+        if len(raw) > MAX_KMS_RESPONSE_BYTES:
+            raise KMSError("GCP Metadata Server token response exceeded MAX_KMS_RESPONSE_BYTES")
+        if resp.status != 200:
+            raise KMSError(f"GCP Metadata Server token request failed with HTTP {resp.status}")
+    except KMSError:
+        raise
+    except OSError as exc:
+        raise KMSError(f"GCP Metadata Server transport error: {type(exc).__name__}: {exc}") from None
+    finally:
+        conn.close()
+    try:
+        data = loads_strict_json(raw, allow_floats=True)
+    except Exception as exc:
+        raise KMSError(f"Malformed JSON from GCP Metadata Server: {exc}") from None
+    tok = data.get("access_token") if isinstance(data, dict) else None
+    if not isinstance(tok, str) or not tok.strip():
+        raise KMSError("GCP Metadata Server response missing 'access_token'")
+    clean_tok = tok.strip()
+    if use_cache:
+        raw_exp = data.get("expires_in", 300) if isinstance(data, dict) else 300
+        try:
+            ttl_s = max(15.0, min(3300.0, float(raw_exp) - 60.0))
+        except (TypeError, ValueError):
+            ttl_s = 120.0
+        with _GCP_METADATA_TOKEN_CACHE_LOCK:
+            _GCP_METADATA_TOKEN_CACHE[cache_key] = (clean_tok, time.monotonic() + ttl_s)
+    return clean_tok
+
+
+def _validate_gcp_kms_key_version_name(key_version_name: str) -> str:
+    cleaned = key_version_name.strip().strip("/")
+    parts = cleaned.split("/")
+    if len(parts) != 10:
+        raise KMSError(
+            "GoogleCloudKMSSigner requires full resource name "
+            "'projects/<project>/locations/<loc>/keyRings/<ring>/cryptoKeys/<key>/cryptoKeyVersions/<ver>'"
+        )
+    for idx, expected_label in enumerate(_GCP_KMS_KEY_VERSION_SEGMENTS):
+        if parts[idx * 2] != expected_label or not parts[idx * 2 + 1]:
+            raise KMSError(
+                f"Malformed GCP KMS key version name {key_version_name!r} at segment {expected_label!r}"
+            )
+    if any(ch in cleaned for ch in ("\r", "\n", "\x00", "?", "#", " ")):
+        raise KMSError(f"Forbidden control or query character in GCP KMS resource name {key_version_name!r}")
+    return cleaned
+
+
+class GoogleCloudKMSSigner:
+    """Zero-dep Google Cloud KMS REST v1 signer for `EC_SIGN_ED25519` and NIST FIPS 204 `PQ_SIGN_ML_DSA_65`."""
+
+    custody_mode: CustodyMode = "CLOUD_KMS_HSM"
+
+    def __init__(
+        self,
+        *,
+        key_version_name: str,
+        key_spec: KMSKeySpec = "ED25519",
+        use_external_mu: bool = True,
+        bearer_token: str | None = None,
+        token_provider: Callable[[], str] | None = None,
+        endpoint_url: str = "https://cloudkms.googleapis.com",
+        public_key_pem: bytes | None = None,
+        timeout_s: float = DEFAULT_KMS_TIMEOUT_S,
+        allow_private_network: bool = False,
+        allow_insecure_loopback_http: bool = False,
+        ssl_context: ssl.SSLContext | None = None,
+    ) -> None:
+        self._key_version_name = _validate_gcp_kms_key_version_name(key_version_name)
+        self._key_spec: KMSKeySpec = key_spec
+        self._use_external_mu = bool(use_external_mu)
+        if bearer_token is None and token_provider is None:
+            raise KMSError("GoogleCloudKMSSigner requires either bearer_token or token_provider")
+        self._bearer_token = bearer_token
+        self._token_provider = token_provider
+        self._endpoint_url = endpoint_url.strip().rstrip("/")
+        self._timeout_s = float(timeout_s)
+        self._allow_private = bool(allow_private_network)
+        self._allow_http_loopback = bool(allow_insecure_loopback_http)
+        self._ssl_context = ssl_context
+
+        self._public_pem: bytes = (
+            bytes(public_key_pem) if public_key_pem is not None else self._fetch_public_key_pem()
+        )
+        if self._key_spec == "ED25519":
+            self._key_id = compute_key_id(self._public_pem)
+            self._algorithm = "Ed25519"
+        else:
+            self._key_id = compute_mldsa65_key_id(self._public_pem)
+            self._algorithm = "ML-DSA-65"
+
+    @property
+    def key_id(self) -> str:
+        return self._key_id
+
+    @property
+    def key_version_name(self) -> str:
+        return self._key_version_name
+
+    @property
+    def algorithm(self) -> str:
+        return self._algorithm
+
+    def public_key_pem(self) -> bytes:
+        return self._public_pem
+
+    def __repr__(self) -> str:
+        return (
+            f"GoogleCloudKMSSigner(key_version_name={self._key_version_name!r}, "
+            f"key_spec={self._key_spec!r}, key_id={self._key_id!r}, credentials='***')"
+        )
+
+    def _get_token(self) -> str:
+        tok = self._token_provider() if self._token_provider is not None else (self._bearer_token or "")
+        if not tok.strip():
+            raise KMSError("GoogleCloudKMSSigner received empty bearer token")
+        return tok.strip()
+
+    def _fetch_public_key_pem(self) -> bytes:
+        url = f"{self._endpoint_url}/v1/{self._key_version_name}/publicKey"
+        if self._key_spec == "ML_DSA_65":
+            url += "?publicKeyFormat=NIST_PQC"
+        resp = _kms_get_json(
+            url,
+            {
+                "Authorization": f"Bearer {self._get_token()}",
+                "Accept": "application/json",
+            },
+            timeout_s=self._timeout_s,
+            allow_private_network=self._allow_private,
+            allow_insecure_loopback_http=self._allow_http_loopback,
+            ssl_context=self._ssl_context,
+        )
+        pem_str = resp.get("pem")
+        if isinstance(pem_str, str) and "BEGIN PUBLIC KEY" in pem_str:
+            return pem_str.encode("ascii")
+        pub_obj = resp.get("publicKey")
+        if isinstance(pub_obj, Mapping) and isinstance(pub_obj.get("data"), str):
+            raw_bytes = base64.b64decode(str(pub_obj["data"]))
+            if self._key_spec == "ML_DSA_65" and len(raw_bytes) == _MLDSA65_RAW_PUBLIC_KEY_BYTES:
+                return _mldsa65_raw_public_to_pem(raw_bytes)
+            if raw_bytes.startswith(b"-----BEGIN PUBLIC KEY"):
+                return raw_bytes
+            return _der_to_public_pem(raw_bytes)
+        raise KMSError("Google Cloud KMS /publicKey response missing usable 'pem' or 'publicKey.data'")
+
+    def _asymmetric_sign(self, req_body: Mapping[str, Any]) -> bytes:
+        sign_url = f"{self._endpoint_url}/v1/{self._key_version_name}:asymmetricSign"
+        payload = json.dumps(req_body, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        resp = _kms_post_json(
+            sign_url,
+            payload,
+            {
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self._get_token()}",
+            },
+            timeout_s=self._timeout_s,
+            allow_private_network=self._allow_private,
+            allow_insecure_loopback_http=self._allow_http_loopback,
+            ssl_context=self._ssl_context,
+        )
+        sig_b64 = resp.get("signature")
+        if not isinstance(sig_b64, str) or not sig_b64:
+            raise KMSError("Google Cloud KMS :asymmetricSign response missing 'signature'")
+        return base64.b64decode(sig_b64)
+
+    def sign_bytes(self, data: bytes) -> bytes:
+        """Sign raw message bytes via Google Cloud KMS `EC_SIGN_ED25519`."""
+        if self._key_spec != "ED25519":
+            raise KMSError("sign_bytes() is for ED25519 keys; use sign_mldsa65_bytes() for ML_DSA_65 keys")
+        sig_bytes = self._asymmetric_sign({"data": base64.b64encode(data).decode("ascii")})
+        _verify_ed25519_component_bytes(self._public_pem, sig_bytes, data)
+        return sig_bytes
+
+    def sign_mldsa65_bytes(
+        self,
+        transcript: bytes,
+        *,
+        context: bytes = HYBRID_PQC_PROTOCOL_PREFIX,
+    ) -> bytes:
+        """Sign transcript via Google Cloud KMS NIST FIPS 204 `PQ_SIGN_ML_DSA_65_EXTERNAL_MU` or `PQ_SIGN_ML_DSA_65`."""
+        if self._key_spec != "ML_DSA_65":
+            raise KMSError("sign_mldsa65_bytes() requires key_spec='ML_DSA_65'")
+        if self._use_external_mu:
+            mu = compute_mldsa65_external_mu(self._public_pem, transcript, context=context)
+            req_body: dict[str, Any] = {
+                "digest": {"externalMu": base64.b64encode(mu).decode("ascii")},
+            }
+        else:
+            if context:
+                raise KMSError(
+                    "Non-empty FIPS 204 ML-DSA-65 context requires use_external_mu=True "
+                    "(Google Cloud KMS PQ_SIGN_ML_DSA_65_EXTERNAL_MU)"
+                )
+            req_body = {"data": base64.b64encode(transcript).decode("ascii")}
+        sig_bytes = self._asymmetric_sign(req_body)
+        _verify_mldsa65_component_bytes(self._public_pem, sig_bytes, transcript, context=context)
+        return sig_bytes
+
+    def sign_digest(self, domain: bytes, digest_hex: str) -> str:
+        """Implement `Signer` protocol for `EC_SIGN_ED25519` Google Cloud KMS keys."""
+        if self._key_spec != "ED25519":
+            raise KMSError(
+                "Standalone ML_DSA_65 GoogleCloudKMSSigner cannot sign classical Ed25519 digests; "
+                "wrap inside SplitCustodyHybridSigner(ed25519_signer, gcp_mldsa_signer)"
+            )
+        msg = _signing_input(domain, digest_hex)
+        sig = self.sign_bytes(msg)
+        return base64.urlsafe_b64encode(sig).decode("ascii")
+
+
 class HttpEnclaveSigner:
     """Zero-dep socket-pinned Enclave / HashiCorp Vault Transit HTTP signer (`ED25519` or `ML_DSA_65`)."""
 
@@ -828,7 +1221,7 @@ class SplitCustodyHybridSigner:
     def __init__(
         self,
         ed25519_signer: _RawBytesEd25519Signer,
-        mldsa65_signer: AWSKMSSigner | HttpEnclaveSigner,
+        mldsa65_signer: AWSKMSSigner | GoogleCloudKMSSigner | HttpEnclaveSigner,
     ) -> None:
         if not hasattr(ed25519_signer, "sign_bytes") or not hasattr(ed25519_signer, "public_key_pem"):
             raise KMSError("ed25519_signer must implement sign_bytes() and public_key_pem()")
@@ -916,7 +1309,7 @@ def resolve_signer_from_uri(
     allow_private_network: bool = False,
     allow_insecure_loopback_http: bool = False,
 ) -> AnySigner:
-    """Resolve a local PEM path or KMS/Enclave URI (`awskms://`, `azkv://`, `enclave+https://`) into a signer."""
+    """Resolve a local PEM path or KMS/Enclave URI (`awskms://`, `azkv://`, `gcpkms://`, `enclave+https://`, `split://`) into a signer."""
     if isinstance(uri_or_path, Path):
         return load_any_signer_from_private_pem(uri_or_path.read_bytes())
 
@@ -971,6 +1364,38 @@ def resolve_signer_from_uri(
             allow_insecure_loopback_http=allow_insecure_loopback_http,
         )
 
+    if raw.startswith("gcpkms://"):
+        parsed = urlparse(raw)
+        key_ver_name = (parsed.netloc + parsed.path).strip("/")
+        qs = parse_qs(parsed.query)
+        spec_raw = (qs.get("key_spec", ["ED25519"])[0]).strip().upper()
+        key_spec = "ML_DSA_65" if spec_raw == "ML_DSA_65" else "ED25519"
+        use_ext_mu = (qs.get("external_mu", ["1"])[0]).strip().lower() not in ("0", "false", "no")
+        endpoint = (qs.get("endpoint", ["https://cloudkms.googleapis.com"])[0]).strip()
+        pub = public_key_pem
+        if pub is None:
+            pub_path = qs.get("pub", [None])[0]
+            if pub_path:
+                pub = Path(pub_path).read_bytes()
+        token = os.environ.get("ARGUS_GCP_KMS_TOKEN") or os.environ.get("GCP_ACCESS_TOKEN") or ""
+        gcp_token_provider: Callable[[], str] | None = None
+        if not token.strip():
+            def _gcp_meta_tok() -> str:
+                return fetch_gcp_metadata_token("https://www.googleapis.com/auth/cloudkms")
+
+            gcp_token_provider = _gcp_meta_tok
+        return GoogleCloudKMSSigner(
+            key_version_name=key_ver_name,
+            key_spec=key_spec,
+            use_external_mu=use_ext_mu,
+            bearer_token=token.strip() if token.strip() else None,
+            token_provider=gcp_token_provider,
+            endpoint_url=endpoint,
+            public_key_pem=pub,
+            allow_private_network=allow_private_network,
+            allow_insecure_loopback_http=allow_insecure_loopback_http,
+        )
+
     if raw.startswith(("enclave+https://", "enclave+http://")):
         stripped = raw[len("enclave+") :]
         parsed = urlparse(stripped)
@@ -1015,9 +1440,9 @@ def resolve_signer_from_uri(
         )
         if not isinstance(ed_resolved, _RawBytesEd25519Signer):
             raise KMSError(f"split:// ed25519 half must resolve to an Ed25519 raw-bytes Signer, got {type(ed_resolved).__name__}")
-        if not isinstance(pq_resolved, (AWSKMSSigner, HttpEnclaveSigner)):
+        if not isinstance(pq_resolved, (AWSKMSSigner, GoogleCloudKMSSigner, HttpEnclaveSigner)):
             raise KMSError(
-                f"split:// mldsa65 half must resolve to an AWSKMSSigner or HttpEnclaveSigner, got {type(pq_resolved).__name__}"
+                f"split:// mldsa65 half must resolve to an AWSKMSSigner, GoogleCloudKMSSigner, or HttpEnclaveSigner, got {type(pq_resolved).__name__}"
             )
         return SplitCustodyHybridSigner(ed25519_signer=ed_resolved, mldsa65_signer=pq_resolved)
 

@@ -48,6 +48,7 @@ from .security import (
     validate_inspector_id,
 )
 from .showcase import (
+    build_firebase_hosting_config,
     build_showcase_artifacts,
     export_bundle_workpaper,
     export_replay_workpaper_bundle,
@@ -85,6 +86,7 @@ __all__ = [
     "SectionSegment",
     "VERDICT_METADATA",
     "WebCryptoEnvelopeVM",
+    "build_firebase_hosting_config",
     "build_inspector_view_model",
     "build_inspector_view_model_from_zip",
     "build_revision_diff_view_model",

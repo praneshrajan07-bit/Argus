@@ -711,8 +711,23 @@ def _normalize_allowed_hostname(raw_host: str) -> str | None:
     return candidate
 
 
+_CLOUD_RUN_TAG_PREFIX_RE: re.Pattern[str] = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,44}[a-z0-9])?$")
+
+
+def _is_cloud_run_tagged_host_allowed(req_host: str, allowed_mcp_hosts: frozenset[str]) -> bool:
+    """Permit Cloud Run revision-tag URLs (`<tag>---<allowed.run.app>`) strictly for allowlisted `.run.app` services."""
+    if "---" not in req_host or not req_host.endswith(".run.app"):
+        return False
+    tag, base_host = req_host.split("---", 1)
+    return (
+        base_host in allowed_mcp_hosts
+        and base_host.endswith(".run.app")
+        and _CLOUD_RUN_TAG_PREFIX_RE.fullmatch(tag) is not None
+    )
+
+
 def _discover_platform_allowed_hosts(environ: Mapping[str, str] | None = None) -> list[str]:
-    """Combine explicit `ARGUS_ALLOWED_HOSTS` with Azure Container Apps platform-injected FQDNs."""
+    """Combine explicit `ARGUS_ALLOWED_HOSTS` with Cloud Run and Azure Container Apps platform FQDNs."""
     env = os.environ if environ is None else environ
     discovered: list[str] = []
     seen: set[str] = set()
@@ -725,6 +740,18 @@ def _discover_platform_allowed_hosts(environ: Mapping[str, str] | None = None) -
 
     for entry in env.get("ARGUS_ALLOWED_HOSTS", "").split(","):
         _add(entry)
+
+    # Google Cloud Run explicit service host/URL (plus revision-tagged URLs via ARGUS_ALLOWED_HOSTS)
+    gcp_host = env.get("ARGUS_CLOUD_RUN_SERVICE_HOST", "").strip()
+    if gcp_host:
+        _add(gcp_host)
+    gcp_url = env.get("ARGUS_CLOUD_RUN_SERVICE_URL", "").strip()
+    if gcp_url:
+        from urllib.parse import urlparse
+
+        parsed_gcp = urlparse(gcp_url)
+        if parsed_gcp.hostname:
+            _add(parsed_gcp.hostname)
 
     # Azure Container Apps automatically injects CONTAINER_APP_HOSTNAME (revision FQDN)
     # and CONTAINER_APP_NAME + CONTAINER_APP_ENV_DNS_SUFFIX (canonical app FQDN).
@@ -1181,6 +1208,8 @@ class _HardenedSidecarASGIMiddleware:
             allowed_hosts = _LOOPBACK_HOSTS | self.allowed_mcp_hosts
             if bound_host in _TESTCLIENT_HOSTS:
                 allowed_hosts = allowed_hosts | _TESTCLIENT_HOSTS
+            if _is_cloud_run_tagged_host_allowed(req_host, self.allowed_mcp_hosts):
+                allowed_hosts = allowed_hosts | {req_host}
             # Unconditional Host allowlist enforcement across 0.0.0.0 & loopback (closes DNS-rebinding W5; M310 target)
             if req_host not in allowed_hosts:
                 await self._send_json_error(
@@ -3007,7 +3036,9 @@ class _SidecarRuntime:
 
     def health_payload(self, *, deep: bool = False) -> dict[str, Any]:
         runtime_revision = _sanitize_runtime_tag(
-            os.environ.get("CONTAINER_APP_REVISION") or os.environ.get("ARGUS_RUNTIME_REVISION")
+            os.environ.get("K_REVISION")
+            or os.environ.get("CONTAINER_APP_REVISION")
+            or os.environ.get("ARGUS_RUNTIME_REVISION")
         )
         build_sha = _sanitize_runtime_tag(os.environ.get("ARGUS_BUILD_SHA"))
         log_store_healthy = True
@@ -3302,11 +3333,11 @@ def create_sidecar_app(
     if transparency_log is not None:
         tlog = transparency_log
     else:
+        kms_uri_set = bool(os.environ.get("ARGUS_SIGNING_KMS_URI", "").strip())
         log_signer: AnySigner = (
             _load_kms_signer_from_env("ARGUS_LOG_KMS_URI")
             or _load_signer_from_env("ARGUS_LOG_KEY_PEM")
-            or (compiler_signer if compiler_signer is not None else None)
-            or _load_kms_signer_from_env("ARGUS_SIGNING_KMS_URI")
+            or (signer if (compiler_signer is not None or kms_uri_set) else None)
             or _load_signer_from_env("ARGUS_SIGNING_KEY_PEM")
             or Ed25519Signer.generate()
         )
@@ -7042,6 +7073,103 @@ def _register_cohort_and_governance_routes(rt: _SidecarRuntime) -> None:
         return res.to_dict()
 
 
+def mirror_bundle_to_gcs_worm(
+    *,
+    bundle_id: str,
+    bundle_zip_bytes: bytes,
+    bucket_name: str | None = None,
+    object_prefix: str = "bundles",
+    access_token: str | None = None,
+    api_base_url: str | None = None,
+    timeout_s: float = 15.0,
+) -> dict[str, Any]:
+    """Pure-stdlib atomic write-once (`ifGenerationMatch=0`) upload of a salt-redacted bundle `.zip` to GCS WORM.
+
+    Returns structured status metadata; treats HTTP 412 (`Precondition Failed`) as idempotent WORM
+    already-sealed preservation rather than overwriting immutable regulatory evidence.
+    """
+    import http.client
+    import ssl
+    from urllib.parse import quote, urlparse
+
+    from .kms import _PinnedHTTPSConnection, _resolve_pinned_kms_ip, fetch_gcp_metadata_token
+
+    bkt = (bucket_name if bucket_name is not None else os.environ.get("ARGUS_GCS_WORM_BUCKET", "")).strip()
+    if not bkt:
+        return {"archived": False, "skipped": True, "reason": "ARGUS_GCS_WORM_BUCKET_UNSET"}
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]", bkt):
+        raise ValueError(f"Invalid GCS bucket name: {bkt!r}")
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", bundle_id):
+        raise ValueError(f"Invalid bundle_id for GCS WORM object key: {bundle_id!r}")
+    clean_prefix = object_prefix.strip("/")
+    obj_name = f"{clean_prefix}/{bundle_id}.zip" if clean_prefix else f"{bundle_id}.zip"
+
+    allow_loopback = os.environ.get("ARGUS_KMS_ALLOW_LOOPBACK_HTTP", "").strip().lower() in ("1", "true", "yes")
+    base = (
+        api_base_url
+        if api_base_url is not None
+        else (os.environ.get("ARGUS_GCS_API_BASE_URL") or "https://storage.googleapis.com")
+    ).strip().rstrip("/")
+    parsed = urlparse(base)
+    scheme = parsed.scheme.lower()
+    host = parsed.hostname or ""
+    port = parsed.port or (443 if scheme == "https" else 80)
+    pinned_ip = _resolve_pinned_kms_ip(
+        host,
+        port,
+        scheme=scheme,
+        allow_private_network=False,
+        allow_insecure_loopback_http=allow_loopback,
+    )
+    tok = (
+        access_token.strip()
+        if isinstance(access_token, str) and access_token.strip()
+        else (os.environ.get("ARGUS_GCS_ACCESS_TOKEN", "").strip() or fetch_gcp_metadata_token("https://www.googleapis.com/auth/devstorage.read_write"))
+    )
+    upload_path = (
+        f"/upload/storage/v1/b/{quote(bkt, safe='')}/o"
+        f"?uploadType=media&name={quote(obj_name, safe='')}&ifGenerationMatch=0"
+    )
+    conn: http.client.HTTPConnection
+    if scheme == "https":
+        conn = _PinnedHTTPSConnection(pinned_ip, host, port, timeout=timeout_s, context=ssl.create_default_context())
+    else:
+        conn = http.client.HTTPConnection(pinned_ip, port=port, timeout=timeout_s)
+    try:
+        conn.request(
+            "POST",
+            upload_path,
+            body=bundle_zip_bytes,
+            headers={
+                "Host": host if port in (80, 443) else f"{host}:{port}",
+                "Authorization": f"Bearer {tok}",
+                "Content-Type": "application/zip",
+                "Content-Length": str(len(bundle_zip_bytes)),
+            },
+        )
+        resp = conn.getresponse()
+        raw = resp.read(65536)
+        if resp.status == 412:
+            return {
+                "archived": True,
+                "already_immutable": True,
+                "bucket": bkt,
+                "object": obj_name,
+                "status": 412,
+            }
+        if resp.status not in (200, 201):
+            raise RuntimeError(f"GCS WORM upload failed with HTTP {resp.status}: {raw[:200].decode('utf-8', errors='replace')}")
+        return {
+            "archived": True,
+            "already_immutable": False,
+            "bucket": bkt,
+            "object": obj_name,
+            "status": int(resp.status),
+        }
+    finally:
+        conn.close()
+
+
 class WorkbenchFaq4Request(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -7058,7 +7186,7 @@ class WorkbenchInvestigateRequest(BaseModel):
     subject_id: str
     ledger: dict[str, Any]
     policy_pack: dict[str, Any] | None = None
-    proposer_mode: Literal["deterministic_claim_ir", "azure_openai", "nebius_glm54_surgical"] = (
+    proposer_mode: Literal["deterministic_claim_ir", "vertex_gemini", "azure_openai", "nebius_glm54_surgical"] = (
         "deterministic_claim_ir"
     )
     orchestration_mode: Literal[
@@ -7465,20 +7593,47 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
         """Return enriched zero-salt Workbench overview, alert queue directory, cloud status & Canary metrics."""
         canary_rep = rt.get_canary_evaluation()
         nebius_configured, docker_sbx_configured = rt.get_optional_cloud_secret_flags()
-        deployment_profile = os.environ.get("ARGUS_DEPLOYMENT_PROFILE", "frontier-100usd")
+        deployment_profile = os.environ.get("ARGUS_DEPLOYMENT_PROFILE", "gcp-frontier-300usd")
+        kms_uri = os.environ.get("ARGUS_SIGNING_KMS_URI", "").strip()
+        gcp_kms_configured = "gcpkms://" in kms_uri or bool(os.environ.get("ARGUS_GCP_KMS_KEY_RING"))
+        vertex_project = (
+            os.environ.get("ARGUS_VERTEX_PROJECT_ID") or os.environ.get("GOOGLE_CLOUD_PROJECT") or ""
+        ).strip()
+        vertex_enabled = os.environ.get("ARGUS_ENABLE_VERTEX_AI", "1").strip().lower() not in ("0", "false", "no")
+        vertex_configured = bool(vertex_project) and vertex_enabled
+        vertex_model = os.environ.get("ARGUS_VERTEX_MODEL", "gemini-3-flash-preview").strip() or "gemini-3-flash-preview"
+        gcs_worm_configured = bool(os.environ.get("ARGUS_GCS_WORM_BUCKET", "").strip())
+        azure_kv_configured = bool(
+            os.environ.get("ARGUS_AZURE_KEYVAULT_URL") or ("azkv://" in kms_uri)
+        )
+        azure_aoai_configured = bool(
+            os.environ.get("ARGUS_AZURE_OPENAI_ENDPOINT") or os.environ.get("AZURE_OPENAI_ENDPOINT")
+        )
+        if os.environ.get("K_SERVICE") or deployment_profile.startswith("gcp-") or gcp_kms_configured or vertex_configured:
+            cloud_provider = "gcp"
+        elif os.environ.get("CONTAINER_APP_NAME") or azure_kv_configured or azure_aoai_configured:
+            cloud_provider = "azure"
+        else:
+            cloud_provider = "local"
         cloud_capabilities: dict[str, Any] = {
+            "cloud_provider": cloud_provider,
+            "gcp_kms_configured": gcp_kms_configured,
+            "gcp_pqc_hybrid_active": gcp_kms_configured and signer.key_id.startswith("hybrid-ed25519-mldsa65:"),
+            "vertex_gemini_configured": vertex_configured,
+            "vertex_gemini_model": vertex_model,
+            "gcp_worm_bucket_configured": gcs_worm_configured,
             "azure_key_vault_configured": bool(
                 os.environ.get("ARGUS_AZURE_KEYVAULT_URL") or os.environ.get("ARGUS_SIGNING_KMS_URI")
             ),
-            "azure_openai_configured": bool(
-                os.environ.get("ARGUS_AZURE_OPENAI_ENDPOINT") or os.environ.get("AZURE_OPENAI_ENDPOINT")
-            ),
+            "azure_openai_configured": azure_aoai_configured,
             "azure_openai_deployment": os.environ.get("ARGUS_AZURE_OPENAI_DEPLOYMENT", "gpt-4.1-mini"),
             "nebius_glm54_configured": nebius_configured,
             "nebius_glm54_model": "zai-org/GLM-5.4",
             "docker_cloud_sandbox_configured": docker_sbx_configured,
             "persistent_storage_active": bool(
-                os.environ.get("ARGUS_BUNDLE_STORE_DIR") or os.environ.get("ARGUS_LOG_STORE_PATH")
+                os.environ.get("ARGUS_BUNDLE_STORE_DIR")
+                or os.environ.get("ARGUS_LOG_STORE_PATH")
+                or gcs_worm_configured
             ),
             "smt_z3_available": is_smt_available(),
         }
@@ -7499,6 +7654,12 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             str(posture["log_tree_size"]),
             str(posture["log_root_hash"]),
             str(posture["compiler_key_id"]),
+            cloud_provider,
+            str(gcp_kms_configured),
+            str(cloud_capabilities["gcp_pqc_hybrid_active"]),
+            str(vertex_configured),
+            vertex_model,
+            str(gcs_worm_configured),
             str(cloud_capabilities["azure_key_vault_configured"]),
             str(cloud_capabilities["azure_openai_configured"]),
             str(cloud_capabilities["azure_openai_deployment"]),
@@ -7696,8 +7857,8 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
             TemporalOwnershipBinding,
             compile_claim_ir_to_proposal,
         )
-        from .kms import fetch_azure_managed_identity_token
-        from .llm_adapter import AzureOpenAIAdapter, LLMAdapterError, _resolve_load_dotenv_flag
+        from .kms import fetch_azure_managed_identity_token, fetch_gcp_metadata_token
+        from .llm_adapter import AzureOpenAIAdapter, LLMAdapterError, VertexAIGeminiAdapter, _resolve_load_dotenv_flag
         from .policy import us_bsa_institutional_policy_pack
         from .verifier import VerificationPolicy, verify_investigation
 
@@ -7717,7 +7878,7 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
         extra_meta: dict[str, Any] = {}
         bound_trace: Any = None
         active_token: Any = None
-        if req.proposer_mode in ("nebius_glm54_surgical", "azure_openai"):
+        if req.proposer_mode in ("nebius_glm54_surgical", "vertex_gemini", "azure_openai"):
             from decimal import Decimal
 
             from .canonical import uuid7
@@ -7757,6 +7918,38 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                     live_adapter = NebiusGLM54Adapter(**neb_kwargs)
                 except LLMAdapterError as exc:
                     raise HTTPException(status_code=503, detail=f"Nebius GLM-5.4 adapter not ready: {exc}") from None
+            elif req.proposer_mode == "vertex_gemini":
+                v_proj = (
+                    os.environ.get("ARGUS_VERTEX_PROJECT_ID") or os.environ.get("GOOGLE_CLOUD_PROJECT") or ""
+                ).strip()
+                if not v_proj:
+                    raise HTTPException(
+                        status_code=503,
+                        detail="Vertex AI Gemini is not configured (set ARGUS_VERTEX_PROJECT_ID or deploy gcp-frontier-300usd)",
+                    )
+                v_loc = (os.environ.get("ARGUS_VERTEX_LOCATION") or "global").strip()
+                v_model = (os.environ.get("ARGUS_VERTEX_MODEL") or "gemini-3-flash-preview").strip()
+                v_base = os.environ.get("ARGUS_VERTEX_BASE_URL", "").strip() or None
+                v_tok = os.environ.get("VERTEX_AI_ACCESS_TOKEN", "").strip() or None
+                v_tok_prov: Callable[[], str] | None = None
+                if v_tok is None:
+                    def _vertex_gcp_token() -> str:
+                        return fetch_gcp_metadata_token("https://www.googleapis.com/auth/cloud-platform")
+
+                    v_tok_prov = _vertex_gcp_token
+                try:
+                    live_adapter = VertexAIGeminiAdapter(
+                        project_id=v_proj,
+                        location=v_loc,
+                        model=v_model,
+                        bearer_token=v_tok,
+                        token_provider=v_tok_prov,
+                        endpoint_base_url=v_base,
+                        allow_loopback_http=allow_loopback,
+                        max_cumulative_cost_usd=budget_usd,
+                    )
+                except LLMAdapterError as exc:
+                    raise HTTPException(status_code=503, detail=f"Vertex AI Gemini adapter not ready: {exc}") from None
             else:
                 ep = (
                     os.environ.get("ARGUS_AZURE_OPENAI_ENDPOINT") or os.environ.get("AZURE_OPENAI_ENDPOINT") or ""
@@ -7838,10 +8031,11 @@ def _register_workbench_routes(rt: _SidecarRuntime) -> None:
                 "stages": [s.to_dict() for s in run_rec.stage_events],
                 "run_record": run_rec.to_dict(),
             }
-            if req.proposer_mode == "azure_openai" and run_rec.status == "HALTED_WORKER_FAULT":
+            if req.proposer_mode in ("azure_openai", "vertex_gemini") and run_rec.status == "HALTED_WORKER_FAULT":
+                prov_label = "Vertex AI Gemini" if req.proposer_mode == "vertex_gemini" else "Azure OpenAI"
                 raise HTTPException(
                     status_code=503,
-                    detail=f"Azure OpenAI proposer failed: {run_rec.halt_reason or 'worker transport fault'}",
+                    detail=f"{prov_label} proposer failed: {run_rec.halt_reason or 'worker transport fault'}",
                 )
             if run_rec.proposal is None or run_rec.final_verification is None or not run_rec.final_verification.passed:
                 out_unverified: dict[str, Any] = {

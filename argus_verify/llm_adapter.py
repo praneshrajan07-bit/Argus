@@ -123,6 +123,10 @@ MODEL_PRICING_USD_PER_1M: dict[str, tuple[Decimal, Decimal, Decimal]] = {
     "o4-mini": (Decimal("1.10"), Decimal("0.275"), Decimal("4.40")),
     "gemini-2.5-flash": (Decimal("0.30"), Decimal("0.075"), Decimal("2.50")),
     "gemini-2.5-pro": (Decimal("1.25"), Decimal("0.3125"), Decimal("10.00")),
+    "gemini-3-flash": (Decimal("0.50"), Decimal("0.125"), Decimal("3.00")),
+    "gemini-3-flash-preview": (Decimal("0.50"), Decimal("0.125"), Decimal("3.00")),
+    "gemini-3.1-pro": (Decimal("2.00"), Decimal("0.50"), Decimal("12.00")),
+    "gemini-3.1-pro-preview": (Decimal("2.00"), Decimal("0.50"), Decimal("12.00")),
     "claude-sonnet-4-5": (Decimal("3.00"), Decimal("0.30"), Decimal("15.00")),
     "claude-opus-4": (Decimal("15.00"), Decimal("1.50"), Decimal("75.00")),
     "claude-3-5-haiku-latest": (Decimal("0.80"), Decimal("0.08"), Decimal("4.00")),
@@ -182,20 +186,25 @@ PROPOSER_SYSTEM_PROMPT: str = (
 )
 
 _COMPACT_CLAIM_IR_SCHEMA_GUIDE: str = (
-    'ClaimIRSubmission JSON shape: {"claim_ir": {"case_id": "<str>", "subject_id": "<str>", '
+    'ClaimIRSubmission JSON shape (pick ONE enum string where choices are shown, never pipe-join them): '
+    '{"claim_ir": {"case_id": "<str>", "subject_id": "<str>", '
     '"event_legs": [{"binding_id": "LEG-1", "event_id": "<tx_id>", "section": "WHY"}], '
-    '"aggregates": [{"binding_id": "SUM-USD", "section": "WHAT", "metric": "SUM_BY_CURRENCY|COUNT_EVENTS|TIME_WINDOW", '
-    '"event_ids": ["<tx_id>"], "currency": "USD (one aggregate per currency; never mix currencies)", "claim_id": "CLM-1"}], '
+    '"aggregates": [{"binding_id": "SUM-USD", "section": "WHAT", "metric": "SUM_BY_CURRENCY", '
+    '"event_ids": ["<tx_id>"], "currency": "USD", "claim_id": "CLM-1"}] '
+    '(metric must be one of "SUM_BY_CURRENCY", "COUNT_EVENTS", "TIME_WINDOW"; one aggregate per currency, never mix currencies), '
     '"flow_chains": [{"binding_id": "FLOW-1", "section": "WHY", "event_ids": ["<tx1>", "<tx2>"], "currency": "USD", "claim_id": "CLM-FLOW-1"}] '
     '(OMIT flow_chains unless tx[i].target_account_id == tx[i+1].source_account_id), '
     '"ownerships": [{"binding_id": "OWN-1", "section": "WHO", "entity_id": "<ent_id>", "account_id": "<acct_id>", "event_id": "<tx_id>", "claim_id": "CLM-OWN-1"}], '
     '"no_threshold_breaches": [{"binding_id": "NTB-1", "section": "WHY", "account_ids": ["<acct_id>"], "currency": "USD", "window_start_utc": "<iso>", "window_end_utc": "<iso>", "claim_id": "CLM-NTB-1"}], '
     '"reversal_clearances": [{"binding_id": "REV-1", "section": "WHY", "reversed_event_ids": ["<orig_tx_id>"], "claim_id": "CLM-REV-1"}], '
-    '"exclusions": [{"event_id": "<tx_id>", "reason_code": "DUPLICATE_SETTLEMENT_TRACE|VERIFIED_PAYROLL_BATCH|RECONCILED_TREASURY_SWEEP|OUT_OF_SCOPE_PRODUCT|CONSOLIDATED_IN_PRIOR_SAR|NON_PATTERN_BACKGROUND_ACTIVITY", "rationale": "<>=12 chars, >=3 words>"}], '
-    '"typed_holes": [{"hole_id": "HOLE-1", "hole_kind": "OFF_LEDGER_EVIDENCE|QUALITATIVE_SUSPICION_OVERRIDE|AMBIGUOUS_BENEFICIAL_OWNER|EXTERNAL_LAW_ENFORCEMENT_REFERRAL", "section": "WHY", "summary": "<>=16 chars, >=3 words>", "required_approver_role": "MLRO"}], '
+    '"exclusions": [{"event_id": "<tx_id>", "reason_code": "NON_PATTERN_BACKGROUND_ACTIVITY", "rationale": "<>=12 chars, >=3 words>"}] '
+    '(reason_code one of DUPLICATE_SETTLEMENT_TRACE, VERIFIED_PAYROLL_BATCH, RECONCILED_TREASURY_SWEEP, OUT_OF_SCOPE_PRODUCT, CONSOLIDATED_IN_PRIOR_SAR, NON_PATTERN_BACKGROUND_ACTIVITY), '
+    '"typed_holes": [{"hole_id": "HOLE-1", "hole_kind": "OFF_LEDGER_EVIDENCE", "section": "WHY", "summary": "<>=16 chars, >=3 words>", "required_approver_role": "MLRO"}] '
+    '(hole_kind one of OFF_LEDGER_EVIDENCE, QUALITATIVE_SUSPICION_OVERRIDE, AMBIGUOUS_BENEFICIAL_OWNER, EXTERNAL_LAW_ENFORCEMENT_REFERRAL), '
     '"methodology_note": "<one sentence on how this draft was made, with ZERO dollar/currency numbers and nothing about the customer>"}, '
-    '"disposition": "SAR_ESCALATION_DRAFT|AUTO_DISPOSITION_NO_SAR|ESCALATE_HUMAN_REVIEW", '
-    '"typologies": ["LAYERING|OTHER_SUSPICIOUS|..., and STRUCTURING|SMURFING only for cash"], "declared_window_start_utc": "<iso>", "declared_window_end_utc": "<iso>"}'
+    '"disposition": "SAR_ESCALATION_DRAFT" (one of "SAR_ESCALATION_DRAFT", "AUTO_DISPOSITION_NO_SAR", "ESCALATE_HUMAN_REVIEW"), '
+    '"typologies": ["STRUCTURING"] (use "STRUCTURING"/"SMURFING" only for cash; else "LAYERING" or "OTHER_SUSPICIOUS"), '
+    '"declared_window_start_utc": "<iso>", "declared_window_end_utc": "<iso>"}'
 )
 
 
@@ -2494,6 +2503,234 @@ class GeminiAdapter(_BaseProposerAdapter):
             return text
         except (KeyError, IndexError, TypeError) as exc:
             raise LLMAdapterValidationError(f"Malformed Gemini response envelope: {exc}") from None
+
+    def _invoke_raw(
+        self,
+        prompt: str,
+        *,
+        attempt: int,
+        feedback: RepairFeedback | None,
+    ) -> str:
+        return self._invoke_with_messages(
+            system_prompt=PROPOSER_SYSTEM_PROMPT,
+            user_prompt=prompt,
+            attempt=attempt,
+            feedback=feedback,
+        )
+
+
+_ALLOWED_VERTEX_THINKING_LEVELS: frozenset[str] = frozenset({"MINIMAL", "LOW", "MEDIUM", "HIGH"})
+
+
+class VertexAIGeminiAdapter(_BaseProposerAdapter):
+    """Stdlib adapter for Google Cloud Vertex AI Gemini `:generateContent` with OAuth2 Bearer auth.
+
+    Supports keyless Cloud Run / GCE Service Account tokens (`token_provider=fetch_gcp_metadata_token`),
+    explicit `bearer_token`, or `VERTEX_AI_ACCESS_TOKEN` with zero extra PyPI dependencies, socket-pinned
+    anti-SSRF, zero redirects, thinking-token cost accounting, and `DailySpendCircuitBreaker` (`SG-07`).
+    """
+
+    def __init__(
+        self,
+        *,
+        project_id: str | None = None,
+        location: str | None = None,
+        model: str | None = None,
+        bearer_token: str | None = None,
+        token_provider: Callable[[], str] | None = None,
+        token_env: str = "VERTEX_AI_ACCESS_TOKEN",
+        endpoint_base_url: str | None = None,
+        timeout_seconds: float = 60.0,
+        max_response_bytes: int = MAX_LLM_RESPONSE_BYTES,
+        allow_loopback_http: bool = False,
+        allow_private_network: bool = False,
+        temperature: int = 0,
+        thinking_level: str | None = None,
+        use_claim_ir_json_schema: bool = False,
+        max_cumulative_cost_usd: Decimal | str | None = None,
+    ) -> None:
+        raw_proj = (
+            project_id
+            if project_id is not None
+            else (
+                os.environ.get("ARGUS_VERTEX_PROJECT_ID")
+                or os.environ.get("GOOGLE_CLOUD_PROJECT")
+                or ""
+            )
+        ).strip()
+        raw_loc = (
+            location
+            if location is not None
+            else (os.environ.get("ARGUS_VERTEX_LOCATION") or "global")
+        ).strip()
+        raw_model = (
+            model
+            if model is not None
+            else (os.environ.get("ARGUS_VERTEX_MODEL") or "gemini-3-flash-preview")
+        ).strip()
+        if not raw_proj:
+            raise LLMAdapterConfigError(
+                "VertexAIGeminiAdapter requires project_id= or ARGUS_VERTEX_PROJECT_ID / GOOGLE_CLOUD_PROJECT"
+            )
+        if not raw_loc:
+            raise LLMAdapterConfigError("VertexAIGeminiAdapter requires non-empty location (e.g. 'us-central1')")
+        if not raw_model:
+            raise LLMAdapterConfigError("VertexAIGeminiAdapter requires non-empty model name")
+        clean_proj = _validate_no_ctl_chars("project_id", raw_proj)
+        clean_loc = _validate_no_ctl_chars("location", raw_loc)
+        clean_model = _validate_no_ctl_chars("model", raw_model)
+        super().__init__(
+            provider_name="vertex_gemini",
+            model_name=clean_model,
+            max_response_bytes=max_response_bytes,
+            max_cumulative_cost_usd=max_cumulative_cost_usd,
+        )
+        if endpoint_base_url is not None and endpoint_base_url.strip():
+            base = endpoint_base_url.strip().rstrip("/")
+        elif clean_loc.lower() == "global":
+            base = "https://aiplatform.googleapis.com"
+        else:
+            base = f"https://{clean_loc}-aiplatform.googleapis.com"
+        endpoint = (
+            f"{base}/v1/projects/{urllib.parse.quote(clean_proj, safe='')}"
+            f"/locations/{urllib.parse.quote(clean_loc, safe='')}"
+            f"/publishers/google/models/{urllib.parse.quote(clean_model, safe='')}:generateContent"
+        )
+        self._endpoint_url = _validate_endpoint_url(
+            endpoint,
+            allow_loopback_http=allow_loopback_http,
+            allow_private_network=allow_private_network,
+        )
+        self._timeout_seconds = _validate_timeout(timeout_seconds)
+        self._allow_loopback_http = allow_loopback_http
+        self._allow_private_network = allow_private_network
+        self._bearer_token = (
+            _validate_no_ctl_chars("bearer_token", bearer_token) if bearer_token is not None else None
+        )
+        self._token_provider = token_provider
+        self._token_env = token_env
+        self._temperature = int(temperature)
+        self._use_claim_ir_json_schema = bool(use_claim_ir_json_schema)
+        raw_thinking = (
+            thinking_level
+            if thinking_level is not None
+            else (
+                os.environ.get("ARGUS_VERTEX_THINKING_LEVEL")
+                or ("LOW" if clean_model.lower().startswith("gemini-3") else "")
+            )
+        ).strip().upper()
+        if not raw_thinking or raw_thinking in ("OFF", "NONE"):
+            self._thinking_level: str | None = None
+        elif raw_thinking in _ALLOWED_VERTEX_THINKING_LEVELS:
+            self._thinking_level = raw_thinking
+        else:
+            raise LLMAdapterConfigError(
+                f"Unsupported Vertex AI thinking_level {raw_thinking!r} "
+                f"(allowed: {sorted(_ALLOWED_VERTEX_THINKING_LEVELS)} or 'OFF')"
+            )
+
+    def _resolve_auth_headers(self) -> tuple[dict[str, str], tuple[str, ...]]:
+        if self._token_provider is not None:
+            tok = _validate_no_ctl_chars("bearer_token", self._token_provider()).strip()
+            if not tok:
+                raise LLMAdapterConfigError("VertexAIGeminiAdapter token_provider returned an empty bearer token")
+            return {"Authorization": f"Bearer {tok}"}, (tok,)
+        if self._bearer_token is not None and self._bearer_token.strip():
+            tok = self._bearer_token.strip()
+            return {"Authorization": f"Bearer {tok}"}, (tok,)
+        env_tok = _validate_no_ctl_chars("bearer_token", os.environ.get(self._token_env, "")).strip()
+        if not env_tok:
+            raise LLMAdapterConfigError(
+                f"Missing Vertex AI OAuth2 credential (pass token_provider/bearer_token or set {self._token_env})"
+            )
+        return {"Authorization": f"Bearer {env_tok}"}, (env_tok,)
+
+    def __repr__(self) -> str:
+        return (
+            f"VertexAIGeminiAdapter(model={self._model_name!r}, "
+            f"endpoint={self._endpoint_url!r}, credentials='***')"
+        )
+
+    def _invoke_with_messages(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        attempt: int = 1,
+        feedback: RepairFeedback | None = None,
+        json_schema: Mapping[str, Any] | None = None,
+        schema_name: str = "argus_structured_output",
+    ) -> str:
+        headers, secrets = self._resolve_auth_headers()
+        gen_cfg: dict[str, Any] = {
+            "responseMimeType": "application/json",
+            "temperature": self._temperature,
+        }
+        if self._thinking_level is not None:
+            gen_cfg["thinkingConfig"] = {"thinkingLevel": self._thinking_level}
+        if json_schema is not None:
+            gen_cfg["responseJsonSchema"] = dict(json_schema)
+        payload: dict[str, Any] = {
+            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+            "generationConfig": gen_cfg,
+        }
+        if system_prompt.strip():
+            payload["systemInstruction"] = {"parts": [{"text": system_prompt}]}
+        t0 = time.perf_counter()
+        body = _post_json_bounded(
+            self._endpoint_url,
+            headers=headers,
+            payload=payload,
+            timeout_seconds=self._timeout_seconds,
+            max_response_bytes=self._max_response_bytes,
+            allow_loopback_http=self._allow_loopback_http,
+            allow_private_network=self._allow_private_network,
+            secret_tokens=secrets,
+        )
+        latency_ms = (time.perf_counter() - t0) * 1000.0
+        try:
+            candidates = body["candidates"]
+            if not isinstance(candidates, list) or not candidates:
+                raise KeyError("candidates")
+            parts = candidates[0]["content"]["parts"]
+            if not isinstance(parts, list) or not parts:
+                raise KeyError("parts")
+            text_parts = [p["text"] for p in parts if isinstance(p, Mapping) and isinstance(p.get("text"), str) and not p.get("thought")]
+            if not text_parts:
+                text_parts = [p["text"] for p in parts if isinstance(p, Mapping) and isinstance(p.get("text"), str)]
+            if not text_parts:
+                raise TypeError("candidate content parts contain no text")
+            text = "\n".join(text_parts)
+            u_raw = body.get("usageMetadata")
+            u_map = u_raw if isinstance(u_raw, Mapping) else {}
+            p_tok = int(u_map.get("promptTokenCount") or _approx_token_count(system_prompt + "\n" + user_prompt))
+            c_tok = int(u_map.get("candidatesTokenCount") or _approx_token_count(text))
+            r_tok = int(u_map.get("thoughtsTokenCount") or 0)
+            cached = int(u_map.get("cachedContentTokenCount") or 0)
+            cost = estimate_llm_call_cost_usd(
+                self._model_name,
+                prompt_tokens=p_tok,
+                completion_tokens=c_tok + r_tok,
+                cached_prompt_tokens=cached,
+                provider=self._provider_name,
+            )
+            self._record_usage(
+                LLMCallUsage(
+                    provider=self._provider_name,
+                    model=self._model_name,
+                    prompt_tokens=p_tok,
+                    cached_prompt_tokens=cached,
+                    completion_tokens=c_tok + r_tok,
+                    reasoning_tokens=r_tok,
+                    total_tokens=p_tok + c_tok + r_tok,
+                    estimated_cost_usd=decimal_string(cost),
+                    latency_ms=latency_ms,
+                    prompt_digest=sha256_hex(user_prompt.encode("utf-8")),
+                )
+            )
+            return text
+        except (KeyError, IndexError, TypeError) as exc:
+            raise LLMAdapterValidationError(f"Malformed Vertex AI Gemini response envelope: {exc}") from None
 
     def _invoke_raw(
         self,

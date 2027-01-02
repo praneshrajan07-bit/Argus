@@ -47,3 +47,12 @@ knowledge_base/*
 
 # The engine for the public page, packed by scripts/build_browser_engine.py
 web/public/engine/
+
+# Terraform caches, state & local variables
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl
+**/.terraform.lock.hcl

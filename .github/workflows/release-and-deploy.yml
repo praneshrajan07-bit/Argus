@@ -1,4 +1,4 @@
-name: argus-verify Release, SLSA Attestation & $100 Azure Frontier CD
+name: argus-verify Release, SLSA Attestation & $300 Google Cloud Frontier CD
 
 on:
   push:
@@ -20,6 +20,11 @@ on:
         required: false
         type: boolean
         default: false
+      deploy_firebase:
+        description: "Deploy zero-CDN offline report checker & Glass Proof Inspector to Firebase Hosting (keyless GCP WIF OIDC)"
+        required: false
+        type: boolean
+        default: true
       swa_url:
         description: "Optional live Azure SWA HTTPS URL for post-deploy scripts/verify_deployment.py verification"
         required: false
@@ -980,3 +985,290 @@ jobs:
             echo "Rollback to ${PRIOR_IMAGE} (${ROLLBACK_REV}) verified green; exiting 1 to report failed candidate rollout." >&2
           fi
           exit 1
+
+  deploy-firebase-hosting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    needs: [build-wheel-sbom-attest]
+    environment: production
+    if: >-
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.conclusion == 'success' && vars.ARGUS_AUTO_DEPLOY_MAIN != 'false')) &&
+      (github.event_name != 'workflow_dispatch' || inputs.verify_only != true) &&
+      (vars.GCP_FIREBASE_ENABLED == 'true' ||
+      (github.event_name == 'workflow_dispatch' && inputs.deploy_firebase == true)) &&
+      vars.GCP_PROJECT_ID != '' &&
+      vars.GCP_WIF_PROVIDER != '' &&
+      vars.GCP_DEPLOYER_SA != ''
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.build-wheel-sbom-attest.outputs.target_sha }}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+      - name: Authenticate to Google Cloud via keyless Workload Identity Federation (OIDC)
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+          create_credentials_file: true
+      - name: Download prebuilt SRI-pinned React 19 Workbench & Pyodide offline bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: argus-verify-web-dist
+          path: web/dist
+      - name: Assemble Firebase Hosting static edge bundle with single-source CSP3 headers & SHA-384 SRI
+        run: |
+          pip install --no-cache-dir -e .
+          argus demo --export-ui dist/firebase --format json
+          cp web/dist/index.html dist/firebase/index.html
+          mkdir -p dist/firebase/assets
+          cp -r web/dist/assets/* dist/firebase/assets/
+          cp -r web/dist/engine dist/firebase/engine
+          cp web/dist/sw.js dist/firebase/sw.js
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          fb = json.loads(Path("dist/firebase/firebase.json").read_text(encoding="utf-8"))
+          assert fb["hosting"]["public"] == ".", fb
+          assert len(fb["hosting"]["headers"]) >= 5
+          idx = Path("dist/firebase/index.html").read_text(encoding="utf-8")
+          assert 'integrity="sha384-' in idx
+          print("FIREBASE_BUNDLE_VERIFIED=1")
+          PY
+      - name: Deploy zero-CDN public report checker & Glass Inspector to Firebase Hosting (Free Tier)
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          FIREBASE_SITE_ID: ${{ vars.GCP_FIREBASE_SITE_ID || vars.GCP_PROJECT_ID }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          fb_path = Path("dist/firebase/firebase.json")
+          fb = json.loads(fb_path.read_text(encoding="utf-8"))
+          site_id = os.environ.get("FIREBASE_SITE_ID", "").strip()
+          if site_id:
+              fb["hosting"]["site"] = site_id
+          fb_path.write_text(json.dumps(fb, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+          PY
+          cd dist/firebase
+          npx --yes firebase-tools@14.2.0 deploy \
+            --only hosting \
+            --project "${GCP_PROJECT_ID}" \
+            --non-interactive
+      - name: Verify live Firebase Hosting HTTPS CSP3 headers, root SRI, CaMeL /md & /llms.txt
+        env:
+          TARGET_FIREBASE_URL: ${{ vars.GCP_FIREBASE_URL || format('https://{0}.web.app', vars.GCP_FIREBASE_SITE_ID || vars.GCP_PROJECT_ID) }}
+        run: |
+          sleep 10
+          python -B scripts/verify_deployment.py --url "${TARGET_FIREBASE_URL}" --mode firebase
+
+  deploy-gcp-cloud-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    needs: [publish-hardened-image]
+    environment: production
+    if: >-
+      always() &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.conclusion == 'success' && vars.ARGUS_AUTO_DEPLOY_MAIN != 'false')) &&
+      (github.event_name != 'workflow_dispatch' || inputs.verify_only != true || inputs.rollback_to_revision != '') &&
+      (github.event_name != 'workflow_dispatch' || inputs.expose_production != false || inputs.rollback_to_image != '' || inputs.rollback_to_revision != '') &&
+      ((github.event_name == 'workflow_dispatch' && inputs.rollback_to_revision != '') ||
+        needs.publish-hardened-image.result == 'success') &&
+      vars.GCP_PROJECT_ID != '' &&
+      vars.GCP_WIF_PROVIDER != '' &&
+      vars.GCP_DEPLOYER_SA != ''
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.publish-hardened-image.outputs.target_sha || github.sha }}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Authenticate to Google Cloud via keyless Workload Identity Federation (OIDC)
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+      - name: Set up Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Mirror exact loopback-verified OCI digest to regional Artifact Registry (zero rebuild)
+        if: inputs.rollback_to_revision == ''
+        env:
+          IMAGE_REF: ${{ needs.publish-hardened-image.outputs.image_ref || '' }}
+          ROLLBACK_TO_IMAGE: ${{ inputs.rollback_to_image || '' }}
+          TARGET_SHA: ${{ needs.publish-hardened-image.outputs.target_sha || github.sha }}
+          GCP_REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+          GCP_AR_REPO: ${{ vars.GCP_ARTIFACT_REGISTRY }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          SRC_REF="${ROLLBACK_TO_IMAGE:-${IMAGE_REF}}"
+          if [ -z "${GCP_AR_REPO}" ]; then
+            echo "DEPLOY_GCP_IMAGE=${SRC_REF}" >> "${GITHUB_ENV}"
+            exit 0
+          fi
+          echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+          SHA_SHORT="${TARGET_SHA::12}"
+          AR_TAG="${GCP_AR_REPO}/argus-verify:sha-${SHA_SHORT}"
+          docker pull "${SRC_REF}"
+          docker tag "${SRC_REF}" "${AR_TAG}"
+          docker push "${AR_TAG}"
+          AR_DIGEST="$(docker inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "${AR_TAG}" | grep -F "${GCP_AR_REPO}/argus-verify@" | head -n 1)"
+          if [ -z "${AR_DIGEST}" ]; then
+            AR_DIGEST="${AR_TAG}"
+          fi
+          echo "Mirrored exact single-build image to Artifact Registry: ${AR_DIGEST}"
+          echo "DEPLOY_GCP_IMAGE=${AR_DIGEST}" >> "${GITHUB_ENV}"
+      - name: Deploy 0% dark-shadow Cloud Run revision, run 10% canary & promote (or <2s warm rollback)
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+          GCP_SERVICE: ${{ vars.GCP_CLOUD_RUN_SERVICE || 'argus-verify-api' }}
+          TARGET_SHA: ${{ needs.publish-hardened-image.outputs.target_sha || github.sha }}
+          ROLLBACK_TO_IMAGE: ${{ inputs.rollback_to_image || '' }}
+          ROLLBACK_TO_REVISION: ${{ inputs.rollback_to_revision || '' }}
+          ALLOW_HALTED: ${{ inputs.allow_halted || false }}
+          ARGUS_API_TOKEN: ${{ secrets.ARGUS_API_TOKEN }}
+          ARGUS_PROPOSER_TOKEN: ${{ secrets.ARGUS_PROPOSER_TOKEN }}
+        run: |
+          set -euo pipefail
+          SVC_JSON="$(gcloud run services describe "${GCP_SERVICE}" --region="${GCP_REGION}" --project="${GCP_PROJECT_ID}" --quiet --format=json 2>/dev/null || true)"
+          if [ -z "${SVC_JSON}" ]; then
+            echo "BOOTSTRAP_WAIT: Cloud Run service ${GCP_SERVICE} not yet provisioned in ${GCP_PROJECT_ID}/${GCP_REGION}; image mirrored cleanly to ${DEPLOY_GCP_IMAGE}."
+            echo "Run Terraform apply with deploy_cloud_run=true and container_image=${DEPLOY_GCP_IMAGE} to create the service."
+            exit 0
+          fi
+          SVC_URL="$(python -c 'import json,sys; print((json.loads(sys.argv[1]).get("status") or {}).get("url") or "")' "${SVC_JSON}")"
+          SVC_HOST="$(python -c 'from urllib.parse import urlparse; import sys; print(urlparse(sys.argv[1]).hostname or "")' "${SVC_URL}")"
+
+          # Fast Path A: <2s zero-GHCR warm revision traffic-flip rollback
+          if [ -n "${ROLLBACK_TO_REVISION}" ]; then
+            echo "Executing <2s zero-GHCR warm traffic-flip rollback on ${GCP_SERVICE} -> ${ROLLBACK_TO_REVISION}..."
+            gcloud run services update-traffic "${GCP_SERVICE}" \
+              --region="${GCP_REGION}" \
+              --project="${GCP_PROJECT_ID}" \
+              --to-revisions="${ROLLBACK_TO_REVISION}=100" \
+              --quiet
+            RB_ARGS=(--url "${SVC_URL}" --mode sidecar --expected-revision "${ROLLBACK_TO_REVISION}" --cold-start-wait-seconds 45)
+            if [ "${ALLOW_HALTED}" = "true" ]; then RB_ARGS+=(--allow-halted); fi
+            if [ -n "${ARGUS_API_TOKEN}" ]; then RB_ARGS+=(--api-token-env ARGUS_API_TOKEN); elif [ -n "${ARGUS_PROPOSER_TOKEN}" ]; then RB_ARGS+=(--api-token-env ARGUS_PROPOSER_TOKEN); fi
+            python -B scripts/verify_deployment.py "${RB_ARGS[@]}"
+            exit 0
+          fi
+
+          # Snapshot active 100%-traffic LKG revision
+          LKG_REV="$(python - "${SVC_JSON}" <<'PY'
+          import json, sys
+          st = (json.loads(sys.argv[1]).get("status") or {})
+          traffic = st.get("traffic") or []
+          best = ""
+          best_pct = -1
+          for t in traffic:
+              pct = int(t.get("percent") or 0)
+              rn = str(t.get("revisionName") or "")
+              if rn and pct > best_pct:
+                  best_pct = pct
+                  best = rn
+          print(best or str(st.get("latestReadyRevisionName") or ""))
+          PY
+          )"
+          echo "Snapshotted Cloud Run LKG_REV=${LKG_REV} SVC_URL=${SVC_URL}"
+
+          SHA8="${TARGET_SHA::8}"
+          REV_SUFFIX="r${GITHUB_RUN_ID}-${SHA8}"
+          CAND_REV="${GCP_SERVICE}-${REV_SUFFIX}"
+          CAND_HOST="cand---${SVC_HOST}"
+
+          echo "Deploying 0% dark-shadow candidate revision ${CAND_REV} (tag=cand)..."
+          gcloud run deploy "${GCP_SERVICE}" \
+            --image="${DEPLOY_GCP_IMAGE}" \
+            --region="${GCP_REGION}" \
+            --project="${GCP_PROJECT_ID}" \
+            --no-traffic \
+            --tag="cand" \
+            --revision-suffix="${REV_SUFFIX}" \
+            --update-env-vars="^@^ARGUS_ALLOWED_HOSTS=${SVC_HOST},${CAND_HOST}@ARGUS_CLOUD_RUN_SERVICE_URL=${SVC_URL}" \
+            --quiet
+
+          UPDATED_JSON="$(gcloud run services describe "${GCP_SERVICE}" --region="${GCP_REGION}" --project="${GCP_PROJECT_ID}" --quiet --format=json)"
+          CAND_URL="$(python - "${UPDATED_JSON}" <<'PY'
+          import json, sys
+          st = (json.loads(sys.argv[1]).get("status") or {})
+          for t in (st.get("traffic") or []):
+              if t.get("tag") == "cand" and t.get("url"):
+                  print(t["url"])
+                  sys.exit(0)
+          print(st.get("url") or "")
+          PY
+          )"
+
+          DARK_ARGS=(--url "${CAND_URL}" --mode sidecar --expected-revision "${CAND_REV}" --cold-start-wait-seconds 90)
+          if [ -z "${ROLLBACK_TO_IMAGE}" ]; then DARK_ARGS+=(--expected-build-sha "${TARGET_SHA}"); fi
+          if [ "${ALLOW_HALTED}" = "true" ]; then DARK_ARGS+=(--allow-halted); fi
+          if [ -n "${ARGUS_API_TOKEN}" ]; then DARK_ARGS+=(--api-token-env ARGUS_API_TOKEN); elif [ -n "${ARGUS_PROPOSER_TOKEN}" ]; then DARK_ARGS+=(--api-token-env ARGUS_PROPOSER_TOKEN); fi
+
+          echo "STAGE 1/3 (0% Dark Shadow): verifying tagged candidate ${CAND_URL}..."
+          if ! python -B scripts/verify_deployment.py "${DARK_ARGS[@]}"; then
+            echo "ERROR: 0% Dark-shadow verification failed for ${CAND_REV}; LKG_REV=${LKG_REV} kept at 100% (0% user impact)!" >&2
+            exit 1
+          fi
+
+          if [ -n "${LKG_REV}" ] && [ "${LKG_REV}" != "${CAND_REV}" ]; then
+            echo "STAGE 2/3 (10% Canary): shifting traffic ${LKG_REV}=90%, ${CAND_REV}=10%..."
+            gcloud run services update-traffic "${GCP_SERVICE}" \
+              --region="${GCP_REGION}" \
+              --project="${GCP_PROJECT_ID}" \
+              --to-revisions="${LKG_REV}=90,${CAND_REV}=10" \
+              --quiet
+            if ! python -B scripts/verify_deployment.py "${DARK_ARGS[@]}"; then
+              echo "ERROR: 10% Canary failed; flipping 100% traffic back to LKG_REV=${LKG_REV} (<2s)..." >&2
+              gcloud run services update-traffic "${GCP_SERVICE}" \
+                --region="${GCP_REGION}" \
+                --project="${GCP_PROJECT_ID}" \
+                --to-revisions="${LKG_REV}=100" \
+                --quiet
+              exit 1
+            fi
+          fi
+
+          echo "STAGE 3/3 (100% Cutover): promoting ${CAND_REV}=100% (retaining LKG_REV=${LKG_REV} warm for <2s rollback)..."
+          gcloud run services update-traffic "${GCP_SERVICE}" \
+            --region="${GCP_REGION}" \
+            --project="${GCP_PROJECT_ID}" \
+            --to-revisions="${CAND_REV}=100" \
+            --quiet
+
+          LIVE_ARGS=(--url "${SVC_URL}" --mode sidecar --expected-revision "${CAND_REV}" --cold-start-wait-seconds 60)
+          if [ -z "${ROLLBACK_TO_IMAGE}" ]; then LIVE_ARGS+=(--expected-build-sha "${TARGET_SHA}"); fi
+          if [ "${ALLOW_HALTED}" = "true" ]; then LIVE_ARGS+=(--allow-halted); fi
+          if [ -n "${ARGUS_API_TOKEN}" ]; then LIVE_ARGS+=(--api-token-env ARGUS_API_TOKEN); elif [ -n "${ARGUS_PROPOSER_TOKEN}" ]; then LIVE_ARGS+=(--api-token-env ARGUS_PROPOSER_TOKEN); fi
+          if ! python -B scripts/verify_deployment.py "${LIVE_ARGS[@]}"; then
+            echo "ERROR: Post-cutover verification failed; rolling back 100% traffic to LKG_REV=${LKG_REV}..." >&2
+            if [ -n "${LKG_REV}" ] && [ "${LKG_REV}" != "${CAND_REV}" ]; then
+              gcloud run services update-traffic "${GCP_SERVICE}" \
+                --region="${GCP_REGION}" \
+                --project="${GCP_PROJECT_ID}" \
+                --to-revisions="${LKG_REV}=100" \
+                --quiet
+              RB_ARGS=(--url "${SVC_URL}" --mode sidecar --expected-revision "${LKG_REV}" --cold-start-wait-seconds 45)
+              if [ "${ALLOW_HALTED}" = "true" ]; then RB_ARGS+=(--allow-halted); fi
+              if [ -n "${ARGUS_API_TOKEN}" ]; then RB_ARGS+=(--api-token-env ARGUS_API_TOKEN); elif [ -n "${ARGUS_PROPOSER_TOKEN}" ]; then RB_ARGS+=(--api-token-env ARGUS_PROPOSER_TOKEN); fi
+              python -B scripts/verify_deployment.py "${RB_ARGS[@]}"
+            fi
+            exit 1
+          fi
+          echo "GCP_CLOUD_RUN_PROMOTED=${CAND_REV} URL=${SVC_URL}"
